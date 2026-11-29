@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { buildIcs, type Calc, download, fdate, has2fa, type Settings as S, type User } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
