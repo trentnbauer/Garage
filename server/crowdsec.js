@@ -31,8 +31,8 @@ export function crowdsec(env, request = fetch) {
       return ban;
     } catch { return env.CROWDSEC_FAILURE_ACTION === 'ban'; }
   }
-  function failed(ip) {
-    if (env.CROWDSEC_LOG_AUTH === 'true' && isIP(ip)) console.log(JSON.stringify({ type: 'garage_auth_failed', source_ip: ip, timestamp: new Date().toISOString() }));
+  function event(ip, type) {
+    if (env.CROWDSEC_LOG_AUTH === 'true' && isIP(ip)) console.log(JSON.stringify({ type, source_ip: ip, timestamp: new Date().toISOString() }));
   }
-  return { ipOf, banned, failed };
+  return { ipOf, banned, event };
 }
