@@ -40,14 +40,27 @@ export function fromApiRecord(r) {
 }
 
 /** Pull everything over the API. auth: { key } or { user, pass }; only a username and password can fetch attachments. */
-export async function fromApi(base0, auth, doFetch = fetch) {
-  const base = String(base0 || '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\/[^/\s]+/i.test(base)) throw new Error('Enter LubeLogger’s address, like http://lubelogger:8080.');
+export async function fromApi(base0, auth, doFetch = fetch, configuredBase = process.env.LUBELOGGER_API_URL) {
+  // The destination is deployment configuration, never an arbitrary request URL.
+  const parse = value => {
+    let u;
+    try { u = new URL(String(value || '').trim()); } catch { throw new Error('Invalid LubeLogger API URL.'); }
+    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash)
+      throw new Error('LubeLogger URL must be HTTP(S), without credentials, query or fragment.');
+    u.pathname = u.pathname.replace(/\\/+$/, '') + '/';
+    return u;
+  };
+  if (!configuredBase) throw new Error('Set LUBELOGGER_API_URL on the Garage server before importing over the API.');
+  const baseUrl = parse(configuredBase);
+  if (parse(base0).href !== baseUrl.href) throw new Error('The address must match the server-configured LubeLogger URL.');
+  const base = baseUrl.href.replace(/\\/$/, '');
   const basic = auth.user ? 'Basic ' + Buffer.from(`${auth.user}:${auth.pass || ''}`).toString('base64') : '';
   const headers = { 'culture-invariant': '1', ...(basic ? { authorization: basic } : { 'x-api-key': auth.key || '' }) };
   const get = async path => {
+    const target = new URL('.' + path, baseUrl);
+    if (target.origin !== baseUrl.origin || !target.pathname.startsWith(baseUrl.pathname)) throw new Error('Invalid LubeLogger resource path.');
     let r;
-    try { r = await doFetch(base + path, { headers }); } catch { throw new Error(`Couldn’t reach LubeLogger at ${base}. From inside Docker, use its service name, like http://lubelogger:8080.`); }
+    try { r = await doFetch(target.toString(), { headers, redirect: 'error' }); } catch { throw new Error(`Couldn’t reach LubeLogger at ${base}. From inside Docker, use its service name, like http://lubelogger:8080.`); }
     if (r.status === 401 || r.status === 403) throw new Error('LubeLogger refused the sign-in. Check the API key, or the username and password.');
     if (r.status === 404) return null; // an older LubeLogger without that record type
     if (!r.ok) throw new Error(`LubeLogger returned an error (${r.status}) for ${path}.`);

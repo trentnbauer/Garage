@@ -384,7 +384,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         let src;
         try {
           if (b.mode === 'volume') { const p = String(b.path || '').trim(); if (!p.startsWith('/')) return send(res, 400, { error: 'Enter the folder path inside the container, starting with /.' }); src = fromVolume(p); }
-          else if (b.mode === 'api') src = await fromApi(b.url, b.user ? { user: String(b.user), pass: String(b.pass || '') } : { key: String(b.key || '') }, lubeFetch);
+          else if (b.mode === 'api') src = await fromApi(b.url, b.user ? { user: String(b.user), pass: String(b.pass || '') } : { key: String(b.key || '') }, lubeFetch, env.LUBELOGGER_API_URL);
           else return send(res, 400, { error: 'Pick the Docker volume or the API.' });
         } catch (e) { return send(res, 400, { error: e.message }); }
         if (!(src.dump.vehicles || []).length) return send(res, 400, { error: 'No vehicles found in that LubeLogger.' });
