@@ -41,13 +41,24 @@ export function fromApiRecord(r) {
 
 /** Pull everything over the API. auth: { key } or { user, pass }; only a username and password can fetch attachments. */
 export async function fromApi(base0, auth, doFetch = fetch) {
-  const base = String(base0 || '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\/[^/\s]+/i.test(base)) throw new Error('Enter LubeLogger’s address, like http://lubelogger:8080.');
+  const rawBase = String(base0 || '').trim();
+  let baseUrl;
+  try { baseUrl = new URL(rawBase); } catch { throw new Error('Enter LubeLogger’s address, like http://lubelogger:8080.'); }
+  if (!/^https?:$/.test(baseUrl.protocol)) throw new Error('Enter LubeLogger’s address, like http://lubelogger:8080.');
+  if (baseUrl.username || baseUrl.password) throw new Error('Put sign-in details in the username/password fields, not in the URL.');
+  const host = (baseUrl.hostname || '').toLowerCase();
+  if (host === 'localhost' || host === '::1' || /^127\./.test(host) || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || /^\[[0-9a-f:.]+\]$/i.test(baseUrl.host)) {
+    throw new Error('That address is not allowed. Use your LubeLogger service name/address.');
+  }
+  baseUrl.pathname = baseUrl.pathname.replace(/\/+$/, '') || '/';
+  baseUrl.search = '';
+  baseUrl.hash = '';
+  const base = baseUrl.toString().replace(/\/+$/, '');
   const basic = auth.user ? 'Basic ' + Buffer.from(`${auth.user}:${auth.pass || ''}`).toString('base64') : '';
   const headers = { 'culture-invariant': '1', ...(basic ? { authorization: basic } : { 'x-api-key': auth.key || '' }) };
   const get = async path => {
     let r;
-    try { r = await doFetch(base + path, { headers }); } catch { throw new Error(`Couldn’t reach LubeLogger at ${base}. From inside Docker, use its service name, like http://lubelogger:8080.`); }
+    try { r = await doFetch(new URL(path, baseUrl).toString(), { headers }); } catch { throw new Error(`Couldn’t reach LubeLogger at ${base}. From inside Docker, use its service name, like http://lubelogger:8080.`); }
     if (r.status === 401 || r.status === 403) throw new Error('LubeLogger refused the sign-in. Check the API key, or the username and password.');
     if (r.status === 404) return null; // an older LubeLogger without that record type
     if (!r.ok) throw new Error(`LubeLogger returned an error (${r.status}) for ${path}.`);
