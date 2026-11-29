@@ -293,7 +293,7 @@ function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { ki
       {r.notes && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Notes</span><div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.notes}</div></div>}
       {!!r.files?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Attachments" count={String(r.files.length)} />
-        <div onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={e => { e.preventDefault(); void addPhotos([...e.dataTransfer.files]); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
           {r.files.map(file => /^image\//i.test(file.type) ? (
             <button key={file.id} type="button" className="plain" title={file.name} aria-label={`View ${file.name}`} onClick={() => nav.view(file.src)} style={{ height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in' }}><img src={file.src} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>
           ) : (
@@ -329,7 +329,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const users = g.users.filter(x => !x.removed);
   const who = (id?: string | null) => g.users.find(x => x.id === id) || { name: 'Someone', color: '#8d9099' };
   // Changes to an existing task's activity are saved straight away, like parts.
-  const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos'>) => {
+  const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files'>) => {
     up(p);
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
   };
