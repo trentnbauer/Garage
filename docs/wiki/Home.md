@@ -6,4 +6,4 @@ Garage is a self-hosted vehicle logbook for service history, fuel, reminders, pr
 - [Configuration](Configuration.md)
 - [Administration and backups](Administration.md)
 
-See the repository README for features and development instructions.
+- [Technical reference: installation, migration, sign-in, development and releases](Technical-Reference.md)
