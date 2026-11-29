@@ -289,6 +289,16 @@ function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { ki
         {facts.map(x => <div key={x.k} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--card2)', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}><span className="label">{x.k}</span><span className="mono" style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.v}</span></div>)}
       </div>
       {r.notes && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Notes</span><div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.notes}</div></div>}
+      {!!r.files?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Head label="Attachments" count={String(r.files.length)} />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
+          {r.files.map(file => /^image\//i.test(file.type) ? (
+            <button key={file.id} type="button" className="plain" title={file.name} aria-label={`View ${file.name}`} onClick={() => nav.view(file.src)} style={{ height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in' }}><img src={file.src} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>
+          ) : (
+            <a key={file.id} href={file.src} target="_blank" rel="noopener noreferrer" title={file.name} style={{ minHeight: 88, borderRadius: 10, background: 'var(--card2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8, color: 'var(--fg)', textDecoration: 'none', overflowWrap: 'anywhere', textAlign: 'center', fontSize: 12 }}><Icon n="clip" s={18} />{file.name || 'Open file'}</a>
+          ))}
+        </div>
+      </div>}
       {cks.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <Head label="Checklist" count={`${cks.filter(c => c.done).length} of ${cks.length} ${pf ? 'passed' : 'done'}`} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: '4px 16px' }}>{cks.map((c, i) => <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, padding: '3px 0' }}><span className="mono" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', minWidth: 34, color: c.done ? 'var(--up)' : 'var(--down)' }}>{c.done ? (pf ? 'Pass' : 'Done') : pf ? 'Fail' : 'Skip'}</span><span>{c.text}</span></div>)}</div>
