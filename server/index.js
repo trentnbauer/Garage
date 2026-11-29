@@ -137,7 +137,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: state(), version: version(), me: me ? me.id : null, empty: db.read('users', null) == null }); }
+    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: state(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null }); }
 
     if (path === '/api/state' && req.method === 'PUT') {
       const b = await body(req), empty = db.read('users', null) == null;

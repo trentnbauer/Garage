@@ -1,10 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { User } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
 
 /** Avatar pill with the account menu. `big` is the home-page size (44px), otherwise the car header size (36px). */
 export function AccountMenu({ me, big, onSwitch, onSignOut, go }: { me: User; big?: boolean; onSwitch: () => void; onSignOut: () => void; go: (view: 'settings' | 'admin') => void }) {
   const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState<string>(() => import.meta.env.VITE_DEMO_VERSION || '');
+  useEffect(() => {
+    if (!open || version) return;
+    let active = true;
+    fetch('/api/state', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => { if (active && typeof j?.appVersion === 'string') setVersion(j.appVersion); }).catch(() => {});
+    return () => { active = false; };
+  }, [open, version]);
   const av = big ? 34 : 28;
   return (
     <div style={{ position: 'relative' }}>
@@ -25,6 +32,7 @@ export function AccountMenu({ me, big, onSwitch, onSignOut, go }: { me: User; bi
           <button className="menu-i" onClick={() => { setOpen(false); go('settings'); }}><Icon n="gear" />Settings</button>
           <button className="menu-i" onClick={() => { setOpen(false); onSwitch(); }}><Icon n="users" />Switch person</button>
           <button className="menu-i danger" onClick={() => { setOpen(false); onSignOut(); }}><Icon n="logout" />Sign out of this device</button>
+          <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, padding: '8px 10px', fontSize: 11, color: 'var(--mut)' }}>Garage · {version ? (version.startsWith('v') || version === 'dev' ? version : `v${version}`) : 'Version unavailable'}</div>
         </div>
       </>}
     </div>
