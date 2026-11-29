@@ -38,8 +38,8 @@ export function useStore(): Store {
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { setError('Can’t reach the Garage server.'); return; }
     if (r.json.empty) {
-      // First run: start from the sample garage so there is something to look at.
-      const start = seed('u1'); // entries are credited to the first profile, the admin
+      // Keep the demo seed for account/settings defaults, but start real garages empty.
+      const start = { ...seed('u1'), vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [] };
       const w = await call('PUT', '/api/state', { garage: start });
       if (!w.ok) { setError(w.json.error || 'Couldn’t set up the garage.'); return; }
       return load();
