@@ -33,18 +33,52 @@ const docs = new Map<string, Promise<import('pdfjs-dist').PDFDocumentProxy>>();
 /** The manual's PDF, ready to render (loaded once). */
 export const pdfOf = (m: Manual) => { if (!docs.has(m.id)) docs.set(m.id, pdfjs().then(lib => lib.getDocument({ url: m.src, withCredentials: true }).promise)); return docs.get(m.id)!; };
 
-/** Text of every page of an uploaded file. Scanned PDFs have none, which is an error worth explaining. */
+/** Extract native text first; OCR image-only pages locally in the browser. */
 export async function readPages(file: File, progress: (msg: string) => void): Promise<string[]> {
-  let pages: string[] = [];
-  if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+  const pages: string[] = [];
+  if (/pdf/i.test(file.type) || /\\.pdf$/i.test(file.name)) {
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
-    for (let i = 1; i <= doc.numPages; i++) {
-      const tc = await (await doc.getPage(i)).getTextContent();
-      pages.push(tc.items.map(x => ('str' in x ? x.str : '')).join(' ').replace(/\s+/g, ' ').trim());
-      if (i % 10 === 0 || i === doc.numPages) progress(`Reading page ${i} of ${doc.numPages}…`);
+    let worker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | undefined;
+    try {
+      for (let i = 1; i <= doc.numPages; i++) {
+        const pg = await doc.getPage(i);
+        try {
+          const tc = await pg.getTextContent();
+          let text = tc.items.map(x => ('str' in x ? x.str : '')).join(' ').replace(/\\s+/g, ' ').trim();
+          if (!text) {
+            progress(`OCR page ${i} of ${doc.numPages}…`);
+            if (!worker) {
+              const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
+              const ocr = await import(/* @vite-ignore */ url);
+              worker = await ocr.createWorker('eng', 1, {
+                workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+                corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
+                langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+              });
+            }
+            const base = pg.getViewport({ scale: 1 });
+            const scale = Math.min(2, 3000 / Math.max(base.width, base.height), Math.sqrt(9000000 / (base.width * base.height)));
+            const vp = pg.getViewport({ scale }), canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+            try {
+              const ctx = canvas.getContext('2d');
+              if (!ctx) throw new Error('Could not create an OCR canvas.');
+              await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+              text = (await worker!.recognize(canvas)).data.text.replace(/\\s+/g, ' ').trim();
+            } finally { canvas.width = canvas.height = 0; }
+          }
+          pages.push(text);
+          progress(`Read page ${i} of ${doc.numPages}…`);
+        } finally { pg.cleanup(); }
+      }
+    } finally {
+      try { if (worker) await worker.terminate(); } finally { await doc.destroy(); }
     }
-  } else { const t = (await file.text()).replace(/\r/g, ''); for (let i = 0; i < t.length; i += 3000) pages.push(t.slice(i, i + 3000)); }
-  if (pages.reduce((a, p) => a + p.length, 0) < 200) throw new Error('No readable text found — this looks like a scanned PDF. Run it through OCR (e.g. “Make searchable” in Acrobat, or ocrmypdf) and upload it again.');
+  } else {
+    const t = (await file.text()).replace(/\\r/g, '');
+    for (let i = 0; i < t.length; i += 3000) pages.push(t.slice(i, i + 3000));
+  }
+  if (!pages.some(p => p.trim())) throw new Error('No readable text found, including after OCR. Check the scan quality and try again.');
   return pages;
 }
 
