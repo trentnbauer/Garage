@@ -291,7 +291,7 @@ function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { ki
       {r.notes && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Notes</span><div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.notes}</div></div>}
       {!!r.files?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Attachments" count={String(r.files.length)} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
+        <div onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={e => { e.preventDefault(); void addPhotos([...e.dataTransfer.files]); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
           {r.files.map(file => /^image\//i.test(file.type) ? (
             <button key={file.id} type="button" className="plain" title={file.name} aria-label={`View ${file.name}`} onClick={() => nav.view(file.src)} style={{ height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in' }}><img src={file.src} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>
           ) : (
@@ -334,11 +334,22 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
   const addPhotos = async (files: File[]) => {
-    if (!files.length) return; setPhotoBusy('Processing…');
-    const ok: NonNullable<CardForm['photos']> = [];
-    for (const fl of files) { try { const r = await upload(fl, 1400); ok.push({ id: r.id, src: r.src }); } catch (e) { setPhotoBusy(''); nav.ask({ title: 'Couldn’t add that photo', body: (e as Error).message, label: 'OK', fn: () => {} }); } }
-    setPhotoBusy('');
-    if (ok.length) patchCard({ photos: [...photos, ...ok], activity: [...f.activity, ev(ok.length === 1 ? 'Added a photo' : `Added ${ok.length} photos`, me.id)] });
+    if (!files.length || photoBusy) return;
+    setPhotoBusy('Uploading…');
+    const addedPhotos: NonNullable<CardForm['photos']> = [], addedFiles: NonNullable<CardForm['files']> = [];
+    const errors: string[] = [];
+    try {
+      for (const fl of files) {
+        try {
+          const r = await upload(fl, 1400);
+          if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(r.type)) addedPhotos.push({ id: r.id, src: r.src });
+          else addedFiles.push(r);
+        } catch (e) { errors.push(fl.name + ': ' + (e as Error).message); }
+      }
+      const n = addedPhotos.length + addedFiles.length;
+      if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, ev(n === 1 ? 'Added a photo or attachment' : `Added ${n} photos and attachments`, me.id)] });
+      if (errors.length) nav.ask({ title: 'Some files could not be added', body: errors.join('; '), label: 'OK', fn: () => {} });
+    } finally { setPhotoBusy(''); }
   };
   const addEvent = (text: string) => patchActivity([...f.activity, ev(text, me.id)]);
   const save = () => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
@@ -396,7 +407,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
           <L label="Description"><textarea className="field" value={f.note} onChange={e => up({ note: e.target.value })} style={{ height: 'auto', minHeight: 64, padding: '10px 12px', resize: 'vertical' }} /></L>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Head label="Photos" count={photos.length ? String(photos.length) : ''} />
+            <Head label="Photos and Attachments" count={photos.length + (f.files?.length || 0) ? String(photos.length + (f.files?.length || 0)) : ''} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
               {photos.map((p, i) => (
                 <div key={p.id} style={{ position: 'relative', height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)' }}>
@@ -405,9 +416,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                   <button type="button" className="plain" title="Remove photo" aria-label={`Remove photo ${i + 1}`} onClick={() => nav.ask({ title: 'Delete this photo?', body: 'The photo will be removed from the task.', label: 'Delete photo', fn: () => patchCard({ photos: photos.filter(x => x.id !== p.id) }) })} style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
                 </div>
               ))}
+              {(f.files || []).map(file => <div key={file.id} style={{ position: 'relative', minHeight: 88, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
+                <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>
+                <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => nav.ask({ title: 'Remove attachment?', body: file.name, label: 'Remove', fn: () => patchCard({ files: (f.files || []).filter(x => x.id !== file.id) }) })}><Icon n="x" s={12} /></button>
+              </div>)}
               <label className="drop" style={{ cursor: 'pointer', height: 88, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
-                <Icon n="camera" s={18} />{photoBusy || 'Add photos'}
-                <input type="file" accept="image/*" multiple onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
+                <Icon n="camera" s={18} />{photoBusy || 'Add or drop files'}
+                <input type="file" multiple disabled={!!photoBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
               </label>
             </div>
           </div>
