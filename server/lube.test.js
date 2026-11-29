@@ -34,12 +34,31 @@ test('API: reshapes export models to database names, and only fetches attachment
     if (p.startsWith('/images/')) return json(null);
     return json([]);
   };
-  const k = await fromApi('http://lube:8080/', { key: 'k1' }, fake);
+  const k = await fromApi('http://lube:8080/', { key: 'k1' }, fake, 'http://lube:8080');
   assert.deepEqual([k.dump.gasrecords[0].Gallons, k.dump.gasrecords[0].VehicleId, k.dump.notes.length, Object.keys(k.files).length, k.noFiles], ['40', 1, 0, 0, true]);
   assert.equal(seen[0][1], 'k1');
-  const b = await fromApi('http://lube:8080', { user: 'me', pass: 'pw' }, fake);
+  const b = await fromApi('http://lube:8080', { user: 'me', pass: 'pw' }, fake, 'http://lube:8080');
   assert.equal(String(await b.files['car.jpg'].read()), 'IMG');
   assert.match(seen.at(-1)[1], /^Basic /);
-  await assert.rejects(fromApi('http://lube:8080', { key: 'bad' }, fake), /refused the sign-in/);
-  await assert.rejects(fromApi('lube', { key: 'k' }, fake), /Enter LubeLogger’s address/);
+  await assert.rejects(fromApi('http://lube:8080', { key: 'bad' }, fake, 'http://lube:8080'), /refused the sign-in/);
+  await assert.rejects(fromApi('lube', { key: 'k' }, fake, 'http://lube:8080'), /Invalid LubeLogger API URL/);
+});
+
+test('API destination must be configured and match; subpaths and redirect policy are preserved', async () => {
+  let called = false;
+  const fake = async (url, options) => {
+    called = true;
+    assert.equal(url, 'http://192.168.1.50:8080/lube/api/vehicles');
+    assert.equal(options.redirect, 'error');
+    return new Response('[]', { status: 200 });
+  };
+  await assert.rejects(fromApi('http://evil.example', {}, fake, ''), /Set LUBELOGGER_API_URL/);
+  await assert.rejects(fromApi('http://evil.example', {}, fake, 'http://192.168.1.50:8080/lube'), /must match/);
+  assert.equal(called, false);
+  // Stop after the first request, before the remaining collection requests.
+  await assert.rejects(fromApi('http://192.168.1.50:8080/lube', {}, async (url, options) => {
+    await fake(url, options);
+    throw new Error('stop');
+  }, 'http://192.168.1.50:8080/lube'), /Couldn’t reach/);
+  assert.equal(called, true);
 });
