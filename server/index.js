@@ -532,7 +532,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);
     if (await security.banned(ip)) return send(res, 403, { error: 'Access denied.' });
-    if (req.method === 'POST' && /^\\/api\\/(login|tfa|passkey)(\\/|$)/.test(path)) res.once('finish', () => { if ([401, 404, 429].includes(res.statusCode)) security.failed(ip); });
+    res.once('finish', () => {
+      const status = res.statusCode;
+      const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
+      if (authRoute && [400, 401, 403, 404, 429].includes(status)) security.event(ip, 'garage_auth_failed');
+      else if (status === 429) security.event(ip, 'garage_rate_limited');
+      else if (status === 401 || status === 403) security.event(ip, 'garage_access_denied');
+      else if (status === 404) security.event(ip, 'garage_not_found');
+    });
     try { if (path.startsWith('/api/')) await api(req, res, path); else await file(req, res, path); }
     catch (e) { if (!res.headersSent) send(res, e.code === 413 || e.code === 400 ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
   });
