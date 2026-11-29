@@ -52,6 +52,7 @@ export function History({ calc, car, nav, me }: Tab) {
             <span><span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999, background: tint(TCOL[r.type], '22'), color: TCOL[r.type] }}>{r.type}</span></span>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
+              {!!r.files?.length && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{r.files.map(f => <a key={f.id} href={f.src} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>{f.name || 'Open attachment'}</a>)}</div>}
               <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>
             </div>
             <span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{calc.dist(r.odo)}</span>
