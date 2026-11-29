@@ -1,3 +1,4 @@
+import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
@@ -333,6 +334,25 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   };
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
+  const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const importReceipt = async (file: File) => {
+    if (receiptBusy) return;
+    setReceiptBusy(true);
+    try {
+      const ref = await upload(file);
+      patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev('Attached receipt', me.id)] });
+      const items = await receiptItems(file);
+      setReceipt(items);
+    } catch (e) { nav.ask({ title: 'Receipt import', body: (e as Error).message, label: 'OK', fn: () => {} }); }
+    finally { setReceiptBusy(false); }
+  };
+  const acceptReceipt = () => {
+    const items = (receipt || []).filter(x => x.selected && x.name.trim() && Number.isFinite(x.cost) && x.cost >= 0 && Number.isFinite(x.qty) && x.qty >= 1);
+    store.update(g2 => ({ ...g2, parts: [...g2.parts, ...items.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.name.trim(), url: '', cost: x.cost, qty: x.qty, status: 'Ordered' as const }))] }));
+    if (items.length) addEvent(`Imported ${items.length} receipt items`);
+    setReceipt(null);
+  };
   const addPhotos = async (files: File[]) => {
     if (!files.length || photoBusy) return;
     setPhotoBusy('Uploading…');
@@ -444,7 +464,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <button type="button" className="plain" onClick={() => cycle(p.id, p.status, p.name)} title="Click to change status" style={{ height: 26, padding: '0 10px', flex: 'none', borderRadius: 999, fontSize: 11, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button>
                 <button type="button" className="plain ghost-del" onClick={() => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) }))} title="Remove" aria-label="Remove part" style={{ width: 30, height: 30, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
               </div>); })}
-            <button type="button" className="dashed" onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 10, fontSize: 13 }}><Icon n="plus" s={15} />Add part</button>
+            <button type="button" className="dashed" disabled={receiptBusy} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 10, fontSize: 13 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part'}</button>
             <span style={{ fontSize: 12, color: 'var(--mut)' }}>Click a part to edit it. The estimate is the parts total plus labour. Parts also appear in the Parts tab.</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
@@ -477,6 +497,19 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </div>
       </div>
     </Shell>
+      {receipt && <div role="dialog" aria-label="Review receipt items" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.65)', display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div style={{ background: 'var(--card)', borderRadius: 20, padding: 22, width: 'min(600px,100%)', maxHeight: '85vh', overflow: 'auto', display: 'grid', gap: 12 }}>
+          <h2>Review receipt items</h2><p style={{ fontSize: 12 }}>The original receipt is attached. Check names, quantities and unit prices before adding.</p>
+          {!receipt.length && <p>No items could be extracted. You can add parts manually.</p>}
+          {receipt.map((item, i) => <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" aria-label="Include item" checked={item.selected} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, selected: e.target.checked } : x))} />
+            <input className="field" aria-label="Item name" value={item.name} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, name: e.target.value } : x))} />
+            <input className="field" aria-label="Quantity" type="number" min="1" style={{ width: 65 }} value={item.qty} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, qty: +e.target.value } : x))} />
+            <input className="field" aria-label="Unit price" type="number" min="0" step=".01" style={{ width: 95 }} value={item.cost} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, cost: +e.target.value } : x))} />
+          </div>)}
+          <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn-p" onClick={acceptReceipt}>Add selected parts</button><button type="button" className="btn" onClick={() => setReceipt(null)}>Cancel</button></div>
+        </div>
+      </div>}
     {pm && (
       <div onClick={() => setPm(null)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
         <form role="dialog" aria-modal="true" aria-label={pm.id ? 'Edit part' : 'Add part'} onClick={e => e.stopPropagation()} onSubmit={savePm} style={{ width: 'min(440px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
