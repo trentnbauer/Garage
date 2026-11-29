@@ -1,0 +1,12 @@
+type: leaky
+name: garage/auth-bf
+description: Repeated Garage authentication failures
+filter: "evt.Meta.log_type == 'garage_auth_failed' && evt.Meta.source_ip != ''"
+groupby: evt.Meta.source_ip
+capacity: 5
+leakspeed: 1m
+blackhole: 5m
+labels:
+  service: garage
+  type: bruteforce
+  remediation: true
