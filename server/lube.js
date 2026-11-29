@@ -47,13 +47,15 @@ export async function fromApi(base0, auth, doFetch = fetch, configuredBase = pro
     try { u = new URL(String(value || '').trim()); } catch { throw new Error('Invalid LubeLogger API URL.'); }
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash)
       throw new Error('LubeLogger URL must be HTTP(S), without credentials, query or fragment.');
-    u.pathname = u.pathname.replace(/\\/+$/, '') + '/';
+    let path = u.pathname;
+    while (path.endsWith('/')) path = path.slice(0, -1);
+    u.pathname = path + '/';
     return u;
   };
   if (!configuredBase) throw new Error('Set LUBELOGGER_API_URL on the Garage server before importing over the API.');
   const baseUrl = parse(configuredBase);
   if (parse(base0).href !== baseUrl.href) throw new Error('The address must match the server-configured LubeLogger URL.');
-  const base = baseUrl.href.replace(/\\/$/, '');
+  const base = baseUrl.href.slice(0, -1);
   const basic = auth.user ? 'Basic ' + Buffer.from(`${auth.user}:${auth.pass || ''}`).toString('base64') : '';
   const headers = { 'culture-invariant': '1', ...(basic ? { authorization: basic } : { 'x-api-key': auth.key || '' }) };
   const get = async path => {
