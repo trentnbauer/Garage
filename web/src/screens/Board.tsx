@@ -74,7 +74,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
                     style={{ opacity: drag?.id === cd.id ? 0.35 : 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(TCOL[cd.type] || '#8d9099', '22'), color: TCOL[cd.type] || '#8d9099' }}>{cd.type}</span>
-                      {drive && <span title="Drivability until fixed" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(drive.color, '22'), color: drive.color }}>{cd.drive}</span>}
+                      {drive && <span title="Drivability until fixed" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(drive.color, '22'), color: drive.color }}>{drive.label || cd.drive}</span>}
                       <span style={{ flex: 1 }} />
                       {i > 0 && <button className="plain task-top" onClick={e => { e.stopPropagation(); move(cd.id, col, 0); }} title="Move to top" aria-label="Move to top" style={{ width: 24, height: 24, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="totop" s={14} /></button>}
                     </div>
