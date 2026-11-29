@@ -14,6 +14,8 @@ const card = { breakInside: 'avoid' as const, marginBottom: 12, background: 'var
 export function Details({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, u = calc.u, vid = car.id;
   const [photoMsg, setPhotoMsg] = useState(''), [docMsg, setDocMsg] = useState(''), [pw, setPw] = useState(false), [manMsg, setManMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
+  const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
   const mans = car.manuals || [];
   const addManual = async (e: ChangeEvent<HTMLInputElement>) => {
     const fl = e.target.files?.[0]; e.target.value = ''; if (!fl) return;
@@ -74,15 +76,22 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       <div style={card}>
         <span className="card-t">Photo</span>
         <div style={{ height: 200, borderRadius: 14, overflow: 'hidden', background: 'var(--card2)' }}>
-          {car.photo ? <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${car.photo}")`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+          {car.photo ? <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${car.photo}")`, backgroundSize: 'cover', backgroundPosition: `${shownFrame.x}% ${shownFrame.y}%`, transform: `scale(${shownFrame.zoom})`, transformOrigin: `${shownFrame.x}% ${shownFrame.y}%` }} />
             : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--mut)' }}>No photo yet</div>}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <label className="btn-p" style={{ cursor: 'pointer' }}><Icon n="upload" s={15} />{car.photo ? 'Replace photo' : 'Upload photo'}
-            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={pick(async f => { setPhotoMsg('Processing…'); try { const ref = await upload(f, 1200); setCar({ photo: ref.src }); setPhotoMsg(''); } catch (e) { setPhotoMsg((e as Error).message); } })} /></label>
-          {car.photo && <button className="btn" onClick={() => nav.ask({ title: 'Remove the car photo?', body: 'The photo will be removed from this car.', label: 'Remove photo', fn: () => setCar({ photo: '' }) })}>Remove</button>}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={pick(async f => { setPhotoMsg('Processing…'); try { const ref = await upload(f, 1200); setCar({ photo: ref.src, photoFrame: undefined }); setFrame(null); setPhotoMsg(''); } catch (e) { setPhotoMsg((e as Error).message); } })} /></label>
+          {car.photo && !frame && <button className="btn" onClick={() => setFrame({ ...shownFrame })}>Reposition / crop</button>}
+          {car.photo && <button className="btn" onClick={() => nav.ask({ title: 'Remove the car photo?', body: 'The photo will be removed from this car.', label: 'Remove photo', fn: () => { setCar({ photo: '', photoFrame: undefined }); setFrame(null); } })}>Remove</button>}
           <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{photoMsg}</span>
         </div>
+        {frame && <div style={{ display: 'grid', gap: 10 }}>
+          {(['x', 'y', 'zoom'] as const).map(k => <label key={k} style={{ display: 'grid', gap: 4, fontSize: 12 }}>{k === 'x' ? 'Horizontal position' : k === 'y' ? 'Vertical position' : 'Zoom'}
+            <input type="range" min={k === 'zoom' ? 1 : 0} max={k === 'zoom' ? 3 : 100} step={k === 'zoom' ? 0.05 : 1} value={frame[k]} onChange={e => setFrame({ ...frame, [k]: Number(e.target.value) })} />
+          </label>)}
+          <div style={{ display: 'flex', gap: 8 }}><button className="btn-p" onClick={() => { setCar({ photoFrame: frame }); setFrame(null); }}>Save crop</button><button className="btn" onClick={() => setFrame(null)}>Cancel</button><button className="btn" onClick={() => setFrame({ x: 50, y: 50, zoom: 1 })}>Reset</button></div>
+        </div>}
       </div>
 
       <div style={card}>
