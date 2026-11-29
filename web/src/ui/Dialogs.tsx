@@ -390,7 +390,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 6 }}>
               {(Object.keys(DRIVE) as Drive[]).map(k => { const on = (f.drive || 'N/A') === k, c = DRIVE[k].color; return (
                 <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ drive: k })} style={{ padding: '7px 10px', borderRadius: 10, border: `2px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '1a') : 'transparent', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: on ? c : 'var(--fg)' }}>{k}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{DRIVE[k].hint}</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: on ? c : 'var(--fg)' }}>{DRIVE[k].label || k}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{DRIVE[k].hint}</span>
                 </button>); })}
             </div>
           </div>
