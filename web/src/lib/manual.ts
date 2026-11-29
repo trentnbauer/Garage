@@ -50,7 +50,9 @@ export async function readPages(file: File, progress: (msg: string) => void): Pr
             if (!worker) {
               const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
               const ocr = await import(/* @vite-ignore */ url);
-              worker = await ocr.createWorker('eng', 1, {
+              const createWorker = ocr.createWorker ?? ocr.default?.createWorker;
+              if (typeof createWorker !== 'function') throw new Error('Could not initialise the OCR engine.');
+              worker = await createWorker('eng', 1, {
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
                 corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
                 langPath: 'https://tessdata.projectnaptha.com/4.0.0'
