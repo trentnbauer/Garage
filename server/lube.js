@@ -57,8 +57,10 @@ export async function fromApi(base0, auth, doFetch = fetch, configuredBase = pro
   const basic = auth.user ? 'Basic ' + Buffer.from(`${auth.user}:${auth.pass || ''}`).toString('base64') : '';
   const headers = { 'culture-invariant': '1', ...(basic ? { authorization: basic } : { 'x-api-key': auth.key || '' }) };
   const get = async path => {
+    const target = new URL('.' + path, baseUrl);
+    if (target.origin !== baseUrl.origin || !target.pathname.startsWith(baseUrl.pathname)) throw new Error('Invalid LubeLogger resource path.');
     let r;
-    try { r = await doFetch(new URL('.' + path, baseUrl).toString(), { headers, redirect: 'error' }); } catch { throw new Error(`Couldn’t reach LubeLogger at ${base}. From inside Docker, use its service name, like http://lubelogger:8080.`); }
+    try { r = await doFetch(target.toString(), { headers, redirect: 'error' }); } catch { throw new Error(`Couldn’t reach LubeLogger at ${base}. From inside Docker, use its service name, like http://lubelogger:8080.`); }
     if (r.status === 401 || r.status === 403) throw new Error('LubeLogger refused the sign-in. Check the API key, or the username and password.');
     if (r.status === 404) return null; // an older LubeLogger without that record type
     if (!r.ok) throw new Error(`LubeLogger returned an error (${r.status}) for ${path}.`);
