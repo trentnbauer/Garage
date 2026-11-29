@@ -68,7 +68,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
                     </div>
                   )}
                   {v.photo
-                    ? <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${v.photo}")`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+                    ? <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${v.photo}")`, backgroundSize: 'cover', backgroundPosition: `${v.photoFrame?.x ?? 50}% ${v.photoFrame?.y ?? 50}%`, transform: `scale(${v.photoFrame?.zoom ?? 1})`, transformOrigin: `${v.photoFrame?.x ?? 50}% ${v.photoFrame?.y ?? 50}%` }} />
                     : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(120% 90% at 50% 0%, var(--accs), transparent 70%)' }}>
                         <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 54, lineHeight: 1, letterSpacing: '-.02em', color: 'var(--acc)' }}>{(v.model || v.make || '').split(' ')[0].slice(0, 6)}</span>
                       </div>}
