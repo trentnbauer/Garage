@@ -36,7 +36,7 @@ export const pdfOf = (m: Manual) => { if (!docs.has(m.id)) docs.set(m.id, pdfjs(
 /** Extract native text first; OCR image-only pages locally in the browser. */
 export async function readPages(file: File, progress: (msg: string) => void, preserveLines = false): Promise<string[]> {
   const pages: string[] = [];
-  if (/pdf/i.test(file.type) || /\\.pdf$/i.test(file.name)) {
+  if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
     let worker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | undefined;
     try {
@@ -44,7 +44,7 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
         const pg = await doc.getPage(i);
         try {
           const tc = await pg.getTextContent();
-          let text = tc.items.map(x => ('str' in x ? x.str : '')).join(' ').replace(/\\s+/g, ' ').trim();
+          let text = tc.items.map(x => ('str' in x ? x.str + (preserveLines && x.hasEOL ? '\n' : ' ') : '')).join('').replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
           if (!text) {
             progress(`OCR page ${i} of ${doc.numPages}…`);
             if (!worker) {
@@ -66,7 +66,7 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
               const ctx = canvas.getContext('2d');
               if (!ctx) throw new Error('Could not create an OCR canvas.');
               await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-              text = (await worker!.recognize(canvas)).data.text.replace(/\\s+/g, ' ').trim();
+              text = (await worker!.recognize(canvas)).data.text.replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
             } finally { canvas.width = canvas.height = 0; }
           }
           pages.push(text);
@@ -77,7 +77,7 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
       try { if (worker) await worker.terminate(); } finally { await doc.destroy(); }
     }
   } else {
-    const t = (await file.text()).replace(/\\r/g, '');
+    const t = (await file.text()).replace(/\r/g, '');
     for (let i = 0; i < t.length; i += 3000) pages.push(t.slice(i, i + 3000));
   }
   if (!pages.some(p => p.trim())) throw new Error('No readable text found, including after OCR. Check the scan quality and try again.');
