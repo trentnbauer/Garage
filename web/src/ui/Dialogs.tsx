@@ -1,8 +1,9 @@
+import { mentions } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
 import { addMonths, type Calc, type Col, COLNAME, DRIVE, type Drive, fdate, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -479,7 +480,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <div style={{ flex: 1, minWidth: 0, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 12px 12px 12px', padding: '10px 12px' }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}><span style={{ fontWeight: 600, fontSize: 13 }}>{w.name}</span><span className="mono mut" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
                     <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Delete this note?', body: 'The note will be removed from the activity log.', label: 'Delete note', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) })} style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Delete</button></div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.text}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }}>{m.token}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
                 </div>
               </div>
             ) : (
