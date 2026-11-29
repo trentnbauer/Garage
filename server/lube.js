@@ -47,8 +47,9 @@ export async function fromApi(base0, auth, doFetch = fetch, configuredBase = pro
     try { u = new URL(String(value || '').trim()); } catch { throw new Error('Invalid LubeLogger API URL.'); }
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash)
       throw new Error('LubeLogger URL must be HTTP(S), without credentials, query or fragment.');
-    while (u.pathname.endsWith('/')) u.pathname = u.pathname.slice(0, -1);
-    u.pathname += '/';
+    let path = u.pathname;
+    while (path.endsWith('/')) path = path.slice(0, -1);
+    u.pathname = path + '/';
     return u;
   };
   if (!configuredBase) throw new Error('Set LUBELOGGER_API_URL on the Garage server before importing over the API.');
