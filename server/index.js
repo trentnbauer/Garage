@@ -1,3 +1,4 @@
+import { crowdsec } from './crowdsec.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
 //   GET  /api/state          the garage (PINs left out) and who this browser is signed in as
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
@@ -526,8 +527,19 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
+  const security = crowdsec(env);
   return createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
+    const ip = security.ipOf(req);
+    if (await security.banned(ip)) return send(res, 403, { error: 'Access denied.' });
+    res.once('finish', () => {
+      const status = res.statusCode;
+      const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
+      if (authRoute && [400, 401, 403, 404, 429].includes(status)) security.event(ip, 'garage_auth_failed');
+      else if (status === 429) security.event(ip, 'garage_rate_limited');
+      else if (status === 401 || status === 403) security.event(ip, 'garage_access_denied');
+      else if (status === 404) security.event(ip, 'garage_not_found');
+    });
     try { if (path.startsWith('/api/')) await api(req, res, path); else await file(req, res, path); }
     catch (e) { if (!res.headersSent) send(res, e.code === 413 || e.code === 400 ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
   });
