@@ -9,7 +9,8 @@ import { OAuthCard, oauthProblem } from './AdminOAuth.tsx';
 import { Field } from './AdminMail.tsx';
 import { Back, Seg, Toggle } from './Settings.tsx';
 
-type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'log' | 'env';
+import { AdminData } from './AdminData.tsx';
+type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'log' | 'env' | 'data';
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 14 };
 const Row = ({ label, hint, children }: { label: string; hint: string; children: ReactNode }) => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
@@ -31,7 +32,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
     ['access', 'Sign-in', null], ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email (SMTP)', badge(...smtpStatus(g))],
-    ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['log', 'Activity log', null], ['env', 'Export .env', null]];
+    ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
   const log = (g.log || []).filter(l => !/^(signed in|signed out)$/.test(l.text)), shown = all ? log.slice(0, 100) : log.slice(0, 12);
   const who = (id: string | null) => g.users.find(u => u.id === id) || { name: 'Someone', color: '#8d9099' };
   const carName = (id: string | null) => { const v = g.vehicles.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
@@ -121,6 +122,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
             {tab === 'ai' && <AiTab store={store} g={g} nav={nav} />}
             {tab === 'email' && <EmailTab store={store} g={g} me={me} nav={nav} />}
             {tab === 'tunnel' && <TunnelTab store={store} g={g} nav={nav} />}
+            {tab === 'data' && <AdminData store={store} me={me} calc={calc} nav={nav} />}
             {tab === 'env' && <EnvTab g={g} />}
           </div>
         </div>
