@@ -36,6 +36,19 @@ export async function receiptItems(file: File): Promise<ReceiptItem[]> {
   throw new Error('Use an email (.eml), PDF or receipt image.');
 }
 function parseLines(text: string): ReceiptItem[] {
+  if (/Autobarn/i.test(text) && /SKU Code:/i.test(text)) {
+    const lines = text.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean), items: ReceiptItem[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^(.+?)\\s+\\$([\\d,]+\\.\\d{2})$/);
+      if (!m || summary.test(m[1])) continue;
+      const next = lines.slice(i + 1, i + 5), sku = next.findIndex(x => /SKU Code:/i.test(x));
+      if (sku < 0) continue;
+      const q = next.join(' ').match(/Qty:\\s*(\\d+)/i);
+      const suffix = next.slice(0, sku).filter(x => !/Qty:/i.test(x)).join(' ');
+      items.push({ name: [m[1], suffix].filter(Boolean).join(' '), qty: Number(q?.[1] || 1), cost: Number(m[2].replace(/,/g, '')), selected: true });
+    }
+    if (items.length) return items;
+  }
   return text.split(/\\r?\\n/).flatMap(line => {
     const m = line.trim().match(/^(.+?)\\s+\\$?([\\d,]+\\.\\d{2})\\s*$/);
     if (!m || summary.test(m[1])) return [];
