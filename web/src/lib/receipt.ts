@@ -25,7 +25,7 @@ export async function receiptItems(file: File): Promise<ReceiptItem[]> {
   }
   if (/\\.pdf$/i.test(file.name)) {
     const { readPages } = await import('./manual');
-    return parseLines((await readPages(file, () => {})).join('\\n'));
+    return parseLines((await readPages(file, () => {}, true)).join('\\n'));
   }
   if (file.type.startsWith('image/')) {
     const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
