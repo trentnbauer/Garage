@@ -43,7 +43,7 @@ export async function askAI(cfg, key, prompt, deps = {}) {
   let r, j;
   try {
     r = cfg.provider === 'ollama'
-      ? await doFetch(base + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: false, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] }) })
+      ? await doFetch(base + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ model, stream: false, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] }) })
       : await doFetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] }) });
     j = await r.json();
   } catch { throw new Error(`Couldn’t reach ${pv.label} at ${base}. Check the address.`); }
