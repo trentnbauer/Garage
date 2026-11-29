@@ -34,7 +34,7 @@ const docs = new Map<string, Promise<import('pdfjs-dist').PDFDocumentProxy>>();
 export const pdfOf = (m: Manual) => { if (!docs.has(m.id)) docs.set(m.id, pdfjs().then(lib => lib.getDocument({ url: m.src, withCredentials: true }).promise)); return docs.get(m.id)!; };
 
 /** Extract native text first; OCR image-only pages locally in the browser. */
-export async function readPages(file: File, progress: (msg: string) => void): Promise<string[]> {
+export async function readPages(file: File, progress: (msg: string) => void, preserveLines = false): Promise<string[]> {
   const pages: string[] = [];
   if (/pdf/i.test(file.type) || /\\.pdf$/i.test(file.name)) {
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
