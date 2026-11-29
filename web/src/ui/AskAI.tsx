@@ -21,7 +21,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     const q = (q0 ?? prompt).trim(); if (!q || busy) return;
     const before = thread;
     setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr('');
-    const ex = cfg.shareManual ? await excerpts(v, form.title).catch(() => []) : [];
+    const ex = cfg.shareManual ? await excerpts(v, [form.title, form.note, ...form.activity.filter(a => a.kind === 'note').slice(-8).map(a => a.text)].filter(Boolean).join(' ')).catch(() => []) : [];
     const r = await store.ai(aiPrompt(ctx, before, q, ex));
     setBusy(false);
     if (r.error) setErr(r.error); else setThread(t => [...t, { role: 'ai', text: (r.text || '').replace(/\*\*/g, '').trim(), refs: refsLine(ex) }]);
