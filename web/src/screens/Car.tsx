@@ -119,7 +119,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px', borderRadius: 16, background: DRIVE[lim.drive!].color, color: '#140f05', flexWrap: 'wrap' }}>
               <Icon n="alert" s={22} w={2.2} style={{ flex: 'none' }} />
               <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}>{lim.drive} only</div>
+                <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}>{DRIVE[lim.drive!].label || lim.drive} only</div>
                 <div style={{ fontSize: 13, opacity: 0.8 }}>Until “{lim.title}” is fixed{limN > 1 ? ` · ${limN - 1} more task${limN > 2 ? 's' : ''} also limit driving` : ''}</div>
               </div>
               <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = (['backlog', 'parts', 'progress'] as const).find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'rgba(0,0,0,.82)', color: '#fff', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>View task<Icon n="arrow" s={14} /></button>
