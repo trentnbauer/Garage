@@ -1,4 +1,4 @@
-*More AI slop*
+<p align="center"><img width="150" src="web/public/garage-icon.svg" alt="description" /></p>
 
 # Garage
 
@@ -13,3 +13,7 @@ A home for everything about your cars, from daily drivers to long-term projects.
 - Get optional AI help with repairs and projects.
 
 [Explore the documentation](docs/wiki/Home.md)
+
+
+
+*This was written by Claude and ChatGPT*
