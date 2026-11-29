@@ -85,8 +85,8 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
           <label style={lab}><span className="label">Provider</span>
             <select className="field" style={{ padding: '0 10px' }} value={a.provider} onChange={e => put({ provider: e.target.value as AiCfg['provider'], model: '', baseUrl: '' })}>{Object.entries(AI_PROV).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</select>
             <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pv.hint}</span></label>
-          {pv.key && <Secret label="API key" saved={a.hasKey} ph="Paste the API key" keep="Kept on this server only, never shown again, and left out of backups." onSave={v => put({ apiKey: v.trim() })}
-            onRemove={() => nav.ask({ title: 'Remove the API key?', body: 'AI help stops working until you add a key again.', label: 'Remove key', fn: () => { put({ apiKey: null }); } })} />}
+          {(pv.key || a.provider === 'ollama') && <Secret label="API key" saved={a.hasKey} ph={a.provider === 'ollama' ? 'Optional API key' : 'Paste the API key'} keep="Kept on this server only, never shown again, and left out of backups." onSave={v => put({ apiKey: v.trim() })}
+            onRemove={() => nav.ask({ title: 'Remove the API key?', body: 'Requests will no longer use the saved key.', label: 'Remove key', fn: () => { put({ apiKey: null }); } })} />}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 }}>
             <label style={lab}><span className="label">Model</span><Field value={a.model} placeholder={'Default: ' + pv.model} style={mono} onSave={v => put({ model: v.trim() })} /></label>
             {pv.base && <label style={lab}><span className="label">Base URL</span><Field value={a.baseUrl} placeholder={pv.basePh} style={mono} onSave={v => put({ baseUrl: v.trim() })} /></label>}

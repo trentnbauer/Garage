@@ -15,6 +15,12 @@ export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; ask:
 export function App() {
   const store = useStore();
   const [ui, setUi] = usePersisted<Ui>('garage-ui', { view: 'home', activeId: 'v1', sec: 'overview' });
+  useEffect(() => {
+    window.history.replaceState({ ...window.history.state, garageUi: ui }, '');
+    const pop = (e: PopStateEvent) => { if (e.state?.garageUi) setUi(e.state.garageUi as Ui); };
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, []);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 760);
   const [toast, setToast] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -30,7 +36,7 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, go: p => setUi(u => ({ ...u, ...p })), soon: () => setToast('That part of Garage isn’t built yet.'), ask: setAsk, open: setDlg, view: setPhoto };
+  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, ''); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), ask: setAsk, open: setDlg, view: setPhoto };
   const calc = new Calc(g);
   // Two-factor required but not set up: Settings until it is.
   const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));

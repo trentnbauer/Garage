@@ -1,11 +1,9 @@
-import { type ChangeEvent, type FormEvent, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { buildIcs, type Calc, download, fdate, type Garage, has2fa, type Settings as S, today, type User } from '../lib/model.ts';
+import { buildIcs, type Calc, download, fdate, has2fa, type Settings as S, type User } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
-import { seed } from '../lib/seed.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Migrate } from '../ui/Migrate.tsx';
 
 const ACC: [string, string][] = [['Graphite', ''], ['Blue', '#5b84ff'], ['Teal', '#4fc3d9'], ['Green', '#3fcf8e'], ['Amber', '#e8b04b'], ['Orange', '#e8935b'], ['Red', '#f2685f'], ['Violet', '#b48cff']];
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 16 };
@@ -24,10 +22,9 @@ export const Back = ({ nav }: { nav: Nav }) => <button className="btn" onClick={
 
 export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean; nag: boolean }) {
   const g = calc.g, set = g.settings, a = g.auth;
-  const [name, setName] = useState(me.name), [mig, setMig] = useState(false);
+  const [name, setName] = useState(me.name);
   const [pin, setPin] = useState(''), [pinMsg, setPinMsg] = useState<{ t: string; ok: boolean } | null>(null);
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [tfaMsg, setTfaMsg] = useState<{ t: string; ok: boolean } | null>(null), [copied, setCopied] = useState(false);
-  const [dataMsg, setDataMsg] = useState(''), [resetTxt, setResetTxt] = useState('');
   const setS = (p: Partial<S>) => store.update(g2 => ({ ...g2, settings: { ...g2.settings, ...p } }));
   const required = a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && me.role === 'admin');
   const needPin = me.role === 'admin' || a.signins, has2 = has2fa(me, a), pks = me.passkeys || [];
@@ -45,20 +42,6 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
   const totpVerify = async (e: FormEvent) => { e.preventDefault(); const r = await store.api('POST', '/api/totp/verify', { code }); if (r.ok) { setSetup(null); setTfaMsg({ t: 'Authenticator app is on.', ok: true }); } else { setTfaMsg({ t: r.json.error || '', ok: false }); setCode(''); } };
   const totpOff = () => nav.ask({ title: 'Turn off the authenticator app?', body: 'You won’t be asked for a code when you sign in.', label: 'Turn off', fn: async () => { const r = await store.api('DELETE', '/api/totp'); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
 
-  const backup = () => { const { vehicles, records, reminders, parts, boards, notes, settings, shelf } = g; download(`garage-backup-${today()}.json`, JSON.stringify({ app: 'garage', version: 3, vehicles, records, reminders, parts, boards, notes, settings, shelf }, null, 2), 'application/json'); setDataMsg('Backup downloaded.'); };
-  const importBackup = async (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-    let d: Partial<Garage>;
-    try { d = JSON.parse(await f.text()); if (!Array.isArray(d.vehicles)) throw new Error(); } catch { setDataMsg('That file is not a Garage backup.'); return; }
-    nav.ask({ title: 'Replace everything with this backup?', body: `Your cars, history, reminders, parts, tasks and notes will be replaced with the ${d.vehicles!.length} car${d.vehicles!.length === 1 ? '' : 's'} in “${f.name}”. People and sign-in settings stay.`, label: 'Import backup',
-      fn: () => { store.update(g2 => ({ ...g2, vehicles: d.vehicles!, records: d.records || [], reminders: d.reminders || [], parts: d.parts || [], boards: d.boards || {}, notes: d.notes || {}, shelf: d.shelf || [], settings: { ...g2.settings, ...(d.settings || {}) } })); setDataMsg(`Imported ${d.vehicles!.length} vehicles.`); } });
-  };
-  const reset = (e: FormEvent) => {
-    e.preventDefault(); if (resetTxt.trim() !== 'RESET') return;
-    const s0 = seed(me.id);
-    store.update(g2 => ({ ...g2, vehicles: s0.vehicles, records: s0.records, reminders: s0.reminders, parts: s0.parts, boards: s0.boards, notes: s0.notes, shelf: s0.shelf }));
-    setResetTxt(''); setDataMsg('Reset to sample data.'); nav.go({ activeId: 'v1' });
-  };
   const curAcc = set.accent || '', custom = !!curAcc && !ACC.some(x => x[1] === curAcc);
   const rows = [
     { label: 'Full width', hint: 'Use the whole screen. Off caps pages at a comfortable width on large and ultrawide monitors.', on: !!set.fullWidth, flip: () => setS({ fullWidth: !set.fullWidth }) },
@@ -172,31 +155,12 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
             {rows.map(t => <div key={t.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><div><div style={{ fontSize: 14 }}>{t.label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{t.hint}</div></div><Toggle on={t.on} label={t.label} onClick={t.flip} /></div>)}
           </div>
 
-          <div style={{ ...card, gridColumn: '1/-1', gap: 14 }}>
-            <span className="card-t">Data</span>
-            <span style={{ fontSize: 13, color: 'var(--mut)' }}>Everything is saved on your Garage server, so it's the same on every device you sign in from. Export a backup any time, or bring data across from another app.</span>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn-p" onClick={backup}><Icon n="download" s={15} />Export backup</button>
-              <label className="btn" style={{ cursor: 'pointer', padding: '0 16px' }}><Icon n="upload" s={15} />Import backup<input type="file" accept="application/json,.json" onChange={importBackup} style={{ display: 'none' }} /></label>
-              <button className="btn" style={{ padding: '0 16px' }} onClick={() => setMig(true)}><Icon n="swap" s={15} />Migrate from another app</button>
-            </div>
-            {dataMsg && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>{dataMsg}</span>}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+          <div style={card}><span className="card-t">Calendar feed</span>            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
               <div><div style={{ fontSize: 14 }}>Calendar feed</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.</div></div>
               <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}>Download .ics</button>
-            </div>
-          </div>
-
-          <div style={{ ...card, gridColumn: '1/-1', gap: 12, border: '1px solid rgba(242,104,95,.3)' }}>
-            <div><div className="card-t" style={{ color: 'var(--down)' }}>Danger zone</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>Reset replaces every car, entry, reminder, part, task and note with the sample garage. Export a backup first — this can't be undone.</div></div>
-            <form onSubmit={reset} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <input aria-label="Type RESET to confirm" placeholder="Type RESET to confirm" value={resetTxt} onChange={e => setResetTxt(e.target.value)} style={{ height: 40, width: 220, maxWidth: '100%', borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
-              {(() => { const ok = resetTxt.trim() === 'RESET'; return <button type="submit" className="plain" aria-disabled={!ok} style={{ cursor: ok ? 'pointer' : 'not-allowed', height: 36, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: ok ? 'var(--down)' : 'var(--card2)', color: ok ? '#140f05' : 'var(--mut)' }}>Reset to sample data</button>; })()}
-            </form>
-          </div>
+            </div></div>
         </div>
       </div>
-      {mig && <Migrate calc={calc} store={store} me={me} onClose={() => setMig(false)} />}
     </div>
   );
 }
