@@ -1,7 +1,9 @@
+import { mentions } from '../lib/mentions';
+import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
 import { addMonths, type Calc, type Col, COLNAME, DRIVE, type Drive, fdate, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -291,7 +293,7 @@ function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { ki
       {r.notes && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Notes</span><div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.notes}</div></div>}
       {!!r.files?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Attachments" count={String(r.files.length)} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
+        <div onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={e => { e.preventDefault(); void addPhotos([...e.dataTransfer.files]); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
           {r.files.map(file => /^image\//i.test(file.type) ? (
             <button key={file.id} type="button" className="plain" title={file.name} aria-label={`View ${file.name}`} onClick={() => nav.view(file.src)} style={{ height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in' }}><img src={file.src} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>
           ) : (
@@ -333,12 +335,42 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   };
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
+  const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const importReceipt = async (file: File) => {
+    if (receiptBusy) return;
+    setReceiptBusy(true);
+    try {
+      const ref = await upload(file);
+      patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev('Attached receipt', me.id)] });
+      const items = await receiptItems(file);
+      setReceipt(items);
+    } catch (e) { nav.ask({ title: 'Receipt import', body: (e as Error).message, label: 'OK', fn: () => {} }); }
+    finally { setReceiptBusy(false); }
+  };
+  const acceptReceipt = () => {
+    const items = (receipt || []).filter(x => x.selected && x.name.trim() && Number.isFinite(x.cost) && x.cost >= 0 && Number.isFinite(x.qty) && x.qty >= 1);
+    store.update(g2 => ({ ...g2, parts: [...g2.parts, ...items.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.name.trim(), url: '', cost: x.cost, qty: x.qty, status: 'Ordered' as const }))] }));
+    if (items.length) addEvent(`Imported ${items.length} receipt items`);
+    setReceipt(null);
+  };
   const addPhotos = async (files: File[]) => {
-    if (!files.length) return; setPhotoBusy('Processing…');
-    const ok: NonNullable<CardForm['photos']> = [];
-    for (const fl of files) { try { const r = await upload(fl, 1400); ok.push({ id: r.id, src: r.src }); } catch (e) { setPhotoBusy(''); nav.ask({ title: 'Couldn’t add that photo', body: (e as Error).message, label: 'OK', fn: () => {} }); } }
-    setPhotoBusy('');
-    if (ok.length) patchCard({ photos: [...photos, ...ok], activity: [...f.activity, ev(ok.length === 1 ? 'Added a photo' : `Added ${ok.length} photos`, me.id)] });
+    if (!files.length || photoBusy) return;
+    setPhotoBusy('Uploading…');
+    const addedPhotos: NonNullable<CardForm['photos']> = [], addedFiles: NonNullable<CardForm['files']> = [];
+    const errors: string[] = [];
+    try {
+      for (const fl of files) {
+        try {
+          const r = await upload(fl, 1400);
+          if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(r.type)) addedPhotos.push({ id: r.id, src: r.src });
+          else addedFiles.push(r);
+        } catch (e) { errors.push(fl.name + ': ' + (e as Error).message); }
+      }
+      const n = addedPhotos.length + addedFiles.length;
+      if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, ev(n === 1 ? 'Added a photo or attachment' : `Added ${n} photos and attachments`, me.id)] });
+      if (errors.length) nav.ask({ title: 'Some files could not be added', body: errors.join('; '), label: 'OK', fn: () => {} });
+    } finally { setPhotoBusy(''); }
   };
   const addEvent = (text: string) => patchActivity([...f.activity, ev(text, me.id)]);
   const save = () => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
@@ -368,7 +400,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const sm = { height: 36 };
 
   return <>
-    <Shell title={f.id ? 'Edit task' : 'New task'} byLine={f.createdBy ? `Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : undefined} width={940} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save task' : 'Add task'}
+    <Shell title={f.id ? 'Edit task' : 'New task'} byLine={f.createdBy ? `${f.id ? '@' + f.id + ' · ' : ''}Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : undefined} width={940} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save task' : 'Add task'}
       footer={<>{f.id && f.origCol !== 'done' && <button type="button" className="btn" disabled={!f.title.trim()} onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col: 'done' }, me.id, calc.TODAY)); done(); }}>Done</button>}<Cancel onClick={close} />{g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" style={{ height: 40, padding: '0 16px', borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />Ask AI</button>}{f.id && <DelLink onClick={() => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } })}>Delete card</DelLink>}</>}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,380px),1fr))', gap: '16px 22px', alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
@@ -396,7 +428,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
           <L label="Description"><textarea className="field" value={f.note} onChange={e => up({ note: e.target.value })} style={{ height: 'auto', minHeight: 64, padding: '10px 12px', resize: 'vertical' }} /></L>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Head label="Photos" count={photos.length ? String(photos.length) : ''} />
+            <Head label="Photos and Attachments" count={photos.length + (f.files?.length || 0) ? String(photos.length + (f.files?.length || 0)) : ''} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
               {photos.map((p, i) => (
                 <div key={p.id} style={{ position: 'relative', height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)' }}>
@@ -405,9 +437,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                   <button type="button" className="plain" title="Remove photo" aria-label={`Remove photo ${i + 1}`} onClick={() => nav.ask({ title: 'Delete this photo?', body: 'The photo will be removed from the task.', label: 'Delete photo', fn: () => patchCard({ photos: photos.filter(x => x.id !== p.id) }) })} style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
                 </div>
               ))}
+              {(f.files || []).map(file => <div key={file.id} style={{ position: 'relative', minHeight: 88, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
+                <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>
+                <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => nav.ask({ title: 'Remove attachment?', body: file.name, label: 'Remove', fn: () => patchCard({ files: (f.files || []).filter(x => x.id !== file.id) }) })}><Icon n="x" s={12} /></button>
+              </div>)}
               <label className="drop" style={{ cursor: 'pointer', height: 88, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
-                <Icon n="camera" s={18} />{photoBusy || 'Add photos'}
-                <input type="file" accept="image/*" multiple onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
+                <Icon n="camera" s={18} />{photoBusy || 'Add or drop files'}
+                <input type="file" multiple disabled={!!photoBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
               </label>
             </div>
           </div>
@@ -429,7 +465,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <button type="button" className="plain" onClick={() => cycle(p.id, p.status, p.name)} title="Click to change status" style={{ height: 26, padding: '0 10px', flex: 'none', borderRadius: 999, fontSize: 11, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button>
                 <button type="button" className="plain ghost-del" onClick={() => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) }))} title="Remove" aria-label="Remove part" style={{ width: 30, height: 30, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
               </div>); })}
-            <button type="button" className="dashed" onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 10, fontSize: 13 }}><Icon n="plus" s={15} />Add part</button>
+            <button type="button" className="dashed" disabled={receiptBusy} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 10, fontSize: 13 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part'}</button>
             <span style={{ fontSize: 12, color: 'var(--mut)' }}>Click a part to edit it. The estimate is the parts total plus labour. Parts also appear in the Parts tab.</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
@@ -444,7 +480,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <div style={{ flex: 1, minWidth: 0, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 12px 12px 12px', padding: '10px 12px' }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}><span style={{ fontWeight: 600, fontSize: 13 }}>{w.name}</span><span className="mono mut" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
                     <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Delete this note?', body: 'The note will be removed from the activity log.', label: 'Delete note', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) })} style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Delete</button></div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{a.text}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }}>{m.token}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
                 </div>
               </div>
             ) : (
@@ -462,6 +498,19 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </div>
       </div>
     </Shell>
+      {receipt && <div role="dialog" aria-label="Review receipt items" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.65)', display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div style={{ background: 'var(--card)', borderRadius: 20, padding: 22, width: 'min(600px,100%)', maxHeight: '85vh', overflow: 'auto', display: 'grid', gap: 12 }}>
+          <h2>Review receipt items</h2><p style={{ fontSize: 12 }}>The original receipt is attached. Check names, quantities and unit prices before adding.</p>
+          {!receipt.length && <p>No items could be extracted. You can add parts manually.</p>}
+          {receipt.map((item, i) => <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" aria-label="Include item" checked={item.selected} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, selected: e.target.checked } : x))} />
+            <input className="field" aria-label="Item name" value={item.name} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, name: e.target.value } : x))} />
+            <input className="field" aria-label="Quantity" type="number" min="1" style={{ width: 65 }} value={item.qty} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, qty: +e.target.value } : x))} />
+            <input className="field" aria-label="Unit price" type="number" min="0" step=".01" style={{ width: 95 }} value={item.cost} onChange={e => setReceipt(receipt.map((x,j) => j === i ? { ...x, cost: +e.target.value } : x))} />
+          </div>)}
+          <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn-p" onClick={acceptReceipt}>Add selected parts</button><button type="button" className="btn" onClick={() => setReceipt(null)}>Cancel</button></div>
+        </div>
+      </div>}
     {pm && (
       <div onClick={() => setPm(null)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
         <form role="dialog" aria-modal="true" aria-label={pm.id ? 'Edit part' : 'Add part'} onClick={e => e.stopPropagation()} onSubmit={savePm} style={{ width: 'min(440px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>

@@ -1,3 +1,4 @@
+import { MentionNotifications } from './ui/MentionNotifications';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { accentTheme, Calc, has2fa, type Sec } from './lib/model.ts';
 import { useStore, usePersisted } from './lib/store.ts';
@@ -49,6 +50,7 @@ export function App() {
         : ui.view === 'admin' && meU.role === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'car' && car ? <Car store={store} me={meU} calc={calc} car={car} nav={nav} narrow={narrow} />
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
+      {meU && <MentionNotifications key={meU.id} g={g} me={meU} nav={nav} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {photo && <Lightbox src={photo} onClose={() => setPhoto('')} />}
