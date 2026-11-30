@@ -602,7 +602,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const needN = ps.filter(p => p.status === 'Needed').length;
   const repair = f.type === 'Repair';
 
-  const [labourOpen, setLabourOpen] = useState(false);
+  // Labour is now added as a part; the row only stays for tasks saved with labour so that cost can still be edited.
+  const [oldLabour] = useState(() => lb > 0);
   const dueIn = f.due ? days(calc.TODAY, f.due) : null;
   const dateRef = useRef<HTMLInputElement>(null);
   const asg = users.find(x => x.id === f.assignee);
@@ -670,13 +671,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                   <button type="button" className="plain" onClick={() => cycle(p.id, p.status, p.name)} title="Click to change status" style={{ height: 28, minWidth: 84, padding: '0 12px', flex: 'none', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button>
                   <button type="button" className="plain ghost-del" onClick={() => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) }))} title="Remove" aria-label="Remove part" style={{ width: 26, height: 26, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
                 </div>); })}
-              {(lb > 0 || labourOpen) && <div style={row(ps.length)}>
+              {oldLabour && <div style={row(ps.length)}>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}><span style={{ fontSize: 14, fontWeight: 600 }}>Labour</span><span className="mono mut" style={{ fontSize: 11 }}>Added to the cost</span></div>
-                <input className="field" type="number" min="0" aria-label={`Labour (${calc.cur})`} placeholder="0" autoFocus={labourOpen && !lb} value={f.labour} onChange={e => up({ labour: e.target.value })} style={{ ...mono, width: 110, height: 32, textAlign: 'right', background: 'var(--card)' }} />
+                <input className="field" type="number" min="0" aria-label={`Labour (${calc.cur})`} placeholder="0" value={f.labour} onChange={e => up({ labour: e.target.value })} style={{ ...mono, width: 110, height: 32, textAlign: 'right', background: 'var(--card)' }} />
               </div>}
-              <div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} style={{ ...row(ps.length + (lb > 0 || labourOpen ? 1 : 0)), padding: '4px 14px', fontSize: 13, color: 'var(--mut)' }}>
+              <div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} style={{ ...row(ps.length + (oldLabour ? 1 : 0)), padding: '4px 14px', fontSize: 13, color: 'var(--mut)' }}>
                 <button type="button" className="plain to-fg" disabled={receiptBusy} onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part'}</button>
-                {!(lb > 0 || labourOpen) && <button type="button" className="plain to-fg" onClick={() => setLabourOpen(true)} style={{ height: 38, color: 'var(--mut)', fontSize: 14, marginLeft: 8 }}>+ Labour</button>}
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>or drop a receipt</span>
               </div>
             </div>
