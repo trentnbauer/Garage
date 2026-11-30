@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { Nav } from '../App.tsx';
 import { cardForm, remEditForm } from '../lib/actions.ts';
 import { odoForm } from '../ui/Dialogs.tsx';
-import { type Calc, COLS, days, fdate, RTYPES, TCOL, type Vehicle } from '../lib/model.ts';
+import { type Calc, COLS, days, econSeries, fdate, RTYPES, TCOL, type Vehicle } from '../lib/model.ts';
 
 const sDate = (d: string) => fdate(d).replace(/,? \d{4}$/, '');
 
@@ -48,6 +48,15 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
     { k: `Per ${u}`, v: perKm ? calc.money(st.total / drove, true) : 'Add odometer at purchase', fg: perKm ? 'var(--fg)' : 'var(--mut)' },
     { k: 'Estimated value', v: val != null ? calc.money(val) : 'Not set', fg: val != null ? 'var(--fg)' : 'var(--mut)' },
   ];
+  // Fuel economy per fill-up (distance per volume, so higher is better in both units), as on the Fuel screen.
+  const fuelN = st.recs.filter(r => r.type === 'Fuel').length;
+  const econ = econSeries(st.recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo || a.date.localeCompare(b.date))).rows.map(x => x.e).filter((e): e is number => !!e);
+  const eu = u === 'km' ? 'L/100km' : 'mpg', econTxt = (e: number) => (u === 'km' ? 100 / e : e).toFixed(1);
+  const fuelRows = econ.length ? [
+    { k: `Best ${eu}`, v: econTxt(Math.max(...econ)), fg: 'var(--up)' },
+    { k: `Worst ${eu}`, v: econTxt(Math.min(...econ)), fg: 'var(--down)' },
+    { k: 'Fill-ups', v: String(fuelN), fg: 'var(--fg)' },
+  ] : [];
 
   // Build progress
   const total = st.open + st.doneN, pct = total ? st.doneN / total : 0;
@@ -165,6 +174,19 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
             </div>
           ))}
         </div>
+
+        {fuelN > 0 && <div className="card" style={{ gap: 12 }}>
+          <div className="card-h"><span className="card-t">Fuel economy</span><button className="link" onClick={() => nav.go({ sec: 'fuel' })}>Fuel</button></div>
+          {econ.length && st.econ ? <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 26 }}>{econTxt(st.econ)} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--mut)' }}>{eu}</span></span>
+              <span style={{ fontSize: 12, color: 'var(--mut)' }}>Average over {econ.length} full tank{econ.length > 1 ? 's' : ''}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
+              {fuelRows.map(t => <div key={t.k} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', fontSize: 13 }}><span className="mut">{t.k}</span><span className="mono" style={{ color: t.fg }}>{t.v}</span></div>)}
+            </div>
+          </> : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Log two full fill-ups to see economy.</span>}
+        </div>}
       </div>
     </>
   );
