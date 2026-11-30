@@ -11,7 +11,6 @@ const TYPES = ['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'In
 type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
 const F0: Filter = { q: '', prio: [], types: [], who: [], limits: false, parts: 'any', target: false };
 const tog = (l: string[], x: string) => (l.includes(x) ? l.filter(y => y !== x) : [...l, x]);
-const divider = <span style={{ width: 1, height: 20, background: 'var(--line2)', margin: '0 4px', flex: 'none' }} />;
 const chip = (on: boolean, color?: string) => ({ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${on ? color || 'var(--acc)' : 'var(--line2)'}`, background: on ? (color ? tint(color, '22') : 'var(--accs)') : 'transparent', color: on ? color || 'var(--fg)' : 'var(--mut)' });
 const av = (u: { name: string; color: string }, s: number) => <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: s < 24 ? 10 : 11, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span>;
 
@@ -62,7 +61,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   };
 
   const open = [...board.backlog, ...board.parts, ...board.progress];
-  const total = open.length + board.done.length, shownN = COLS.reduce((a, [k]) => a + board[k].filter(match).length, 0);
+  const total = open.length + board.done.length;
   const remaining = calc.money(open.reduce((a, x) => a + (+x.est || 0), 0)), remShown = calc.money(open.filter(match).reduce((a, x) => a + (+x.est || 0), 0));
   const typeCol = (t: string) => TCOL[t] || '#c8c8c8';
   const search = (w: number | string, h: number, ph: string, r: number) => (
@@ -77,30 +76,35 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
     ...(fl.limits ? [['lim', 'Limits driving', () => setF({ limits: false }), '#e8b04b'] as [string, ReactNode, () => void, string]] : []),
     ...(fl.parts !== 'any' ? [['parts', 'Parts: ' + (fl.parts === 'ready' ? 'Ready' : 'Needed'), () => setF({ parts: 'any' })] as [string, ReactNode, () => void]] : []),
     ...(fl.target ? [['tgt', 'Target date', () => setF({ target: false })] as [string, ReactNode, () => void]] : []),
-    ...(fl.q ? [['q', `“${fl.q}”`, () => setF({ q: '' })] as [string, ReactNode, () => void]] : []),
   ];
   const colsShown = COLS.filter(([k]) => set.showDoneCol !== false || k !== 'done');
-  const gridCols = colsShown.map(([k]) => (vis(k).length || board[k].length || (drag && drop && drop.col === k) ? 'minmax(240px,1fr)' : 'minmax(170px,.55fr)')).join(' ');
+  const gridCols = colsShown.map(([k]) => (k === 'done' ? 'minmax(200px,.75fr)' : vis(k).length || board[k].length || (drag && drop && drop.col === k) ? 'minmax(240px,1fr)' : 'minmax(170px,.55fr)')).join(' ');
   const line = <div style={{ height: 3, margin: '-5.5px 4px', borderRadius: 2, background: 'var(--acc)' }} />;
 
   return <>
     <div ref={wrap} style={{ display: 'contents' }} />
-    {compact ? (
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
-        <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 34, padding: '0 14px', borderRadius: 999, border: `1px solid ${on || panel ? 'var(--acc)' : 'var(--line2)'}`, background: on || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)' }}>
-          <Icon n="filter" s={14} />Filter{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
-        </button>
-        {pills.map(([k, label, rm, col]) => (
-          <span key={k} style={{ height: 30, padding: '0 6px 0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: col ? tint(col, '22') : 'var(--accs)', color: col || 'var(--fg)' }}>
-            {label}<button type="button" className="plain" onClick={rm} aria-label="Remove filter" style={{ width: 20, height: 20, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: col ? undefined : 'var(--mut)' }}><Icon n="x" s={12} w={2.4} /></button>
-          </span>
-        ))}
-        {on && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
-        <span style={{ marginLeft: 'auto' }}>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{on ? remShown : remaining}</b>{on ? <> of {remaining} · showing <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{shownN} of {total}</b></> : <> · Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {total}</b></>}</span>
+    {/* One toolbar at every width: search, a Filter button for the rest, and removable pills for what's on. */}
+    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
+      {search(compact ? '100%' : 260, 36, 'Search tasks and notes', 999)}
+      <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${pills.length || panel ? 'var(--acc)' : 'var(--line2)'}`, background: pills.length || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)' }}>
+        <Icon n="filter" s={14} />Filter{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
+      </button>
+      {pills.map(([k, label, rm, col]) => (
+        <span key={k} style={{ height: 30, padding: '0 6px 0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: col ? tint(col, '22') : 'var(--accs)', color: col || 'var(--fg)' }}>
+          {label}<button type="button" className="plain" onClick={rm} aria-label="Remove filter" style={{ width: 20, height: 20, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: col ? undefined : 'var(--mut)' }}><Icon n="x" s={12} w={2.4} /></button>
+        </span>
+      ))}
+      {pills.length > 1 && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b></span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b>
+          <span aria-hidden="true" style={{ width: 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
+        <span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done column<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
+      </span>
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />
           <div style={{ position: 'absolute', left: 0, top: 42, zIndex: 41, width: 'min(380px, 100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 14, padding: 14, boxShadow: '0 16px 40px rgba(0,0,0,.5)', display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--fg)' }}>
-            {search('100%', 36, 'Search titles and notes', 10)}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Type</span>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{TYPES.map(t => <button key={t} type="button" className="plain" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={{ ...chip(fl.types.includes(t), typeCol(t)), height: 28, padding: '0 10px' }}>{t}</button>)}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Priority</span>
@@ -119,28 +123,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
             ))}
           </div>
         </>}
-      </div>
-    ) : <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
-        <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{remaining}</b></span>
-        <span>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {total}</b></span>
-        <span style={{ marginLeft: 'auto' }}>Drag between columns · drop on a header to send to the top · moving to Done adds it to service history</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Show Done<Toggle on={g.settings.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        {search(200, 34, 'Search tasks', 999)}
-        {divider}<span className="label">Priority</span>
-        {['High', 'Medium', 'Low'].map(x => <button key={x} type="button" className="plain to-fg" aria-pressed={fl.prio.includes(x)} onClick={() => setF({ prio: tog(fl.prio, x) })} style={chip(fl.prio.includes(x))}><span style={{ width: 6, height: 6, borderRadius: '50%', background: PRIO[x] }} />{x}</button>)}
-        {divider}<span className="label">Type</span>
-        {TYPES.map(t => <button key={t} type="button" className="plain to-fg" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={chip(fl.types.includes(t), typeCol(t))}>{t}</button>)}
-        {divider}
-        {people.map(u => { const sel = fl.who.includes(u.id); return <button key={u.id} type="button" className="plain dim" title={u.name} aria-label={'Assigned to ' + u.name} aria-pressed={sel} onClick={() => setF({ who: tog(fl.who, u.id) })} style={{ borderRadius: '50%', opacity: sel ? 1 : 0.45, boxShadow: sel ? '0 0 0 2px var(--frame), 0 0 0 4px var(--fg)' : 'none' }}>{av(u, 26)}</button>; })}
-        <button type="button" className="plain to-fg" aria-pressed={fl.limits} onClick={() => setF({ limits: !fl.limits })} style={{ ...chip(fl.limits, '#e8b04b'), marginLeft: 4 }}><Icon n="alert" s={13} w={2.2} />Limits driving</button>
-        <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Showing {shownN} of {total}</span>
-        {on && <button type="button" className="link" onClick={() => setF(F0)}>Clear</button>}
-      </div>
-    </>}
-    <div style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: gridCols, gap: 12, overflowX: 'auto', maxWidth: '100%', paddingBottom: 6, alignItems: 'stretch' }}>
+    </div>
+    <div title="Drag cards between columns · drop on a header to send to the top · moving to Done adds it to service history" style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: gridCols, gap: 12, overflowX: 'auto', maxWidth: '100%', paddingBottom: 6, alignItems: 'stretch' }}>
       {colsShown.map(([col, label, dot]) => {
         const list = vis(col), hiddenN = col === 'done' ? board.done.filter(isOld).length : 0;
         return (
@@ -155,7 +139,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
             <div style={{ padding: '4px 10px 12px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
               {list.map((cd, i) => {
                 const ps = pBy[cd.id] || [], rd = ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length, all = ps.length > 0 && rd === ps.length;
-                const notes = (cd.activity || []).filter(a => a.kind === 'note').length, drive = cd.drive && cd.drive !== 'N/A' && col !== 'done' ? DRIVE[cd.drive] : null;
+                const drive = cd.drive && cd.drive !== 'N/A' && col !== 'done' ? DRIVE[cd.drive] : null;
                 const by = g.users.find(u => u.id === cd.assignee);
                 return <div key={cd.id} style={{ display: 'contents' }}>
                   {showAt(col, i) && line}
@@ -164,24 +148,22 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
                     onDragEnd={() => { setDrag(null); setDrop(null); }}
                     onDragOver={e => { if (!drag) return; const r = e.currentTarget.getBoundingClientRect(); over(col, e.clientY < r.top + r.height / 2 ? i : i + 1)(e); }}
                     style={{ opacity: drag?.id === cd.id ? 0.35 : 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(TCOL[cd.type] || '#8d9099', '22'), color: TCOL[cd.type] || '#8d9099' }}>{cd.type}</span>
-                      {drive && <span title="Drivability until fixed" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(drive.color, '22'), color: drive.color }}>{drive.label || cd.drive}</span>}
-                      <span style={{ flex: 1 }} />
-                      {i > 0 && <button className="plain task-top" onClick={e => { e.stopPropagation(); move(cd.id, col, 0); }} title="Move to top" aria-label="Move to top" style={{ width: 24, height: 24, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="totop" s={14} /></button>}
+                    {/* Title and assignee, then one meta row. Notes stay in the task until it's opened. */}
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14, lineHeight: 1.35, textDecoration: col === 'done' ? 'line-through' : 'none', color: col === 'done' ? 'var(--mut)' : 'var(--fg)' }}>{cd.title}</div>
+                      {i > 0 && <button className="plain task-top" onClick={e => { e.stopPropagation(); move(cd.id, col, 0); }} title="Move to top" aria-label="Move to top" style={{ width: 22, height: 22, flex: 'none', borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="totop" s={14} /></button>}
+                      {by && <span title={'Assigned to ' + by.name} style={{ width: 20, height: 20, flex: 'none', borderRadius: '50%', background: by.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>{by.name[0].toUpperCase()}</span>}
                     </div>
-                    <div style={{ fontWeight: 500, fontSize: 14, lineHeight: 1.35, textDecoration: col === 'done' ? 'line-through' : 'none', color: col === 'done' ? 'var(--mut)' : 'var(--fg)' }}>{cd.title}</div>
-                    {cd.note && !set.compact && <div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.4 }}>{cd.note}</div>}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--mut)' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: PRIO[cd.priority] }} />{cd.priority}</span>
-                      <span className="mono">{cd.est ? calc.money(cd.est) : ''}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, flexWrap: 'wrap' }}>
+                      <span title={cd.priority + ' priority'} aria-label={cd.priority + ' priority'} style={{ width: 8, height: 8, borderRadius: 2, flex: 'none', background: PRIO[cd.priority] }} />
+                      <span style={{ padding: '2px 8px', borderRadius: 999, background: tint(TCOL[cd.type] || '#8d9099', '22'), color: TCOL[cd.type] || '#8d9099' }}>{cd.type}</span>
+                      {drive && <span title={`${drive.label || cd.drive} until fixed`} style={{ padding: '2px 8px', borderRadius: 999, background: tint(drive.color, '22'), color: drive.color, display: 'flex', alignItems: 'center', gap: 4 }}><Icon n="alert" s={11} w={2.2} />{cd.drive === 'Moving in garage' ? 'Garage' : 'Town'}</span>}
+                      <span style={{ flex: 1 }} />
+                      {ps.length > 0 && col !== 'done' && <span title={`${rd} of ${ps.length} parts in hand`} className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: all ? 'var(--up)' : 'var(--mut)' }}><Icon n="box" s={12} />{all ? 'Parts ready' : `${rd}/${ps.length}`}</span>}
                       {cd.due && col !== 'done' && <span title="Target date" className="mono" style={{ color: cd.due < T ? 'var(--down)' : 'var(--mut)' }}>{fdate(cd.due).replace(/,? \d{4}$/, '')}</span>}
-                      {!!cd.photos?.length && <span title="Photos" className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--mut)' }}><Icon n="camera" s={12} />{cd.photos.length}</span>}
-                      {notes > 0 && <span title="Updates" className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--mut)' }}><Icon n="chat" s={12} />{notes}</span>}
-                      {ps.length > 0 && <span title={`${rd} of ${ps.length} parts in hand`} className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: all ? 'var(--up)' : 'var(--mut)' }}><Icon n="box" s={12} />{all && col !== 'done' ? 'Parts ready' : `${rd}/${ps.length}`}</span>}
-                      {by && <span title={'Assigned to ' + by.name} style={{ marginLeft: 'auto', width: 20, height: 20, flex: 'none', borderRadius: '50%', background: by.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>{by.name[0].toUpperCase()}</span>}
-                      {col === 'done' && !cd.logged && <button className="plain" onClick={e => { e.stopPropagation(); nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id, { type: cd.type === 'Repair' ? 'Repair' : cd.type === 'Maintenance' ? 'Service' : 'Upgrade', title: cd.title, cost: String(cd.est || ''), fromCard: cd.id, usedParts: g.parts.filter(p => p.cardId === cd.id && !p.recId).map(p => p.id) }) }); }} style={{ marginLeft: 'auto', color: 'var(--acc)', fontWeight: 500 }}>Log it</button>}
-                      {col === 'done' && cd.logged && <span style={{ marginLeft: 'auto', color: 'var(--up)' }}>In history</span>}
+                      {!!cd.est && <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>{calc.money(cd.est)}</span>}
+                      {col === 'done' && !cd.logged && <button className="plain" onClick={e => { e.stopPropagation(); nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id, { type: cd.type === 'Repair' ? 'Repair' : cd.type === 'Maintenance' ? 'Service' : 'Upgrade', title: cd.title, cost: String(cd.est || ''), fromCard: cd.id, usedParts: g.parts.filter(p => p.cardId === cd.id && !p.recId).map(p => p.id) }) }); }} style={{ color: 'var(--acc)', fontWeight: 500 }}>Log it</button>}
+                      {col === 'done' && cd.logged && <span style={{ color: 'var(--up)' }}>In history</span>}
                     </div>
                   </div>
                 </div>;

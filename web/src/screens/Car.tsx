@@ -74,11 +74,14 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
 
         <div ref={pane} className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 150px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
           <header style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: narrow ? '0 -14px' : '0 -28px', padding: narrow ? '14px 14px 12px' : '20px 28px 14px', background: full ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
+            {/* Kicker above the name; the VIN lives in Details. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+              <span className="mono" style={{ fontSize: 11, letterSpacing: '.04em', color: 'var(--mut)' }}>{kicker}</span>
               <div style={{ position: 'relative' }}>
                 <button className="plain" onClick={() => setCarMenu(!carMenu)} title="Switch car" aria-expanded={carMenu} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 28 : 40, lineHeight: 1.05 }}>{name}</span>
-                  <Icon n="chevron" s={20} style={{ opacity: 0.6 }} />
+                  <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 28 : 38, lineHeight: 1.05 }}>{name}</span>
+                  {car.plate && <span className="rego">{car.plate}</span>}
+                  <Icon n="chevron" s={18} style={{ opacity: 0.6 }} />
                 </button>
                 {carMenu && <>
                   <div className="scrim" onClick={() => setCarMenu(false)} />
@@ -93,17 +96,15 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
                   </div>
                 </>}
               </div>
-              <span className="mono" style={{ fontSize: 12, letterSpacing: '.04em', color: 'var(--mut)' }}>{kicker}</span>
-              {car.plate && <span className="rego">{car.plate}</span>}
-              {car.vin && <span title="VIN" className="mono" style={{ display: 'inline-flex', alignItems: 'center', height: 28, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 999, fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', letterSpacing: '.04em', gap: 6 }}><span>VIN</span><span style={{ color: 'var(--fg)' }}>{car.vin}</span></span>}
             </div>
             {/* One group, so the actions wrap together instead of leaving one button alone on a row. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
-            <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
-            <AccountMenu me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
             <button className="btn mono" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title="Update the odometer"><Icon n="gauge" s={15} />{Number(st.odo).toLocaleString()} {calc.u}</button>
-            {!narrow && sec !== 'fuel' && <button className="btn" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} style={{ color: '#e8b04b' }} />Add fill-up</button>}
+            {!narrow && sec !== 'fuel' && <button className="btn-fuel" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} />Fill-up</button>}
             <button className="btn-p" onClick={() => nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id) })}><Icon n="plus" w={2.2} />Log service</button>
+            <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
+            <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
+            <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
           </header>
 
