@@ -23,3 +23,9 @@ test('Fill with AI: adds new rows, fills blanks only, keeps what was typed, and 
   assert.deepEqual(before.torque[0].value, ''); // the original isn't changed
   assert.throws(() => mergeSpecs({}, 'no json here', SPEC_DEF), /format Garage could read/);
 });
+
+test("spec templates: Belts and extended Dimensions starter rows exist", async () => {
+  const { SPEC_DEF } = await import("./model.ts");
+  assert.deepEqual(SPEC_DEF.belts[5], ["Fan & alternator", "Power steering", "Air conditioning", "Timing"]);
+  assert.ok(SPEC_DEF.dims[5]?.includes("Trailer (braked)") && SPEC_DEF.brakes[5]?.includes("Rear rotors"));
+});
