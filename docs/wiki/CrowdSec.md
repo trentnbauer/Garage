@@ -5,7 +5,7 @@ Optional integration with an existing CrowdSec Security Engine.
 Set it up in **Admin settings → CrowdSec**: the LAPI URL, the bouncer key, trusted proxies, what happens when CrowdSec can't be reached, and failed sign-in logging. Changes apply straight away, and **Test connection** checks the URL and key. Or set these environment variables; each one locks its field in Admin:
 
 - CROWDSEC_LAPI_URL=http://crowdsec:8080
-- CROWDSEC_BOUNCER_KEY: generate with cscli bouncers add garage
+- BOUNCER_KEY_garage: generate with cscli bouncers add garage
 - CROWDSEC_LOG_AUTH=true
 - CROWDSEC_TRUSTED_PROXIES: comma-separated exact proxy IPs, only if using a reverse proxy
 - CROWDSEC_FAILURE_ACTION=ban: optional fail-closed mode; default is passthrough
