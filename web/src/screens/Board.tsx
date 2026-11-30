@@ -42,7 +42,9 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(c.type))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => p.status === 'Needed' || p.status === 'Ordered'))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
-  COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); });
+  // Open columns show High first; the stable sort keeps the dragged order within each priority.
+  const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
+  COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); if (k !== 'done') visIdx[k].sort((a, b) => pr(board[k][a]) - pr(board[k][b])); });
   const vis = (k: Col) => visIdx[k].map(i => board[k][i]);
 
   const fromIdx = drag ? vis(drag.col).findIndex(x => x.id === drag.id) : -1;

@@ -201,7 +201,7 @@ export function syncRego(vehicles: Vehicle[], reminders: Reminder[]) {
   return out;
 }
 
-export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string }
+export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string; every: number }
 
 export function driveLimit(board: Partial<Board>) {
   let best: Task | null = null;
@@ -277,34 +277,37 @@ export class Calc {
     if (hasOdo) pct = Math.max(pct, Math.min(1, 1 - left! / (+(r.repeatDist || 0) || 3000)));
     const rank = (overdue ? 0 : soon ? 1 : 2) as 0 | 1 | 2;
     const sortKey = Math.min(dD != null ? dD : Infinity, estD != null ? estD : hasOdo ? 1e5 : Infinity);
-    return { rank, color: STATUS_COL[rank], status: ['Overdue', 'Due soon', 'Upcoming'][rank], due, short, sortKey, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
+    // How often the job comes up, in days: the shorter of its time and distance intervals. Frequent jobs sort first when overdue.
+    const every = Math.min(+(r.repeatDays || 0) || (r.repeatMonths ? r.repeatMonths * 30.4 : Infinity), +(r.repeatDist || 0) ? +r.repeatDist! / kpd : Infinity);
+    return { rank, color: STATUS_COL[rank], status: ['Overdue', 'Due soon', 'Upcoming'][rank], due, short, sortKey, every, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
   }
 
   activeRems(v: Vehicle, odo = this.stats(v).odo) {
-    return this.g.reminders.filter(r => r.vid === v.id && !r.done).map(r => ({ r, i: this.remInfo(r, odo) })).sort((a, b) => a.i.rank - b.i.rank || a.i.sortKey - b.i.sortKey);
+    return this.g.reminders.filter(r => r.vid === v.id && !r.done).map(r => ({ r, i: this.remInfo(r, odo) })).sort((a, b) => a.i.rank - b.i.rank || (a.i.rank ? 0 : a.i.every - b.i.every) || a.i.sortKey - b.i.sortKey);
   }
 
   /** One Due list: reminders plus tasks that block driving or have a target date. */
   dueFor(vs: Vehicle[], withUpcoming: boolean) {
     const soon = +this.g.settings.soonDays || 14;
-    type Item = { kind: 'rem'; v: Vehicle; r: Reminder; i: RemInfo; rank: number; key: number }
-      | { kind: 'task'; v: Vehicle; c: Task; k: Col; blk: boolean; rank: number; key: number; color: string; status: string; due: string; short: string };
+    // grp: within the top rank, overdue jobs come before driving blockers. every: how often the job comes up, in days.
+    type Item = { kind: 'rem'; v: Vehicle; r: Reminder; i: RemInfo; rank: number; grp: number; every: number; key: number }
+      | { kind: 'task'; v: Vehicle; c: Task; k: Col; blk: boolean; rank: number; grp: number; every: number; key: number; color: string; status: string; due: string; short: string };
     const items: Item[] = [];
     vs.forEach(v => {
       const odo = this.stats(v).odo;
-      this.g.reminders.filter(r => r.vid === v.id && !r.done).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, key: i.sortKey }); });
+      this.g.reminders.filter(r => r.vid === v.id && !r.done).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, grp: 0, every: i.rank ? 0 : i.every, key: i.sortKey }); });
       const b = this.g.boards[v.id] || ({} as Board);
       (['backlog', 'parts', 'progress'] as Col[]).forEach(k => (b[k] || []).forEach(c => {
         const d = c.drive ? DRIVE[c.drive] : null, blk = !!(d && d.rank > 0), dd = c.due ? days(this.TODAY, c.due) : null;
         const rank = blk || (dd != null && dd < 0) ? 0 : dd != null && dd <= soon ? 1 : dd != null ? 2 : null;
         if (rank == null || (!withUpcoming && rank === 2)) return;
-        items.push({ kind: 'task', v, c, k, blk, rank, key: blk ? -1e6 - d!.rank : dd!, color: blk ? d!.color : STATUS_COL[rank],
+        items.push({ kind: 'task', v, c, k, blk, rank, grp: rank === 0 && !(dd != null && dd < 0) ? 1 : 0, every: rank ? 0 : Infinity, key: blk ? -1e6 - d!.rank : dd!, color: blk ? d!.color : STATUS_COL[rank],
           status: blk ? c.drive! : dd! < 0 ? 'Overdue' : rank === 1 ? 'Due soon' : 'Planned',
           due: blk ? `Blocker · ${d!.hint.toLowerCase()} until fixed · ${COLNAME[k]}` : `Task · target ${fdate(c.due)}${dd! < 0 ? ' · ' + -dd! + 'd late' : dd === 0 ? ' · today' : ' · in ' + dd + 'd'} · ${COLNAME[k]}`,
           short: blk ? c.drive + ' until fixed' : dd! < 0 ? -dd! + ' days late' : dd === 0 ? 'today' : 'in ' + dd + ' days' });
       }));
     });
-    return items.sort((a, b) => a.rank - b.rank || a.key - b.key);
+    return items.sort((a, b) => a.rank - b.rank || a.grp - b.grp || (a.every === b.every ? 0 : a.every - b.every) || a.key - b.key);
   }
 }
 
@@ -412,10 +415,10 @@ export function download(name: string, text: string, type = 'text/csv') {
 // ---------- specs ----------
 // key → [title, hint, columns [field, label, placeholder, flex], always shown, noun for "+ Add", starter rows]
 export const SPEC_DEF: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]> = {
-  torque: ['Torque specs', 'Fasteners you undo often', [['item', 'Fastener', 'Wheel nuts', 2], ['value', 'Torque', 'e.g. 65–80 ft-lb', 1]], true, 'torque spec'],
   fluids: ['Fluids & capacities', 'Type and fill amount', [['system', 'System', 'Engine oil', 1.3], ['type', 'Type', 'e.g. 5W-30', 1.2], ['capacity', 'Capacity', 'e.g. 3.8 L', 0.9]], true, 'fluid', ['Fuel tank']],
-  tyres: ['Tyres', 'Sizes and cold pressures', [['pos', 'Position', 'Front', 0.9], ['size', 'Size', 'e.g. 195/50R15', 1.3], ['pressure', 'Pressure', 'e.g. 28 psi', 1]], true, 'tyre'],
   parts: ['Filters & bulbs', 'Part numbers you re-buy', [['item', 'Item', 'Oil filter', 1.3], ['partNo', 'Part number', 'e.g. Wix 51358', 1.3]], true, 'part number'],
+  tyres: ['Tyres', 'Sizes and cold pressures', [['pos', 'Position', 'Front', 0.9], ['size', 'Size', 'e.g. 195/50R15', 1.3], ['pressure', 'Pressure', 'e.g. 28 psi', 1]], true, 'tyre'],
+  torque: ['Torque specs', 'Fasteners you undo often', [['item', 'Fastener', 'Wheel nuts', 2], ['value', 'Torque', 'e.g. 65–80 ft-lb', 1]], true, 'torque spec'],
   tune: ['Engine tune', 'Ignition, idle and valve settings', [['item', 'Setting', 'Spark plug gap', 1.4], ['value', 'Value', 'e.g. 1.0–1.1 mm', 1.2]], false, 'setting', ['Spark plug gap', 'Ignition timing', 'Idle speed', 'Valve clearance']],
   alignment: ['Alignment & suspension', 'Wheel alignment and ride height', [['item', 'Setting', 'Camber', 1.1], ['front', 'Front', 'e.g. -1.0°', 1], ['rear', 'Rear', 'e.g. -1.5°', 1]], false, 'setting', ['Camber', 'Caster', 'Toe', 'Ride height']],
   brakes: ['Brakes', 'Pads, rotors and minimum thickness', [['item', 'Part', 'Front pads', 1.2], ['spec', 'Spec', 'e.g. EBC Yellowstuff DP4', 1.4], ['min', 'Min. thickness', 'e.g. 18 mm', 0.9]], false, 'brake spec'],

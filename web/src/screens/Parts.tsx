@@ -9,11 +9,16 @@ export const partForm = (p?: Part) => ({ id: p?.id, name: p?.name || '', partNo:
 export function Parts({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
   const [pf, setPf] = useState<'All' | Part['status']>('All');
-  const vParts = g.parts.filter(p => p.vid === car.id);
+  // Older LubeLogger imports added a finished plan's parts twice: on the done task and on its service record. Show the record's copy only.
+  const onRec = new Set(g.parts.filter(p => p.vid === car.id && p.recId).map(p => p.name.trim().toLowerCase()));
+  const doneIds = new Set(board.done.map(c => c.id));
+  const vParts = g.parts.filter(p => p.vid === car.id && !(p.src?.startsWith('lubelogger:') && !p.recId && p.cardId && doneIds.has(p.cardId) && onRec.has(p.name.trim().toLowerCase())));
   const sum = (l: Part[]) => calc.money(l.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0), true);
   const where: Record<string, { c: (typeof board.backlog)[0]; k: Col; i: number }> = {};
   (Object.keys(board) as Col[]).forEach(k => board[k].forEach((c, i) => { where[c.id] = { c, k, i }; }));
-  const rows = vParts.filter(p => pf === 'All' || p.status === pf).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status));
+  // By status; within it, parts for an open task first, then spares with no task, then ones already in service history.
+  const grp = (p: Part) => (p.cardId && where[p.cardId] && where[p.cardId].k !== 'done' ? 0 : !p.cardId && !p.recId ? 1 : 2);
+  const rows = vParts.filter(p => pf === 'All' || p.status === pf).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status) || grp(x) - grp(y));
   const shelf = g.shelf.reduce((a, p) => a + (+p.qty || 1), 0);
   const cols = 'minmax(0,1.3fr) minmax(0,1fr) 44px 96px 104px 44px';
 

@@ -91,7 +91,8 @@ export function lubePlan(dump: Dump, o: PlanOpts): Plan {
     const pr = String(r.Progress || 'Backlog'), col: Col = /done/i.test(pr) ? 'done' : /progress|testing/i.test(pr) ? 'progress' : 'backlog', d = dt(r.DateCreated) || TODAY, id = uid();
     if (/testing/i.test(pr)) gap('testing'); if (+r.ReminderRecordId) gap('remlink');
     const ps = (r.RequisitionHistory || []).map((p: any) => { const { q, cost } = unitCost(p); return { id: uid(), vid, cardId: id, recId: null, name: p.Description || 'Part', partNo: p.PartNumber || '', vendor: p.PartSupplier || '', qty: q, cost, status: col === 'done' ? 'Installed' : 'In stock', url: '', at: d + 'T12:00:00.000Z', src: key + ':part:' + (p.Id || p.Description) } as Part; });
-    out.parts.push(...ps);
+    // A finished plan became a service record, which already carries these parts; adding them again doubled the Installed rows.
+    if (col !== 'done') out.parts.push(...ps);
     const pt = ps.reduce((a: number, p: Part) => a + (+p.cost || 0) * (+p.qty || 1), 0), lab = Math.max(0, Math.round(((+r.Cost || 0) - pt) * 100) / 100), rl = +r.ReminderRecordId ? (D.reminderrecords || []).find((x: any) => x.Id === +r.ReminderRecordId) : null;
     out.cards.push({ vid, col, card: { id, src: key, title: r.Description || 'Task', type: ({ ServiceRecord: 'Maintenance', RepairRecord: 'Repair', UpgradeRecord: 'Upgrade' } as Record<string, string>)[r.ImportMode] || 'Maintenance', priority: (({ Critical: 'High', Normal: 'Medium', Low: 'Low' } as Record<string, string>)[r.Priority] || 'Medium') as Task['priority'],
       est: Math.round((pt + lab) * 100) / 100, labour: lab, note: [r.Notes, /testing/i.test(pr) ? 'LubeLogger status: Testing' : '', rl ? 'Linked reminder: ' + rl.Description : '', extra(r)].filter(Boolean).join('\n'), drive: 'N/A', assignee: '', due: '', photos: [], files: files(r, d),
@@ -99,6 +100,7 @@ export function lubePlan(dump: Dump, o: PlanOpts): Plan {
   }));
   (D.supplyrecords || []).forEach((r: any) => {
     const key = 'lubelogger:supplyrecords:' + r.Id; if (has(key)) { dupe('supplyrecords'); return; }
+    if (r.Quantity != null && +r.Quantity <= 0) return; // used up: its parts are on the records that used it
     const { q, cost } = unitCost(r), d = dt(r.Date) || TODAY;
     if (!+r.VehicleId) { if (+r.Cost) gap('shelfcost'); out.shelf.push({ id: uid(), src: key, name: r.Description || 'Supply', partNo: r.PartNumber || '', qty: q, fits: '', at: d + 'T12:00:00.000Z' }); return; }
     const vid = vmap[r.VehicleId]; if (!vid) return;

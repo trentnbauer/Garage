@@ -106,3 +106,12 @@ test('diagnosis test lines: reading, spec and verdict', () => {
   assert.deepEqual(parseTest('Stored codes = None'), { what: 'Stored codes', reading: 'None', verdict: 'ok' });
   assert.deepEqual(parseTest('Checked the plugs'), { what: 'Checked the plugs', reading: '' });
 });
+
+test('Due: overdue jobs before driving blockers, most frequent first', () => {
+  const g2 = structuredClone(g), v = g2.vehicles[0];
+  const rem = (id: string, title: string, repeatDays: number) => ({ id, vid: v.id, title, dueDate: '2026-10-01', dueOdo: '' as const, repeatDays, lastDone: '' });
+  g2.reminders = [rem('a', 'Rego', 365), rem('b', 'Oil', 90), rem('c', 'Coolant', 730)] as never;
+  const b = g2.boards[v.id]; b.backlog = [{ ...b.backlog[0], id: 'blk', drive: 'Around the block', due: '' }];
+  const due = new Calc(g2, T).dueFor([v], true).map(x => (x.kind === 'rem' ? x.r.title : 'task'));
+  assert.deepEqual(due.slice(0, 4), ['Oil', 'Rego', 'Coolant', 'task']);
+});
