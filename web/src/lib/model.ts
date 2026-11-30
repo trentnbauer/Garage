@@ -61,6 +61,7 @@ export interface ShelfItem { id: string; name: string; partNo: string; qty: numb
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member'; removed?: boolean;
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
+  notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
 }
 
 export interface Settings {
@@ -78,7 +79,7 @@ export interface Garage {
 }
 export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };
 export type AiCfg = { enabled: boolean; provider: 'anthropic' | 'openai' | 'ollama'; model: string; baseUrl: string; shareSpecs: boolean; shareHistory: boolean; shareNotes: boolean; shareManual: boolean; hasKey: boolean };
-export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean };
+export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean; defaults?: 'app' | 'urgent' }; // digest/overdue/blockers/signin/to: before per-person settings
 
 export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, soonDist: 500, accent: '', fullWidth: false, showTotals: true, defaultSec: 'overview', showDoneCol: true, hideDoneDays: 7 };
 

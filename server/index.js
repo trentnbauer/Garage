@@ -8,7 +8,7 @@ import { crowdsec } from './crowdsec.js';
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
 //   GET  /api/files/:id      the file; needs a session
 //   POST /api/login/totp     { ticket, code } second step when the profile has an authenticator app
-//   POST /api/me             { name?, color? }       POST|DELETE /api/pin { pin }
+//   POST /api/me             { name?, color?, email?, notify? }       POST|DELETE /api/pin { pin }
 //   POST /api/totp/start → { secret, uri }; POST /api/totp/verify { code }; DELETE /api/totp
 //   Passkeys: POST /api/passkeys/options, POST /api/passkeys { response, name }, DELETE /api/passkeys/:id (your own);
 //   POST /api/passkey/login/options { ticket? }, POST /api/passkey/login { response, ticket? }
@@ -38,6 +38,9 @@ import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth } from './oauth.js';
+import { NROWS } from '../web/src/lib/notify.ts';
+
+const NKEYS = NROWS.map(r => r[0]);
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const PORT = +(process.env.PORT || 3000);
@@ -72,7 +75,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const oauthReady = a => !!(a.clientId && db.read('secret:oauthSecret', '') && (a.oProvider === 'github' || a.issuer));
   // Admin-set integrations. Their secrets (API key, SMTP password) live under their own keys and are never sent out.
   const AI0 = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true };
-  const SMTP0 = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true };
+  const SMTP0 = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, defaults: 'urgent' };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
   // The Cloudflare API token and the tunnel's run token are secrets too.
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
@@ -244,6 +247,18 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const patch = {};
         if (b.name != null) { const n = String(b.name).trim().slice(0, 60); if (!n) return send(res, 400, { error: 'Enter a name.' }); patch.name = n; }
         if (b.color != null && /^#[0-9a-f]{6}$/i.test(b.color)) patch.color = b.color;
+        if (typeof b.email === 'string') {
+          const email = b.email.trim().toLowerCase();
+          if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
+          if (email && users.some(x => x.id !== me.id && !x.removed && x.email === email)) return send(res, 400, { error: 'Someone else has that email.' });
+          if (!email && a.google) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
+          patch.email = email;
+        }
+        if (b.notify && typeof b.notify === 'object') {
+          const n = b.notify, flags = o => Object.fromEntries(NKEYS.filter(k => typeof o?.[k] === 'boolean').map(k => [k, o[k]]));
+          const time = t => (typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : '');
+          patch.notify = { app: flags(n.app), email: flags(n.email), ...(['off', 'daily', 'weekly'].includes(n.digest) ? { digest: n.digest } : {}), quiet: [time(n.quiet?.[0]), time(n.quiet?.[1])] };
+        }
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); db.setPin(me.id, hashPin(b.pin)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
@@ -369,6 +384,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         { const lk = lockedIn('smtp', b, ['pass', 'secret:smtpPass']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...smtpCfg(), ...pick(b, SMTP0) };
         if (!['starttls', 'ssl', 'none'].includes(nx.security)) return send(res, 400, { error: 'Unknown security setting.' });
+        if (!['app', 'urgent'].includes(nx.defaults)) return send(res, 400, { error: 'Unknown default.' });
         db.write({ smtp: nx, ...(typeof b.pass === 'string' ? { 'secret:smtpPass': b.pass } : b.pass === null ? { 'secret:smtpPass': '' } : {}) });
         if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} email`);
         if ('pass' in b) log(me.id, b.pass ? 'saved the SMTP password' : 'removed the SMTP password');

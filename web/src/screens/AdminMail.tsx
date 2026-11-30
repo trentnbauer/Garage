@@ -6,8 +6,9 @@ import type { AiCfg, Garage, SmtpCfg, User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Seg, Toggle } from './Settings.tsx';
+import { prefsOf } from '../lib/notify.ts';
 
-export const SMTP0: SmtpCfg = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, hasPass: false };
+export const SMTP0: SmtpCfg = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, hasPass: false, defaults: 'urgent' };
 const SMTP_PRE: [string, string, number, SmtpCfg['security'], string][] = [
   ['Gmail', 'smtp.gmail.com', 587, 'starttls', 'Gmail needs an App Password: Google Account → Security → 2-Step Verification → App passwords. Username is your full Gmail address.'],
   ['Microsoft 365', 'smtp.office365.com', 587, 'starttls', 'Use your full email address as the username. SMTP AUTH has to be allowed for the mailbox in the Microsoft 365 admin centre.'],
@@ -126,10 +127,10 @@ export function EmailTab({ store, g, me, nav }: { store: Store; g: Garage; me: U
     setRes(r.ok ? { ok: true, text: `Connected to ${s.host}:${s.port} (${{ starttls: 'STARTTLS', ssl: 'SSL/TLS', none: 'no encryption' }[s.security]}) and sent a test email to ${t}.` } : { ok: false, text: r.json.error || 'Couldn’t send the test email.' });
   };
   const sub = (t: string) => <span className="label" style={{ marginTop: 4 }}>{t}</span>;
-  const notif: [keyof SmtpCfg, string, string][] = [['overdue', 'Overdue alerts', 'As soon as a reminder goes overdue'], ['blockers', 'New blockers', 'When a task limits how a car can be driven'], ['summary', 'Monthly report', 'Last month’s spend and work done, to admins'], ['signin', 'Sign-in alerts', 'When someone signs in from a new device']];
+  const people = g.users.filter(u => !u.removed), mailN = people.filter(u => { const p = prefsOf(u, s); return u.email && (p.digest !== 'off' || Object.values(p.email).some(Boolean)); }).length;
   return (
     <div style={{ ...card, gap: 16 }}>
-      <Head title="Email (SMTP)" hint="How Garage sends reminder digests, alerts and paperwork packs." st={smtpStatus(g)} />
+      <Head title="Email (SMTP)" hint="How Garage sends notifications, digests and paperwork packs." st={smtpStatus(g)} />
       <Locked g={g} re={/^(SMTP|EMAIL)_/} />
       <Line label="Send email" hint="Nothing is sent while this is off" on={s.enabled} flip={() => put({ enabled: !s.enabled })} />
       {sub('Server')}
@@ -153,17 +154,19 @@ export function EmailTab({ store, g, me, nav }: { store: Store; g: Garage; me: U
         <label style={lab}><span className="label">From address</span><Field type="email" value={s.fromAddr} placeholder="garage@example.com" onSave={v => put({ fromAddr: v.trim() })} /></label>
         <label style={lab}><span className="label">Reply-to</span><Field type="email" value={s.replyTo} placeholder="Optional" onSave={v => put({ replyTo: v.trim() })} /></label>
       </div>
-      {sub('What gets emailed')}
+      {sub('Garage-wide')}
       <div style={{ display: 'flex', flexDirection: 'column', opacity: s.enabled ? 1 : 0.45, pointerEvents: s.enabled ? 'auto' : 'none' }} aria-disabled={!s.enabled}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Reminder digest</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Overdue and due-soon reminders across every car</div></div>
-          <Seg value={s.digest} opts={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']]} onPick={v => put({ digest: v })} />
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Monthly report</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Last month’s spend and work done, to admins</div></div><Toggle on={s.summary && s.enabled} label="Monthly report" onClick={() => put({ summary: !s.summary })} />
         </div>
-        {notif.map(([k, l, h]) => <div key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{l}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{h}</div></div><Toggle on={!!s[k] && s.enabled} label={l} onClick={() => put({ [k]: !s[k] })} />
-        </div>)}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Defaults for new people</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>What a new profile starts with. They can change it in Settings.</div></div>
+          <Seg value={s.defaults || 'urgent'} opts={[['app', 'In app only'], ['urgent', 'In app + urgent email']]} onPick={v => put({ defaults: v })} />
+        </div>
       </div>
-      <label style={lab}><span className="label">Send to</span><Field value={s.to} placeholder="you@example.com, partner@example.com" onSave={v => put({ to: v })} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>Comma separated. Leave blank to use each admin's email.</span></label>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 14px', borderRadius: 12, background: 'var(--card2)', fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>
+        <Icon n="users" s={15} style={{ flex: 'none' }} /><span style={{ flex: 1 }}>Reminder digests, overdue, blocker and sign-in alerts are now set by each person in <b style={{ color: 'var(--fg)', fontWeight: 500 }}>Settings › Notifications</b>. {mailN} of {people.length} people get email.</span>
+      </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <input type="email" aria-label="Send a test to" className="field" placeholder="Send a test to…" value={to} onChange={e => setTo(e.target.value)} style={{ flex: 1, minWidth: 200, width: 'auto' }} />
         <button type="button" className="plain hov" onClick={test} style={outline}>{busy ? 'Sending…' : 'Send test email'}</button>

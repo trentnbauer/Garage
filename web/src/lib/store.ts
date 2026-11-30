@@ -86,6 +86,10 @@ export function useStore(): Store {
   }, [load]);
 
   const api = useCallback(async (method: string, path: string, body?: unknown) => {
+    if (DEMO && method === 'POST' && path === '/api/me') { // the demo keeps your own profile changes in memory
+      setS(cur => cur && { ...cur, garage: { ...cur.garage, users: cur.garage.users.map(u => (u.id === cur.me ? { ...u, ...(body as object) } : u)) } });
+      return { ok: true, json: {} };
+    }
     if (DEMO) return { ok: false, json: { error: 'The demo doesn’t save account or admin changes.' } };
     // Send any queued edit first, so the reload after this call can't drop it.
     if (latest.current) { window.clearTimeout(timer.current); await save(); }

@@ -1,4 +1,5 @@
-import { type ChangeEvent, type FormEvent, useState } from 'react';
+import { type ChangeEvent, type FormEvent, Fragment, useState } from 'react';
+import { NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
 import type { Nav } from '../App.tsx';
 import { buildIcs, type Calc, download, fdate, has2fa, type Settings as S, type User } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
@@ -60,6 +61,7 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
           <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)' }}>Saved automatically</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,420px),1fr))', gap: 12 }}>
+          <NotifyCard store={store} me={me} calc={calc} narrow={narrow} />
           <div style={card}>
             <span className="card-t">Profile</span>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your name</span><input className="field" placeholder="Shown in the greeting" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>
@@ -161,6 +163,44 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
             </div></div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// #42: what reaches you, in the app and by email. Saved to your profile on the server, so the mailer follows it too.
+function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc: Calc; narrow: boolean }) {
+  const g = calc.g, ready = !!(g.smtp?.enabled && g.smtp.host);
+  const [p, setP] = useState<Prefs>(() => prefsOf(me, g.smtp)), [email, setEmail] = useState(me.email || ''), [err, setErr] = useState('');
+  const save = async (next: Prefs) => { setP(next); const r = await store.api('POST', '/api/me', { notify: next }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save.'); };
+  const saveEmail = async () => { const e = email.trim(); if (e === (me.email || '')) return; const r = await store.api('POST', '/api/me', { email: e }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save the email.'); };
+  const cell = { padding: '10px 0', borderTop: '1px solid var(--line)' };
+  const off = { opacity: 0.45, pointerEvents: 'none' as const };
+  return (
+    <div style={{ ...card, gap: 14, gridColumn: '1/-1' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <div><div className="card-t">Notifications</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>What reaches you, and where. Only for cars you can see.</div></div>
+        <span className="pill" style={{ background: ready ? '#3fcf8e22' : 'var(--card2)', color: ready ? 'var(--up)' : 'var(--mut)' }}>{ready ? 'Email ready' : 'Email off'}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${narrow ? 64 : 90}px ${narrow ? 64 : 90}px`, gap: '0 12px', alignItems: 'center' }}>
+        <span /><span className="label" style={{ textAlign: 'center', paddingBottom: 8 }}>In app</span><span className="label" style={{ textAlign: 'center', paddingBottom: 8, ...(ready ? {} : off) }}>Email</span>
+        {NROWS.map(([k, label, hint]) => <Fragment key={k}>
+          <div style={{ ...cell, minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div></div>
+          <div style={{ ...cell, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Toggle on={p.app[k]} label={`${label} in app`} onClick={() => save({ ...p, app: { ...p.app, [k]: !p.app[k] } })} /></div>
+          <div style={{ ...cell, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', ...(ready ? {} : off) }}><Toggle on={p.email[k]} label={`${label} by email`} onClick={() => save({ ...p, email: { ...p.email, [k]: !p.email[k] } })} /></div>
+        </Fragment>)}
+      </div>
+      {!ready && <span style={{ fontSize: 12, color: 'var(--mut)', textAlign: 'right' }}>Email is off for this garage</span>}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap', ...(ready ? {} : off) }}>
+        <div><div style={{ fontSize: 14 }}>Reminder digest</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Overdue and due-soon reminders across every car, by email</div></div>
+        <Seg value={p.digest} opts={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']]} onPick={v => save({ ...p, digest: v })} />
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,260px),1fr))', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Email to</span><input className="field" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} onBlur={saveEmail} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>From your profile. Change it here or ask an admin.</span></label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">Quiet hours</span>
+          <div style={{ display: 'flex', gap: 8 }}>{[0, 1].map(i => <input key={i} className="field mono" type="time" aria-label={i ? 'Quiet hours end' : 'Quiet hours start'} value={p.quiet[i]} onChange={e => setP({ ...p, quiet: (i ? [p.quiet[0], e.target.value] : [e.target.value, p.quiet[1]]) as [string, string] })} onBlur={() => save(p)} style={{ flex: 1 }} />)}</div>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>Emails wait until morning. In-app is unaffected.</span></div>
+      </div>
+      {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
     </div>
   );
 }

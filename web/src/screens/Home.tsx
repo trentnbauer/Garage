@@ -3,6 +3,7 @@ import type { Nav } from '../App.tsx';
 import { type Calc, DRIVE, driveLimit, fdate, tint, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
+import { Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, vehicleForm } from '../ui/Dialogs.tsx';
 import { cardForm, remEditForm, remForm } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -42,6 +43,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
           <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
             {fv && !narrow && <button className="btn-fuel" onClick={fillUp} style={{ height: 44, padding: '0 18px', fontSize: 14, gap: 8 }}><Icon n="fuel" />Add fill-up</button>}
             <button className="plain dim" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} title="Add vehicle" aria-label="Add vehicle" style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} w={2.2} /></button>
+            <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu big me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
         </div>

@@ -34,8 +34,9 @@ export const VARS = [
   ['SMTP_FROM_NAME', 'smtp', 'fromName', 'str'],
   ['SMTP_FROM', 'smtp', 'fromAddr', 'str'],
   ['SMTP_REPLY_TO', 'smtp', 'replyTo', 'str'],
-  ['SMTP_TO', 'smtp', 'to', 'list'],
+  // The EMAIL_ switches set the starting point; each person changes theirs in Settings › Notifications.
   ['EMAIL_DIGEST', 'smtp', 'digest', 'enum', ['off', 'daily', 'weekly']],
+  ['EMAIL_DEFAULTS', 'smtp', 'defaults', 'enum', ['app', 'urgent']],
   ['EMAIL_OVERDUE', 'smtp', 'overdue', 'bool'],
   ['EMAIL_BLOCKERS', 'smtp', 'blockers', 'bool'],
   ['EMAIL_SUMMARY', 'smtp', 'summary', 'bool'],
