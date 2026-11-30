@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, fdate, type Lane, PRIO, type Sec, SECS, type Task, TCOL, tint, type User, type Vehicle } from '../lib/model.ts';
+import { AREAS, type Calc, DRIVE, driveLimit, fdate, type Lane, PRIO, type Sec, SECS, type Task, TCOL, tint, type User, type Vehicle } from '../lib/model.ts';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { LANES } from './Lanes.tsx';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
@@ -194,13 +194,12 @@ function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: 
   </>;
 }
 
-const JOB_TYPES = ['Repair', 'Maintenance', 'Upgrade', 'Bodywork', 'Electrical'];
 /** 8g: on To-do the + adds a job. Title, lane, type and priority; the rest is added in the task. */
 function NewJob({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
   const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
   const t0 = views[car.id]?.tab;
   const [f, setF] = useState<{ title: string; lane: Lane; type: string; priority: Task['priority'] } | null>(null);
-  const start = () => { const lane = t0 && t0 !== 'all' ? t0 : 'repairs'; setF({ title: '', lane, type: lane === 'mods' ? 'Upgrade' : lane === 'maintenance' ? 'Maintenance' : 'Repair', priority: 'Medium' }); };
+  const start = () => { const lane = t0 && t0 !== 'all' ? t0 : 'repairs'; setF({ title: '', lane, type: 'General', priority: 'Medium' }); };
   useEffect(() => { if (!f) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setF(null); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [f]);
   const add = (open: boolean) => {
     if (!f?.title.trim()) return;
@@ -219,8 +218,8 @@ function NewJob({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: 
         <input className="field" autoFocus required aria-label="Job title" placeholder="What needs doing?" maxLength={60} value={f.title} onChange={e => setF({ ...f, title: e.target.value })} style={{ height: 48, fontSize: 15 }} />
         <span className="label">Lane</span>
         <div style={{ display: 'flex', gap: 8 }}>{LANES.filter(([k]) => !car.lanes?.[k]?.hidden).map(([k, , , c]) => <button key={k} type="button" className="plain" aria-pressed={f.lane === k} onClick={() => setF({ ...f, lane: k })} style={seg(f.lane === k, c)}><span style={{ width: 7, height: 7, borderRadius: '50%', background: c }} />{car.lanes?.[k]?.name?.trim() || (k === 'maintenance' ? 'Maint.' : k === 'mods' ? 'Mods' : 'Repairs')}</button>)}</div>
-        <span className="label">Type</span>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{JOB_TYPES.map(t => { const on = f.type === t, c = TCOL[t]; return <button key={t} type="button" className="plain" aria-pressed={on} onClick={() => setF({ ...f, type: t })} style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '22') : 'transparent', color: on ? c : 'var(--mut)' }}>{t}</button>; })}</div>
+        <span className="label">Area</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{AREAS.map(t => { const on = f.type === t, c = TCOL[t]; return <button key={t} type="button" className="plain" aria-pressed={on} onClick={() => setF({ ...f, type: t })} style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '22') : 'transparent', color: on ? c : 'var(--mut)' }}>{t}</button>; })}</div>
         <span className="label">Priority</span>
         <div style={{ display: 'flex', gap: 8 }}>{(['High', 'Medium', 'Low'] as const).map(p => <button key={p} type="button" className="plain" aria-pressed={f.priority === p} onClick={() => setF({ ...f, priority: p })} style={seg(f.priority === p)}><span style={{ width: 8, height: 8, borderRadius: 2, background: PRIO[p] }} />{p}</button>)}</div>
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>Goes into Backlog. Open it to add parts, photos and diagnosis.</span>

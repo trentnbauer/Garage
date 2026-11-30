@@ -1,6 +1,6 @@
 // To-do on desktop: the three lanes as a board (7a) or as tables (7b). Phone uses Board.tsx's own layout.
 import { type DragEvent, Fragment, type ReactNode, useState } from 'react';
-import { addDays, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle } from '../lib/model.ts';
+import { addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle } from '../lib/model.ts';
 import { cardForm, newCardForm } from '../lib/actions.ts';
 import type { Nav } from '../App.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -154,7 +154,7 @@ function Compact({ x, c, col, dragging, onDragStart, onOver }: { x: LaneCtx; c: 
 
 // ---------- List (7b) ----------
 type SortK = 'status' | 'job' | 'type' | 'parts' | 'when' | 'cost';
-const COLS_L: [SortK | '', string, string][] = [['', '', '22px'], ['job', 'Job', 'minmax(0,1fr)'], ['status', 'Status', '150px'], ['type', 'Type', '116px'], ['parts', 'Parts', '88px'], ['when', 'When', '96px'], ['cost', 'Cost', '84px'], ['', '', '28px']];
+const COLS_L: [SortK | '', string, string][] = [['', '', '22px'], ['job', 'Job', 'minmax(0,1fr)'], ['status', 'Status', '150px'], ['type', 'Area', '140px'], ['parts', 'Parts', '88px'], ['when', 'When', '96px'], ['cost', 'Cost', '84px'], ['', '', '28px']];
 const GRID_L = COLS_L.map(c => c[2]).join(' ');
 
 export function LaneList(x: LaneCtx) {
@@ -166,7 +166,7 @@ export function LaneList(x: LaneCtx) {
     {shownLanes.map(ln => {
       const [, , , color] = LANES.find(y => y[0] === ln)!;
       const rows = x.cols.flatMap(k => laneTasks(x, ln, k).map(c => ({ c, col: k, st: statusOf(x, c, k) })));
-      const key = (r: typeof rows[0]): string | number => sort.k === 'status' ? ORDER.indexOf(r.st) * 10 + pr(r.c) : sort.k === 'job' ? r.c.title.toLowerCase() : sort.k === 'type' ? r.c.type : sort.k === 'parts' ? (x.pBy[r.c.id] || []).length : sort.k === 'when' ? whenOf(x, r.c, r.col)?.[0] || '~' : -(+r.c.est || 0);
+      const key = (r: typeof rows[0]): string | number => sort.k === 'status' ? ORDER.indexOf(r.st) * 10 + pr(r.c) : sort.k === 'job' ? r.c.title.toLowerCase() : sort.k === 'type' ? areaOf(r.c.type) : sort.k === 'parts' ? (x.pBy[r.c.id] || []).length : sort.k === 'when' ? whenOf(x, r.c, r.col)?.[0] || '~' : -(+r.c.est || 0);
       rows.sort((a, b) => { const p = key(a), q = key(b); return (p < q ? -1 : p > q ? 1 : 0) * (sort.up ? 1 : -1); });
       const open = rows.filter(r => r.col !== 'done'), due = open.filter(r => r.st === 'due' || r.st === 'overdue').length;
       const cap = x.tab !== 'all' ? Infinity : ln === 'repairs' ? 10 : ln === 'mods' ? 6 : Infinity, shown = more[ln] ? rows : rows.slice(0, cap);
@@ -182,7 +182,7 @@ export function LaneList(x: LaneCtx) {
           </div>
           {!rows.length && <div style={{ padding: '16px 14px', fontSize: 13, color: 'var(--mut)' }}>Nothing here.</div>}
           {shown.map(({ c, col, st }) => {
-            const w = whenOf(x, c, col), src = srcName(x, c), [sl, sc] = STATUS[st], tc = TCOL[c.type] || '#8d9099';
+            const w = whenOf(x, c, col), src = srcName(x, c), [sl, sc] = STATUS[st], tc = TCOL[areaOf(c.type)] || '#8d9099';
             return (
               <div key={c.id} className="trow" role="button" tabIndex={0} onClick={() => openCard(x, c, col)} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && openCard(x, c, col)}
                 style={{ display: 'grid', gridTemplateColumns: GRID_L, gap: 12, alignItems: 'center', minHeight: 40, padding: '0 14px', borderBottom: '1px solid var(--line)', cursor: 'pointer', background: st === 'due' || st === 'overdue' ? 'rgba(242,104,95,.04)' : undefined }}>
@@ -201,7 +201,7 @@ export function LaneList(x: LaneCtx) {
                     </select>
                   </label>
                 </span>
-                <span><span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(tc, '22'), color: tc }}>{c.type}</span></span>
+                <span><span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: tint(tc, '22'), color: tc }}>{areaOf(c.type)}</span></span>
                 <span>{col !== 'done' && <PartsTag ps={x.pBy[c.id] || []} />}</span>
                 <span style={{ fontSize: 12, color: w?.[1] ? 'var(--down)' : 'var(--mut)', whiteSpace: 'nowrap' }}>{w?.[0]}</span>
                 <span className="mono" style={{ fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{c.est ? x.calc.money(c.est, true) : ''}</span>

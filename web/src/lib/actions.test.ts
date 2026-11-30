@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addVehicle, logForm, newCardForm, raiseDue, remForm, rollReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
-import { Calc, type Garage, type Reminder } from './model.ts';
+import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder } from './model.ts';
 
 const T = '2026-11-27';
 const g0 = seed('u1', T);
@@ -129,4 +129,11 @@ test('odometer only goes up; vehicles get a board and rego reminder', () => {
   const { g, id } = addVehicle(g0, { year: '1999', make: 'Honda', model: 'Civic', nickname: '', usage: 'daily', plate: 'ek9 ', regoExpiry: '2027-02-01', odometer: '150000', purchasePrice: '' }, 'u1');
   assert.equal(g.vehicles.find(v => v.id === id)!.plate, 'EK9');
   assert.ok(g.boards[id] && g.reminders.some(r => r.vid === id && r.auto === 'rego'));
+});
+
+test('cards saved before areas keep their lane and history type', () => {
+  const old = (type: string) => ({ id: 'x', title: 't', type, priority: 'Medium' as const, est: 0, note: '' });
+  assert.deepEqual(['Repair', 'Maintenance', 'Upgrade', 'Bodywork', 'Electrical'].map(t => [laneOf(old(t)), areaOf(t), recTypeFor(old(t))]),
+    [['repairs', 'General', 'Repair'], ['repairs', 'General', 'Repair'], ['mods', 'General', 'Upgrade'], ['mods', 'Body & rust', 'Upgrade'], ['mods', 'Electrical', 'Upgrade']]);
+  assert.equal(laneOf(old('Brakes')), 'repairs'); // a new area with no lane set
 });
