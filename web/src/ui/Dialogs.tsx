@@ -773,11 +773,18 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
     const v = calc.g.vehicles.find(x => x.id === d.vid)!;
     nav.open({ kind: 'record', vid: d.vid, form: remForm({ ...r, title: f.title.trim() || r.title, checklist: f.checklist.filter(Boolean) }, calc.stats(v).odo, calc.TODAY) });
   };
+  const reset = () => nav.ask({ title: 'Reset reminder?', body: 'Restart the saved reminder from today and the current odometer. No service record will be created.', label: 'Reset reminder', fn: () => {
+    const v = calc.g.vehicles.find(x => x.id === d.vid);
+    if (!v) return;
+    const odo = calc.stats(v).odo;
+    store.update(g2 => ({ ...g2, reminders: g2.reminders.map(r => r.id !== f.id ? r : { ...r, done: false, dueDate: r.repeatDays ? nextDue(calc.TODAY, +r.repeatDays) : calc.TODAY, dueOdo: r.repeatDist ? odo + +r.repeatDist : '' }) }));
+    close();
+  } });
   const rep = !!(+f.repeatDays || +f.repeatDist), has = !!f.newItem.trim();
   const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, typ = saved && +f.repeatDist ? remGaps(remHistory(calc.g, saved)).km : null;
   return (
     <Shell title={f.id ? 'Edit reminder' : 'New reminder'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
-      footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Log this job now" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="check" s={15} />Create To-do</button>}</>}>
+      footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={reset} style={{ fontSize: 13, padding: '0 6px' }}>Reset</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Log this job now" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="check" s={15} />Mark complete</button>}</>}>
       <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
       {saved && <RemHistory r={saved} calc={calc} />}
       <Grid>
