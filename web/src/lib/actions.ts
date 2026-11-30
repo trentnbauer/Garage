@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, type Garage, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -123,12 +123,12 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
 export type CardForm = {
   id?: string; pid?: string; title: string; type: string; priority: Task['priority']; col: Col; origCol?: Col; origIdx?: number;
   labour: string; drive: Task['drive']; note: string; assignee: string; due: string; activity: Activity[];
-  createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault'];
+  createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault']; lane?: Lane;
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
   id: c.id, title: c.title, type: c.type, priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
   createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
-  activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '',
+  activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '', lane: laneOf(c),
 });
 export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'Upgrade', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
 export const partsTotal = (g: Garage, cardId?: string) => Math.round(g.parts.filter(p => p.cardId === cardId).reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0) * 100) / 100;
@@ -144,6 +144,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   else { if (changed.length) activity.push(ev('Edited ' + changed.join(', '), by)); if (f.origCol !== f.col) activity.push(ev(`Moved from ${COLNAME[f.origCol!]} to ${COLNAME[f.col]}`, by)); }
   let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
     photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
+  if (f.lane) card.lane = f.lane;
   if (f.id) (Object.keys(b) as Col[]).forEach(k => { b[k] = b[k].filter(x => x.id !== f.id); });
 
   let records = g.records, parts = g.parts.filter(p => !(p.cardId === id && !String(p.name || '').trim() && !+p.cost));

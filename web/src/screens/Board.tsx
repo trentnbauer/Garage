@@ -1,5 +1,7 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Col, COLS, days, DRIVE, fdate, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
+import { type Col, COLS, days, DRIVE, fdate, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
+import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, statusOf } from './Lanes.tsx';
+import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
 import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -26,6 +28,11 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const wrap = useRef<HTMLDivElement>(null), [compact, setCompact] = useState(narrow), [panel, setPanel] = useState(false);
   useEffect(() => { const el = wrap.current?.parentElement; if (!el) return; const ro = new ResizeObserver(() => setCompact(narrow || el.clientWidth < 1000)); ro.observe(el); return () => ro.disconnect(); }, [narrow]);
   const people = g.users.filter(u => !u.removed);
+  // Board or List and the lane tab, remembered per car on this device.
+  const [views, setViews] = usePersisted<Record<string, { view?: 'board' | 'list'; tab?: Lane | 'all' }>>('garage-todo-view', {});
+  const vw = views[car.id] || {}, setVw = (p: typeof vw) => setViews(all => ({ ...all, [car.id]: { ...all[car.id], ...p } }));
+  const lanes = LANES.map(l => l[0]).filter(l => !car.lanes?.[l]?.hidden), tab = vw.tab && (vw.tab === 'all' || lanes.includes(vw.tab)) ? vw.tab : 'all', list = vw.view === 'list';
+  const [editLanes, setEditLanes] = useState(false);
 
   // Done keeps the three most recent cards plus anything finished within hideDoneDays.
   const hideDays = set.hideDoneDays ?? 7;
@@ -84,12 +91,17 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const colsShown = COLS.filter(([k]) => set.showDoneCol !== false || k !== 'done');
   const gridCols = colsShown.map(([k]) => (k === 'done' ? 'minmax(200px,.75fr)' : vis(k).length || board[k].length || (drag && drop && drop.col === k) ? 'minmax(240px,1fr)' : 'minmax(170px,.55fr)')).join(' ');
   const line = <div style={{ height: 3, margin: '-5.5px 4px', borderRadius: 2, background: 'var(--acc)' }} />;
+  const setLane = (id: string, lane: Lane) => store.update(g2 => ({ ...g2, boards: { ...g2.boards, [car.id]: Object.fromEntries(Object.entries(g2.boards[car.id]).map(([k, l]) => [k, l.map(t => (t.id === id ? { ...t, lane } : t))])) as typeof board } }));
+  const ctx: LaneCtx = { calc, car, nav, T, board, vis, pBy, cols: colsShown.map(c => c[0]), lanes, tab, move, setLane };
 
   return <>
     <div ref={wrap} style={{ display: 'contents' }} />
     {/* One toolbar at every width: search, a Filter button for the rest, and removable pills for what's on. */}
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
-      {search(compact ? '100%' : 260, 36, 'Search tasks and notes', 999)}
+      {!narrow && <div role="radiogroup" aria-label="View" style={{ display: 'flex', gap: 2, padding: 3, borderRadius: 12, border: '1px solid var(--line2)' }}>
+        {([['board', 'Board', 'board'], ['list', 'List', 'notes']] as const).map(([k, l, ic]) => { const on = (k === 'list') === list; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setVw({ view: k })} style={{ height: 28, padding: '0 10px', borderRadius: 9, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 0 0 1px var(--line2)' : undefined }}><Icon n={ic} s={14} />{l}</button>; })}
+      </div>}
+      {search(narrow ? '100%' : compact ? 260 : 220, 36, narrow ? 'Search tasks and notes' : 'Search jobs and notes', 999)}
       <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${pills.length || panel ? 'var(--acc)' : 'var(--line2)'}`, background: pills.length || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)' }}>
         <Icon n="filter" s={14} />Filter{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
       </button>
@@ -104,7 +116,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b>
           <span aria-hidden="true" style={{ width: narrow ? 44 : 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
         {!narrow && <><span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done column<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span></>}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{list ? 'Show done' : 'Done column'}<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span></>}
       </span>
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />
@@ -128,7 +140,22 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
           </div>
         </>}
     </div>
-    <div title="Drag cards between columns · drop on a header to send to the top · moving to Done adds it to service history" style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: gridCols, gap: 12, overflowX: 'auto', maxWidth: '100%', paddingBottom: 6, alignItems: 'stretch' }}>
+    {!narrow && <>
+      <div role="tablist" aria-label="Lanes" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid var(--line)', marginTop: -4 }}>
+        {(['all', ...lanes] as (Lane | 'all')[]).map(k => {
+          const on = tab === k, l = LANES.find(y => y[0] === k), n = (['backlog', 'parts', 'progress'] as Col[]).reduce((a, c) => a + vis(c).filter(t => k === 'all' || laneOf(t) === k).length, 0);
+          const due = k === 'maintenance' && (['backlog'] as Col[]).some(c => vis(c).some(t => laneOf(t) === k && ['due', 'overdue'].includes(statusOf(ctx, t, c))));
+          return <button key={k} type="button" role="tab" aria-selected={on} className="plain" onClick={() => setVw({ tab: k })} style={{ height: 40, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? `inset 0 -2px 0 ${l ? l[3] : 'var(--fg)'}` : undefined }}>
+            {l && <span style={{ width: 7, height: 7, borderRadius: '50%', background: l[3] }} />}{k === 'all' ? 'All' : laneName(car, k)}
+            <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: due ? 'rgba(242,104,95,.18)' : 'var(--card2)', color: due ? 'var(--down)' : 'var(--mut)' }}>{n}</span>
+          </button>;
+        })}
+        <button type="button" className="plain to-fg" onClick={() => setEditLanes(true)} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="pencil" s={13} />Edit lanes</button>
+      </div>
+      {list ? <LaneList {...ctx} /> : <LaneBoard {...ctx} />}
+      {editLanes && <EditLanes car={car} onClose={() => setEditLanes(false)} onSave={l => { store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(v => (v.id === car.id ? { ...v, lanes: l } : v)) })); setEditLanes(false); }} />}
+    </>}
+    {narrow && <div title="Drag cards between columns · drop on a header to send to the top · moving to Done adds it to service history" style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: gridCols, gap: 12, overflowX: 'auto', maxWidth: '100%', paddingBottom: 6, alignItems: 'stretch' }}>
       {colsShown.map(([col, label, dot]) => {
         const list = vis(col), hiddenN = col === 'done' ? board.done.filter(isOld).length : 0;
         return (
@@ -178,6 +205,25 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
           </div>
         );
       })}
-    </div>
+    </div>}
   </>;
+}
+
+function EditLanes({ car, onClose, onSave }: { car: Tab['car']; onClose: () => void; onSave: (l: NonNullable<Tab['car']['lanes']>) => void }) {
+  const [l, setL] = useState(() => Object.fromEntries(LANES.map(([k]) => [k, { name: car.lanes?.[k]?.name || '', hidden: !!car.lanes?.[k]?.hidden }])) as Record<Lane, { name: string; hidden: boolean }>);
+  return (
+    <Modal title="Edit lanes" sub="Rename or hide lanes for this car. Jobs in a hidden lane stay saved." onClose={onClose} width={460}>
+      {LANES.map(([k, def, , color]) => (
+        <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, flex: 'none' }} />
+          <input className="field" aria-label={`${def} lane name`} placeholder={def} maxLength={30} value={l[k].name} onChange={e => setL({ ...l, [k]: { ...l[k], name: e.target.value } })} />
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)', flex: 'none' }}>Show<Toggle on={!l[k].hidden} label={`Show ${def}`} onClick={() => setL({ ...l, [k]: { ...l[k], hidden: !l[k].hidden } })} /></span>
+        </div>
+      ))}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn-p" onClick={() => onSave(Object.fromEntries(LANES.map(([k]) => [k, { name: l[k].name.trim() || undefined, hidden: l[k].hidden || undefined }])))}>Save lanes</button>
+      </div>
+    </Modal>
+  );
 }

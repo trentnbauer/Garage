@@ -22,6 +22,7 @@ export interface Vehicle {
   photo?: string; photoFrame?: { x: number; y: number; zoom: number }; docs?: (FileRef & { kind: 'rego' | 'rwc' | 'insurance' | 'purchase' })[]; specs?: Specs; manuals?: Manual[]; gallery?: { id: string; src: string; at: string }[];
   sold?: { date: string; price: number | null; to: string } | null; odoLog?: OdoReading[];
   src?: string; srcKeys?: string[]; noteKeys?: string[];
+  lanes?: Partial<Record<Lane, { name?: string; hidden?: boolean }>>; // To-do lanes renamed or hidden for this car
 }
 
 export type SpecRow = Record<string, string>;
