@@ -5,7 +5,7 @@ import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 import { newRemForm, remEditForm, remForm } from '../lib/actions.ts';
 
-export function Reminders({ calc, car, nav, store, me }: Tab) {
+export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, u = calc.u;
   const [tplOpen, setTplOpen0] = useState(!!nav.ui.tplOpen);
   const setTplOpen = (v: boolean) => { setTplOpen0(v); if (!v && nav.ui.tplOpen) nav.go({ tplOpen: false }); };
@@ -29,13 +29,13 @@ export function Reminders({ calc, car, nav, store, me }: Tab) {
         const edit = () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) });
         return (
           <div key={r.id} className="trow" role="button" tabIndex={0} title="Edit reminder" onClick={edit} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && edit()}
-            style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) auto auto', gap: 16, alignItems: 'center', padding: '12px 18px', borderTop: n ? '1px solid var(--line)' : undefined, cursor: 'pointer' }}>
+            style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr) auto' : 'minmax(0,1.4fr) minmax(0,1fr) auto auto', gap: narrow ? '10px 16px' : 16, alignItems: 'center', padding: narrow ? '14px 16px' : '12px 18px', borderTop: n ? '1px solid var(--line)' : undefined, cursor: 'pointer' }}>
             <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{repeat}</div></div>
-            <span title={i.due} style={{ fontSize: 13, color: i.rank === 0 ? 'var(--down)' : 'var(--mut)', minWidth: 0 }}>{i.short}</span>
+            <span title={i.due} style={{ fontSize: 13, color: i.rank === 0 ? 'var(--down)' : 'var(--mut)', minWidth: 0, alignSelf: narrow ? 'start' : undefined, textAlign: narrow ? 'right' : undefined }}>{i.short}</span>
             <div title="Interval used since last done" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <div style={{ width: 120, flex: 'none', height: 5, borderRadius: 3, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 3, width: i.pct, background: i.rank === 0 ? i.color : i.rank === 1 ? i.color : '#4a4a4a' }} /></div>
+              <div style={{ width: narrow ? undefined : 120, flex: narrow ? 1 : 'none', height: 5, borderRadius: 3, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 3, width: i.pct, background: i.rank === 0 ? i.color : i.rank === 1 ? i.color : '#4a4a4a' }} /></div>
               <span className="mono mut" style={{ fontSize: 11, width: 36, textAlign: 'right' }}>{i.pct}</span>
-              <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', width: 120 }}>{ld ? 'Last ' + fdate(ld).replace(/ (\w{3})\w+ /, ' $1 ') : ''}</span>
+              {!narrow && <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', width: 120 }}>{ld ? 'Last ' + fdate(ld).replace(/ (\w{3})\w+ /, ' $1 ') : ''}</span>}
             </div>
             <button className="btn" onClick={e => { e.stopPropagation(); nav.open({ kind: 'record', vid: car.id, form: remForm(r, odo, calc.TODAY) }); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}><Icon n="check" s={14} w={2.2} />Mark done</button>
           </div>
@@ -46,8 +46,8 @@ export function Reminders({ calc, car, nav, store, me }: Tab) {
 
   return <>
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-      <div role="tablist" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: 'wrap' }}>
-        {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: tab === k ? 'var(--card2)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)' }}>{l} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span></button>)}
+      <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
+        {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ flex: 'none', padding: '6px 12px', borderRadius: 9, fontSize: 13, background: tab === k ? 'var(--card2)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)' }}>{l} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span></button>)}
       </div>
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
         <button className="plain to-fg" onClick={() => setTplOpen(true)} style={{ fontSize: 13, color: 'var(--mut)' }}>From template</button>
