@@ -392,7 +392,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     up({ activity, ...(r.moved ? { col: 'parts' as const, origCol: 'parts' as const, origIdx: 0 } : {}) });
   };
   const notes = f.activity.filter(a => a.kind === 'note').length;
-  const visible = f.activity.filter(a => !/^Task created|^Created from/.test(a.text));
+  const visible = f.activity.filter(a => !/^Task created|^Created from/.test(a.text)).reverse();
   const created = f.activity.find(a => /^Task created|^Created from/.test(a.text));
   const creator = f.id ? (f.createdBy ? who(f.createdBy) : { name: 'Someone', color: '#8d9099' }) : me;
   const needN = ps.filter(p => p.status === 'Needed').length;
