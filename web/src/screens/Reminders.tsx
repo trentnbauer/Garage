@@ -24,7 +24,7 @@ export function Reminders({ calc, car, nav, store, me }: Tab) {
     <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: dot }} />{label} <span className="mono">{list.length}</span></div>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
       {list.map(({ r, i }, n) => {
-        const every = [r.repeatMonths ? fmtMonths(+r.repeatMonths) : r.repeatDays ? fmtEvery(+r.repeatDays) : '', r.repeatDist ? `${(+r.repeatDist).toLocaleString()} ${u}` : ''].filter(Boolean).join(' or ');
+        const every = [r.repeatDays ? fmtEvery(+r.repeatDays) : r.repeatMonths ? fmtMonths(+r.repeatMonths) : '', r.repeatDist ? `${(+r.repeatDist).toLocaleString()} ${u}` : ''].filter(Boolean).join(' or ');
         const repeat = [r.auto === 'rego' ? 'Auto from rego expiry' : '', every ? `↻ Every ${every}` : 'One-off'].filter(Boolean).join(' · '), ld = last(r);
         const edit = () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) });
         return (
