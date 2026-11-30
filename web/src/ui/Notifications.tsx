@@ -1,7 +1,8 @@
 import { type ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Nav } from '../App.tsx';
-import { cardForm, remEditForm, remForm } from '../lib/actions.ts';
+import { cardForm, remEditForm } from '../lib/actions.ts';
+import { openSchedule } from './Dialogs.tsx';
 import { addDays, type Calc, type User } from '../lib/model.ts';
 import { type NKey, type Note, notifications, prefsOf } from '../lib/notify.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -34,7 +35,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   };
   const markDone = (n: Note) => {
     const r = g.reminders.find(x => n.open.kind === 'rem' && x.id === n.open.remId), v = g.vehicles.find(x => x.id === n.vid);
-    if (r && v) { mark([n.id]); setOpen(false); nav.open({ kind: 'record', vid: v.id, form: remForm(r, calc.stats(v).odo, calc.TODAY) }); }
+    if (r && v) { mark([n.id]); setOpen(false); openSchedule(g, nav, v.id, r); }
   };
   const doSnooze = (n: Note) => { const next = { ...snooze, [n.id]: addDays(calc.TODAY, 7) }; setSnooze(next); keep(sk, next); };
   const avatar = (n: Note, s: number) => {
@@ -80,7 +81,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
               <span style={{ fontSize: 14, lineHeight: 1.4 }}>{title(n)}</span>
               {n.excerpt && n.key === 'mention' && <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.4 }}>{n.excerpt}</span>}
               {n.key === 'overdue' && <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="plain" onClick={e => { e.stopPropagation(); markDone(n); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>Mark done</button>
+                <button type="button" className="plain" onClick={e => { e.stopPropagation(); markDone(n); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>Open task</button>
                 <button type="button" className="btn" onClick={e => { e.stopPropagation(); doSnooze(n); }} style={{ boxSizing: 'border-box' }}>Snooze</button>
               </div>}
               <span className="mono" style={{ fontSize: 10, color: 'var(--mut)' }}>{n.car} · {ago(n.at).replace(' ago', '')}</span>

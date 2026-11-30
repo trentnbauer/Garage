@@ -3,9 +3,9 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { type Activity, addMonths, type Calc, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
+import { type Activity, addMonths, type Calc, type Garage, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -30,6 +30,14 @@ export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {})
   const v = calc.g.vehicles.find(x => x.id === vid)!;
   return { type: 'Service', date: today(), title: '', odo: String(calc.stats(v).odo), cost: '', gallons: '', notes: '', where: 'diy', fromReminder: '', ...pre };
 };
+/** Open a schedule's card on To-do. A schedule that isn't due yet has no card; with add, one is put in Backlog now. */
+export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?: (fn: (g: Garage) => Garage) => void) {
+  const b = g.boards[vid] || { backlog: [], parts: [], progress: [], done: [] };
+  let hit = (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === r.id);
+  if (!hit) { if (!add) return; const c = schedCard(r, null); add(g2 => ({ ...g2, boards: { ...g2.boards, [vid]: { ...(g2.boards[vid] || b), backlog: [c, ...(g2.boards[vid] || b).backlog] } } })); hit = { c, k: 'backlog', i: 0 }; }
+  nav.go({ view: 'car', activeId: vid, sec: 'board' });
+  nav.open({ kind: 'card', vid, form: cardForm(hit.c, hit.k, hit.i) });
+}
 export const fuelRecord = (calc: Calc, vid: string): RecForm => blankRecord(calc, vid, { type: 'Fuel', title: lastGrade(calc.g, vid), fuelMode: true, partial: false, odo: '' });
 /** For Add fill-up from Home: the daily driver, else the car fuelled most recently. Sold cars are left out. */
 export const fuelCar = (calc: Calc) => {
@@ -112,7 +120,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const costShown = autoCost > 0 ? String(autoCost) : f.cost;
   const rem = f.fromReminder ? g.reminders.find(r => r.id === f.fromReminder) : undefined;
   let banner = '';
-  if (rem && !fail) {
+  if (rem) {
     if (rem.auto === 'rego') banner = v.regoExpiry ? `Renews rego. New expiry ${fdate(addMonths(v.regoExpiry, +(v.regoTerm || 12)))} — the reminder moves with it.` : '';
     else {
       const bits = [rem.repeatDays && f.date ? fdate(nextDue(f.date, +rem.repeatDays)) : '', rem.repeatDist && f.odo ? `${(+f.odo + +rem.repeatDist).toLocaleString()} ${u}` : ''].filter(Boolean);
@@ -135,8 +143,8 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const live = g.vehicles.filter(x => !x.sold), pickCar = (id: string) => set({ ...d, vid: id, form: { ...f, title: lastGrade(g, id), fillAs: undefined } });
 
   const save = () => {
-    if (f.checks?.length && !fail) {
-      const left = f.checks.filter(x => !(x.state ? x.state === 'pass' : x.done)).length;
+    if (f.checks?.length) {
+      const left = f.checks.filter(x => !(x.state || x.done)).length;
       if (left && !(d as { confirmed?: boolean }).confirmed) {
         nav.ask({ title: 'Save with unticked checks?', body: `${left} of ${f.checks.length} checklist items aren't ticked. They'll be saved as not done.`, label: 'Save anyway', fn: () => finish() });
         return;
@@ -160,10 +168,10 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const usedTotal = usedRows.reduce((a, r) => a + r.c, 0);
   const avail = g.parts.filter(p => p.vid === vid && !ids.includes(p.id) && !p.recId).sort((x, y) => PSTAT.indexOf(y.status) - PSTAT.indexOf(x.status));
   const [np, setNp] = useState({ name: '', cost: '' });
-  const showUsed = !f.fuelMode && !fail;
+  const showUsed = !f.fuelMode;
 
   const title = f.fuelMode ? 'Add fill-up' : f.isCheck ? f.passTitle || 'Check' : 'Log service';
-  const cta = f.fuelMode ? 'Save fill-up' : f.isCheck ? (fail ? 'Add to board' : 'Log pass') : 'Save entry';
+  const cta = f.fuelMode ? 'Save fill-up' : f.isCheck ? (fail ? 'Log check' : 'Log pass') : 'Save entry';
   const valid = f.fuelMode ? !!(+f.cost || gal || ppu) : !!f.title.trim();
 
   return (
@@ -172,11 +180,11 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       {f.isCheck && !f.checks?.length && <>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           {(['pass', 'fail'] as const).map(k => { const on = f.result === k, col = k === 'pass' ? 'var(--up)' : 'var(--down)'; return (
-            <button key={k} type="button" className="plain" onClick={() => up({ result: k, title: k === 'pass' ? f.passTitle || f.title : f.result === 'fail' ? f.title : `Fix: ${f.passTitle || f.title}` })}
+            <button key={k} type="button" className="plain" onClick={() => up({ result: k, title: f.passTitle || f.title })}
               style={{ height: 56, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 16, fontWeight: 700, border: `2px solid ${on ? col : 'var(--line2)'}`, background: on ? (k === 'pass' ? 'rgba(63,207,142,.14)' : 'rgba(242,104,95,.14)') : 'transparent', color: on ? col : 'var(--mut)' }}>
               <Icon n={k === 'pass' ? 'check' : 'x'} s={18} w={2.4} />{k === 'pass' ? 'Pass' : 'Fail'}</button>); })}
         </div>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{fail ? 'Adds a high-priority task to the top of the Backlog. The check is rescheduled.' : 'Logs the check in service history and schedules the next one.'}</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{fail ? 'Logs the check and schedules the next one, and adds a high-priority fix to the Backlog.' : 'Logs the check in service history and schedules the next one.'}</span>
       </>}
       {d.pick && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span className="label">Which car?</span>
@@ -206,18 +214,18 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       )}
 
       <Grid end>
-        {!f.fuelMode && !fail && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => auto({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
+        {!f.fuelMode && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => auto({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
         <L label="Date"><input className="field" type="date" value={f.date} onChange={e => up({ date: e.target.value })} /></L>
-        {!f.fuelMode && <L label={fail ? 'What needs fixing' : 'Description'} full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => auto({ title: e.target.value })} /></L>}
-        {!fail && tpl.odo !== false && <L label={`Odometer (${u})`}>
+        {!f.fuelMode && <L label="Description" full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => auto({ title: e.target.value })} /></L>}
+        {tpl.odo !== false && <L label={`Odometer (${u})`}>
           <input className="field" aria-label={`Odometer (${u})`} type="number" style={mono} placeholder={f.fuelMode ? 'Last: ' + calc.dist(odo) : ''} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
           {odoErr && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{odoErr}</span>}
         </L>}
-        {(fail || tpl.cost !== false) && <L label={fail ? 'Estimated cost' : 'Cost'}>
-          <input className="field" aria-label={fail ? 'Estimated cost' : 'Cost'} type="number" step="0.01" style={mono} value={costShown} onChange={e => up({ cost: e.target.value, costTouched: e.target.value !== '' })} />
+        {tpl.cost !== false && <L label="Cost">
+          <input className="field" aria-label="Cost" type="number" step="0.01" style={mono} value={costShown} onChange={e => up({ cost: e.target.value, costTouched: e.target.value !== '' })} />
           {autoCost > 0 && <span style={{ fontSize: 12, color: 'var(--mut)', textTransform: 'none', letterSpacing: 0, fontFamily: 'Geist, sans-serif' }}>Parts {calc.money(autoCost - lb, true)} + labour {calc.money(lb, true)}. Type over it to set your own.</span>}
         </L>}
-        {f.type === 'Fuel' && !fail && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {f.type === 'Fuel' && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span className="label">{byPpu ? `Price per ${vol}` : `Fuel added (${vol})`}</span>
             <div role="tablist" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--card2)', borderRadius: 8 }}>
@@ -270,14 +278,15 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         const cs = f.checks!, pN = cs.filter(x => x.state === 'pass').length, fN = cs.filter(x => x.state === 'fail').length;
         const setSt = (i: number, val: 'pass' | 'fail') => {
           const checks = cs.map((y, j) => (j === i ? { ...y, state: y.state === val ? undefined : val } : y)), failed = checks.filter(y => y.state === 'fail'), pt = f.passTitle || f.title;
-          up({ checks, result: failed.length ? 'fail' : 'pass', title: failed.length ? 'Fix: ' + (failed.length === 1 ? failed[0].text : pt) : pt });
+          up({ checks, result: failed.length ? 'fail' : 'pass', title: pt });
         };
         return <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <Head label="Checklist" count={f.isCheck ? [pN ? pN + ' pass' : '', fN ? fN + ' fail' : '', cs.length - pN - fN ? cs.length - pN - fN + ' to check' : ''].filter(Boolean).join(' · ') : `${cs.filter(x => x.done).length} of ${cs.length} done`} />
           {cs.map((x, i) => f.isCheck ? (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--card2)', border: `1px solid ${x.state === 'fail' ? 'rgba(242,104,95,.45)' : x.state === 'pass' ? 'rgba(63,207,142,.35)' : 'transparent'}` }}>
+            <div key={i} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--card2)', border: `1px solid ${x.state === 'fail' ? 'rgba(242,104,95,.45)' : x.state === 'pass' ? 'rgba(63,207,142,.35)' : 'transparent'}` }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{x.text}</span>
               {(['pass', 'fail'] as const).map(k => { const on = x.state === k, col = k === 'pass' ? 'var(--up)' : 'var(--down)'; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setSt(i, k)} style={{ height: 32, padding: '0 12px', borderRadius: 9, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, border: `1.5px solid ${on ? col : 'var(--line2)'}`, background: on ? (k === 'pass' ? 'rgba(63,207,142,.16)' : 'rgba(242,104,95,.16)') : 'transparent', color: on ? col : 'var(--mut)' }}><Icon n={k === 'pass' ? 'check' : 'x'} s={14} w={2.4} />{k === 'pass' ? 'Pass' : 'Fail'}</button>; })}
+              {x.state === 'fail' && <input className="field" aria-label={`What's wrong with ${x.text}`} placeholder="What's wrong? (optional)" maxLength={60} value={x.note || ''} onChange={e => up({ checks: cs.map((y, j) => (j === i ? { ...y, note: e.target.value } : y)) })} style={{ flexBasis: '100%', height: 36, marginRight: 6 }} />}
             </div>
           ) : (
             <button key={i} type="button" className="plain" aria-pressed={!!x.done} onClick={() => up({ checks: cs.map((y, j) => (j === i ? { ...y, done: !y.done } : y)) })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
@@ -285,7 +294,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
               <span style={{ fontSize: 14, color: x.done ? 'var(--mut)' : 'var(--fg)', textDecoration: x.done ? 'line-through' : 'none' }}>{x.text}</span>
             </button>
           ))}
-          {f.isCheck && <span style={{ fontSize: 12, color: fN ? 'var(--down)' : 'var(--mut)' }}>{fN ? 'A failed item adds a high-priority fix to the top of the Backlog. The check is rescheduled.' : 'Mark each item. All passing logs the check and schedules the next one.'}</span>}
+          {f.isCheck && <span style={{ fontSize: 12, color: fN ? 'var(--down)' : 'var(--mut)' }}>{fN ? 'Each failed item adds its own high-priority fix to the Backlog. The check is still logged and rescheduled.' : 'Mark each item. All passing logs the check and schedules the next one.'}</span>}
         </div>;
       })()}
 
@@ -379,7 +388,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       {own.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><Head label="Parts used" count={calc.money(own.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0), true)} />{own.map(line)}</div>}
       {card && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, border: '1px solid var(--line)', background: 'var(--card2)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ minWidth: 0 }}><span className="label">From the build board</span><div style={{ fontWeight: 600, fontSize: 15, marginTop: 2 }}>{card.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{[card.type, card.priority + ' priority', card.doneAt ? 'done ' + fdate(card.doneAt) : ''].filter(Boolean).join(' · ')}</div></div>
+          <div style={{ minWidth: 0 }}><span className="label">From To-do</span><div style={{ fontWeight: 600, fontSize: 15, marginTop: 2 }}>{card.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{[card.type, card.priority + ' priority', card.doneAt ? 'done ' + fdate(card.doneAt) : ''].filter(Boolean).join(' · ')}</div></div>
         </div>
         {card.note && <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{card.note}</div>}
         {cardParts.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span className="label">Parts · {calc.money(partsTotal(g, card.id), true)}</span>{cardParts.map(line)}</div>}
@@ -602,7 +611,15 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     } finally { setPhotoBusy(''); }
   };
   const addEvent = (text: string) => patchActivity([...f.activity, ev(text, me.id)]);
-  const save = () => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
+  const onBoard = f.id ? Object.values(g.boards[vid] || {}).flat().find(x => x.id === f.id) : undefined, sched = !!onBoard?.scheduleId;
+  // Done goes through Log service: save the card where it was, then log it (saving the log moves it to Done).
+  const logIt = () => {
+    const g2 = saveCard(g, vid, { ...f, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
+    store.update(() => g2);
+    const v = g2.vehicles.find(x => x.id === vid)!;
+    nav.open({ kind: 'record', vid, form: logForm(g2, vid, t, calc.stats(v).odo, calc.TODAY) });
+  };
+  const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
   const savePm = (e: FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
     const data = { name: pm.name.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: Math.max(1, +pm.qty || 1), status: pm.status };
@@ -633,7 +650,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const kicker = f.id ? [`@${f.id}`, f.createdBy ? `Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : '', added].filter(Boolean).join(' · ') : 'New task';
   const btn = { height: 44, padding: '0 20px', fontSize: 14 };
   const row = (i: number) => ({ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 14px', borderTop: i ? '1px solid var(--line)' : undefined });
-  const saveDone = () => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col: 'done' }, me.id, calc.TODAY)); done(); };
+  const saveDone = () => { if (f.title.trim()) logIt(); };
 
   const head = (
     <div style={{ padding: narrow ? '18px 16px 14px' : '22px 22px 18px', display: 'flex', flexDirection: 'column', gap: 14, borderBottom: '1px solid var(--line)' }}>
@@ -668,10 +685,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   return <>
     <Shell bare head={head} title={f.id ? 'Edit task' : 'New task'} width={1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save task' : 'Add task'}
       footer={<>
-        <span style={{ marginRight: 'auto' }}>{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } })} style={{ color: 'var(--down)', fontSize: 14 }}>Delete task</button>}</span>
+        {sched && f.origCol !== 'done' && <span style={{ display: 'flex', gap: 16 }}>
+          <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
+          <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }} title="The schedule moves on to its next date. Nothing is logged." style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button>
+        </span>}
+        <span style={{ marginRight: 'auto' }}>{f.id && !sched && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } })} style={{ color: 'var(--down)', fontSize: 14 }}>Delete task</button>}</span>
         {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" style={{ ...btn, borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />Ask AI</button>}
         <button type="button" className="btn" onClick={close} style={btn}>Cancel</button>
-        {f.id && f.origCol !== 'done' && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Mark done</button>}
+        {f.id && f.origCol !== 'done' && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Done · log it</button>}
       </>}>
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', borderRight: narrow ? undefined : '1px solid var(--line)', borderBottom: narrow ? '1px solid var(--line)' : undefined }}>
@@ -767,12 +788,8 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   const f = d.form, u = calc.u, up = (p: Partial<RemForm>) => set({ ...d, form: { ...f, ...p } });
   const addItem = () => { const t = f.newItem.trim(); if (t) up({ checklist: [...f.checklist, t], newItem: '' }); };
   const save = () => { if (!f.title.trim()) return; store.update(g2 => saveReminder(g2, d.vid, f, me.id)); close(); };
-  // Log it now with whatever is in the form.
-  const todo = () => {
-    const r = calc.g.reminders.find(x => x.id === f.id); if (!r) return;
-    const v = calc.g.vehicles.find(x => x.id === d.vid)!;
-    nav.open({ kind: 'record', vid: d.vid, form: remForm({ ...r, title: f.title.trim() || r.title, checklist: f.checklist.filter(Boolean) }, calc.stats(v).odo, calc.TODAY) });
-  };
+  // The job itself is done from its card on To-do.
+  const todo = () => { const r = calc.g.reminders.find(x => x.id === f.id); if (r) openSchedule(calc.g, nav, d.vid, r, store.update); };
   const reset = () => nav.ask({ title: 'Reset reminder?', body: 'Restart the saved reminder from today and the current odometer. No service record will be created.', label: 'Reset reminder', fn: () => {
     const v = calc.g.vehicles.find(x => x.id === d.vid);
     if (!v) return;
@@ -784,7 +801,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, typ = saved && +f.repeatDist ? remGaps(remHistory(calc.g, saved)).km : null;
   return (
     <Shell title={f.id ? 'Edit reminder' : 'New reminder'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
-      footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={reset} style={{ fontSize: 13, padding: '0 6px' }}>Reset</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Log this job now" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="check" s={15} />Mark complete</button>}</>}>
+      footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={reset} style={{ fontSize: 13, padding: '0 6px' }}>Reset</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Open this job's card on To-do" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>Open task<Icon n="arrow" s={15} /></button>}</>}>
       <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
       {saved && <RemHistory r={saved} calc={calc} />}
       <Grid>
@@ -828,7 +845,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
       </div>
       <L label="Notes"><textarea className="field" placeholder="Anything to remember, e.g. use the Motul oil, check the rear diff too" value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
       <button type="button" role="switch" aria-checked={f.isCheck} className="plain" onClick={() => up({ isCheck: !f.isCheck })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
-        <span><span style={{ display: 'block', fontSize: 14 }}>Pass / fail check</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>A fail adds a fix-it task to the build board</span></span><Switch on={f.isCheck} />
+        <span><span style={{ display: 'block', fontSize: 14 }}>Pass / fail check</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>Each failed item adds a fix-it task to To-do</span></span><Switch on={f.isCheck} />
       </button>
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>Whichever comes first. Leave repeat blank for a one-off. When you mark it done, the next due date and reading are set from the service you log.</span>
     </Shell>

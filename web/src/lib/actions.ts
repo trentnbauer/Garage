@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addMonths, Calc, type Col, COLNAME, type Garage, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, type Garage, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -18,7 +18,7 @@ export function cardEvent(g: Garage, vid: string, cardId: string | null | undefi
 }
 
 // ---------- log service / fill-up / check ----------
-export type Check = { text: string; done?: boolean; state?: 'pass' | 'fail' };
+export type Check = { text: string; done?: boolean; state?: 'pass' | 'fail'; note?: string };
 export type RecForm = {
   type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop';
   gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed';
@@ -36,9 +36,9 @@ export function logCost(g: Garage, f: RecForm) {
 }
 
 /** The form for marking a reminder done. */
+const remType = (r: Reminder): RecType => { const t = r.title.toLowerCase(); return r.auto === 'rego' || /regist|rego/.test(t) ? 'Registration' : r.auto === 'ins' || /insur/.test(t) ? 'Insurance' : r.isCheck || /inspection|\bmot\b/.test(t) ? 'Inspection' : 'Service'; };
 export function remForm(r: Reminder, odo: number, TODAY = today()): RecForm {
-  const t = r.title.toLowerCase();
-  const type: RecType = r.auto === 'rego' || /regist|rego/.test(t) ? 'Registration' : /insur/.test(t) ? 'Insurance' : r.isCheck || /inspection|\bmot\b/.test(t) ? 'Inspection' : 'Service';
+  const type = remType(r);
   const base: RecForm = { type, title: r.title, fromReminder: r.id, date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy', checks: (r.checklist || []).map(text => ({ text, done: false })) };
   return r.isCheck ? { ...base, isCheck: true, result: 'pass', passTitle: r.title } : base;
 }
@@ -58,15 +58,6 @@ export function rollReminder(r: Reminder, date: string, odo: number): Reminder {
 
 export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null, TODAY = today()): { g: Garage } | { odoErr: string } {
   const unit = g.settings.units;
-  // A failed check becomes a high-priority fix at the top of the Backlog, and the check is rescheduled.
-  if (f.isCheck && f.result === 'fail') {
-    const b = structuredClone(g.boards[vid] || { backlog: [], parts: [], progress: [], done: [] });
-    const failed = (f.checks || []).filter(x => x.state === 'fail').map(x => x.text);
-    b.backlog.unshift({ id: uid(), createdBy: by, createdAt: now(), activity: [ev('Created from a failed check', by)], title: f.title, type: 'Repair', priority: 'High', est: +f.cost || 0, labour: +f.cost || 0, drive: 'N/A',
-      note: [`Failed check ${f.date}`, failed.length ? 'Failed: ' + failed.join(', ') : '', f.notes].filter(Boolean).join(' · ') });
-    const reminders = g.reminders.map(r => (r.id === f.fromReminder ? rollReminder(r, f.date, +f.odo || 0) : r));
-    return { g: track({ ...g, boards: { ...g.boards, [vid]: b }, reminders }, by, vid, `failed check "${f.passTitle || f.title}" → added task to Backlog`) };
-  }
   const v = g.vehicles.find(x => x.id === vid);
   if (f.type === 'Fuel') {
     const last = +(v?.odometer || 0), o = +f.odo || 0;
@@ -79,6 +70,10 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   if (f.fromCard) rec.cardId = f.fromCard;
   if (f.fromReminder) rec.remId = f.fromReminder;
   if (f.checks?.length) rec.checks = f.checks.map(x => ({ text: x.text, done: x.state ? x.state === 'pass' : !!x.done }));
+  // An inspection is logged even when items fail; each failed item becomes its own high-priority fix.
+  const fails = !f.isCheck ? [] : (f.checks || []).filter(x => x.state === 'fail').map(x => x.text + (x.note?.trim() ? ': ' + x.note.trim() : ''));
+  if (f.isCheck && f.result === 'fail' && !fails.length) fails.push(f.title);
+  if (f.isCheck) { rec.title = f.passTitle || f.title; const fn = (f.checks || []).filter(x => x.note?.trim()).map(x => `${x.text}: ${x.note!.trim()}`); if (fn.length) rec.notes = [rec.notes, ...fn].filter(Boolean).join('\n'); }
   if (f.type !== 'Fuel') rec.where = f.where || 'diy';
   else {
     rec.partial = !!f.partial; if (f.missed) rec.missed = true;
@@ -95,6 +90,12 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
     b[linked.k] = b[linked.k].filter(x => x.id !== linked!.c.id);
     b.done.unshift({ ...linked.c, logged: true, autoRec: rec.id, doneAt: rec.date, activity: [...(linked.c.activity || []), ev(`Moved from ${COLNAME[linked.k]} to Done — linked to “${rec.title}” in service history`, by)] });
     boards = { ...boards, [vid]: b }; rec.cardId = linked.c.id;
+  }
+  if (fails.length) {
+    const b = structuredClone(boards[vid] || { backlog: [], parts: [], progress: [], done: [] });
+    b.backlog.unshift(...fails.map((title): Task => ({ id: uid(), createdBy: by, createdAt: now(), title: title.slice(0, 60), type: 'Repair', priority: 'High', est: 0, drive: 'N/A', lane: 'maintenance', sourceInspectionId: rec.id,
+      note: '', activity: [ev(`Failed in “${rec.title}” on ${rec.date}: ${title}`, by, 'note')] })));
+    boards = { ...boards, [vid]: b };
   }
   if (f.fromCard) { const b = structuredClone(boards[vid]); b.done = b.done.map(x => (x.id === f.fromCard ? { ...x, logged: true } : x)); boards = { ...boards, [vid]: b }; }
   const doneCard = linked ? linked.c.id : f.fromCard || null;
@@ -115,7 +116,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   ids.forEach(id => { const p = g.parts.find(x => x.id === id); if (p?.cardId && p.status !== 'Installed') out = cardEvent(out, vid, p.cardId, `Marked “${p.name || 'a part'}” as installed`, by); });
   if (linked) out = track(out, by, vid, `moved "${linked.c.title}" to Done`);
   const vol = unit === 'km' ? 'L' : 'gal';
-  return { g: track(out, by, vid, f.fromReminder ? (f.isCheck ? `passed check "${rec.title}"` : `completed "${rec.title}"`) : rec.type === 'Fuel' ? `added a fill-up · ${rec.gallons || 0} ${vol}` : `logged ${rec.type.toLowerCase()} "${rec.title}"`) };
+  return { g: track(out, by, vid, fails.length ? `logged check "${rec.title}" · ${fails.length} failed → added ${fails.length === 1 ? 'a task' : fails.length + ' tasks'} to Backlog` : f.fromReminder ? (f.isCheck ? `passed check "${rec.title}"` : `completed "${rec.title}"`) : rec.type === 'Fuel' ? `added a fill-up · ${rec.gallons || 0} ${vol}` : `logged ${rec.type.toLowerCase()} "${rec.title}"`) };
 }
 
 // ---------- tasks ----------
@@ -220,4 +221,56 @@ export function addVehicle(g: Garage, f: VehForm, by: string | null): { g: Garag
   const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12 };
   const vehicles = [...g.vehicles, v];
   return { id, g: track({ ...g, vehicles, reminders: syncRego(vehicles, g.reminders), boards: { ...g.boards, [id]: { backlog: [], parts: [], progress: [], done: [] } }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
+}
+
+// ---------- schedules on the board ----------
+const OPEN: Col[] = ['backlog', 'parts', 'progress'];
+
+/** The card a schedule raises. by: null when the app raised it because it came due. */
+export function schedCard(r: Reminder, by: string | null): Task {
+  const type = remType(r);
+  return { id: uid(), title: r.title, type: type === 'Service' ? 'Maintenance' : type === 'Insurance' ? 'Registration' : type, priority: 'Medium', est: 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
+    checklist: r.isCheck ? (r.checklist || []).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
+}
+
+/** Put a card in Backlog for each schedule that's due soon or overdue and has no open card. Safe to run any time. */
+export function raiseDue(g: Garage, TODAY = today()): Garage {
+  const c = new Calc(g, TODAY);
+  let boards = g.boards || {}, changed = false;
+  for (const v of g.vehicles || []) {
+    if (v.sold) continue;
+    const odo = c.stats(v).odo, b0 = boards[v.id] || { backlog: [], parts: [], progress: [], done: [] };
+    const have = new Set(OPEN.flatMap(k => b0[k]).map(x => x.scheduleId).filter(Boolean));
+    const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && c.remInfo(r, odo).rank < 2).map(r => schedCard(r, null));
+    if (!add.length) continue;
+    boards = { ...boards, [v.id]: { ...b0, backlog: [...add, ...b0.backlog] } }; changed = true;
+  }
+  return changed ? { ...g, boards } : g;
+}
+
+const patchTask = (g: Garage, vid: string, id: string, fn: (t: Task) => Task | null): Garage => {
+  const b = structuredClone(g.boards[vid]);
+  (Object.keys(b) as Col[]).forEach(k => { b[k] = b[k].flatMap(t => (t.id === id ? (x => (x ? [x] : []))(fn(t)) : [t])); });
+  return { ...g, boards: { ...g.boards, [vid]: b } };
+};
+
+/** Hide a schedule's card from Due now for a week. It stays on the board, so no new one is raised. */
+export const snoozeCard = (g: Garage, vid: string, id: string, by: string | null, TODAY = today()): Garage =>
+  patchTask(g, vid, id, t => ({ ...t, snoozedUntil: addDays(TODAY, 7), activity: [...(t.activity || []), ev('Snoozed for 7 days', by)] }));
+
+/** Skip this time: the schedule moves on with nothing logged, and its card goes. */
+export function skipCard(g: Garage, vid: string, id: string, by: string | null, TODAY = today()): Garage {
+  const t = findCard(g, vid, id)?.c; if (!t?.scheduleId) return g;
+  const v = g.vehicles.find(x => x.id === vid)!, odo = new Calc(g, TODAY).stats(v).odo;
+  const out = patchTask({ ...g, reminders: g.reminders.map(r => (r.id === t.scheduleId ? rollReminder(r, TODAY, odo) : r)) }, vid, id, () => null);
+  return track(out, by, vid, `skipped "${t.title}" this time`);
+}
+
+/** Log service for a card moving to Done: prefilled from the card, and from its schedule if it has one. Saving moves the card. */
+export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = today()): RecForm {
+  const r = t.scheduleId ? g.reminders.find(x => x.id === t.scheduleId && !x.done) : undefined;
+  const usedParts = g.parts.filter(p => p.cardId === t.id && !p.recId).map(p => p.id);
+  const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t.type), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
+  const checks = t.checklist?.length ? t.checklist.map(x => ({ text: x.label, done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
+  return { ...base, title: r ? base.title : t.title, linkTask: t.id, usedParts, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
 }

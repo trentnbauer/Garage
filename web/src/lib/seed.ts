@@ -158,6 +158,10 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   ];
   reminders = syncRego(vehicles, reminders);
 
+  // The coolant flush already under way is that schedule's card.
+  const cf = boards.v1.progress.find(c => c.title === 'Coolant flush')!;
+  cf.scheduleId = reminders.find(r => r.vid === 'v1' && r.title === 'Coolant flush')!.id; cf.lane = 'maintenance';
+
   return {
     vehicles, records, reminders, parts, boards,
     notes: { v1: 'Wheel lug torque: 65–80 ft-lb\nCoolant: 50/50, 6.0 L\nIdle drops with A/C on — check IAC valve', v2: '', v3: '' },

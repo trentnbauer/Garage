@@ -78,7 +78,7 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
   const share: [keyof AiCfg, string, boolean?][] = [['shareManual', g.vehicles.some(v => (v.manuals || []).length) ? 'Workshop manual' : 'Workshop manual · none uploaded', !g.vehicles.some(v => (v.manuals || []).length)], ['shareSpecs', 'Car specs'], ['shareHistory', 'Service history'], ['shareNotes', 'Owner notes']];
   return (
     <div style={card}>
-      <Head title="AI help" hint="Powers the AI button on build board cards: troubleshooting, parts lists, step-by-step guides." st={aiStatus(g)} />
+      <Head title="AI help" hint="Powers the AI button on To-do cards: troubleshooting, parts lists, step-by-step guides." st={aiStatus(g)} />
       <Locked g={g} re={/^AI_/} />
       <Line label="Turn on AI help" hint="Shows an AI button on every task card, for everyone in the garage" on={a.enabled} flip={() => put({ enabled: !a.enabled })} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,340px),1fr))', gap: '16px 24px', alignItems: 'start' }}>

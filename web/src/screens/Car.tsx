@@ -6,8 +6,8 @@ import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Overview } from './Overview.tsx';
-import { blankRecord, fuelRecord, odoForm } from '../ui/Dialogs.tsx';
-import { cardForm } from '../lib/actions.ts';
+import { fuelRecord, odoForm } from '../ui/Dialogs.tsx';
+import { cardForm, newCardForm } from '../lib/actions.ts';
 import { Board } from './Board.tsx';
 import { History } from './History.tsx';
 import { Fuel } from './Fuel.tsx';
@@ -23,12 +23,12 @@ export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User; 
 
 const NAV: [Sec, string, IconName, string][] = [
   ['overview', 'Overview', 'grid', 'Overview'], ['details', 'Details', 'car', 'Car details'], ['specs', 'Specs', 'ruler', 'Specs'],
-  ['board', 'Board', 'board', 'Build board'], ['photos', 'Photos', 'image', 'Build photos'], ['history', 'History', 'wrench', 'Service history'],
+  ['board', 'To-do', 'board', 'To-do'], ['photos', 'Photos', 'image', 'Build photos'], ['history', 'History', 'wrench', 'Service history'],
   ['fuel', 'Fuel', 'fuel', 'Fuel log'], ['reminders', 'Reminders', 'bell', 'Reminders'], ['parts', 'Parts', 'box', 'Parts'], ['notes', 'Notes', 'notes', 'Notes'], ['manual', 'Manual', 'book', 'Workshop manual'],
 ];
 // Phone tab strip, in the mock-up's order; Overview is the house icon.
 const MTABS: Sec[] = ['overview', 'reminders', 'board', 'specs', 'parts', 'details', 'notes', 'fuel', 'photos', 'history', 'manual'];
-const SHORT: Partial<Record<Sec, string>> = { details: 'Details', board: 'Board', photos: 'Photos', history: 'History', fuel: 'Fuel', manual: 'Manual' };
+const SHORT: Partial<Record<Sec, string>> = { details: 'Details', board: 'To-do', photos: 'Photos', history: 'History', fuel: 'Fuel', manual: 'Manual' };
 
 export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: User; calc: Calc; car: Vehicle; nav: Nav; narrow: boolean }) {
   const g = calc.g, sec = nav.ui.sec;
@@ -105,7 +105,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
             <button className="btn mono" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title="Update the odometer"><Icon n="gauge" s={15} />{Number(st.odo).toLocaleString()} {calc.u}</button>
             {!narrow && sec !== 'fuel' && <button className="btn-fuel" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} />Fill-up</button>}
-            <button className="btn-p" onClick={() => nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id) })}><Icon n="plus" w={2.2} />Log service</button>
+            <button className="btn-p" onClick={() => nav.open({ kind: 'card', vid: car.id, form: newCardForm('backlog') })} title="Add a job to To-do. Pick Done to log one you've already finished."><Icon n="plus" w={2.2} />New task</button>
             <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
@@ -180,8 +180,8 @@ function LogFab({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }) {
           <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
             <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{last ? `Last ${fdate(last.date).replace(' ' + calc.TODAY.slice(0, 4), '')}${last.title ? ' · ' + last.title : ''}` : 'First fill-up'}</span></span>
           </button>
-          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id) }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
-            <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Log service</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Service, repair, upgrade…</span></span>
+          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'card', vid: car.id, form: newCardForm('backlog') }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
+            <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>New task</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Service, repair, upgrade…</span></span>
           </button>
         </div>
         <button className="plain hov" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))} style={{ height: 52, padding: '0 16px', borderRadius: 14, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
