@@ -2,7 +2,7 @@
 
 Optional integration with an existing CrowdSec Security Engine.
 
-Set Garage environment variables:
+Set it up in **Admin settings → CrowdSec**: the LAPI URL, the bouncer key, trusted proxies, what happens when CrowdSec can't be reached, and failed sign-in logging. Changes apply straight away, and **Test connection** checks the URL and key. Or set these environment variables; each one locks its field in Admin:
 
 - CROWDSEC_LAPI_URL=http://crowdsec:8080
 - CROWDSEC_BOUNCER_KEY: generate with cscli bouncers add garage
@@ -10,7 +10,7 @@ Set Garage environment variables:
 - CROWDSEC_TRUSTED_PROXIES: comma-separated exact proxy IPs, only if using a reverse proxy
 - CROWDSEC_FAILURE_ACTION=ban: optional fail-closed mode; default is passthrough
 
-Restart Garage. Restrict direct access to Garage when using a proxy, and configure the proxy to overwrite or safely append X-Forwarded-For. Never trust arbitrary proxy addresses. Keep the bouncer key secret. Use TLS or a trusted private network for LAPI.
+Restart Garage after changing environment variables. Restrict direct access to Garage when using a proxy, and configure the proxy to overwrite or safely append X-Forwarded-For. Never trust arbitrary proxy addresses. Keep the bouncer key secret. Use TLS or a trusted private network for LAPI.
 
 Acquire Garage's Docker stdout in CrowdSec with label type: garage. Install the accompanying parser and scenario, then reload CrowdSec. Failed authentication events are JSON and contain only the source IP, type and timestamp. The scenario triggers after repeated failures; CrowdSec profiles determine the resulting decision.
 

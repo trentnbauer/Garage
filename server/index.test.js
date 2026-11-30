@@ -11,7 +11,8 @@ test('sign-in, saving and PIN rules', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir), started = [], fakeRun = { start: t => started.push(t), stop: () => started.push('stop'), state: () => ({ status: started.at(-1) === 'RUNTOK' ? 'connected' : 'stopped', since: null, error: null, logs: ['INF hi'] }) };
   // Cloudflare answers every call; the token call returns the run token.
   const cfFetch = async url => ({ status: 200, json: async () => ({ success: true, result: url.endsWith('/token') ? 'RUNTOK' : url.includes('/zones?') ? [{ id: 'z' }] : url.endsWith('cfd_tunnel?name=Garage&is_deleted=false') ? [{ id: 't' }] : /\/(access\/policies|access\/apps|dns_records\?)/.test(url) && !/POST/.test(url) ? [] : { id: 'p' } }) });
-  const app = createApp(db, dir, { tunnel: fakeRun, cfFetch });
+  const csFetch = async () => ({ ok: true, status: 200, json: async () => [] });
+  const app = createApp(db, dir, { tunnel: fakeRun, cfFetch, csFetch });
   await new Promise(r => app.listen(0, r));
   t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
   const base = `http://localhost:${app.address().port}`;
@@ -54,6 +55,13 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal(save.status, 200);
   assert.equal((await call('PUT', '/api/state', { version: st.json.version, garage: {} }, login.cookie)).status, 409);
   const after = (await call('GET', '/api/state', null, login.cookie)).json.garage;
+  // CrowdSec in Admin: exact proxy IPs only, the key stays on the server, and Test asks the LAPI.
+  assert.match((await call('PUT', '/api/admin/crowdsec', { proxies: '10.0.0.0/8' }, login.cookie)).json.error, /isn’t an IP/);
+  assert.equal((await call('PUT', '/api/admin/crowdsec', { lapiUrl: 'http://cs:8080', proxies: '10.0.0.2 10.0.0.3', failure: 'ban', key: 'bouncer-secret-1' }, login.cookie)).status, 200);
+  const csSt = (await call('GET', '/api/state', null, login.cookie)).json;
+  assert.deepEqual([csSt.garage.crowdsec.proxies, csSt.garage.crowdsec.failure, csSt.garage.crowdsec.hasKey, JSON.stringify(csSt).includes('bouncer-secret-1')], ['10.0.0.2, 10.0.0.3', 'ban', true, false]);
+  assert.equal((await call('POST', '/api/admin/crowdsec/test', {}, login.cookie)).status, 200);
+  assert.equal((await call('PUT', '/api/admin/crowdsec', { enabled: false, key: null }, login.cookie)).status, 200); // off again for the rest of the test
   // Your own email and notification settings; anything else in them is dropped.
   assert.equal((await call('POST', '/api/me', { email: 'not an email' }, login.cookie)).status, 400);
   assert.equal((await call('POST', '/api/me', { email: 'Me@X.com', notify: { app: { mention: false, bogus: true }, email: { overdue: 'yes' }, digest: 'daily', quiet: ['22:00', 'late'] } }, login.cookie)).status, 200);

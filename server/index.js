@@ -1,4 +1,4 @@
-import { crowdsec } from './crowdsec.js';
+import { crowdsec, proxyList } from './crowdsec.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
 //   GET  /api/state          the garage (PINs left out) and who this browser is signed in as
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
@@ -23,6 +23,7 @@ import { crowdsec } from './crowdsec.js';
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
 //   GET  /api/admin/env?secrets=1 → { text, count }   (settings as a .env file; variables set in the environment lock their fields)
+//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, key?: string|null}; POST /api/admin/crowdsec/test
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -64,7 +65,7 @@ export function checkPin(pin, stored) {
 }
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch } = {}) {
   const filesDir = join(dataDir, 'files');
   // Lock a profile for a minute after 5 wrong PINs. In memory: a restart clears it.
   const fails = new Map();
@@ -81,6 +82,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // The Cloudflare API token and the tunnel's run token are secrets too.
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
+  // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
+  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false };
+  const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
     const c = tunCfg(), tok = db.read('secret:cfToken', '');
@@ -110,6 +114,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.tunnel = tunView();
+    g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', '') };
     g.envLocked = lockedVars(env);
     return g;
   };
@@ -414,6 +419,21 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           log(me.id, 'sent a test email'); return send(res, 200, {});
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
+      if (path === '/api/admin/crowdsec' && req.method === 'PUT') {
+        { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']); if (lk) return send(res, 400, { error: lk }); }
+        const nx = { ...csCfg(), ...pick(b, CS0) };
+        if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
+        if (!['pass', 'ban'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
+        const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
+        if (bad.length) return send(res, 400, { error: `${bad[0]} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.` });
+        nx.proxies = proxyList(nx.proxies).join(', ');
+        db.write({ crowdsec: nx, ...(typeof b.key === 'string' ? { 'secret:crowdsecKey': b.key.trim() } : b.key === null ? { 'secret:crowdsecKey': '' } : {}) });
+        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} CrowdSec`);
+        if ('failure' in b) log(me.id, `set CrowdSec to ${nx.failure === 'ban' ? 'block everyone' : 'let traffic through'} when it can’t be reached`);
+        if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
+        return send(res, 200, {});
+      }
+      if (path === '/api/admin/crowdsec/test' && req.method === 'POST') { const err = await security.check(); return err ? send(res, 400, { error: err }) : send(res, 200, {}); }
       if (path === '/api/admin/import/scan' && req.method === 'POST') {
         let src;
         try {
@@ -442,7 +462,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
       if (path === '/api/admin/env' && req.method === 'GET') {
         const secrets = new URL(req.url, 'http://x').searchParams.get('secrets') === '1';
-        const docs = { settings: () => db.read('settings', null) || {}, auth, ai: aiCfg, smtp: smtpCfg, tunnel: tunCfg };
+        const docs = { settings: () => db.read('settings', null) || {}, auth, ai: aiCfg, smtp: smtpCfg, tunnel: tunCfg, crowdsec: csCfg };
         if (secrets) log(me.id, 'exported settings as .env (with secrets)');
         return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT }));
       }
@@ -560,7 +580,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
-  const security = crowdsec(env);
+  const security = crowdsec(() => ({ ...csCfg(), key: db.read('secret:crowdsecKey', '') }), csFetch);
   return createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);
