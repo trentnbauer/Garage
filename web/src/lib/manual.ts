@@ -33,14 +33,34 @@ const docs = new Map<string, Promise<import('pdfjs-dist').PDFDocumentProxy>>();
 /** The manual's PDF, ready to render (loaded once). */
 export const pdfOf = (m: Manual) => { if (!docs.has(m.id)) docs.set(m.id, pdfjs().then(lib => lib.getDocument({ url: m.src, withCredentials: true }).promise)); return docs.get(m.id)!; };
 
+
+// Pages already read are kept in IndexedDB per file, so a failed or closed import resumes where it stopped when the same file is chosen again.
+// shortcut: browser-local only (not shared between devices), and entries stay if the import is never retried.
+const store = (): Promise<IDBDatabase | null> => new Promise(ok => {
+  if (typeof indexedDB === 'undefined') return ok(null);
+  const r = indexedDB.open('garage-ocr', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('pages');
+  r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
+});
+const idb = async <T>(fn: (s: IDBObjectStore) => IDBRequest<T>, write = false): Promise<T | undefined> => {
+  try {
+    const db = await store(); if (!db) return;
+    return await new Promise<T>((ok, no) => { const r = fn(db.transaction('pages', write ? 'readwrite' : 'readonly').objectStore('pages')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  } catch { return; }
+};
+const sigOf = (f: File) => `${f.name}|${f.size}|${f.lastModified}|`;
+
 /** Extract native text first; OCR image-only pages locally in the browser. */
 export async function readPages(file: File, progress: (msg: string) => void, preserveLines = false): Promise<string[]> {
   const pages: string[] = [];
   if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const sig = sigOf(file);
     let worker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | undefined;
     try {
       for (let i = 1; i <= doc.numPages; i++) {
+        const done = await idb<string>(s => s.get(sig + i));
+        if (typeof done === 'string') { pages.push(done); progress(`Resuming… page ${i} of ${doc.numPages} already read`); continue; }
         const pg = await doc.getPage(i);
         try {
           const tc = await pg.getTextContent();
@@ -70,12 +90,14 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
             } finally { canvas.width = canvas.height = 0; }
           }
           pages.push(text);
+          await idb(s => s.put(text, sig + i), true);
           progress(`Read page ${i} of ${doc.numPages}…`);
         } finally { pg.cleanup(); }
       }
     } finally {
       try { if (worker) await worker.terminate(); } finally { await doc.destroy(); }
     }
+    if (pages.length === doc.numPages) await idb(s => s.delete(IDBKeyRange.bound(sig, sig + '\uffff')), true);
   } else {
     const t = (await file.text()).replace(/\r/g, '');
     for (let i = 0; i < t.length; i += 3000) pages.push(t.slice(i, i + 3000));
@@ -85,7 +107,7 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
 }
 
 /** Words that find spec pages: torque, capacities, pressures, tune, alignment, brakes, electrics, dimensions. */
-export const SPEC_QUERY = 'specification torque nm ft-lb tightening capacity litres quarts oil coolant transmission differential brake fluid tyre tire pressure kpa psi spark plug gap ignition timing idle speed rpm valve clearance camber caster toe alignment ride height brake pad rotor disc minimum thickness battery alternator fuse weight wheelbase dimensions filter bulb';
+export const SPEC_QUERY = 'specification torque nm ft-lb tightening capacity litres quarts oil coolant transmission differential brake fluid tyre tire pressure kpa psi spark plug gap ignition timing idle speed rpm valve clearance camber caster toe alignment ride height brake pad rotor disc minimum thickness battery alternator fuse weight wheelbase dimensions filter bulb belt size trailer roof load tow';
 
 /** The instruction for "Fill with AI": extract only what the excerpts state, as JSON shaped like the Specs tab. */
 export function specPrompt(car: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>, ex: Excerpt[]) {

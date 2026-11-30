@@ -416,9 +416,10 @@ export const SPEC_DEF: Record<string, [string, string, [string, string, string, 
   parts: ['Filters & bulbs', 'Part numbers you re-buy', [['item', 'Item', 'Oil filter', 1.3], ['partNo', 'Part number', 'e.g. Wix 51358', 1.3]], true, 'part number'],
   tune: ['Engine tune', 'Ignition, idle and valve settings', [['item', 'Setting', 'Spark plug gap', 1.4], ['value', 'Value', 'e.g. 1.0–1.1 mm', 1.2]], false, 'setting', ['Spark plug gap', 'Ignition timing', 'Idle speed', 'Valve clearance']],
   alignment: ['Alignment & suspension', 'Wheel alignment and ride height', [['item', 'Setting', 'Camber', 1.1], ['front', 'Front', 'e.g. -1.0°', 1], ['rear', 'Rear', 'e.g. -1.5°', 1]], false, 'setting', ['Camber', 'Caster', 'Toe', 'Ride height']],
-  brakes: ['Brakes', 'Pads, rotors and minimum thickness', [['item', 'Part', 'Front pads', 1.2], ['spec', 'Spec', 'e.g. EBC Yellowstuff DP4', 1.4], ['min', 'Min. thickness', 'e.g. 18 mm', 0.9]], false, 'brake spec'],
+  brakes: ['Brakes', 'Pads, rotors and minimum thickness', [['item', 'Part', 'Front pads', 1.2], ['spec', 'Spec', 'e.g. EBC Yellowstuff DP4', 1.4], ['min', 'Min. thickness', 'e.g. 18 mm', 0.9]], false, 'brake spec', ['Front pads', 'Front rotors', 'Rear pads', 'Rear rotors']],
   electrical: ['Electrical', 'Battery, charging and fuses', [['item', 'Item', 'Battery', 1.2], ['value', 'Spec', 'e.g. 12 V 45 Ah, group 51R', 1.6]], false, 'electrical spec', ['Battery', 'Alternator output', 'Main fuse']],
-  dims: ['Dimensions & weights', 'Handy when towing or shipping', [['item', 'Measurement', 'Kerb weight', 1.3], ['value', 'Value', 'e.g. 960 kg', 1.1]], false, 'measurement', ['Kerb weight', 'Wheelbase', 'Length × width', 'Towing capacity']],
+  dims: ['Dimensions & weights', 'Handy when towing or shipping', [['item', 'Measurement', 'Kerb weight', 1.3], ['value', 'Value', 'e.g. 960 kg', 1.1]], false, 'measurement', ['Kerb weight', 'Wheelbase', 'Length × width', 'Towing capacity', 'Roof load', 'Boot load', 'Trailer (unbraked)', 'Trailer (braked)', 'Tow ball download']],
+  belts: ['Belts', 'Drive belt sizes', [['item', 'Belt', 'Alternator', 1.3], ['value', 'Size', 'e.g. 9.5 x 1005', 1.1]], false, 'belt', ['Fan & alternator', 'Power steering', 'Air conditioning', 'Timing']],
 };
 
 /** Reminders and task target dates as an iCalendar file. Distance-only reminders use the estimated date. */
