@@ -46,8 +46,13 @@ export const VARS = [
   ['CLOUDFLARE_API_TOKEN', 'secret:cfToken', null, 'secret'],
   ['APP_HOSTNAME', 'tunnel', 'appUrl', 'host'],
   ['ACCESS_EMAILS', 'tunnel', 'allow', 'list'],
+  ['CROWDSEC_LAPI_URL', 'crowdsec', 'lapiUrl', 'str'],
+  ['CROWDSEC_BOUNCER_KEY', 'secret:crowdsecKey', null, 'secret'],
+  ['CROWDSEC_TRUSTED_PROXIES', 'crowdsec', 'proxies', 'list'],
+  ['CROWDSEC_FAILURE_ACTION', 'crowdsec', 'failure', 'enum', ['pass', 'ban']],
+  ['CROWDSEC_LOG_AUTH', 'crowdsec', 'logAuth', 'bool'],
 ];
-const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel' };
+const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec' };
 const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistory', 'history'], ['shareNotes', 'notes']];
 
 /** The variables set in env (an empty value counts: it says "blank"). */
