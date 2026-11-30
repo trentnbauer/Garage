@@ -51,8 +51,10 @@ export const VARS = [
   ['CROWDSEC_TRUSTED_PROXIES', 'crowdsec', 'proxies', 'list'],
   ['CROWDSEC_FAILURE_ACTION', 'crowdsec', 'failure', 'enum', ['pass', 'ban']],
   ['CROWDSEC_LOG_AUTH', 'crowdsec', 'logAuth', 'bool'],
+  ['CROWDSEC_MACHINE_ID', 'crowdsec', 'machineId', 'str'],
+  ['CROWDSEC_MACHINE_PASSWORD', 'secret:crowdsecMachinePass', null, 'secret'],
 ];
-const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec' };
+const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec', 'secret:crowdsecMachinePass': 'CrowdSec' };
 const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistory', 'history'], ['shareNotes', 'notes']];
 
 /** The variables set in env (an empty value counts: it says "blank"). */

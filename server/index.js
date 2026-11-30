@@ -23,9 +23,11 @@ import { crowdsec, proxyList } from './crowdsec.js';
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
 //   GET  /api/admin/env?secrets=1 → { text, count }   (settings as a .env file; variables set in the environment lock their fields)
-//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, key?: string|null}; POST /api/admin/crowdsec/test
+//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, machineId?, key?, machinePass?: string|null}; POST /api/admin/crowdsec/test
+//   GET|POST /api/admin/crowdsec/decisions {ip, duration, reason?}; DELETE /api/admin/crowdsec/decisions/:id {ip?}
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -83,7 +85,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
   // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
-  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false };
+  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, machineId: '' };
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
@@ -114,7 +116,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.tunnel = tunView();
-    g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', '') };
+    g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', '') };
     g.envLocked = lockedVars(env);
     return g;
   };
@@ -420,20 +422,37 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
       if (path === '/api/admin/crowdsec' && req.method === 'PUT') {
-        { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']); if (lk) return send(res, 400, { error: lk }); }
+        { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']) || lockedIn('crowdsec', 'machinePass' in b ? { machinePass: 1 } : {}, ['machinePass', 'secret:crowdsecMachinePass']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...csCfg(), ...pick(b, CS0) };
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
         if (!['pass', 'ban'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
         const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
         if (bad.length) return send(res, 400, { error: `${bad[0]} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.` });
         nx.proxies = proxyList(nx.proxies).join(', ');
-        db.write({ crowdsec: nx, ...(typeof b.key === 'string' ? { 'secret:crowdsecKey': b.key.trim() } : b.key === null ? { 'secret:crowdsecKey': '' } : {}) });
+        nx.machineId = nx.machineId.trim();
+        const sec = (f, k) => (typeof b[f] === 'string' ? { [k]: b[f].trim() } : b[f] === null ? { [k]: '' } : {});
+        db.write({ crowdsec: nx, ...sec('key', 'secret:crowdsecKey'), ...sec('machinePass', 'secret:crowdsecMachinePass') });
         if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} CrowdSec`);
         if ('failure' in b) log(me.id, `set CrowdSec to ${nx.failure === 'ban' ? 'block everyone' : 'let traffic through'} when it can’t be reached`);
         if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
+        if ('machinePass' in b) log(me.id, b.machinePass ? 'saved the CrowdSec machine password' : 'removed the CrowdSec machine password');
         return send(res, 200, {});
       }
       if (path === '/api/admin/crowdsec/test' && req.method === 'POST') { const err = await security.check(); return err ? send(res, 400, { error: err }) : send(res, 200, {}); }
+      if (path === '/api/admin/crowdsec/decisions' && req.method === 'GET') { try { return send(res, 200, await security.list()); } catch (e) { return send(res, 400, { error: e.message }); } }
+      if (path === '/api/admin/crowdsec/decisions' && req.method === 'POST') {
+        const ip = String(b.ip || '').trim(), dur = String(b.duration || '');
+        if (!isIP(ip)) return send(res, 400, { error: 'Enter a single IPv4 or IPv6 address.' });
+        if (!['4h', '24h', '168h', '720h', '8760h'].includes(dur)) return send(res, 400, { error: 'Pick how long to block it.' });
+        if (ip === security.ipOf(req)) return send(res, 400, { error: 'That’s the address you’re using right now, so you’d lock yourself out.' });
+        try { await security.add(ip, dur, String(b.reason || '').trim().slice(0, 200)); } catch (e) { return send(res, 400, { error: e.message }); }
+        log(me.id, `blocked ${ip} in CrowdSec`); return send(res, 200, {});
+      }
+      const dm = path.match(/^\/api\/admin\/crowdsec\/decisions\/(\d{1,18})$/);
+      if (dm && req.method === 'DELETE') {
+        try { await security.remove(dm[1]); } catch (e) { return send(res, 400, { error: e.message }); }
+        log(me.id, `unblocked ${isIP(String(b.ip || '')) ? b.ip : 'an address'} in CrowdSec`); return send(res, 200, {});
+      }
       if (path === '/api/admin/import/scan' && req.method === 'POST') {
         let src;
         try {
@@ -580,7 +599,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
-  const security = crowdsec(() => ({ ...csCfg(), key: db.read('secret:crowdsecKey', '') }), csFetch);
+  const security = crowdsec(() => ({ ...csCfg(), key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', '') }), csFetch);
   return createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);

@@ -22,3 +22,23 @@ test('bouncer follows the saved settings live: off, ban, trusted proxies, failur
   c = { ...c, proxies: '10.0.0.2' }; assert.equal(cs.ipOf(req('::ffff:10.0.0.2', '6.6.6.6')), '6.6.6.6');
   assert.deepEqual(proxyList('10.0.0.2, nope ::1'), ['10.0.0.2', '::1']);
 });
+
+test('blocklist: lists local decisions with the bouncer key, adds and removes with one cached machine login', async () => {
+  let c = { enabled: true, lapiUrl: 'http://cs:8080', key: 'k', machineId: '', machinePass: '' };
+  const calls = [];
+  const request = async (u, o) => {
+    calls.push([o.method || 'GET', u.pathname, o.headers?.Authorization || o.headers?.['X-Api-Key'], o.body && JSON.parse(o.body)]);
+    if (u.pathname === '/v1/watchers/login') return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) };
+    if (u.pathname === '/v1/decisions') return { ok: true, json: async () => [{ id: 1, value: '6.6.6.6', scope: 'Ip', type: 'ban', origin: 'cscli', scenario: 'manual', duration: '3h59m' }, { id: 2, value: '7.7.7.7', origin: 'CAPI' }] };
+    return { ok: true, json: async () => ['5'] };
+  };
+  const cs = crowdsec(() => c, request);
+  assert.deepEqual(await cs.list(), [{ id: 1, value: '6.6.6.6', scope: 'Ip', type: 'ban', origin: 'cscli', reason: 'manual', duration: '3h59m' }]);
+  await assert.rejects(cs.add('1.2.3.4', '4h', ''), /machine ID and password/);
+  c = { ...c, machineId: 'garage', machinePass: 'pw' };
+  await cs.add('1.2.3.4', '4h', '');
+  await cs.remove(1);
+  assert.deepEqual(calls.slice(1).map(x => [x[0], x[1], x[2]]), [['POST', '/v1/watchers/login', undefined], ['POST', '/v1/alerts', 'Bearer jwt'], ['DELETE', '/v1/decisions/1', 'Bearer jwt']]);
+  assert.deepEqual(calls[1][3], { machine_id: 'garage', password: 'pw', scenarios: [] });
+  assert.deepEqual(calls[2][3][0].decisions, [{ duration: '4h', origin: 'cscli', scenario: 'Blocked in Garage', scope: 'Ip', type: 'ban', value: '1.2.3.4' }]);
+});

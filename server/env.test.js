@@ -8,7 +8,7 @@ test('.env round trip: export, read back, same settings; secrets are placeholder
     ai: { enabled: true, provider: 'openai', model: 'gpt-x', baseUrl: 'http://h:1/v1', shareSpecs: true, shareHistory: false, shareNotes: true, shareManual: false },
     smtp: { enabled: true, host: 'smtp.x.com', port: 465, security: 'ssl', user: 'me', fromName: 'My Garage', fromAddr: 'g@x.com', replyTo: '', digest: 'daily', defaults: 'app', overdue: true, blockers: false, summary: true, signin: false },
     tunnel: { enabled: false, accountId: 'a'.repeat(32), appUrl: 'https://garage.x.com', allow: 'me@x.com\n@fam.com' },
-    crowdsec: { lapiUrl: 'http://crowdsec:8080', proxies: '10.0.0.2, 10.0.0.3', failure: 'ban', logAuth: true },
+    crowdsec: { lapiUrl: 'http://crowdsec:8080', proxies: '10.0.0.2, 10.0.0.3', failure: 'ban', logAuth: true, machineId: 'garage-admin' },
     'secret:aiKey': 'sk-1', 'secret:crowdsecKey': 'bk-7', 'secret:smtpPass': 'p w"d', 'secret:cfToken': '', 'secret:oauthSecret': 'cs-9',
   };
   const read = (d, def) => docs[d] ?? def;
