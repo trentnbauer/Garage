@@ -2,7 +2,7 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
 import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt } from '../lib/ai.ts';
-import type { Calc } from '../lib/model.ts';
+import { type Calc, manualName } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { excerpts, refsLine } from '../lib/manual.ts';
 import { Icon } from './icons.tsx';
@@ -27,7 +27,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     if (r.error) setErr(r.error); else setThread(t => [...t, { role: 'ai', text: (r.text || '').replace(/\*\*/g, '').trim(), refs: refsLine(ex) }]);
   };
   const save = (i: number) => { const m = thread[i]; if (m.saved) return; onSave('AI suggestion\n' + m.text); setThread(t => t.map((x, j) => (j === i ? { ...x, saved: true } : x))); };
-  const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(m => m.name.replace(/\.[a-z0-9]+$/i, '')).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
+  const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(manualName).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
   const can = !!prompt.trim() && !busy;
 
   return (

@@ -1,5 +1,5 @@
 import { type ChangeEvent, useState } from 'react';
-import { download, fdate, FUELS, fuelSys, syncRego, today, type Vehicle } from '../lib/model.ts';
+import { download, fdate, FUELS, manualName, fuelSys, syncRego, today, type Vehicle } from '../lib/model.ts';
 import { fmtSize, upload } from '../lib/files.ts';
 import { track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -100,9 +100,11 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         {mans.map(m => (
           <div key={m.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
             <span className="mono" style={{ flex: 'none', fontSize: 10, fontWeight: 700, padding: '3px 6px', borderRadius: 4, background: 'var(--accs)', color: 'var(--acc)' }}>{(m.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)}</span>
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name}</div><div className="mono mut" style={{ fontSize: 11 }}>{[`${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
+            <div style={{ flex: 1, minWidth: 0 }}><input aria-label={`Name for ${m.name}`} title="Click to rename" placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              onBlur={e => { const t = e.target.value.trim(); if (t !== (m.title || '')) store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).map(y => (y.id === m.id ? { ...y, title: t || undefined } : y)) } : x)) })); }}
+              style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', `${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
             <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>Open</a>
-            <button className="plain icon-btn ghost-del" title="Remove manual" aria-label={`Remove ${m.name}`} onClick={() => nav.ask({ title: 'Remove this manual?', body: `“${m.name}” will be removed. AI help stops using it.`, label: 'Remove manual', fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
+            <button className="plain icon-btn ghost-del" title="Remove manual" aria-label={`Remove ${manualName(m)}`} onClick={() => nav.ask({ title: 'Remove this manual?', body: `“${manualName(m)}” will be removed. AI help stops using it.`, label: 'Remove manual', fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
           </div>
         ))}
         <label className="dashed" style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? 'Add another manual' : 'Upload workshop manual (PDF)'}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={addManual} style={{ display: 'none' }} /></label>
