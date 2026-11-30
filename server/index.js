@@ -4,6 +4,7 @@ import { crowdsec } from './crowdsec.js';
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
 //   POST /api/logout
+//   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent } } first admin (only while nobody is set up)
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
 //   GET  /api/files/:id      the file; needs a session
@@ -160,6 +161,22 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (patch.settings && envSet.settings) patch.settings = { ...patch.settings, ...envSet.settings };
       db.write(patch);
       return send(res, 200, { version: v });
+    }
+
+    // First run (#16): the first admin, their PIN and the garage's units, currency and accent. Only while nobody is set up.
+    if (path === '/api/setup' && req.method === 'POST') {
+      const users = db.read('users', null) || [];
+      if (users.some(u => !u.removed)) return send(res, 403, { error: 'This garage is already set up.' });
+      const b = await body(req), name = String(b.name || '').trim().slice(0, 60), email = String(b.email || '').trim().toLowerCase(), st = b.settings || {};
+      if (!name) return send(res, 400, { error: 'Enter your name.' });
+      if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits for the PIN.' });
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
+      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: 'admin', ...(email ? { email } : {}) };
+      const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', ...envSet.settings };
+      const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
+      db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
+      db.setPin(u.id, hashPin(b.pin)); log(u.id, 'set up the garage');
+      return send(res, 200, { me: u.id }, startSession(res, u.id, req));
     }
 
     if (path === '/api/login' && req.method === 'POST') {

@@ -15,6 +15,8 @@ export type Store = {
   /** Account and admin calls; reloads the garage after a change. */
   api: (method: string, path: string, body?: unknown) => Promise<{ ok: boolean; json: Record<string, unknown> & { error?: string } }>;
   addUser: (name: string, color: string, pin: string) => Promise<string>;
+  /** First run: create the first admin and the garage's basics, and sign in. '' on success, else the reason. */
+  setup: (d: { name: string; pin: string; color: string; email: string; settings: { units: string; currency: string; accent: string } }) => Promise<string>;
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
   ai: (prompt: string) => Promise<{ text?: string; error?: string }>;
   logout: () => void;
@@ -26,7 +28,8 @@ async function call(method: string, path: string, body?: unknown) {
   return { ok: r.ok, status: r.status, json };
 }
 
-const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.settings || {}) }, shelf: g.shelf || [], log: g.log || [], notes: g.notes || {}, boards: g.boards || {} });
+// A new garage arrives with nothing in it, not even people: that shows first-run setup.
+const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.settings || {}) }, vehicles: g.vehicles || [], records: g.records || [], reminders: g.reminders || [], parts: g.parts || [], users: g.users || [], shelf: g.shelf || [], log: g.log || [], notes: g.notes || {}, boards: g.boards || {} });
 
 export function useStore(): Store {
   const [s, setS] = useState<Loaded | null>(null);
@@ -37,13 +40,6 @@ export function useStore(): Store {
     if (DEMO) { setS({ garage: seed(), me: null }); return; }
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { setError('Can’t reach the Garage server.'); return; }
-    if (r.json.empty) {
-      // Keep the demo seed for account/settings defaults, but start real garages empty.
-      const start = { ...seed('u1'), vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [] };
-      const w = await call('PUT', '/api/state', { garage: start });
-      if (!w.ok) { setError(w.json.error || 'Couldn’t set up the garage.'); return; }
-      return load();
-    }
     // Anything still queued was built on the old copy; the fresh copy replaces it.
     window.clearTimeout(timer.current); latest.current = null;
     version.current = r.json.version;
@@ -110,6 +106,13 @@ export function useStore(): Store {
     return '';
   }, [load]);
 
+  const setup = useCallback(async (d: Parameters<Store['setup']>[0]) => {
+    const r = await call('POST', '/api/setup', d).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
+    if (!r.ok) return r.json.error || 'Couldn’t set up the garage.';
+    await load();
+    return '';
+  }, [load]);
+
   const ai = useCallback(async (prompt: string) => {
     if (DEMO) return { error: 'The demo can’t reach an AI provider. On your own server an admin sets one up in Admin settings → AI help.' };
     const r = await call('POST', '/api/ai', { prompt }).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
@@ -121,7 +124,7 @@ export function useStore(): Store {
     if (!DEMO) call('POST', '/api/logout').catch(() => {});
   }, []);
 
-  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, ai, logout };
+  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout };
 }
 
 /** Per-device UI state (which screen is open). Optional: a blocked or empty storage just starts at home. */

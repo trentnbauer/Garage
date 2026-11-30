@@ -21,6 +21,19 @@ test('sign-in, saving and PIN rules', async t => {
   };
 
   assert.equal((await call('GET', '/api/state')).json.empty, true);
+  // A real first run goes through setup, which only works once.
+  {
+    const dir2 = mkdtempSync(join(tmpdir(), 'garage-')), db2 = openDb(dir2), app2 = createApp(db2, dir2, { tunnel: fakeRun, mail: false });
+    await new Promise(r => app2.listen(0, r));
+    const b2 = `http://localhost:${app2.address().port}`, post = (p, body, cookie) => fetch(b2 + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+    assert.equal((await post('/api/setup', { name: 'Trent', pin: '12' })).status, 400);
+    const ok = await post('/api/setup', { name: 'Trent', pin: '123456', color: '#3fcf8e', settings: { units: 'mi', currency: '£', accent: '#e8b04b' } });
+    assert.equal(ok.status, 200);
+    const s2 = await (await fetch(b2 + '/api/state', { headers: { cookie: ok.headers.get('set-cookie').split(';')[0] } })).json();
+    assert.deepEqual([s2.me, s2.garage.users.length, s2.garage.users[0].role, s2.garage.settings.units, s2.garage.settings.currency, s2.garage.vehicles.length, s2.empty], [s2.garage.users[0].id, 1, 'admin', 'mi', '£', 0, false]);
+    assert.equal((await post('/api/setup', { name: 'Eve', pin: '123456' })).status, 403);
+    app2.close(); db2.close(); rmSync(dir2, { recursive: true, force: true });
+  }
   const first = { users: [{ id: 'u1', name: 'You', color: '#5b84ff', role: 'admin', pin: '1234' }], vehicles: [{ id: 'v1' }], settings: {} };
   assert.equal((await call('PUT', '/api/state', { garage: first })).status, 200);
   // A second "first run" is just an unauthenticated save now.
