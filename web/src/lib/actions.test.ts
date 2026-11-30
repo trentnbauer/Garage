@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, newCardForm, remForm, rollReminder, saveCard, saveRecord, setOdometer, setPartStatus, type RecForm } from './actions.ts';
+import { addVehicle, logForm, newCardForm, raiseDue, remForm, rollReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
-import type { Garage, Reminder } from './model.ts';
+import { Calc, type Garage, type Reminder } from './model.ts';
 
 const T = '2026-11-27';
 const g0 = seed('u1', T);
@@ -57,13 +57,44 @@ test('linking a service to a task moves the task to Done and installs its parts'
   assert.ok(g.parts.filter(p => p.cardId === sender.id).every(p => p.status === 'Installed'));
 });
 
-test('a failed check adds a high-priority fix to the Backlog', () => {
+test('an inspection with failed items is logged, rolls, and adds one fix per failed item', () => {
   const pre = g0.reminders.find(r => r.title === 'Pre-track inspection')!;
-  const f = { ...remForm(pre, 128450, T), result: 'fail' as const, title: 'Fix: Check brake pad thickness', checks: [{ text: 'Check brake pad thickness', state: 'fail' as const }] };
+  const f = { ...remForm(pre, 128450, T), result: 'fail' as const, checks: [{ text: 'Brake pads', state: 'fail' as const, note: 'under 3 mm' }, { text: 'Tyres', state: 'fail' as const }, { text: 'Fluids', state: 'pass' as const }] };
   const g = ok(saveRecord(g0, 'v1', f, 'u1', T));
-  assert.equal(g.boards.v1.backlog[0].title, 'Fix: Check brake pad thickness');
-  assert.equal(g.boards.v1.backlog[0].priority, 'High');
-  assert.equal(g.records.length, g0.records.length);
+  assert.deepEqual(g.boards.v1.backlog.slice(0, 2).map(c => [c.title, c.priority, c.sourceInspectionId]), [['Brake pads: under 3 mm', 'High', g.records[0].id], ['Tyres', 'High', g.records[0].id]]);
+  assert.equal(g.records.length, g0.records.length + 1);
+  assert.equal(g.records[0].type, 'Inspection');
+  assert.notEqual(g.reminders.find(r => r.id === pre.id)!.lastDone, pre.lastDone);
+});
+
+test('due schedules raise one card each, once', () => {
+  const g = raiseDue(g0, T);
+  const raised = Object.values(g.boards.v1).flat().filter(c => c.scheduleId);
+  const due = g0.reminders.filter(r => r.vid === 'v1' && !r.done && new Calc(g0, T).remInfo(r, new Calc(g0, T).stats(g0.vehicles[0]).odo).rank < 2);
+  assert.equal(raised.length, due.length);
+  assert.ok(raised.length > 0);
+  assert.equal(raiseDue(g, T), g); // nothing new: same object back
+});
+
+test('Done on a schedule card logs it, moves the card and rolls the schedule', () => {
+  const g1 = raiseDue(g0, T), c = g1.boards.v1.backlog.find(x => x.scheduleId && !x.checklist)!;
+  const r0 = g1.reminders.find(r => r.id === c.scheduleId)!;
+  const g = ok(saveRecord(g1, 'v1', logForm(g1, 'v1', c, 128450, T), 'u1', T));
+  assert.equal(g.boards.v1.done[0].id, c.id);
+  assert.equal(g.records[0].cardId, c.id);
+  assert.notDeepEqual(g.reminders.find(r => r.id === r0.id), r0);
+  assert.equal(raiseDue(g, T).boards.v1.backlog.filter(x => x.scheduleId === r0.id).length, 0);
+});
+
+test('Skip moves the schedule on with nothing logged; Snooze keeps the card', () => {
+  const g1 = raiseDue(g0, T), c = g1.boards.v1.backlog.find(x => x.scheduleId)!;
+  const s = snoozeCard(g1, 'v1', c.id, 'u1', T);
+  assert.equal(s.boards.v1.backlog.find(x => x.id === c.id)!.snoozedUntil, '2026-12-04');
+  assert.equal(raiseDue(s, T), s);
+  const k = skipCard(g1, 'v1', c.id, 'u1', T);
+  assert.equal(k.records.length, g1.records.length);
+  assert.ok(!Object.values(k.boards.v1).flat().some(x => x.id === c.id));
+  assert.equal(raiseDue(k, T).boards.v1.backlog.filter(x => x.scheduleId === c.scheduleId).length, 0);
 });
 
 test('new tasks: estimate is parts + labour; saving to Done logs it', () => {

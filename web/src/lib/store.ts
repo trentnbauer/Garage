@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
+import { raiseDue } from './actions.ts';
 
 export const DEMO = !!import.meta.env.VITE_DEMO;
 
@@ -37,7 +38,7 @@ export function useStore(): Store {
   const version = useRef(0), timer = useRef<number>(), latest = useRef<Garage | null>(null);
 
   const load = useCallback(async () => {
-    if (DEMO) { setS({ garage: seed(), me: null }); return; }
+    if (DEMO) { setS({ garage: raiseDue(seed()), me: null }); return; }
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { setError('Can’t reach the Garage server.'); return; }
     // Anything still queued was built on the old copy; the fresh copy replaces it.
@@ -59,7 +60,7 @@ export function useStore(): Store {
   const update = useCallback((fn: (g: Garage) => Garage) => {
     setS(cur => {
       if (!cur) return cur;
-      const garage = fn(cur.garage); latest.current = garage;
+      const garage = raiseDue(fn(cur.garage)); latest.current = garage; // a change (odometer, new schedule) can bring a job due
       window.clearTimeout(timer.current); timer.current = window.setTimeout(save, 400);
       return { ...cur, garage };
     });

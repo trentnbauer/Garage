@@ -43,6 +43,7 @@ import { createMailer } from './mailer.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
+import { raiseDue } from '../web/src/lib/actions.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
 
@@ -586,6 +587,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     read: db.read, write: db.write, garage: state, smtp: smtpCfg, users: () => db.read('users', []), log: m => console.warn('Garage email:', m),
     send: mailSend || ((to, subject, text) => { const c = smtpCfg(); return sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to, subject, text }); }),
   });
+  // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
+  const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, version: version() + 1 }); };
+  if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
   if (mail) { setTimeout(() => mailer.tick().catch(e => console.error(e)), 60_000).unref(); setInterval(() => mailer.tick().catch(e => console.error(e)), 15 * 60_000).unref(); }
   // Docker: the CLOUDFLARE_* variables set up and run the tunnel on every start; TUNNEL_TOKEN runs a hand-made one.
   // On start the environment wins over what's saved.

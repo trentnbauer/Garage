@@ -4,8 +4,8 @@ import { type Calc, DRIVE, driveLimit, fdate, tint, type User, type Vehicle } fr
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
-import { fuelCar, fuelRecord, vehicleForm } from '../ui/Dialogs.tsx';
-import { cardForm, remEditForm, remForm } from '../lib/actions.ts';
+import { fuelCar, fuelRecord, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
+import { cardForm, remEditForm } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 
 export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
@@ -124,7 +124,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             </div>
             {due.map(x => {
               const t = x.kind === 'rem'
-                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Mark done', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => nav.open({ kind: 'record', vid: x.v.id, form: remForm(x.r, calc.stats(x.v).odo, calc.TODAY) }) }
+                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Open task', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => openSchedule(g, nav, x.v.id, x.r, store.update) }
                 : (() => { const open = () => { nav.go({ view: 'car', activeId: x.v.id, sec: 'board' }); nav.open({ kind: 'card', vid: x.v.id, form: cardForm(x.c, x.k, (g.boards[x.v.id]?.[x.k] || []).findIndex(c => c.id === x.c.id)) }); };
                     return { key: x.c.id, title: x.c.title, status: x.status, bg: x.blk ? x.color : tint(x.color, '22'), fg: x.blk ? '#140f05' : x.color, due: x.due, btn: 'View task', go: open, act: open }; })();
               return (

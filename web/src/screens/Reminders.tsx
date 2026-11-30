@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { fdate, fmtEvery, fmtMonths, TEMPLATES, templateRem, tplApplies } from '../lib/model.ts';
 import { Modal } from '../ui/Dialog.tsx';
+import { openSchedule } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
-import { newRemForm, remEditForm, remForm } from '../lib/actions.ts';
+import { newRemForm, remEditForm } from '../lib/actions.ts';
 
 export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, u = calc.u;
@@ -37,7 +38,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
               <span className="mono mut" style={{ fontSize: 11, width: 36, textAlign: 'right' }}>{i.pct}</span>
               {!narrow && <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', width: 120 }}>{ld ? 'Last ' + fdate(ld).replace(/ (\w{3})\w+ /, ' $1 ') : ''}</span>}
             </div>
-            <button className="btn" onClick={e => { e.stopPropagation(); nav.open({ kind: 'record', vid: car.id, form: remForm(r, odo, calc.TODAY) }); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}><Icon n="check" s={14} w={2.2} />Mark done</button>
+            <button className="btn" onClick={e => { e.stopPropagation(); openSchedule(g, nav, car.id, r, store.update); }} title="Open this job's card on To-do" style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Open task<Icon n="arrow" s={14} /></button>
           </div>
         );
       })}

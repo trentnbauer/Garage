@@ -21,7 +21,7 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
     ['history', 'Service & repair history', `${n(['Service', 'Repair', 'Other'])} entries`], ['inspections', 'Inspections & MOT', `${n(['Inspection'])} results, with their checklists`], ['mods', 'Modifications', `${n(['Upgrade'])} updates / modifications`],
     ['schedule', 'Maintenance schedule', `${remN} upcoming reminders, so the next owner knows what's due`], ['rego', 'Registration', car.regoExpiry ? `Expires ${fdate(car.regoExpiry)}` : `${n(['Registration'])} entries`],
     ['files', 'Receipts & attachments', fileN ? `${fileN} file${fileN === 1 ? "" : "s"}, embedded in the pack` : 'None yet — open an entry in Service history to attach receipts'],
-    ['issues', 'Known open issues', openN ? `${openN} open tasks from the build board. Disclosing them protects you as the seller.` : 'Nothing open on the board'], ['fuel', 'Fuel log', `${n(['Fuel'])} fill-ups and average economy`], ['notes', "Owner's notes", 'Your free-form notes for this car'],
+    ['issues', 'Known open issues', openN ? `${openN} open tasks on To-do. Disclosing them protects you as the seller.` : 'Nothing open on the board'], ['fuel', 'Fuel log', `${n(['Fuel'])} fill-ups and average economy`], ['notes', "Owner's notes", 'Your free-form notes for this car'],
   ];
   const privacy: [keyof PackOpts, string, string][] = [['costs', 'Show costs', 'The price of each entry and the total spent'], ['who', 'Show who did the work', 'Owner (DIY) or workshop on each entry'], ['private', 'Purchase & insurance details', 'Purchase price, insurer and policy number. Usually left out.']];
   const row = ([k, label, hint]: [keyof PackOpts, string, string]) => (

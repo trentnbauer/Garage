@@ -3,8 +3,7 @@ import { type Col, COLS, days, DRIVE, fdate, moveCard, type Part, PRIO, type Tas
 import { usePersisted } from '../lib/store.ts';
 import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { cardForm, newCardForm } from '../lib/actions.ts';
-import { blankRecord } from '../ui/Dialogs.tsx';
+import { cardForm, logForm, newCardForm } from '../lib/actions.ts';
 import type { Tab } from './Car.tsx';
 
 const TYPES = ['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'Interior'];
@@ -53,7 +52,12 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const noop = drag && drop && drop.col === drag.col && (drop.idx === fromIdx || drop.idx === fromIdx + 1);
   const showAt = (col: Col, i: number) => !!(drag && drop && !noop && drop.col === col && drop.idx === i);
   const over = (col: Col, idx: number) => (e: DragEvent) => { if (!drag) return; e.preventDefault(); e.stopPropagation(); if (!drop || drop.col !== col || drop.idx !== idx) setDrop({ col, idx }); };
-  const move = (id: string, col: Col, idx: number) => store.update(g2 => moveCard(g2, car.id, id, col, idx, me.id, T));
+  // Done goes through Log service; saving it moves the card.
+  const move = (id: string, col: Col, idx: number) => {
+    const c = col === 'done' && COLS.some(([k]) => k !== 'done' && board[k].some(x => x.id === id)) ? Object.values(board).flat().find(x => x.id === id) : undefined;
+    if (c) nav.open({ kind: 'record', vid: car.id, form: logForm(g, car.id, c, calc.stats(car).odo, T) });
+    else store.update(g2 => moveCard(g2, car.id, id, col, idx, me.id, T));
+  };
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     if (drag && drop) { const m = visIdx[drop.col]; const idx = drop.idx < m.length ? m[drop.idx] : m.length ? m[m.length - 1] + 1 : 0; move(drag.id, drop.col, idx); }
@@ -162,7 +166,6 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
                       {ps.length > 0 && col !== 'done' && <span title={`${rd} of ${ps.length} parts in hand`} className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: all ? 'var(--up)' : 'var(--mut)' }}><Icon n="box" s={12} />{all ? 'Parts ready' : `${rd}/${ps.length}`}</span>}
                       {cd.due && col !== 'done' && <span title="Target date" className="mono" style={{ color: cd.due < T ? 'var(--down)' : 'var(--mut)' }}>{fdate(cd.due).replace(/,? \d{4}$/, '')}</span>}
                       {!!cd.est && <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>{calc.money(cd.est)}</span>}
-                      {col === 'done' && !cd.logged && <button className="plain" onClick={e => { e.stopPropagation(); nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id, { type: cd.type === 'Repair' ? 'Repair' : cd.type === 'Maintenance' ? 'Service' : 'Upgrade', title: cd.title, cost: String(cd.est || ''), fromCard: cd.id, usedParts: g.parts.filter(p => p.cardId === cd.id && !p.recId).map(p => p.id) }) }); }} style={{ color: 'var(--acc)', fontWeight: 500 }}>Log it</button>}
                       {col === 'done' && cd.logged && <span style={{ color: 'var(--up)' }}>In history</span>}
                     </div>
                   </div>

@@ -51,7 +51,12 @@ export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
+  lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
 }
+export type Lane = 'maintenance' | 'repairs' | 'mods';
+export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string }
+/** A task's lane: set by hand, else from where it came from or its type. */
+export const laneOf = (t: Task): Lane => t.lane || (t.scheduleId || ['Inspection', 'Registration', 'Service'].includes(t.type) ? 'maintenance' : ['Repair', 'Maintenance'].includes(t.type) ? 'repairs' : 'mods');
 export type Board = Record<Col, Task[]>;
 
 export interface Part {
@@ -93,7 +98,7 @@ export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 
 export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff' };
 export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, hint: 'Not road-safe', color: '#f2685f' } };
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
-export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'Build board', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual' } as const;
+export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual' } as const;
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];
@@ -298,9 +303,12 @@ export class Calc {
     const items: Item[] = [];
     vs.forEach(v => {
       const odo = this.stats(v).odo;
-      this.g.reminders.filter(r => r.vid === v.id && !r.done).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, grp: 0, every: i.rank ? 0 : i.every, key: i.sortKey }); });
-      const b = this.g.boards[v.id] || ({} as Board);
+      const b = this.g.boards[v.id] || ({} as Board), open = (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => b[k] || []);
+      // A schedule's card stands for it, so the schedule is listed once (as itself) and hidden while its card is snoozed.
+      const snoozed = new Set(open.filter(c => c.scheduleId && c.snoozedUntil && c.snoozedUntil > this.TODAY).map(c => c.scheduleId));
+      this.g.reminders.filter(r => r.vid === v.id && !r.done && !snoozed.has(r.id)).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, grp: 0, every: i.rank ? 0 : i.every, key: i.sortKey }); });
       (['backlog', 'parts', 'progress'] as Col[]).forEach(k => (b[k] || []).forEach(c => {
+        if (c.scheduleId) return;
         const d = c.drive ? DRIVE[c.drive] : null, blk = !!(d && d.rank > 0), dd = c.due ? days(this.TODAY, c.due) : null;
         const rank = blk || (dd != null && dd < 0) ? 0 : dd != null && dd <= soon ? 1 : dd != null ? 2 : null;
         if (rank == null || (!withUpcoming && rank === 2)) return;
@@ -315,7 +323,7 @@ export class Calc {
 }
 
 // ---------- board ----------
-export const recTypeFor = (taskType: string): RecType => (taskType === 'Repair' ? 'Repair' : taskType === 'Maintenance' ? 'Service' : taskType === 'Upgrade' ? 'Upgrade' : 'Other');
+export const recTypeFor = (taskType: string): RecType => (taskType === 'Repair' ? 'Repair' : taskType === 'Maintenance' || taskType === 'Service' ? 'Service' : (['Upgrade', 'Inspection', 'Registration'] as RecType[]).find(x => x === taskType) || 'Other');
 const ev = (text: string, by: string | null): Activity => ({ id: uid(), at: new Date().toISOString(), kind: 'event', text, by });
 
 /** Move a task. Done logs it to service history and installs its in-stock parts; moving it back out undoes the auto entry. */
@@ -442,7 +450,7 @@ export function buildIcs(c: Calc) {
       if (!d && r.dueOdo !== '' && r.dueOdo != null) { d = addDays(c.TODAY, Math.max(0, Math.round((+r.dueOdo - odo) / c.kmPerDay(v.id)))); est = true; }
       if (d) ev.push(['rem-' + r.id, d, `${r.title} · ${nm}`, (est ? 'Estimated from average distance. Due at ' + c.dist(r.dueOdo) + '. ' : '') + 'Garage reminder']);
     });
-    (Object.entries(c.g.boards[v.id] || {}) as [Col, Task[]][]).forEach(([k, l]) => k !== 'done' && l.forEach(t => t.due && ev.push(['task-' + t.id, t.due, `${t.title} · ${nm}`, 'Build board task · ' + COLNAME[k]])));
+    (Object.entries(c.g.boards[v.id] || {}) as [Col, Task[]][]).forEach(([k, l]) => k !== 'done' && l.forEach(t => t.due && ev.push(['task-' + t.id, t.due, `${t.title} · ${nm}`, 'To-do · ' + COLNAME[k]])));
   });
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Garage//Reminders//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Garage',
     ...ev.flatMap(([id, d, t, desc]) => ['BEGIN:VEVENT', 'UID:' + id + '@garage', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d8(d), 'DTEND;VALUE=DATE:' + d8(addDays(d, 1)), 'SUMMARY:' + esc(t), 'DESCRIPTION:' + esc(desc), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(t), 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT']),

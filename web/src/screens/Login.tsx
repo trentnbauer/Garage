@@ -7,7 +7,7 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 const FEATURES: [IconName, string, string][] = [
   ['wrench', 'Service history', 'Every job with parts, costs, notes and receipts.'],
   ['bell', 'Reminders that know', 'Due by date or distance, estimated from how you drive.'],
-  ['board', 'Build board', 'Plan mods and repairs, track parts, log them when done.'],
+  ['board', 'To-do', 'Services, repairs and mods in one place. Due jobs appear by themselves; finish one and it goes into history.'],
   ['file', 'Ready to sell', 'Export a paperwork pack for the next owner in one click.'],
 ];
 
@@ -63,7 +63,7 @@ export function Login({ store }: { store: Store }) {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
           <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 'clamp(32px,3.4vw,46px)', lineHeight: 1.08, textWrap: 'balance' } as CSSProperties}>Every car you keep, and everything you've done to it.</div>
-          <div style={{ fontSize: 15, color: 'var(--mut)', lineHeight: 1.6, textWrap: 'pretty' } as CSSProperties}>A self-hosted logbook for project and daily cars. Service history, reminders, the build board and the paperwork, all in one place and shared with whoever works on them with you.</div>
+          <div style={{ fontSize: 15, color: 'var(--mut)', lineHeight: 1.6, textWrap: 'pretty' } as CSSProperties}>A self-hosted logbook for project and daily cars. Service history, reminders, the to-do board and the paperwork, all in one place and shared with whoever works on them with you.</div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,230px),1fr))', gap: '18px 24px', maxWidth: 620 }}>
           {FEATURES.map(([ic, t, d]) => (
