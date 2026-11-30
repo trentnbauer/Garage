@@ -1,6 +1,6 @@
 // To-do on desktop: the three lanes as a board (7a) or as tables (7b). Phone uses Board.tsx's own layout.
 import { type DragEvent, Fragment, type ReactNode, useState } from 'react';
-import { type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle } from '../lib/model.ts';
+import { addDays, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle } from '../lib/model.ts';
 import { cardForm, newCardForm } from '../lib/actions.ts';
 import type { Nav } from '../App.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -215,3 +215,135 @@ export function LaneList(x: LaneCtx) {
     })}
   </div>;
 }
+
+// ---------- Phone (8a–8c) ----------
+const GROUPS: [string, Status[], string][] = [['Due now', ['overdue', 'due'], '#f2685f'], ['In progress', ['progress'], '#5b84ff'], ['Waiting on parts', ['parts'], '#e8b04b'], ['Backlog', ['backlog'], '#8d9099'], ['Done', ['done'], '#3fcf8e']];
+export type PhoneCtx = LaneCtx & { setTab: (l: Lane) => void; snooze: (id: string) => void; skip: (id: string) => void; upcomingHidden: boolean; setUpcomingHidden: (v: boolean) => void; goReminders: () => void; editRem: (id: string) => void };
+
+export function PhoneLaneSwitch({ x, counts }: { x: PhoneCtx; counts: Record<Lane, [number, boolean]> }) {
+  const tab = x.tab === 'all' ? 'maintenance' : x.tab;
+  return (
+    <div role="tablist" aria-label="Lanes" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14 }}>
+      {x.lanes.map(l => { const on = tab === l, [, nm, , c] = LANES.find(y => y[0] === l)!, [n, due] = counts[l]; return (
+        <button key={l} type="button" role="tab" aria-selected={on} className="plain" onClick={() => x.setTab(l)} style={{ flex: 1, height: 40, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', background: on ? 'var(--card2)' : 'transparent', boxShadow: on ? `inset 0 -2px 0 ${c}` : undefined, minWidth: 0 }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.car.lanes?.[l]?.name?.trim() || (l === 'maintenance' ? 'Maint.' : l === 'mods' ? 'Mods' : nm)}</span>
+          <span className="mono" style={{ fontSize: 11, color: due ? 'var(--down)' : 'var(--mut)' }}>{n}</span>
+        </button>); })}
+    </div>
+  );
+}
+
+export function PhoneLanes(x: PhoneCtx) {
+  const ln = x.tab === 'all' ? 'maintenance' : x.tab;
+  const [sheet, setSheet] = useState<{ c: Task; col: Col } | null>(null);
+  const [more, setMore] = useState<Record<string, boolean>>({});
+  const [swiped, setSwiped] = useState('');
+  const rows = x.cols.flatMap(k => laneTasks(x, ln, k).map(c => ({ c, col: k, st: statusOf(x, c, k) })));
+  const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
+  // Not yet due: schedules for this car with no open card.
+  const carded = new Set((['backlog', 'parts', 'progress'] as Col[]).flatMap(k => x.board[k]).map(c => c.scheduleId));
+  const odo = x.calc.stats(x.car).odo;
+  const upcoming = ln !== 'maintenance' ? [] : x.calc.activeRems(x.car, odo).filter(({ r, i }) => !carded.has(r.id) && i.rank === 2).sort((a, b) => a.i.sortKey - b.i.sortKey);
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    {GROUPS.map(([label, sts, color]) => {
+      const list = rows.filter(r => sts.includes(r.st)).sort((a, b) => ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || pr(a.c) - pr(b.c));
+      if (!list.length) return null;
+      const cap = ln === 'maintenance' || label === 'Due now' ? Infinity : 3, shown = more[label] ? list : list.slice(0, cap);
+      const tot = list.reduce((a, r) => a + (+r.c.est || 0), 0);
+      return <section key={label} aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: color }} />{label} <span className="mono">{list.length}</span>{ln !== 'maintenance' && tot > 0 && <span className="mono" style={{ marginLeft: 'auto', color: 'var(--fg)', letterSpacing: 0, fontSize: 12 }}>{x.calc.money(tot, true)}</span>}</div>
+        <div style={{ background: label === 'Due now' ? 'rgba(242,104,95,.06)' : 'var(--card)', border: `1px solid ${label === 'Due now' ? 'rgba(242,104,95,.25)' : 'var(--line)'}`, borderRadius: 16, overflow: 'hidden' }}>
+          {shown.map(({ c, col, st }, i) => <PhoneRow key={c.id} x={x} c={c} col={col} st={st} first={i === 0} open={swiped === c.id} setOpen={o => setSwiped(o ? c.id : '')} onStatus={() => setSheet({ c, col })} />)}
+          {list.length > shown.length && <button className="plain to-fg" onClick={() => setMore({ ...more, [label]: true })} style={{ width: '100%', height: 44, borderTop: '1px solid var(--line)', fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>{list.length - shown.length} more<Icon n="chevron" s={12} /></button>}
+        </div>
+      </section>;
+    })}
+    {!rows.length && <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '24px 16px', fontSize: 14, color: 'var(--mut)' }}>Nothing in {laneName(x.car, ln)} yet. Tap + to add a job.</div>}
+    {upcoming.length > 0 && (x.upcomingHidden
+      ? <button className="plain to-fg" onClick={() => x.setUpcomingHidden(false)} style={{ fontSize: 12, color: 'var(--mut)', alignSelf: 'flex-start' }}>Show upcoming ({upcoming.length})</button>
+      : <section aria-label="Upcoming" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: '#8d9099' }} />Upcoming <span className="mono">{upcoming.length}</span>
+          <button className="plain to-fg" onClick={x.goReminders} style={{ marginLeft: 'auto', fontSize: 12, letterSpacing: 0, textTransform: 'none', fontFamily: 'Geist, sans-serif', color: 'var(--mut)' }}>Reminders →</button>
+          <button className="plain to-fg" onClick={() => x.setUpcomingHidden(true)} aria-label="Hide upcoming" title="Hide upcoming" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
+        </div>
+        <div className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -14px', padding: '0 14px' }}>
+          {upcoming.map(({ r, i }) => <button key={r.id} className="plain hov" onClick={() => x.editRem(r.id)} style={{ flex: 'none', minWidth: 110, maxWidth: 170, padding: '10px 12px', borderRadius: 14, background: 'var(--card)', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
+            <span className="mut" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.short.replace(/ · .*/, '')}</span>
+          </button>)}
+        </div>
+      </section>)}
+    {sheet && <StatusSheet x={x} c={sheet.c} col={sheet.col} onClose={() => setSheet(null)} />}
+  </div>;
+}
+
+function PhoneRow({ x, c, col, st, first, open, setOpen, onStatus }: { x: PhoneCtx; c: Task; col: Col; st: Status; first: boolean; open: boolean; setOpen: (o: boolean) => void; onStatus: () => void }) {
+  const [dx, setDx] = useState(0), [start, setStart] = useState<[number, number] | null>(null);
+  const w = whenOf(x, c, col), src = srcName(x, c), [sl, sc] = STATUS[st], sched = !!c.scheduleId && col !== 'done';
+  const reveal = col === 'done' ? 0 : sched ? 168 : 84, off = open ? -reveal : 0;
+  const sub: ReactNode[] = [
+    w ? <span key="w" style={{ color: w[1] || st === 'overdue' ? 'var(--down)' : 'var(--mut)' }}>{w[0]}</span> : null,
+    <Town key="t" c={c} />,
+    src ? <span key="s" style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0, overflow: 'hidden' }}><Icon n="clipboard" s={11} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{src}</span></span> : null,
+    <Bar key="b" c={c} />,
+    col !== 'done' ? <PartsTag key="p" ps={x.pBy[c.id] || []} /> : null,
+  ].filter(Boolean);
+  const act = (bg: string, fg: string, ic: 'check' | 'bell', l: string, fn: () => void) => <button type="button" className="plain" onClick={() => { setOpen(false); fn(); }} style={{ width: 84, height: '100%', background: bg, color: fg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, fontWeight: 600 }}><Icon n={ic} s={18} />{l}</button>;
+  return (
+    <div style={{ position: 'relative', overflow: 'hidden', borderTop: first ? undefined : '1px solid var(--line)' }}>
+      {reveal > 0 && <div aria-hidden={!open} style={{ position: 'absolute', top: 0, bottom: 0, right: 0, display: 'flex' }}>
+        {sched && act('#2e2e2e', 'var(--fg)', 'bell', 'Snooze', () => x.snooze(c.id))}
+        {act('#3fcf8e', '#0b0b0b', 'check', 'Done', () => x.move(c.id, 'done', 0))}
+      </div>}
+      <div role="button" tabIndex={0} onClick={() => (open ? setOpen(false) : openCard(x, c, col))} onKeyDown={e => e.key === 'Enter' && openCard(x, c, col)}
+        onTouchStart={e => setStart([e.touches[0].clientX, e.touches[0].clientY])}
+        onTouchMove={e => { if (!start || !reveal) return; const ddx = e.touches[0].clientX - start[0]; if (Math.abs(ddx) > Math.abs(e.touches[0].clientY - start[1])) setDx(Math.max(-reveal, Math.min(0, off + ddx))); }}
+        onTouchEnd={() => { if (start && dx) setOpen(dx < -reveal / 2); setStart(null); setDx(0); }}
+        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '8px 12px 8px 14px', background: st === 'due' || st === 'overdue' ? '#1a1312' : 'var(--card)', transform: `translateX(${dx || off}px)`, transition: start ? undefined : 'transform .18s ease-out', cursor: 'pointer' }}>
+        <span style={{ width: 8, height: 8, borderRadius: c.scheduleId ? '50%' : 2, flex: 'none', background: c.scheduleId ? TCOL[c.type] || '#8d9099' : PRIO[c.priority] }} />
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: col === 'done' ? 'line-through' : undefined, color: col === 'done' ? 'var(--mut)' : undefined }}>{c.title}</span>
+          {sub.length > 0 && <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--mut)', minWidth: 0 }}>{sub}</span>}
+        </span>
+        <button type="button" className="plain" onClick={e => { e.stopPropagation(); onStatus(); }} aria-label={`${sl}: move ${c.title}`} style={{ flex: 'none', height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, background: tint(sc, '22'), color: sc, display: 'flex', alignItems: 'center', gap: 5 }}>
+          <span style={{ width: 5, height: 5, borderRadius: '50%', background: sc }} />{sl}<Icon n="chevron" s={12} style={{ opacity: 0.7 }} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 8c: move a job without dragging. Schedule jobs also get Snooze and Skip. */
+function StatusSheet({ x, c, col, onClose }: { x: PhoneCtx; c: Task; col: Col; onClose: () => void }) {
+  const r = c.scheduleId ? x.calc.g.reminders.find(y => y.id === c.scheduleId) : undefined;
+  const every = r ? [r.repeatDays ? 'every ' + Math.round(+r.repeatDays / 30.4) + ' months' : '', r.repeatDist ? `${(+r.repeatDist).toLocaleString()} ${x.calc.u}` : ''].filter(Boolean).join(' or ') : '';
+  const sched = !!r && col !== 'done';
+  const skipTo = r ? rollPreview(x, r) : '';
+  const row = (dot: string | null, ic: 'bell' | 'arrow' | null, t: string, sub: string, fn: () => void, on?: boolean) => (
+    <button type="button" className="plain hov" onClick={() => { onClose(); fn(); }} style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 52, padding: '6px 18px', width: '100%', boxSizing: 'border-box', opacity: on ? 0.5 : 1 }} disabled={on}>
+      {dot ? <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flex: 'none', margin: '0 4px' }} /> : <Icon n={ic!} s={16} style={{ flex: 'none' }} />}
+      <span style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}><span style={{ fontSize: 15 }}>{t}</span>{sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>}</span>
+    </button>
+  );
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'flex-end' }}>
+      <div role="dialog" aria-modal="true" aria-label={`Move ${c.title}`} onClick={e => e.stopPropagation()} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '22px 22px 0 0', padding: '10px 0 calc(16px + env(safe-area-inset-bottom))' }}>
+        <span aria-hidden="true" style={{ display: 'block', margin: '0 auto 10px', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
+        <div style={{ padding: '0 18px 12px', borderBottom: '1px solid var(--line)' }}><div style={{ fontSize: 17, fontWeight: 600 }}>{c.title}</div>{every && <div className="mut" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}><Icon n="repeat" s={12} />{every[0].toUpperCase() + every.slice(1)}</div>}</div>
+        <div className="label" style={{ padding: '12px 18px 4px' }}>Move to</div>
+        {row('#5b84ff', null, 'In progress', 'Start it', () => x.move(c.id, 'progress', 0), col === 'progress')}
+        {row('#e8b04b', null, 'Waiting on parts', '', () => x.move(c.id, 'parts', 0), col === 'parts')}
+        {row('#3fcf8e', null, 'Done', 'Opens Log service, prefilled', () => x.move(c.id, 'done', 0), col === 'done')}
+        {row('#8d9099', null, 'Backlog', sched ? 'Keeps it due' : '', () => x.move(c.id, 'backlog', 0), col === 'backlog')}
+        {sched && <div style={{ borderTop: '1px solid var(--line)', marginTop: 6, paddingTop: 6 }}>
+          {row(null, 'bell', 'Snooze 7 days', 'Back in Due now in a week', () => x.snooze(c.id))}
+          {row(null, 'arrow', 'Skip this time', `${skipTo ? 'Next due ' + skipTo + ' · ' : ''}nothing logged`, () => x.skip(c.id))}
+        </div>}
+      </div>
+    </div>
+  );
+}
+const rollPreview = (x: LaneCtx, r: NonNullable<ReturnType<LaneCtx['calc']['g']['reminders']['find']>>) => {
+  const d = r.repeatDays ? fdate(addDays(x.T, +r.repeatDays)).replace(/,? \d{4}$/, '') : '';
+  return d;
+};
