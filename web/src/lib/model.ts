@@ -42,7 +42,7 @@ export interface Reminder {
   repeatFrom?: 'done' | 'fixed'; lastDone?: string; done: boolean; auto?: 'rego' | 'ins'; src?: string;
 }
 
-export type DType = 'observation' | 'test' | 'result' | 'repair';
+export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection'; // inspection: the failed item a fix came from
 export interface Activity {
   id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null;
   dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
