@@ -11,10 +11,14 @@ export function History({ calc, car, nav, me }: Tab) {
   const recs = g.records.filter(r => r.vid === car.id);
   const econ: Record<string, string> = {};
   econSeries(recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo)).rows.forEach(x => { if (x.e) econ[x.r.id] = (u === 'km' ? 100 / x.e : x.e).toFixed(1); });
-  const yRecs = recs.filter(r => !year || r.date.startsWith(year));
+  // Year filter is "last N years" (counting this year), offered only where it narrows the list.
+  const thisY = +calc.TODAY.slice(0, 4), oldest = Math.min(thisY, ...recs.map(r => +r.date.slice(0, 4) || thisY));
+  const yRecs = recs.filter(r => !year || +r.date.slice(0, 4) > thisY - +year);
   const ql = q.trim().toLowerCase();
   const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && (!ql || (r.title + ' ' + r.notes).toLowerCase().includes(ql))).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
-  const years = [...new Set(recs.map(r => r.date.slice(0, 4)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  const spans = [1, 2, 5, 10, 20].filter(n => n <= thisY - oldest);
+  const types = RTYPES.map(t => [t, yRecs.filter(r => r.type === t).length] as const).filter(([t, n]) => n || t === filter).sort((a, b) => b[1] - a[1]);
+  const multi = g.users.filter(x => !x.removed).length > 1;
   const by = (id?: string | null) => { const x = g.users.find(y => y.id === id); return x ? x.name : 'Someone'; };
 
   const exportCsv = () => {
@@ -28,16 +32,16 @@ export function History({ calc, car, nav, me }: Tab) {
   return <>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
       <div role="tablist" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: 'wrap' }}>
-        {['All', ...RTYPES].map(t => (
+        {[['All', yRecs.length] as const, ...types].map(([t, n]) => (
           <button key={t} role="tab" aria-selected={filter === t} className="plain" onClick={() => setFilter(t)} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: filter === t ? 'var(--card2)' : 'transparent', color: filter === t ? 'var(--fg)' : 'var(--mut)' }}>
-            {t} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{t === 'All' ? yRecs.length : yRecs.filter(r => r.type === t).length}</span>
+            {t} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span>
           </button>
         ))}
       </div>
-      <select value={year} onChange={e => setYear(e.target.value)} title="Filter by year" className="mono" style={{ height: 36, minWidth: 0, borderRadius: 999, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 12px', fontSize: 13 }}>
-        <option value="">All years</option>
-        {years.map(y => <option key={y} value={y}>{y} · {recs.filter(r => r.date.startsWith(y)).length}</option>)}
-      </select>
+      {spans.length > 0 && <select value={year} onChange={e => setYear(e.target.value)} title="Filter by date" aria-label="Date range" className="mono" style={{ height: 36, minWidth: 0, borderRadius: 999, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 12px', fontSize: 13 }}>
+        <option value="">All time</option>
+        {spans.map(n => <option key={n} value={n}>{n === 1 ? `This year (${thisY})` : `Last ${n} years`} · {recs.filter(r => +r.date.slice(0, 4) > thisY - n).length}</option>)}
+      </select>}
       <button className="btn" onClick={exportCsv} title="Download service history as CSV" style={{ height: 40 }}>Export CSV</button>
       <input placeholder="Search history" aria-label="Search history" value={q} onChange={e => setQ(e.target.value)} style={{ height: 40, width: 240, borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 14px', fontSize: 14 }} />
       {g.settings.showTotals !== false && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(rows.reduce((a, r) => a + +(r.cost || 0), 0), true)}</b></span>}
@@ -45,7 +49,7 @@ export function History({ calc, car, nav, me }: Tab) {
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
       <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Type</span><span>Description</span><span>Odometer</span><span style={{ textAlign: 'right' }}>Cost</span><span />{/* wraps to a second row, as in the design */}</div>
       {rows.map(r => {
-        const extra = [r.type === 'Fuel' && r.gallons ? `${r.gallons} ${vol}` + (econ[r.id] ? ` · ${econ[r.id]} ${eu}` : '') : '', r.where === 'shop' ? 'Workshop' : '', r.checks ? `${r.checks.filter(x => x.done).length}/${r.checks.length} checks` : '', r.notes, r.by ? 'by ' + (r.by === me.id ? 'You' : by(r.by)) : ''].filter(Boolean).join(' · ');
+        const extra = [r.type === 'Fuel' && r.gallons ? `${r.gallons} ${vol}` + (econ[r.id] ? ` · ${econ[r.id]} ${eu}` : '') : '', r.where === 'shop' ? 'Workshop' : '', r.checks ? `${r.checks.filter(x => x.done).length}/${r.checks.length} checks` : '', r.notes, multi && r.by ? 'by ' + (r.by === me.id ? 'You' : by(r.by)) : ''].filter(Boolean).join(' · ');
         return (
           <div key={r.id} className="trow" role="button" tabIndex={0} onClick={() => nav.open({ kind: 'entry', vid: car.id, id: r.id })} onKeyDown={e => e.key === 'Enter' && nav.open({ kind: 'entry', vid: car.id, id: r.id })} title="Open entry" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', alignItems: 'center', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
             <span style={{ fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
@@ -54,7 +58,7 @@ export function History({ calc, car, nav, me }: Tab) {
               <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
               <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>
             </div>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{calc.dist(r.odo)}</span>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{+r.odo > 0 ? calc.dist(r.odo) : '—'}</span>
             <span className="mono" style={{ fontSize: 13, textAlign: 'right' }}>{calc.money(r.cost, true)}</span>
           </div>
         );

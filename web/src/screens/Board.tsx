@@ -39,10 +39,15 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const pBy: Record<string, Part[]> = {};
   g.parts.forEach(p => { if (p.cardId) (pBy[p.cardId] = pBy[p.cardId] || []).push(p); });
   const ready = (c: Task) => { const ps = pBy[c.id] || []; return ps.length > 0 && ps.every(p => p.status === 'In stock' || p.status === 'Installed'); };
+  // Tasks already sitting in Waiting on parts with every part in stock (from before this moved them automatically) go back to the Backlog.
+  const stuck = board.parts.filter(ready).map(c => c.id).join();
+  useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
   const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(c.type))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => p.status === 'Needed' || p.status === 'Ordered'))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
-  COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); });
+  // Open columns show High first; the stable sort keeps the dragged order within each priority.
+  const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
+  COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); if (k !== 'done') visIdx[k].sort((a, b) => pr(board[k][a]) - pr(board[k][b])); });
   const vis = (k: Col) => visIdx[k].map(i => board[k][i]);
 
   const fromIdx = drag ? vis(drag.col).findIndex(x => x.id === drag.id) : -1;
@@ -120,6 +125,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{remaining}</b></span>
         <span>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {total}</b></span>
         <span style={{ marginLeft: 'auto' }}>Drag between columns · drop on a header to send to the top · moving to Done adds it to service history</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Show Done<Toggle on={g.settings.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {search(200, 34, 'Search tasks', 999)}

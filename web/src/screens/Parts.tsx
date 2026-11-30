@@ -9,11 +9,16 @@ export const partForm = (p?: Part) => ({ id: p?.id, name: p?.name || '', partNo:
 export function Parts({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
   const [pf, setPf] = useState<'All' | Part['status']>('All');
-  const vParts = g.parts.filter(p => p.vid === car.id);
+  // Older LubeLogger imports added a finished plan's parts twice: on the done task and on its service record. Show the record's copy only.
+  const onRec = new Set(g.parts.filter(p => p.vid === car.id && p.recId).map(p => p.name.trim().toLowerCase()));
+  const doneIds = new Set(board.done.map(c => c.id));
+  const vParts = g.parts.filter(p => p.vid === car.id && !(p.src?.startsWith('lubelogger:') && !p.recId && p.cardId && doneIds.has(p.cardId) && onRec.has(p.name.trim().toLowerCase())));
   const sum = (l: Part[]) => calc.money(l.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0), true);
   const where: Record<string, { c: (typeof board.backlog)[0]; k: Col; i: number }> = {};
   (Object.keys(board) as Col[]).forEach(k => board[k].forEach((c, i) => { where[c.id] = { c, k, i }; }));
-  const rows = vParts.filter(p => pf === 'All' || p.status === pf).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status));
+  // By status; within it, parts for an open task first, then spares with no task, then ones already in service history.
+  const grp = (p: Part) => (p.cardId && where[p.cardId] && where[p.cardId].k !== 'done' ? 0 : !p.cardId && !p.recId ? 1 : 2);
+  const rows = vParts.filter(p => pf === 'All' || p.status === pf).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status) || grp(x) - grp(y));
   const shelf = g.shelf.reduce((a, p) => a + (+p.qty || 1), 0);
   const cols = 'minmax(0,1.3fr) minmax(0,1fr) 44px 96px 104px 44px';
 
@@ -26,7 +31,7 @@ export function Parts({ calc, car, nav, store, me }: Tab) {
       <span>To buy <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{sum(vParts.filter(p => p.status === 'Needed'))}</b></span>
       <span>Ordered <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{sum(vParts.filter(p => p.status === 'Ordered'))}</b></span>
       <span>On the shelf <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{sum(vParts.filter(p => p.status === 'In stock'))}</b></span>
-      <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} style={{ marginLeft: 'auto', color: 'var(--fg)' }}>From the shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
+      <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} title="Spares you keep for any car. Use one and it moves to this car’s parts list as In stock." style={{ marginLeft: 'auto', color: 'var(--fg)' }}>Spare-parts shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
       <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm() })} style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add part</button>
     </div>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>

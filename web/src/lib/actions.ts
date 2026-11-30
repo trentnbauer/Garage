@@ -173,17 +173,24 @@ export function deleteCard(g: Garage, vid: string, id: string): Garage {
 }
 
 /** Change a part's status. Ordering a part for a Backlog task moves the task to Waiting on parts. */
-export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: string | null): { g: Garage; moved: boolean } {
-  const p = g.parts.find(x => x.id === id); if (!p) return { g, moved: false };
-  let out: Garage = { ...g, parts: g.parts.map(x => (x.id === id ? { ...x, status: nx } : x)) }, moved = false;
+export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: string | null): { g: Garage; moved: boolean; ready: boolean } {
+  const p = g.parts.find(x => x.id === id); if (!p) return { g, moved: false, ready: false };
+  let out: Garage = { ...g, parts: g.parts.map(x => (x.id === id ? { ...x, status: nx } : x)) }, moved = false, ready = false;
   const b = p.cardId ? out.boards[p.vid] : null, i = b ? b.backlog.findIndex(c => c.id === p.cardId) : -1;
   if (nx === 'Ordered' && b && i > -1) {
     const nb = structuredClone(b), [cd] = nb.backlog.splice(i, 1);
     cd.activity = [...(cd.activity || []), ev(`Moved from Backlog to Waiting on parts — ${p.name || 'a part'} ordered`, by)];
     nb.parts.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; moved = true;
   }
+  // The last part arriving takes the task out of Waiting on parts, back to the top of the Backlog.
+  const j = b && (nx === 'In stock' || nx === 'Installed') ? b.parts.findIndex(c => c.id === p.cardId) : -1;
+  if (j > -1 && out.parts.filter(x => x.cardId === p.cardId).every(x => x.status === 'In stock' || x.status === 'Installed')) {
+    const nb = structuredClone(out.boards[p.vid]), [cd] = nb.parts.splice(j, 1);
+    cd.activity = [...(cd.activity || []), ev('Moved from Waiting on parts to Backlog — all parts in stock', by)];
+    nb.backlog.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; ready = true;
+  }
   out = cardEvent(out, p.vid, p.cardId, `Marked “${p.name || 'a part'}” as ${nx === 'In stock' ? 'in stock' : nx.toLowerCase()}`, by);
-  return { g: track(out, by, p.vid, `marked "${p.name || 'a part'}" as ${nx.toLowerCase()}` + (moved ? ' → task moved to Waiting on parts' : '')), moved };
+  return { g: track(out, by, p.vid, `marked "${p.name || 'a part'}" as ${nx.toLowerCase()}` + (moved ? ' → task moved to Waiting on parts' : ready ? ' → task back in Backlog' : '')), moved, ready };
 }
 
 // ---------- reminders, odometer, vehicles ----------

@@ -53,12 +53,13 @@ export function Details({ calc, car, nav, store, me }: Tab) {
     { title: 'Mechanical', note: 'Oil, tyres, torque settings and part numbers live in Specs.', fields: [
       { label: 'Engine', k: 'engine' }, { label: 'Transmission', k: 'transmission' }, { label: 'Fuel system', k: 'fuelSystem', options: ['Carburettor', 'Fuel injection', 'Diesel', 'Electric'], ph: looks ? 'Looks like ' + looks.toLowerCase() : '' },
       { label: 'Fuel type', k: 'fuelType', options: [...FUELS, 'Electric', 'Hybrid'] }] },
-    { title: 'Ownership', note: `Odometer comes from your latest log (${logOdo.toLocaleString()} ${u}). Use the correction only if the car reads higher.`, fields: [
+    { title: 'Ownership', note: `Odometer reads ${calc.stats(car).odo.toLocaleString()} ${u}, the highest of your logs (${logOdo.toLocaleString()}) and odometer updates. Enter a reading only if the car shows more.`, fields: [
       { label: 'Purchase date', k: 'purchaseDate', type: 'date' }, { label: 'Purchase price', k: 'purchasePrice', num: true }, { label: 'Odometer at purchase', k: 'purchaseOdo', num: true, ph: 'For cost per ' + u },
-      { label: 'Estimated value today', k: 'estValue', num: true, ph: 'Optional' }, { label: 'Bought from', k: 'boughtFrom', wide: true }, { label: `Odometer correction (${u})`, k: 'odometer', num: true, ph: 'Only if higher than logs' }] },
+      { label: 'Estimated value today', k: 'estValue', num: true, ph: 'Optional' }, { label: 'Bought from', k: 'boughtFrom', wide: true }, { label: `Odometer reading (${u})`, k: 'odometer', num: true, ph: 'Full reading, if higher' }] },
   ];
 
   const docs = car.docs || [];
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
   const uploadDoc = (kind: (typeof DOCS)[0][0], label: string) => pick(async f => {
     setDocMsg('');
     if (!/^image\//.test(f.type) && f.size > 25 * 1048576) { setDocMsg('That file is over 25 MB. Save a smaller PDF or a photo of it.'); return; }
@@ -100,7 +101,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         {mans.map(m => (
           <div key={m.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
             <span className="mono" style={{ flex: 'none', fontSize: 10, fontWeight: 700, padding: '3px 6px', borderRadius: 4, background: 'var(--accs)', color: 'var(--acc)' }}>{(m.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)}</span>
-            <div style={{ flex: 1, minWidth: 0 }}><input aria-label={`Name for ${m.name}`} title="Click to rename" placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            <div style={{ flex: 1, minWidth: 0 }}><input aria-label={`Name for ${m.name}`} title={`${manualName(m)} — click to rename`} placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
               onBlur={e => { const t = e.target.value.trim(); if (t !== (m.title || '')) store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).map(y => (y.id === m.id ? { ...y, title: t || undefined } : y)) } : x)) })); }}
               style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', `${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
             <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>Open</a>
@@ -124,11 +125,16 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         {docMsg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{docMsg}</span>}
       </div>
 
-      {groups.map(gr => (
+      {groups.map(gr => { const on = !!editing[gr.title]; return (
         <div key={gr.title} style={card}>
-          <span className="card-t">{gr.title}</span>
+          <div className="card-h"><span className="card-t">{gr.title}</span><button className="link" onClick={() => setEditing({ ...editing, [gr.title]: !on })}>{on ? 'Done' : 'Edit'}</button></div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
-            {gr.fields.map(f => { const v = (car[f.k] as string | number | undefined) ?? f.def ?? ''; return (
+            {gr.fields.map(f => { const v = (car[f.k] as string | number | undefined) ?? f.def ?? ''; if (!on) {
+              // Read mode: plain text, so nothing changes by accident and long values wrap.
+              const opt = f.options?.map(o => (Array.isArray(o) ? o : [o, o])).find(o => String(o[0]) === String(v));
+              const shown = v === '' ? '' : opt ? opt[1] : f.type === 'date' ? fdate(String(v)) : f.num && f.k !== 'year' ? Number(v).toLocaleString() : String(v);
+              return <div key={String(f.k)} style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: f.wide ? '1 / -1' : 'auto', minWidth: 0 }}><span className="label">{f.label}</span><span className={f.mono || f.num ? 'mono' : undefined} style={{ fontSize: 14, color: shown ? 'var(--fg)' : 'var(--mut)', overflowWrap: 'anywhere' }}>{shown || '—'}</span></div>;
+            } return (
               <label key={String(f.k)} style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: f.wide ? '1 / -1' : 'auto' }}>
                 <span className="label">{f.label}</span>
                 {f.options
@@ -138,7 +144,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
           </div>
           {gr.note && <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{gr.note}</span>}
         </div>
-      ))}
+      ); })}
     </div>
     <span style={{ fontSize: 12, color: 'var(--mut)' }}>Changes save as you type.</span>
     <div style={{ background: 'var(--card)', border: '1px solid rgba(242,104,95,.25)', borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
