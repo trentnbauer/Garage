@@ -418,7 +418,7 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
   const [newNote, setNewNote] = useState('');
   const [mentionPos, setMentionPos] = useState<number | null>(null);
   const [chosenTasks, setChosenTasks] = useState<Record<string,string>>({});
-  const noteRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const beforeMention = mentionPos === null ? '' : newNote.slice(0, mentionPos);
   const mentionMatch = beforeMention.match(/(?:^|\s)@([^@\n]*)$/);
   const mentionQuery = mentionMatch?.[1] ?? '';
@@ -473,7 +473,7 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: cur[3] || 'var(--mut)' }} />{cur[1]}<Icon n="chevron" s={14} style={{ opacity: 0.6 }} />
         <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
       </label>
-      <input ref={noteRef} aria-label="Add an entry" className="field" placeholder={cur[4]} value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ flex: 1, fontSize: 13 }} />
+      <textarea rows={3} ref={noteRef} aria-label="Add an entry" className="field" placeholder={cur[4]} value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } }} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ flex: 1, fontSize: 13, height: 'auto', minHeight: 72, resize: 'vertical' }} />
       <button type="button" className="plain" onClick={add} style={{ height: 40, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center' }}>Add</button>
     </div>
     {cardMatches.length > 0 && <div role="listbox" aria-label="Matching tasks" style={{ border: '1px solid var(--line2)', borderRadius: 8, overflow: 'hidden' }}>{cardMatches.map(t => <button key={t.task.id} type="button" role="option" aria-selected={false} className="plain" onClick={() => chooseTask(t)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px' }}><b>{t.task.title}</b><span className="mut" style={{ marginLeft: 8, fontSize: 11 }}>{g.vehicles.find(v => v.id === t.vid)?.make || t.vid} · {t.col}</span></button>)}</div>}
