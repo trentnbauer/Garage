@@ -20,7 +20,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   const toGet = g.parts.filter(p => p.vid === car.id && (p.status === 'Needed' || p.status === 'Ordered')).length;
   const stats = [
     { k: 'Last service', v: last ? sDate(last.date) : '—', sub: last ? `${last.title} · ${(st.odo - +last.odo).toLocaleString()} ${u} ago` : 'No service logged', tag: last ? `${days(last.date, T)}d` : '', tagFg: 'var(--mut)' },
-    { k: 'Next due', txt: true, v: nx ? nx.r.title : 'All clear', sub: nx ? nx.i.short : 'No reminders', tag: nx ? nx.i.status.toUpperCase() : '', tagFg: nx ? nx.i.color : 'var(--up)' },
+    { k: 'Next due', txt: true, go: nx ? () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(nx.r) }) : undefined, v: nx ? nx.r.title : 'All clear', sub: nx ? nx.i.short : 'No reminders', tag: nx ? nx.i.status.toUpperCase() : '', tagFg: nx ? nx.i.color : 'var(--up)' },
     // The reading itself is in the header; this tile shows recent driving.
     { k: 'Driven, 30 days', v: moved > 0 ? `${moved.toLocaleString()} ${u}` : '—', sub: `≈ ${Math.round(calc.kmPerDay(car.id) * 7).toLocaleString()} ${u} a week`, tag: '', tagFg: 'var(--up)', act: true },
     showTotals
@@ -71,7 +71,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
     <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,150px),1fr))', gap: 12 }}>
         {stats.map(s => (
-          <div key={s.k} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+          <div key={s.k} {...('go' in s && s.go ? { role: 'button', tabIndex: 0, title: 'Open reminder', onClick: s.go, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') s.go!(); } } : {})} className={'go' in s && s.go ? 'hov' : undefined} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, cursor: 'go' in s && s.go ? 'pointer' : undefined }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
               <span style={{ fontSize: 12, color: 'var(--mut)' }}>{s.k}</span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -181,10 +181,10 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
         <div className="card" style={{ gap: 4 }}>
           <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">Recent</span><button className="link" onClick={() => nav.go({ sec: 'history' })}>History</button></div>
           {recent.map(r => (
-            <div key={r.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0' }}>
+            <button key={r.id} type="button" className="plain row" onClick={() => nav.open({ kind: 'entry', vid: car.id, id: r.id })} title="Open entry" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', textAlign: 'left' }}>
               <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</div><div style={{ fontSize: 11, color: 'var(--mut)' }}>{r.type} · {fdate(r.date)}</div></div>
               <span className="mono" style={{ fontSize: 12 }}>{calc.money(r.cost)}</span>
-            </div>
+            </button>
           ))}
         </div>
 

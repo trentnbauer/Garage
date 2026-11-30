@@ -5,7 +5,7 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { type Activity, addMonths, type Calc, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
+import { type Activity, addMonths, type Calc, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -320,9 +320,31 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
 }
 
 // ---------- History entry (read only) ----------
-function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { kind: 'entry' }>>) {
+function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'entry' }>>) {
   const g = calc.g, r = g.records.find(x => x.id === d.id);
+  // Edit in place: changes the entry's own fields only, without the side effects of logging a new one.
+  const [ed, setEd] = useState<{ type: RecType; title: string; date: string; odo: string; cost: string; where: string; notes: string } | null>(null);
   if (!r) return null;
+  const startEdit = () => setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '' });
+  const saveEdit = () => {
+    if (!ed || !ed.title.trim() || !ed.date) return;
+    const patch = { type: ed.type, title: ed.title.trim(), date: ed.date, odo: +ed.odo || 0, cost: ed.cost === '' ? 0 : +ed.cost, where: (ed.where || undefined) as Rec['where'], notes: ed.notes };
+    store.update(g2 => track({ ...g2, records: g2.records.map(x => (x.id === r.id ? { ...x, ...patch } : x)) }, me.id, r.vid, `edited "${patch.title}" in service history`));
+    setEd(null);
+  };
+  if (ed) return (
+    <Shell title="Edit entry" byLine={r.title} narrow={narrow} onClose={() => setEd(null)} onSave={saveEdit} dirty valid={!!ed.title.trim() && !!ed.date} cta="Save entry" footer={<Cancel onClick={() => setEd(null)} />}>
+      <L label="Title"><input className="field" required value={ed.title} onChange={e => setEd({ ...ed, title: e.target.value })} /></L>
+      <Grid>
+        <L label="Type"><select className="field" style={sel} value={ed.type} onChange={e => setEd({ ...ed, type: e.target.value as RecType })}>{RTYPES.map(t => <option key={t} value={t}>{t === 'Upgrade' ? 'Update / Modification' : t}</option>)}</select></L>
+        <L label="Date"><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} /></L>
+        <L label={`Odometer (${calc.u})`}><input className="field" type="number" min="0" placeholder="Unknown" style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
+        <L label={`Cost (${calc.cur})`}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
+        <L label="Done by"><select className="field" style={sel} value={ed.where} onChange={e => setEd({ ...ed, where: e.target.value })}><option value="">Not set</option><option value="diy">DIY</option><option value="shop">Workshop</option></select></L>
+      </Grid>
+      <L label="Notes"><GrowArea className="field" value={ed.notes} onChange={e => setEd({ ...ed, notes: e.target.value })} style={{ height: 'auto', minHeight: 72, padding: '10px 12px', lineHeight: 1.5 }} /></L>
+    </Shell>
+  );
   const card = Object.values(g.boards[r.vid] || {}).flat().find(c => c.autoRec === r.id || (r.cardId && c.id === r.cardId));
   const own = g.parts.filter(p => p.recId === r.id && (!card || p.cardId !== card.id));
   const cardParts = card ? g.parts.filter(p => p.cardId === card.id) : [];
@@ -331,11 +353,10 @@ function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { ki
   const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, p.qty > 1 ? '×' + p.qty : ''].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
   return (
-    <Shell title={r.title} byLine={[fdate(r.date), by ? 'logged by ' + by.name : ''].filter(Boolean).join(' · ')} narrow={narrow} onClose={close} onSave={close} dirty={false} valid cta="Close" footer={<DelLink onClick={del}>Delete entry</DelLink>}>
+    <Shell title={r.title} byLine={[fdate(r.date), by ? 'logged by ' + by.name : ''].filter(Boolean).join(' · ')} narrow={narrow} onClose={close} onSave={close} dirty={false} valid cta="Close" footer={<><button type="button" className="btn" onClick={startEdit} style={{ height: 40 }}><Icon n="pencil" s={14} />Edit</button><DelLink onClick={del}>Delete entry</DelLink></>}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <span style={{ fontSize: 12, padding: '3px 10px', borderRadius: 999, background: tint(TCOL[r.type] || '#8d9099', '22'), color: TCOL[r.type] || '#8d9099' }}>{r.type === 'Upgrade' ? 'Update / Modification' : r.type}</span>
         {r.where && <span style={{ fontSize: 12, padding: '3px 10px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{r.where === 'shop' ? 'Workshop' : 'DIY'}</span>}
-        <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--mut)' }}>Read only</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 8 }}>
         {facts.map(x => <div key={x.k} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--card2)', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}><span className="label">{x.k}</span><span className="mono" style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.v}</span></div>)}
