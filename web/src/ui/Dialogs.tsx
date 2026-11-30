@@ -5,10 +5,11 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { addMonths, type Calc, type Col, COLNAME, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
+import { type Activity, addMonths, type Calc, type DType, type Fault, parseTest, type Col, COLNAME, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
+import { Seg } from '../screens/Settings.tsx';
 import { Icon } from './icons.tsx';
 
 export type OdoForm = { cur: number; add: string; reading: string; fix: boolean };
@@ -366,15 +367,60 @@ function EntryDialog({ d, calc, store, nav, narrow, close }: P<Extract<Dlg, { ki
 
 // ---------- Task ----------
 type PM = { id?: string; name: string; url: string; cost: string; qty: string; status: (typeof PSTAT)[number] };
-function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'card' }>>) {
-  const g = calc.g, f = d.form, vid = d.vid, cid = f.id || f.pid!;
-  const [pm, setPm] = useState<PM | null>(null);
+// #47: the pinned fault on a Repair task. Edit opens the fields in place.
+const CONDS = ['Cold start', 'Warm engine', 'At idle', 'In gear', 'Under load', 'A/C on', 'Braking', 'Wet weather'];
+function FaultStrip({ fault, editing, setEditing, onSave, u }: { fault: Fault; editing: boolean; setEditing: (b: boolean) => void; onSave: (f: Fault | undefined) => void; u: string }) {
+  const [fd, setFd] = useState<Fault>(fault);
+  useEffect(() => { if (editing) setFd(fault); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inner = { borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', fontSize: 13 };
+  const since = fault.since ? `Since ${(+fault.since.replace(/\D/g, '') || 0).toLocaleString('en-US')} ${u}` : '';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px', borderRadius: 14, background: '#f2685f14', border: '1px solid #f2685f33' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Icon n="alert" s={16} w={2.2} style={{ flex: 'none', color: 'var(--down)' }} /><span className="label" style={{ color: 'var(--down)' }}>Fault</span>
+        <span style={{ fontSize: 14, fontWeight: 500, flex: 1, minWidth: 0 }}>{fault.symptoms || <span className="mut">Describe the symptoms</span>}</span>
+        <button type="button" className="plain hov" onClick={() => { if (editing) onSave(fd); setEditing(!editing); }} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center', flex: 'none' }}>{editing ? 'Done' : 'Edit'}</button>
+      </div>
+      {editing ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 0 2px 26px' }}>
+          <L label="Symptoms"><textarea autoFocus value={fd.symptoms} onChange={e => setFd({ ...fd, symptoms: e.target.value })} style={{ ...inner, minHeight: 52, padding: '10px 12px', lineHeight: 1.5, resize: 'vertical' }} /></L>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">When it happens</span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{CONDS.map(c => { const on = fd.conditions.includes(c); return <button key={c} type="button" className="plain to-fg" aria-pressed={on} onClick={() => setFd({ ...fd, conditions: on ? fd.conditions.filter(x => x !== c) : [...fd.conditions, c] })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{on && <Icon n="check" s={13} w={2.4} />}{c}</button>; })}</div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)', gap: 10, alignItems: 'end' }}>
+            <L label="First noticed"><input placeholder={'Odometer, ' + u} value={fd.since || ''} onChange={e => setFd({ ...fd, since: e.target.value })} style={{ ...inner, height: 36, padding: '0 12px', fontFamily: 'var(--mono)' }} /></L>
+            <L label="Suspect"><input placeholder="e.g. Vacuum leak" value={fd.suspect || ''} onChange={e => setFd({ ...fd, suspect: e.target.value })} style={{ ...inner, height: 36, padding: '0 12px' }} /></L>
+            <div className="seg-full seg-card"><Seg value={fd.freq || ''} opts={[['always', 'Always'], ['often', 'Often'], ['once', 'Once']]} onPick={x => setFd({ ...fd, freq: x as Fault['freq'] })} /></div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button type="button" className="btn-p" onClick={() => { onSave(fd); setEditing(false); }} style={{ height: 32, padding: '0 14px' }}>Save fault</button>
+            <button type="button" className="btn" onClick={() => setEditing(false)} style={{ boxSizing: 'border-box', height: 32 }}>Cancel</button>
+            <button type="button" className="plain" onClick={() => { onSave(undefined); setEditing(false); }} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--down)' }}>Remove fault details</button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', paddingLeft: 26 }}>
+          {fault.conditions.map(c => <span key={c} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: 'var(--card2)' }}>{c}</span>)}
+          {(since || fault.freq) && <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', marginLeft: 6 }}>{[since, fault.freq].filter(Boolean).join(' · ')}</span>}
+          {fault.suspect && <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--mut)' }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: '#b48cff' }} />Suspect: {fault.suspect}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// #47: diagnosis timeline. Typed entries (observation, test, result, repair) plus notes and plain events, newest first.
+const DT: [DType | 'note', string, string, string, string][] = [['observation', 'Observation', 'Observations', '#4fc3d9', 'What did you notice? e.g. Smells rich at idle once warm'], ['test', 'Test', 'Tests', '#5b84ff', 'What did you check? e.g. Vacuum at idle = 17 inHg (17–21)'], ['result', 'Result', 'Results', '#b48cff', 'What did the tests show?'], ['repair', 'Repair', 'Repairs', '#3fcf8e', 'What will fix it? e.g. Replace the regulator, then re-test'], ['note', 'Note', 'Notes', '', 'Add an update — what you did, found, or what’s next. @ to mention']];
+const VERD = { low: ['Low', 'var(--down)', '#f2685f22'], high: ['High', 'var(--down)', '#f2685f22'], ok: ['OK', 'var(--up)', '#3fcf8e22'] } as const;
+function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardForm; g: Calc['g']; me: User; nav: Nav; narrow: boolean; done: boolean; waiting: boolean; patchActivity: (a: CardForm['activity']) => void }) {
+  const [filter, setFilter] = useState<DType | 'note' | 'all'>('all');
+  const [dtype, setDtype] = useState<DType | 'note'>('note');
   const [newNote, setNewNote] = useState('');
   const [mentionPos, setMentionPos] = useState<number | null>(null);
   const [chosenTasks, setChosenTasks] = useState<Record<string,string>>({});
-  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const noteRef = useRef<HTMLInputElement>(null);
   const beforeMention = mentionPos === null ? '' : newNote.slice(0, mentionPos);
-  const mentionMatch = beforeMention.match(/(?:^|\\s)@([^@\\n]*)$/);
+  const mentionMatch = beforeMention.match(/(?:^|\s)@([^@\n]*)$/);
   const mentionQuery = mentionMatch?.[1] ?? '';
   const cardMatches = mentionMatch ? tasks(g).filter(t => t.task.id !== f.id && t.task.title.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8) : [];
   const chooseTask = (task: typeof cardMatches[number]) => {
@@ -390,18 +436,96 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     const tokens=Object.keys(chosenTasks).sort((a,b)=>b.length-a.length);
     let out='';
     for(let i=0;i<note.length;) {
-      const token=tokens.find(t=>note.startsWith(t,i) && (i===0 || !/[\\w@]/.test(note[i-1])) && !/[\\w-]/.test(note[i+t.length]||''));
+      const token=tokens.find(t=>note.startsWith(t,i) && (i===0 || !/[\w@]/.test(note[i-1])) && !/[\w-]/.test(note[i+t.length]||''));
       if(token){out+='@'+chosenTasks[token];i+=token.length;}else{out+=note[i++];}
     }
     return out;
   };
+  const who = (id?: string | null) => (id === me.id ? { name: 'You', color: me.color } : g.users.find(x => x.id === id) || { name: 'Someone', color: '#8d9099' });
+  const ftime = (iso: string) => { const x = new Date(iso); return x.toLocaleDateString('en-AU', { month: 'short', day: 'numeric' }) + ' · ' + x.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); };
+  const kind = (a: Activity) => (a.kind === 'note' ? a.dtype || 'note' : 'event');
+  const n = (k: DType) => f.activity.filter(a => a.dtype === k).length;
+  const count = [n('observation') ? n('observation') + ' obs' : '', n('test') ? `${n('test')} test${n('test') > 1 ? 's' : ''}` : '', n('result') ? `${n('result')} result${n('result') > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+  const created = f.activity.find(a => /^Task created|^Created from/.test(a.text));
+  const creator = f.id ? who(f.createdBy || null) : who(me.id);
+  const list = f.activity.filter(a => a !== created).reverse().filter(a => filter === 'all' || kind(a) === filter);
+  // Consecutive tests by the same person share one table.
+  const groups: Activity[][] = [];
+  list.forEach(a => { const last = groups[groups.length - 1]; if (a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) last.push(a); else groups.push([a]); });
+  const add = () => {
+    const t = encodeNote(newNote.trim()); if (!t) return;
+    const a = ev(t, me.id, 'note');
+    patchActivity([...f.activity, dtype === 'note' ? a : { ...a, dtype, ...(dtype === 'test' ? { test: parseTest(t) } : {}) }]);
+    setNewNote(''); setChosenTasks({}); setMentionPos(null);
+  };
+  const del = (a: Activity) => nav.ask({ title: 'Delete this entry?', body: 'It will be removed from the diagnosis.', label: 'Delete', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) });
+  const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos, m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.token}</b>); pos = m.end; } nodes.push(a.text.slice(pos)); return nodes; };
+  const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
+  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
+  const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim();
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+    <Head label="Diagnosis" count={count} />
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {([['all', 'All', ''], ...DT.map(x => [x[0], x[2], x[3]])] as [typeof filter, string, string][]).map(([k, l, c]) => { const on = filter === k; return <button key={k} type="button" className="plain to-fg" aria-pressed={on} onClick={() => setFilter(k)} style={{ height: 28, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{c && <span style={{ width: 7, height: 7, borderRadius: '50%', background: c }} />}{l}</button>; })}
+    </div>
+    <div style={{ display: 'flex', gap: 8, alignItems: 'stretch' }}>
+      <label style={{ position: 'relative', height: 40, padding: '0 10px', borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, flex: 'none' }}>
+        <span style={{ width: 8, height: 8, borderRadius: '50%', background: cur[3] || 'var(--mut)' }} />{cur[1]}<Icon n="chevron" s={14} style={{ opacity: 0.6 }} />
+        <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
+      </label>
+      <input ref={noteRef} aria-label="Add an entry" className="field" placeholder={cur[4]} value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ flex: 1, fontSize: 13 }} />
+      <button type="button" className="plain" onClick={add} style={{ height: 40, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center' }}>Add</button>
+    </div>
+    {cardMatches.length > 0 && <div role="listbox" aria-label="Matching tasks" style={{ border: '1px solid var(--line2)', borderRadius: 8, overflow: 'hidden' }}>{cardMatches.map(t => <button key={t.task.id} type="button" role="option" aria-selected={false} className="plain" onClick={() => chooseTask(t)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px' }}><b>{t.task.title}</b><span className="mut" style={{ marginLeft: 8, fontSize: 11 }}>{g.vehicles.find(v => v.id === t.vid)?.make || t.vid} · {t.col}</span></button>)}</div>}
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 14, paddingLeft: 28, marginTop: 4 }}>
+      <div style={{ position: 'absolute', left: 9, top: 8, bottom: 8, width: 2, background: 'var(--line)' }} />
+      {groups.map(gr => {
+        const a = gr[0], w = who(a.by), k = kind(a), t = DT.find(x => x[0] === k);
+        if (k === 'test') return (
+          <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {node(t![3])}{head('Tests', t![3], `${w.name} · ${ftime(a.at)}`)}
+            <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, background: 'var(--card2)', padding: '2px 12px' }}>
+              {gr.map((x, i) => { const tt = x.test || parseTest(x.text), v = tt.verdict && VERD[tt.verdict]; return (
+                <div key={x.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 70px 80px 64px', gap: 10, alignItems: 'center', padding: '8px 0', fontSize: 13, borderTop: i ? '1px solid var(--line)' : undefined }}>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{tt.what}</span><span className="mono" style={{ fontWeight: 700 }}>{tt.reading}</span><span className="mono mut" style={{ fontSize: 11 }}>{tt.spec || '—'}</span>
+                  {v ? <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: v[2], color: v[1], textAlign: 'center' }}>{v[0]}</span> : <button type="button" className="plain ghost-del" onClick={() => del(x)} style={{ fontSize: 11, color: 'var(--mut)', textAlign: 'center' }}>Delete</button>}
+                </div>); })}
+            </div>
+          </div>
+        );
+        if (k === 'event') return (
+          <div key={a.id} style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: 'var(--mut)' }}>
+            <span style={{ position: 'absolute', left: -23, top: 4, width: 10, height: 10, boxSizing: 'border-box', borderRadius: '50%', border: `2px solid ${/Done/.test(a.text) || /installed/i.test(a.text) ? 'var(--up)' : /photo/i.test(a.text) ? 'var(--warn)' : /part/i.test(a.text) ? '#e8b04b' : 'var(--acc)'}` }} />
+            <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{w.name}</b> · {a.text}</span><span className="mono" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
+          </div>
+        );
+        const color = t![3] || w.color, rep = k === 'repair';
+        return (
+          <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {node(color, rep && !done)}{head(t![1], k === 'note' ? 'var(--mut)' : color, rep ? (done ? 'Done' : 'Planned' + (waiting ? ' · waiting on part' : '')) : `${w.name} · ${ftime(a.at)}`, a)}
+            <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !done ? 'var(--mut)' : undefined }}>{body(a)}</div>
+          </div>
+        );
+      })}
+      <div style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: 'var(--mut)' }}>
+        <span style={{ position: 'absolute', left: -23, top: 4, width: 10, height: 10, borderRadius: '50%', background: creator.color }} />
+        <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{creator.name}</b> · {f.id ? (created ? created.text.replace('Task created', 'Created task') : 'Created this task') : 'Creating this task'}</span>
+        <span className="mono" style={{ fontSize: 10 }}>{f.createdAt || created ? ftime(f.createdAt || created!.at) : f.id ? 'before tracking' : 'now'}</span>
+      </div>
+    </div>
+  </div>;
+}
+
+function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'card' }>>) {
+  const g = calc.g, f = d.form, vid = d.vid, cid = f.id || f.pid!;
+  const [pm, setPm] = useState<PM | null>(null);
   const [askAI, setAskAI] = useState(false);
   const up = (p: Partial<CardForm>) => set({ ...d, form: { ...f, ...p } });
   const ps = g.parts.filter(p => p.cardId === cid), ptot = partsTotal(g, cid), lb = +f.labour || 0;
   const users = g.users.filter(x => !x.removed);
   const who = (id?: string | null) => g.users.find(x => x.id === id) || { name: 'Someone', color: '#8d9099' };
   // Changes to an existing task's activity are saved straight away, like parts.
-  const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files'>) => {
+  const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files' | 'fault'>) => {
     up(p);
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
   };
@@ -463,21 +587,18 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     const activity = [...f.activity, ...onBoard.filter(a => !f.activity.some(x => x.id === a.id))].sort((a, b) => a.at.localeCompare(b.at));
     up({ activity, ...(r.moved ? { col: 'parts' as const, origCol: 'parts' as const, origIdx: 0 } : {}) });
   };
-  const notes = f.activity.filter(a => a.kind === 'note').length;
-  const visible = f.activity.filter(a => !/^Task created|^Created from/.test(a.text)).reverse();
-  const created = f.activity.find(a => /^Task created|^Created from/.test(a.text));
-  const creator = f.id ? (f.createdBy ? who(f.createdBy) : { name: 'Someone', color: '#8d9099' }) : me;
   const needN = ps.filter(p => p.status === 'Needed').length;
-  const ftime = (iso: string) => { const x = new Date(iso); return x.toLocaleDateString('en-AU', { month: 'short', day: 'numeric' }) + ' · ' + x.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); };
   const sm = { height: 36 };
+  const [faultEdit, setFaultEdit] = useState(false), repair = f.type === 'Repair';
 
   return <>
     <Shell title={f.id ? 'Edit task' : 'New task'} byLine={f.createdBy ? `${f.id ? '@' + f.id + ' · ' : ''}Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : undefined} width={940} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save task' : 'Add task'}
       footer={<>{f.id && f.origCol !== 'done' && <button type="button" className="btn" disabled={!f.title.trim()} onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col: 'done' }, me.id, calc.TODAY)); done(); }}>Done</button>}<Cancel onClick={close} />{g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" style={{ height: 40, padding: '0 16px', borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />Ask AI</button>}{f.id && <DelLink onClick={() => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } })}>Delete card</DelLink>}</>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,380px),1fr))', gap: '16px 22px', alignItems: 'start' }}>
+      {repair && (f.fault || faultEdit) && <FaultStrip fault={f.fault || { symptoms: '', conditions: [] }} editing={faultEdit} setEditing={setFaultEdit} onSave={fault => patchCard({ fault })} u={calc.u} />}
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,.9fr) minmax(0,1.1fr)', gap: '16px 22px', alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <L label="Task"><input className="field" required placeholder="Install coilovers" value={f.title} onChange={e => up({ title: e.target.value })} style={{ height: 42, fontSize: 16, fontWeight: 600 }} /></L>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,120px),1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10 }}>
             <L label="Type"><select className="field" style={{ ...sm, ...sel }} value={f.type} onChange={e => up({ type: e.target.value })}>{['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'Interior'].map(x => <option key={x}>{x}</option>)}</select></L>
             <L label="Priority"><select className="field" style={{ ...sm, ...sel }} value={f.priority} onChange={e => up({ priority: e.target.value as CardForm['priority'] })}><option>High</option><option>Medium</option><option>Low</option></select></L>
             <L label="Column"><select className="field" style={{ ...sm, ...sel }} value={f.col} onChange={e => up({ col: e.target.value as CardForm['col'] })}><option value="backlog">Backlog</option><option value="parts">Waiting on parts</option><option value="progress">In progress</option><option value="done">Done</option></select></L>
@@ -498,7 +619,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 </button>); })}
             </div>
           </div>
-          <L label="Description"><textarea className="field" value={f.note} onChange={e => up({ note: e.target.value })} style={{ height: 'auto', minHeight: 64, padding: '10px 12px', resize: 'vertical' }} /></L>
+          <L label={<span style={{ display: 'flex', justifyContent: 'space-between' }}>Description{repair && !f.fault && !faultEdit && <button type="button" className="plain to-fg" onClick={e => { e.preventDefault(); setFaultEdit(true); }} style={{ fontFamily: 'Geist, sans-serif', textTransform: 'none', letterSpacing: 0, fontSize: 12, color: 'var(--mut)' }}>+ Fault details</button>}</span>}><textarea className="field" value={f.note} onChange={e => up({ note: e.target.value })} style={{ height: 'auto', minHeight: 64, padding: '10px 12px', resize: 'vertical' }} /></L>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <Head label="Photos and Attachments" count={photos.length + (f.files?.length || 0) ? String(photos.length + (f.files?.length || 0)) : ''} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
@@ -519,9 +640,6 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               </label>
             </div>
           </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span className="label">Parts for this task</span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>{needN > 0 && <button type="button" className="btn-p" onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); nav.open({ kind: 'shop', cardId: cid }); }} style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Order {needN} needed</button>}<span className="mono mut" style={{ fontSize: 11 }}>{ps.length ? `${ps.length} · ${calc.money(ptot, true)}` : ''}</span></span>
@@ -540,34 +658,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <button type="button" className="dashed" disabled={receiptBusy} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 10, fontSize: 13 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part or drag and drop receipt'}</button>
             <span style={{ fontSize: 12, color: 'var(--mut)' }}>Click a part to edit it. The estimate is the parts total plus labour. Parts also appear in the Parts tab.</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-            <Head label="Activity" count={notes ? `${notes} note${notes > 1 ? 's' : ''}` : ''} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <textarea ref={noteRef} aria-label="Add an update" className="field" placeholder="Add an update — what you did, what you found, what's next…" value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ height: 'auto', minHeight: 70, padding: '10px 12px', fontSize: 13, resize: 'vertical' }} />
-              {cardMatches.length > 0 && <div role="listbox" aria-label="Matching tasks" style={{border:'1px solid var(--line2)',borderRadius:8,overflow:'hidden'}}>{cardMatches.map(t => <button key={t.task.id} type="button" role="option" aria-selected={false} className="plain" onClick={() => chooseTask(t)} style={{display:'block',width:'100%',textAlign:'left',padding:'8px 12px'}}><b>{t.task.title}</b><span className="mut" style={{marginLeft:8,fontSize:11}}>{g.vehicles.find(v=>v.id===t.vid)?.make || t.vid} · {t.col}</span></button>)}</div>}
-              <button type="button" className="plain" onClick={() => { const t = encodeNote(newNote.trim()); if (!t) return; patchActivity([...f.activity, ev(t, me.id, 'note')]); setNewNote(''); setChosenTasks({}); setMentionPos(null); }} style={{ alignSelf: 'flex-end', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: newNote.trim() ? 'var(--acc)' : 'var(--card2)', color: newNote.trim() ? 'var(--accfg)' : 'var(--mut)' }}>Add note</button>
-            </div>
-            {visible.map(a => { const w = a.by === me.id ? { name: 'You', color: me.color } : who(a.by); return a.kind === 'note' ? (
-              <div key={a.id} style={{ display: 'flex', gap: 10 }}>
-                <span style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', background: w.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{w.name[0].toUpperCase()}</span>
-                <div style={{ flex: 1, minWidth: 0, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 12px 12px 12px', padding: '10px 12px' }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}><span style={{ fontWeight: 600, fontSize: 13 }}>{w.name}</span><span className="mono mut" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
-                    <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Delete this note?', body: 'The note will be removed from the activity log.', label: 'Delete note', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) })} style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Delete</button></div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
-                </div>
-              </div>
-            ) : (
-              <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'center', paddingLeft: 9, fontSize: 12, color: 'var(--mut)' }}>
-                <span style={{ width: 10, height: 10, flex: 'none', borderRadius: '50%', border: `2px solid ${/Done/.test(a.text) || /installed/i.test(a.text) ? 'var(--up)' : /photo/i.test(a.text) ? 'var(--warn)' : /part/i.test(a.text) ? '#e8b04b' : 'var(--acc)'}` }} />
-                <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{w.name}</b> · {a.text}</span><span className="mono" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
-              </div>); })}
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center', paddingLeft: 9, fontSize: 12, color: 'var(--mut)' }}>
-              <span style={{ width: 10, height: 10, flex: 'none', borderRadius: '50%', background: creator.color }} />
-              <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{f.id ? (f.createdBy === me.id ? 'You' : creator.name) : 'You'}</b> · {f.id ? (created ? created.text.replace('Task created', 'Created task') : 'Created this task') : 'Creating this task'}</span>
-              <span className="mono" style={{ fontSize: 10 }}>{f.createdAt || created ? ftime(f.createdAt || created!.at) : f.id ? 'before tracking' : 'now'}</span>
-            </div>
-            {!visible.length && <span style={{ fontSize: 12, color: 'var(--mut)' }}>No updates yet.</span>}
-          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+          <Diagnosis f={f} g={g} me={me} nav={nav} narrow={narrow} done={f.col === 'done'} waiting={ps.some(p => p.status === 'Needed' || p.status === 'Ordered')} patchActivity={patchActivity} />
         </div>
       </div>
     </Shell>

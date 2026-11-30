@@ -122,12 +122,12 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
 export type CardForm = {
   id?: string; pid?: string; title: string; type: string; priority: Task['priority']; col: Col; origCol?: Col; origIdx?: number;
   labour: string; drive: Task['drive']; note: string; assignee: string; due: string; activity: Activity[];
-  createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files'];
+  createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault'];
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
   id: c.id, title: c.title, type: c.type, priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
   createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note, photos: [...(c.photos || [])], files: [...(c.files || [])],
-  activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '',
+  activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '',
 });
 export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'Upgrade', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
 export const partsTotal = (g: Garage, cardId?: string) => Math.round(g.parts.filter(p => p.cardId === cardId).reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0) * 100) / 100;
@@ -142,7 +142,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   if (!f.id) activity = [ev('Task created in ' + COLNAME[f.col], by), ...activity];
   else { if (changed.length) activity.push(ev('Edited ' + changed.join(', '), by)); if (f.origCol !== f.col) activity.push(ev(`Moved from ${COLNAME[f.origCol!]} to ${COLNAME[f.col]}`, by)); }
   let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
-    photos: f.photos || [], files: f.files || [], activity, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
+    photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
   if (f.id) (Object.keys(b) as Col[]).forEach(k => { b[k] = b[k].filter(x => x.id !== f.id); });
 
   let records = g.records, parts = g.parts.filter(p => !(p.cardId === id && !String(p.name || '').trim() && !+p.cost));

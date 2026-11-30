@@ -99,3 +99,4 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round
 .fill-big:hover { background: #f0bf60; }
 .drop:hover { color: var(--fg) !important; border-color: var(--mut) !important; }
 .seg-full > div > button { flex: 1; text-align: center; }
+.seg-card > div { background: var(--card) !important; }

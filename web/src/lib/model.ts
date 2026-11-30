@@ -39,11 +39,16 @@ export interface Reminder {
   repeatFrom?: 'done' | 'fixed'; lastDone?: string; done: boolean; auto?: 'rego' | 'ins'; src?: string;
 }
 
-export interface Activity { id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null }
+export type DType = 'observation' | 'test' | 'result' | 'repair';
+export interface Activity {
+  id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null;
+  dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
+}
+export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'once'; suspect?: string }
 export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
-  files?: FileRef[]; activity?: Activity[]; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
+  files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
 }
 export type Board = Record<Col, Task[]>;
 
@@ -381,6 +386,15 @@ export function templateRem(tp: typeof TEMPLATES[0], vid: string, odo: number, u
 export function remHistory(g: Garage, r: Reminder) {
   const t = r.title.trim().toLowerCase(), re = TEMPLATES.find(x => x[0].toLowerCase() === t)?.[1];
   return g.records.filter(x => x.vid === r.vid && x.type !== 'Fuel' && (x.remId === r.id || (!!t && (x.title || '').toLowerCase().includes(t)) || !!re?.test(x.title || ''))).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** A test line as typed: "Vacuum at idle = 17 inHg (17–21)". The verdict comes from a numeric spec range. */
+export function parseTest(t: string): NonNullable<Activity['test']> {
+  const m = t.match(/^(.*?)\s*[=:]\s*(.+?)\s*(?:\(([^)]*)\))?\s*$/);
+  if (!m) return { what: t.trim(), reading: '' };
+  const [, what, reading, spec] = m, n = parseFloat(reading.replace(/,/g, '')), r = (spec || '').match(/(-?\d+(?:\.\d+)?)\s*[–—-]\s*(-?\d+(?:\.\d+)?)/);
+  const verdict = r && !isNaN(n) ? (n < +r[1] ? 'low' : n > +r[2] ? 'high' : 'ok') : /^(ok|pass(ed)?|good|none)$/i.test(reading.trim()) ? 'ok' : undefined;
+  return { what: what.trim(), reading: reading.trim(), ...(spec ? { spec: spec.trim() } : {}), ...(verdict ? { verdict } : {}) };
 }
 
 // ---------- export ----------
