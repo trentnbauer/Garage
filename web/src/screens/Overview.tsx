@@ -87,6 +87,18 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
       </div>
 
       <div className="ov-grid">
+        {fuelN > 0 && <div className="card" style={{ gap: 12 }}>
+          <div className="card-h"><span className="card-t">Fuel economy</span><button className="link" onClick={() => nav.go({ sec: 'fuel' })}>Fuel</button></div>
+          {econ.length && st.econ ? <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 26 }}>{econTxt(st.econ)} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--mut)' }}>{eu}</span></span>
+              <span style={{ fontSize: 12, color: 'var(--mut)' }}>Average over {econ.length} full tank{econ.length > 1 ? 's' : ''}</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
+              {fuelRows.map(t => <div key={t.k} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', fontSize: 13 }}><span className="mut">{t.k}</span><span className="mono" style={{ color: t.fg }}>{t.v}</span></div>)}
+            </div>
+          </> : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Log two full fill-ups to see economy.</span>}
+        </div>}
         <div className="card s2" style={{ gap: 10, minHeight: 280 }}>
           <div className="card-h"><span className="card-t">Spend, 12 months</span>{showTotals && <span className="mono mut" style={{ fontSize: 12 }}>{calc.money(months.reduce((a, m) => a + m.total, 0))}</span>}</div>
           <div style={{ flex: 1, minHeight: 170, display: 'grid', gridTemplateColumns: 'repeat(12,minmax(0,1fr))', gap: 6, alignItems: 'end', borderBottom: '1px solid var(--line)' }}>
@@ -175,18 +187,6 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
           ))}
         </div>
 
-        {fuelN > 0 && <div className="card" style={{ gap: 12 }}>
-          <div className="card-h"><span className="card-t">Fuel economy</span><button className="link" onClick={() => nav.go({ sec: 'fuel' })}>Fuel</button></div>
-          {econ.length && st.econ ? <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 26 }}>{econTxt(st.econ)} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--mut)' }}>{eu}</span></span>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>Average over {econ.length} full tank{econ.length > 1 ? 's' : ''}</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
-              {fuelRows.map(t => <div key={t.k} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', fontSize: 13 }}><span className="mut">{t.k}</span><span className="mono" style={{ color: t.fg }}>{t.v}</span></div>)}
-            </div>
-          </> : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Log two full fill-ups to see economy.</span>}
-        </div>}
       </div>
     </>
   );
