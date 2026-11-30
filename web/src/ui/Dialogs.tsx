@@ -635,7 +635,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => nav.ask({ title: 'Remove attachment?', body: file.name, label: 'Remove', fn: () => patchCard({ files: (f.files || []).filter(x => x.id !== file.id) }) })}><Icon n="x" s={12} /></button>
               </div>)}
               <label className="drop" style={{ cursor: 'pointer', height: 88, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
-                <Icon n="camera" s={18} />{photoBusy || 'Add or drop files'}
+                <Icon n="camera" s={18} /><span style={{ textAlign: 'center', padding: '0 6px' }}>{photoBusy || 'Add or drop files'}</span>
                 <input type="file" multiple disabled={!!photoBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
               </label>
             </div>
