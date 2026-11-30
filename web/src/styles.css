@@ -100,3 +100,8 @@ svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round
 .drop:hover { color: var(--fg) !important; border-color: var(--mut) !important; }
 .seg-full > div > button { flex: 1; text-align: center; }
 .seg-card > div { background: var(--card) !important; }
+.ov-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ov-grid .s2 { grid-column: span 2; }
+.ov-grid .r2 { grid-row: span 2; }
+@media (max-width: 1100px) { .ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ov-grid { grid-template-columns: minmax(0, 1fr); } .ov-grid .s2, .ov-grid .r2 { grid-column: auto; grid-row: auto; } }

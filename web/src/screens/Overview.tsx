@@ -55,7 +55,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   const cat = RTYPES.map(t => ({ k: t, n: st.recs.filter(r => r.type === t).reduce((a, r) => a + +(r.cost || 0), 0) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n);
   const cmax = Math.max(1, ...cat.map(x => x.n));
   const upcoming = calc.dueFor([car], true).slice(0, 10);
-  const recent = [...st.recs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const recent = [...st.recs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
 
   return (
     <>
@@ -77,8 +77,8 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,150px),1fr))', gap: 12 }}>
-        <div className="card" style={{ gridColumn: 'span 2', gap: 10, minHeight: 250 }}>
+      <div className="ov-grid">
+        <div className="card s2" style={{ gap: 10, minHeight: 280 }}>
           <div className="card-h"><span className="card-t">Spend, 12 months</span>{showTotals && <span className="mono mut" style={{ fontSize: 12 }}>{calc.money(months.reduce((a, m) => a + m.total, 0))}</span>}</div>
           <div style={{ flex: 1, minHeight: 170, display: 'grid', gridTemplateColumns: 'repeat(12,minmax(0,1fr))', gap: 6, alignItems: 'end', borderBottom: '1px solid var(--line)' }}>
             {months.map((m, i) => (
@@ -104,39 +104,9 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
           </div>
         </div>
 
-        <div className="card" style={{ gap: 10 }}>
-          <div className="card-h" style={{ gap: 0 }}><span className="card-t">Build progress</span><button className="link" onClick={() => nav.go({ sec: 'board' })}>Board</button></div>
-          <div style={{ position: 'relative', width: 150, height: 150, alignSelf: 'center', margin: '6px 0' }}>
-            <svg viewBox="0 0 100 100" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }} aria-hidden="true">
-              <circle cx="50" cy="50" r="40" style={{ fill: 'none', stroke: '#262626', strokeWidth: 12 }} />
-              <circle cx="50" cy="50" r="40" style={{ fill: 'none', stroke: '#e0e0e0', strokeWidth: 12, strokeLinecap: 'round', strokeDasharray: `${(pct * 251.3).toFixed(1)} 300` }} />
-            </svg>
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 26 }}>{Math.round(pct * 100)}%</span>
-              <span style={{ fontSize: 11, color: 'var(--mut)' }}>{st.doneN} of {total} tasks</span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 4, marginTop: 'auto' }}>
-            {COLS.map(([k, label, color]) => (
-              <div key={k} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}><div style={{ height: 6, borderRadius: 3, background: color }} /><span style={{ fontSize: 10, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{label.split(' ')[0]} {board[k].length}</span></div>
-            ))}
-          </div>
-        </div>
-
-        <div className="card" style={{ gap: 12 }}>
-          <span className="card-t">Where it goes</span>
-          {cat.map(c => (
-            <div key={c.k} style={{ display: 'grid', gridTemplateColumns: '70px minmax(0,1fr) 62px', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>{c.k}</span>
-              <div style={{ height: 8, borderRadius: 4, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 4, width: ((c.n / cmax) * 100).toFixed(1) + '%', background: TCOL[c.k] }} /></div>
-              <span className="mono" style={{ fontSize: 12, textAlign: 'right' }}>{calc.money(c.n)}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="card" style={{ gridColumn: 'span 2', gap: 4 }}>
+        <div className="card r2" style={{ gap: 4 }}>
           <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">Due</span><button className="link" onClick={() => nav.go({ sec: 'reminders' })}>All</button></div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,240px),1fr))', columnGap: 24 }}>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
             {upcoming.map(x => {
               const r = x.kind === 'rem' ? { key: x.r.id, title: x.r.title, short: x.i.short, color: x.i.color, go: () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(x.r) }) }
                 : { key: x.c.id, title: x.c.title, short: 'Task · ' + x.short, color: x.color, go: () => nav.open({ kind: 'card', vid: car.id, form: cardForm(x.c, x.k, board[x.k].findIndex(c => c.id === x.c.id)) }) };
@@ -149,6 +119,41 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
             })}
           </div>
           {!upcoming.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing scheduled.</span>}
+        </div>
+
+        <div className="card" style={{ gap: 14 }}>
+          <div className="card-h"><span className="card-t">Build progress</span><button className="link" onClick={() => nav.go({ sec: 'board' })}>Board</button></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 8 }}>
+            <div style={{ position: 'relative', width: 116, height: 116, flex: 'none' }}>
+              <svg viewBox="0 0 100 100" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }} aria-hidden="true">
+                <circle cx="50" cy="50" r="42" style={{ fill: 'none', stroke: '#262626', strokeWidth: 10 }} />
+                <circle cx="50" cy="50" r="42" style={{ fill: 'none', stroke: '#e0e0e0', strokeWidth: 10, strokeLinecap: 'round', strokeDasharray: `${(pct * 263.9).toFixed(1)} 300` }} />
+              </svg>
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                <span className="mono" style={{ fontWeight: 700, fontSize: 22 }}>{Math.round(pct * 100)}%</span>
+                <span style={{ fontSize: 11, color: 'var(--mut)' }}>{st.doneN} of {total}</span>
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {COLS.map(([k, label, color]) => (
+                <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 2, flex: 'none', background: color }} />
+                  <span className="mut" style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+                  <span className="mono">{board[k].length}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="card" style={{ gap: 14 }}>
+          <span className="card-t">Where it goes</span>
+          {cat.map(c => (
+            <div key={c.k} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12 }}><span className="mut">{c.k}</span><span className="mono">{calc.money(c.n)}</span></div>
+              <div style={{ height: 8, borderRadius: 4, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 4, width: ((c.n / cmax) * 100).toFixed(1) + '%', background: TCOL[c.k] }} /></div>
+            </div>
+          ))}
         </div>
 
         <div className="card" style={{ gap: 4 }}>
