@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fdate, fmtEvery, fmtMonths, TEMPLATES, templateRem, tint, tplApplies } from '../lib/model.ts';
+import { fdate, fmtEvery, fmtMonths, TEMPLATES, templateRem, tplApplies } from '../lib/model.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
@@ -15,10 +15,44 @@ export function Reminders({ calc, car, nav, store, me }: Tab) {
   const presets = TEMPLATES.filter(tp => tplApplies(tp, car) && !(tp[0] === 'Battery tender check' && have.has('storage check')));
   const del = (id: string, title: string, body: string) => nav.ask({ title: 'Delete this reminder?', body: `“${title}” ${body}`, label: 'Delete reminder', fn: () => store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== id) })) });
 
+  const [tab, setTab] = useState<'all' | 'over' | 'soon' | 'done'>('all');
+  const over = active.filter(x => x.i.rank === 0), soon = active.filter(x => x.i.rank > 0);
+  const tabs = [['all', 'All', active.length + done.length], ['over', 'Overdue', over.length], ['soon', 'Coming up', soon.length], ['done', 'Completed', done.length]] as const;
+  const last = (r: (typeof active)[0]['r']) => r.lastDone || calc.g.records.filter(x => x.vid === car.id && x.title.toLowerCase() === r.title.toLowerCase()).map(x => x.date).sort().pop() || '';
+  // Grouped rows like the Overview Due card. Clicking a row edits it; Delete lives in the edit dialog.
+  const group = (label: string, dot: string, list: typeof active) => list.length > 0 && <>
+    <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: dot }} />{label} <span className="mono">{list.length}</span></div>
+    <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
+      {list.map(({ r, i }, n) => {
+        const every = [r.repeatMonths ? fmtMonths(+r.repeatMonths) : r.repeatDays ? fmtEvery(+r.repeatDays) : '', r.repeatDist ? `${(+r.repeatDist).toLocaleString()} ${u}` : ''].filter(Boolean).join(' or ');
+        const repeat = [r.auto === 'rego' ? 'Auto from rego expiry' : '', every ? `↻ Every ${every}` : 'One-off'].filter(Boolean).join(' · '), ld = last(r);
+        const edit = () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) });
+        return (
+          <div key={r.id} className="trow" role="button" tabIndex={0} title="Edit reminder" onClick={edit} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && edit()}
+            style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) auto auto', gap: 16, alignItems: 'center', padding: '12px 18px', borderTop: n ? '1px solid var(--line)' : undefined, cursor: 'pointer' }}>
+            <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{repeat}</div></div>
+            <span title={i.due} style={{ fontSize: 13, color: i.rank === 0 ? 'var(--down)' : 'var(--mut)', minWidth: 0 }}>{i.short}</span>
+            <div title="Interval used since last done" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div style={{ width: 120, flex: 'none', height: 5, borderRadius: 3, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 3, width: i.pct, background: i.rank === 0 ? i.color : i.rank === 1 ? i.color : '#4a4a4a' }} /></div>
+              <span className="mono mut" style={{ fontSize: 11, width: 36, textAlign: 'right' }}>{i.pct}</span>
+              <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', width: 120 }}>{ld ? 'Last ' + fdate(ld).replace(/ (\w{3})\w+ /, ' $1 ') : ''}</span>
+            </div>
+            <button className="btn" onClick={e => { e.stopPropagation(); nav.open({ kind: 'record', vid: car.id, form: remForm(r, odo, calc.TODAY) }); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}><Icon n="check" s={14} w={2.2} />Mark done</button>
+          </div>
+        );
+      })}
+    </div>
+  </>;
+
   return <>
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-      <button className="btn" onClick={() => setTplOpen(true)} style={{ padding: '0 16px', fontWeight: 500 }}><Icon n="clipboard" s={15} />Add from template</button>
-      <button className="btn-p" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm() })}><Icon n="plus" s={15} w={2.2} />New reminder</button>
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div role="tablist" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: 'wrap' }}>
+        {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: tab === k ? 'var(--card2)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)' }}>{l} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span></button>)}
+      </div>
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+        <button className="plain to-fg" onClick={() => setTplOpen(true)} style={{ fontSize: 13, color: 'var(--mut)' }}>From template</button>
+        <button className="btn-p" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm() })}><Icon n="plus" s={15} w={2.2} />New reminder</button>
+      </span>
     </div>
 
     {tplOpen && (
@@ -45,36 +79,11 @@ export function Reminders({ calc, car, nav, store, me }: Tab) {
       </Modal>
     )}
 
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 12 }}>
-      {active.map(({ r, i }) => {
-        const every = [r.repeatMonths ? fmtMonths(+r.repeatMonths) : r.repeatDays ? fmtEvery(+r.repeatDays) : '', r.repeatDist ? `${(+r.repeatDist).toLocaleString()} ${u}` : ''].filter(Boolean).join(' or ');
-        const repeat = [r.auto === 'rego' ? 'Auto from rego expiry' : '', every ? `↻ Every ${every}` + (r.lastDone ? ` · last ${fdate(r.lastDone)}` : '') : 'One-off'].filter(Boolean).join(' · ');
-        return (
-          <div key={r.id} className="card" style={{ gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span className="pill" style={{ background: tint(i.color, '22'), color: i.color, marginRight: 'auto' }}>{i.status}</span>
-              <button className="plain to-up" onClick={() => nav.open({ kind: 'record', vid: car.id, form: remForm(r, odo, calc.TODAY) })} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--mut)' }}><Icon n="check" s={14} w={2.2} />Mark done</button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <button className="plain to-acc" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) })} title="Edit reminder" style={{ fontWeight: 600, fontSize: 17 }}>{r.title}</button>
-              <div style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}>{repeat}</div>
-            </div>
-            <div title="Time used since last done" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--mut)' }}><span>Interval used</span><span>{i.pct}</span></div>
-              <div style={{ height: 6, borderRadius: 3, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 3, width: i.pct, background: i.rank === 2 ? '#3d3d3d' : i.color }} /></div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{i.due}</span>
-              <button className="plain ghost" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) })} title="Edit reminder" style={{ height: 26, padding: '0 6px', borderRadius: 7, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}><Icon n="pencil" s={14} />Edit</button>
-              <button className="plain ghost-del" onClick={() => del(r.id, r.title, 'will stop repeating and be removed. Past service entries stay.')} title="Delete reminder" aria-label="Delete reminder" style={{ height: 26, padding: '0 6px', borderRadius: 7, display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--mut)' }}><Icon n="trash" s={14} /><span /></button>
-            </div>
-          </div>
-        );
-      })}
-      <button className="dashed" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm() })} style={{ borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 140 }}><Icon n="plus" />New reminder</button>
-    </div>
+    {(tab === 'all' || tab === 'over') && group('Overdue', 'var(--down)', over)}
+    {(tab === 'all' || tab === 'soon') && group('Coming up', 'var(--up)', soon)}
+    {!active.length && tab !== 'done' && <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '28px 18px', color: 'var(--mut)', fontSize: 14 }}>No reminders yet. Add one, or start from a template.</div>}
 
-    {done.length > 0 && <>
+    {(tab === 'all' || tab === 'done') && done.length > 0 && <>
       <div className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', marginTop: 8 }}>Completed</div>
       {done.map(r => (
         <div key={r.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--line)', color: 'var(--mut)', fontSize: 13 }}>

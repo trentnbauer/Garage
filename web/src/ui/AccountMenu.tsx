@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import type { User } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
 
-/** Avatar pill with the account menu. `big` is the home-page size (44px), otherwise the car header size (36px). */
-export function AccountMenu({ me, big, onSwitch, onSignOut, go }: { me: User; big?: boolean; onSwitch: () => void; onSignOut: () => void; go: (view: 'settings' | 'admin') => void }) {
+/** Avatar pill with the account menu. `big` is the home-page size (44px), otherwise the car header size (36px). `bare` shows the avatar alone. */
+export function AccountMenu({ me, big, bare, onSwitch, onSignOut, go }: { me: User; big?: boolean; bare?: boolean; onSwitch: () => void; onSignOut: () => void; go: (view: 'settings' | 'admin') => void }) {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState<string>(() => import.meta.env.VITE_DEMO_VERSION || '');
   useEffect(() => {
@@ -15,12 +15,14 @@ export function AccountMenu({ me, big, onSwitch, onSignOut, go }: { me: User; bi
   const av = big ? 34 : 28;
   return (
     <div style={{ position: 'relative' }}>
-      <button className="plain hov" onClick={() => setOpen(!open)} title="Account" aria-expanded={open}
+      {bare ? <button className="plain" onClick={() => setOpen(!open)} title={`${me.name} · account`} aria-label="Account" aria-expanded={open}
+        style={{ width: 36, height: 36, borderRadius: '50%', background: me.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, boxShadow: open ? '0 0 0 2px var(--frame), 0 0 0 4px var(--fg)' : undefined }}>{(me.name || '?')[0].toUpperCase()}</button>
+      : <button className="plain hov" onClick={() => setOpen(!open)} title="Account" aria-expanded={open}
         style={{ height: big ? 44 : 36, padding: big ? '0 12px 0 5px' : '0 10px 0 4px', borderRadius: 999, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 8, background: open ? 'var(--card2)' : 'transparent' }}>
         <span style={{ width: av, height: av, borderRadius: '50%', background: me.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{(me.name || '?')[0].toUpperCase()}</span>
         <span style={{ fontSize: 13, fontWeight: 500 }}>{me.name}</span>
         <Icon n="chevron" s={14} style={{ opacity: 0.6, transform: open ? 'rotate(180deg)' : 'none' }} />
-      </button>
+      </button>}
       {open && <>
         <div className="scrim" onClick={() => setOpen(false)} />
         <div className="menu" style={{ right: 0, top: big ? 52 : 44 }}>

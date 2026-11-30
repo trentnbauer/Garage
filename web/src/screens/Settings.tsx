@@ -47,7 +47,6 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
   const rows = [
     { label: 'Full width', hint: 'Use the whole screen. Off caps pages at a comfortable width on large and ultrawide monitors.', on: !!set.fullWidth, flip: () => setS({ fullWidth: !set.fullWidth }) },
     { label: 'Show total spend', hint: 'Fleet, per-car and yearly totals. Individual costs stay visible.', on: set.showTotals !== false, flip: () => setS({ showTotals: set.showTotals === false }) },
-    { label: 'Compact board cards', hint: 'Hide task notes on the build board', on: !!set.compact, flip: () => setS({ compact: !set.compact }) },
   ];
   const num = (k: keyof S) => (e: ChangeEvent<HTMLInputElement>) => setS({ [k]: e.target.value === '' ? '' : +e.target.value } as Partial<S>);
   const msg = (m: { t: string; ok: boolean } | null) => m && <span role="status" style={{ fontSize: 12, color: m.ok ? 'var(--up)' : 'var(--down)' }}>{m.t}</span>;
