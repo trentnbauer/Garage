@@ -1,6 +1,7 @@
 // Workshop manual: search every page's text, read the PDF page by page with matches highlighted.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pagesOf, pdfOf } from '../lib/manual.ts';
+import { manualName } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -61,7 +62,7 @@ export function Manual({ car, nav }: Tab) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px,320px) minmax(0,1fr)', gap: 12, alignItems: 'start', height: 'calc(100vh - 110px)' }}>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
-        {ms.length > 1 && <select className="field" aria-label="Manual" value={m.id} onChange={e => setId(e.target.value)} style={{ padding: '0 10px', fontSize: 13 }}>{ms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
+        {ms.length > 1 && <select className="field" aria-label="Manual" value={m.id} onChange={e => setId(e.target.value)} style={{ padding: '0 10px', fontSize: 13 }}>{ms.map(x => <option key={x.id} value={x.id}>{manualName(x)}</option>)}</select>}
         <input className="field" type="search" aria-label="Search the manual" placeholder="Search the manual" value={q} onChange={e => setQ(e.target.value)} />
         <span className="mono mut" style={{ fontSize: 11 }}>{!terms.length ? `${m.pages} pages · type to search` : !pages ? 'Loading text…' : results.length ? `${results.length} page${results.length > 1 ? 's' : ''} match` : 'No matches'}</span>
         <div style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2, margin: '0 -6px', minHeight: 0 }}>
@@ -79,7 +80,7 @@ export function Manual({ car, nav }: Tab) {
           <input type="number" min={1} max={m.pages} aria-label="Page" value={page} onChange={e => { const n = parseInt(e.target.value, 10); if (n) go(n); }} className="mono" style={{ height: 32, width: 64, borderRadius: 8, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 8px', fontSize: 13, textAlign: 'center' }} />
           <span className="mono mut" style={{ fontSize: 12 }}>of {m.pages}</span>
           <button type="button" className="plain icon-btn" title="Next page" aria-label="Next page" onClick={() => go(page + 1)} style={iconBtn}><Icon n="chevron" style={{ transform: 'rotate(-90deg)' }} /></button>
-          <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'center' }}>{m.name}</span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'center' }}>{manualName(m)}</span>
           {isPdf && <>
             <button type="button" className="plain icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom - 0.25))} style={iconBtn}><svg className="i" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true"><path d="M5 12h14" /></svg></button>
             <span className="mono mut" style={{ fontSize: 12, minWidth: 40, textAlign: 'center' }}>{zoom === 1 ? 'Fit' : Math.round(zoom * 100) + '%'}</span>
@@ -89,7 +90,7 @@ export function Manual({ car, nav }: Tab) {
         </div>
         {err && <div role="alert" style={{ padding: '10px 14px', fontSize: 13, color: 'var(--down)' }}>{err}</div>}
         <div ref={box} style={{ padding: 16, overflow: 'auto', background: 'var(--card2)', flex: 1, minHeight: 0, display: 'flex', justifyContent: 'safe center', alignItems: 'flex-start' }}>
-          {isPdf ? <canvas ref={cv} aria-label={`Page ${page} of ${m.name}`} style={{ display: 'block', flex: 'none', background: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,.4)' }} />
+          {isPdf ? <canvas ref={cv} aria-label={`Page ${page} of ${manualName(m)}`} style={{ display: 'block', flex: 'none', background: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,.4)' }} />
             : <div className="mono" style={{ maxWidth: 760, width: '100%', background: 'var(--card)', padding: 24, borderRadius: 12, fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{pages ? seg(pages[page - 1] || '', terms) : 'Loading…'}</div>}
         </div>
       </div>

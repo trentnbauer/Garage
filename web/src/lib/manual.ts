@@ -1,5 +1,5 @@
 // Workshop manuals: text page by page for search and AI help, and the PDF for reading. pdf.js loads only when needed.
-import type { Manual, Vehicle } from './model.ts';
+import { type Manual, manualName, type Vehicle } from './model.ts';
 
 const STOP = new Set('the and for with from this that what how should does into your have has are was not but can will its out off any all fix check replace install help need needs about when then than them they there their which would could just only also more most some very'.split(' '));
 export type Excerpt = { name: string; page: number; score: number; text: string };
@@ -22,7 +22,7 @@ export const refsLine = (ex: Excerpt[]) => (ex.length ? 'From the manual: ' + [.
 const cache = new Map<string, Promise<string[]>>();
 /** A manual's text, page by page (fetched once). */
 export const pagesOf = (m: Manual) => { if (!cache.has(m.id)) cache.set(m.id, fetch(m.text, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : [])).catch(() => [])); return cache.get(m.id)!; };
-export async function excerpts(v: Vehicle, query: string) { const ms = v.manuals || []; return bestPages(await Promise.all(ms.map(async m => ({ name: m.name, pages: await pagesOf(m) }))), query); }
+export async function excerpts(v: Vehicle, query: string) { const ms = v.manuals || []; return bestPages(await Promise.all(ms.map(async m => ({ name: manualName(m), pages: await pagesOf(m) }))), query); }
 
 const pdfjs = async () => {
   const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);

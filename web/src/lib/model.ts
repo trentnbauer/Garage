@@ -7,7 +7,9 @@ export type Drive = 'N/A' | 'Around the block' | 'Moving in garage';
 
 export interface FileRef { id: string; name: string; type: string; size: number; src: string; at: string }
 /** A workshop manual: the file, and its text page by page (a JSON file) for search and AI help. */
-export interface Manual { id: string; name: string; pages: number; size: number; at: string; src: string; text: string }
+export interface Manual { id: string; name: string; title?: string; pages: number; size: number; at: string; src: string; text: string }
+/** The owner's name for a manual, else its file name without the extension. */
+export const manualName = (m: Manual) => m.title?.trim() || m.name.replace(/\.[a-z0-9]+$/i, '');
 export interface OdoReading { date: string; odo: number; src: 'reading' | 'correction' | 'import'; key?: string }
 
 export interface Vehicle {
