@@ -126,7 +126,7 @@ export type CardForm = {
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
   id: c.id, title: c.title, type: c.type, priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
-  createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note, photos: [...(c.photos || [])], files: [...(c.files || [])],
+  createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
   activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '',
 });
 export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'Upgrade', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
