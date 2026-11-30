@@ -19,21 +19,23 @@ import { Parts } from './Parts.tsx';
 import { Photos } from './Photos.tsx';
 import { Manual } from './Manual.tsx';
 
-export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User };
+export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User; narrow?: boolean };
 
 const NAV: [Sec, string, IconName, string][] = [
   ['overview', 'Overview', 'grid', 'Overview'], ['details', 'Details', 'car', 'Car details'], ['specs', 'Specs', 'ruler', 'Specs'],
   ['board', 'Board', 'board', 'Build board'], ['photos', 'Photos', 'image', 'Build photos'], ['history', 'History', 'wrench', 'Service history'],
   ['fuel', 'Fuel', 'fuel', 'Fuel log'], ['reminders', 'Reminders', 'bell', 'Reminders'], ['parts', 'Parts', 'box', 'Parts'], ['notes', 'Notes', 'notes', 'Notes'], ['manual', 'Manual', 'book', 'Workshop manual'],
 ];
-const TABS: [Sec, string][] = [['overview', 'Overview'], ['board', 'Board'], ['fuel', 'Fuel'], ['reminders', 'Due']];
+// Phone tab strip, in the mock-up's order; Overview is the house icon.
+const MTABS: Sec[] = ['overview', 'reminders', 'board', 'specs', 'parts', 'details', 'notes', 'fuel', 'photos', 'history', 'manual'];
+const SHORT: Partial<Record<Sec, string>> = { details: 'Details', board: 'Board', photos: 'Photos', history: 'History', fuel: 'Fuel', manual: 'Manual' };
 
 export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: User; calc: Calc; car: Vehicle; nav: Nav; narrow: boolean }) {
   const g = calc.g, sec = nav.ui.sec;
   const [scrolled, setScrolled] = useState(false);
   const [carMenu, setCarMenu] = useState(false);
   const st = calc.stats(car);
-  const tab: Tab = { calc, car, nav, store, me };
+  const tab: Tab = { calc, car, nav, store, me, narrow };
   const board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
   const lim = driveLimit(board);
   const limN = (['backlog', 'parts', 'progress'] as const).reduce((a, k) => a + board[k].filter(c => c.drive && DRIVE[c.drive].rank > 0).length, 0);
@@ -43,24 +45,12 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
   useEffect(() => { pane.current?.scrollTo(0, 0); }, [sec, car.id]);
   const name = car.nickname || car.model;
   const kicker = [car.year, car.nickname ? `${car.make} ${car.model}` : car.make].filter(Boolean).join(' · ');
-  const moreOpts = (Object.entries(SECS) as [Sec, string][]).filter(([k]) => !['overview', 'board', 'fuel', 'reminders', 'manual'].includes(k));
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [sec]);
 
   return (
     <>
-      {narrow && <>
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 45, display: 'flex', justifyContent: 'space-around', alignItems: 'stretch', padding: '6px 4px calc(6px + env(safe-area-inset-bottom))', background: 'rgba(11,11,11,.94)', borderTop: '1px solid var(--line2)', backdropFilter: 'blur(10px)' }}>
-          {TABS.map(([k, l]) => (
-            <button key={k} className="plain" onClick={() => nav.go({ sec: k })} style={{ flex: 1, minHeight: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, fontSize: 11, fontWeight: sec === k ? 600 : 500, color: sec === k ? 'var(--fg)' : 'var(--mut)' }}>
-              {l}<span style={{ width: 18, height: 3, borderRadius: 2, background: sec === k ? 'var(--acc)' : 'transparent' }} />
-            </button>
-          ))}
-          <select value={TABS.some(([k]) => k === sec) ? '' : sec} onChange={e => e.target.value && nav.go({ sec: e.target.value as Sec })} title="More sections" style={{ flex: 1, minHeight: 48, background: 'transparent', border: 0, color: 'var(--mut)', fontSize: 11, textAlign: 'center' }}>
-            <option value="">More</option>
-            {moreOpts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-        </div>
-        <button className="plain" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })} title="Add fill-up" style={{ position: 'fixed', right: 16, bottom: 'calc(76px + env(safe-area-inset-bottom))', zIndex: 46, height: 56, padding: '0 22px', borderRadius: 999, background: '#e8b04b', color: '#1a1408', fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={18} w={2.4} />Fill-up</button>
-      </>}
+      {narrow && <LogFab calc={calc} car={car} nav={nav} />}
 
       <div className="frame" style={{ display: 'flex', overflow: 'clip' }}>
         <nav className="noscroll" aria-label="Car sections" style={{ width: 88, flex: 'none', borderRight: '1px solid var(--line)', display: narrow ? 'none' : 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '16px 0', height: '100%', overflowY: 'auto', background: 'var(--bg)' }}>
@@ -72,7 +62,32 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
           ))}
         </nav>
 
-        <div ref={pane} className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 150px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
+        <div ref={pane} className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 100px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
+          {narrow ? (
+          <header style={{ position: 'sticky', top: 0, zIndex: 30, margin: '0 -14px', padding: '14px 0 0', background: 'var(--bg)', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px 12px' }}>
+              <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                <button className="plain" onClick={() => setCarMenu(!carMenu)} title="Switch car" aria-expanded={carMenu} style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
+                  <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 28, lineHeight: 1.1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                  {car.plate && <span className="rego">{car.plate}</span>}
+                  <Icon n="chevron" s={18} style={{ opacity: 0.6, flex: 'none' }} />
+                </button>
+                <div className="mono" style={{ fontSize: 11, letterSpacing: '.04em', color: 'var(--mut)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{car.vin ? 'VIN ' + car.vin : kicker}</div>
+                {carMenu && <CarMenu calc={calc} car={car} nav={nav} close={() => setCarMenu(false)} />}
+              </div>
+              <Bell calc={calc} me={me} nav={nav} narrow />
+              <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
+            </div>
+            <nav ref={strip} aria-label="Car sections" className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0 14px 12px' }}>
+              {MTABS.filter(k => k !== 'manual' || (car.manuals || []).length).map(k => {
+                const on = sec === k;
+                return <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={SECS[k]} aria-label={k === 'overview' ? 'Overview' : undefined}
+                  style={{ flex: 'none', height: 36, padding: k === 'overview' ? '0 14px' : '0 16px', borderRadius: 999, display: 'flex', alignItems: 'center', fontSize: 14, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : '#a8a8a8', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>
+                  {k === 'overview' ? <Icon n="home" s={17} /> : SHORT[k] || SECS[k]}</button>;
+              })}
+            </nav>
+          </header>
+          ) : (
           <header style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: narrow ? '0 -14px' : '0 -28px', padding: narrow ? '14px 14px 12px' : '20px 28px 14px', background: full ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
             {/* Kicker above the name; the VIN lives in Details. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -83,18 +98,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
                   {car.plate && <span className="rego">{car.plate}</span>}
                   <Icon n="chevron" s={18} style={{ opacity: 0.6 }} />
                 </button>
-                {carMenu && <>
-                  <div className="scrim" onClick={() => setCarMenu(false)} />
-                  <div className="menu" style={{ left: 0, top: 54, minWidth: 260 }}>
-                    {g.vehicles.map(v => (
-                      <button key={v.id} className="menu-i" onClick={() => { setCarMenu(false); nav.go({ activeId: v.id }); }} style={{ background: v.id === car.id ? 'var(--card2)' : undefined }}>
-                        <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{v.nickname || v.model}</span><span style={{ display: 'block', fontSize: 11, color: 'var(--mut)' }}>{v.year} {v.make} {v.model}</span></span>
-                        {v.plate && <span className="mono" style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: 'var(--fg)', color: 'var(--bg)' }}>{v.plate}</span>}
-                      </button>
-                    ))}
-                    <button className="menu-i" onClick={() => nav.go({ view: 'home' })} style={{ color: 'var(--mut)', borderTop: '1px solid var(--line)', marginTop: 4, borderRadius: 0 }}>All cars</button>
-                  </div>
-                </>}
+                {carMenu && <CarMenu calc={calc} car={car} nav={nav} close={() => setCarMenu(false)} />}
               </div>
             </div>
             {/* One group, so the actions wrap together instead of leaving one button alone on a row. */}
@@ -107,6 +111,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
           </header>
+          )}
 
           {car.sold && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 16px', borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card)' }}>
@@ -141,4 +146,48 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
       </div>
     </>
   );
+}
+
+function CarMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav; close: () => void }) {
+  return <>
+    <div className="scrim" onClick={close} />
+    <div className="menu" style={{ left: 0, top: 54, minWidth: 260 }}>
+      {calc.g.vehicles.map(v => (
+        <button key={v.id} className="menu-i" onClick={() => { close(); nav.go({ activeId: v.id }); }} style={{ background: v.id === car.id ? 'var(--card2)' : undefined }}>
+          <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{v.nickname || v.model}</span><span style={{ display: 'block', fontSize: 11, color: 'var(--mut)' }}>{v.year} {v.make} {v.model}</span></span>
+          {v.plate && <span className="mono" style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: 'var(--fg)', color: 'var(--bg)' }}>{v.plate}</span>}
+        </button>
+      ))}
+      <button className="menu-i" onClick={() => nav.go({ view: 'home' })} style={{ color: 'var(--mut)', borderTop: '1px solid var(--line)', marginTop: 4, borderRadius: 0 }}>All cars</button>
+    </div>
+  </>;
+}
+
+/** Phone: the + button and its "Log for <car>" sheet. */
+function LogFab({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  const last = calc.g.records.filter(r => r.vid === car.id && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
+  const pick = (f: () => void) => { setOpen(false); f(); };
+  const tile = { flex: 1, minWidth: 0, minHeight: 130, borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, textAlign: 'left' } as const;
+  return <>
+    <button className="plain" onClick={() => setOpen(true)} aria-label="Log something" aria-expanded={open} title="Log something" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 60, height: 60, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={26} w={2.4} /></button>
+    {open && <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
+      <div role="dialog" aria-modal="true" aria-label={`Log for ${car.nickname || car.model}`} onClick={e => e.stopPropagation()} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '24px 24px 0 0', padding: '10px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
+        <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, margin: '4px 2px 0' }}>Log for {car.nickname || car.model}</div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
+            <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{last ? `Last ${fdate(last.date).replace(' ' + calc.TODAY.slice(0, 4), '')}${last.title ? ' · ' + last.title : ''}` : 'First fill-up'}</span></span>
+          </button>
+          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id) }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
+            <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Log service</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Service, repair, upgrade…</span></span>
+          </button>
+        </div>
+        <button className="plain hov" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))} style={{ height: 52, padding: '0 16px', borderRadius: 14, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
+          <Icon n="gauge" s={18} /><span style={{ flex: 1 }}>Update odometer</span><span className="mono mut" style={{ fontWeight: 500 }}>{Number(calc.stats(car).odo).toLocaleString()} {calc.u}</span>
+        </button>
+      </div>
+    </div>}
+  </>;
 }

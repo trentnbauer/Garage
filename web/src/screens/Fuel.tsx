@@ -13,7 +13,7 @@ function smooth(p: number[][]) {
   return d;
 }
 
-export function Fuel({ calc, car, nav, store }: Tab) {
+export function Fuel({ calc, car, nav, store, narrow }: Tab) {
   const g = calc.g, u = calc.u, vol = u === 'km' ? 'L' : 'gal', eu = u === 'km' ? 'L/100km' : 'mpg';
   const show = (e: number | null) => (e == null ? '—' : (u === 'km' ? 100 / e : e).toFixed(1));
   const fl = g.records.filter(r => r.vid === car.id && r.type === 'Fuel').sort((a, b) => +a.odo - +b.odo || a.date.localeCompare(b.date));
@@ -43,7 +43,7 @@ export function Fuel({ calc, car, nav, store }: Tab) {
 
   return <>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,150px),1fr))', gap: 12 }}>
-      <div className="card" style={{ gridColumn: 'span 3', gap: 10, minHeight: 230 }}>
+      <div className="card" style={{ gridColumn: narrow ? '1 / -1' : 'span 3', gap: 10, minHeight: 230 }}>
         <div className="card-h"><span className="card-t">Economy per fill-up</span><span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{fl.length > 0 && <button className="link" onClick={exportCsv}>Export CSV</button>}<span className="mono mut" style={{ fontSize: 12 }}>{eu}</span></span></div>
         {chart ? <>
           <div style={{ position: 'relative', flex: 1, minHeight: 140 }}>
@@ -58,14 +58,24 @@ export function Fuel({ calc, car, nav, store }: Tab) {
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--mut)' }}><span>{fdate(pts[0].r.date)}</span><span>{eu} · {u === 'km' ? 'lower' : 'higher'} is better</span><span>{fdate(pts[pts.length - 1].r.date)}</span></div>
         </> : <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', fontSize: 13 }}>{pts.length === 1 ? 'Log one more fill-up to see a trend.' : fl.length === 1 ? 'Economy needs two full fill-ups. Log one more to see it.' : 'Log two full fill-ups to see economy.'}</div>}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <button className="plain fill-big" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 16, background: '#e8b04b', color: '#1a1408', fontWeight: 700, fontSize: 14 }}><Icon n="plus" s={17} w={2.2} />Add fill-up</button>
-        {stats.map(s => <div key={s.k} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', flex: 1 }}><div style={{ fontSize: 12, color: 'var(--mut)' }}>{s.k}</div><div className="mono" style={{ fontWeight: 700, fontSize: 20 }}>{s.v}</div></div>)}
+      <div style={{ display: narrow ? 'grid' : 'flex', gridColumn: narrow ? '1 / -1' : undefined, gridTemplateColumns: 'repeat(3,minmax(0,1fr))', flexDirection: 'column', gap: 12 }}>
+        <button className="plain fill-big" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 16, background: '#e8b04b', color: '#1a1408', fontWeight: 700, fontSize: 14, gridColumn: '1 / -1' }}><Icon n="plus" s={17} w={2.2} />Add fill-up</button>
+        {stats.map(s => <div key={s.k} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', flex: 1 }}><div style={{ fontSize: 12, color: 'var(--mut)' }}>{s.k}</div><div className="mono" style={{ fontWeight: 700, fontSize: narrow ? 18 : 20 }}>{s.v}</div></div>)}
       </div>
     </div>
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
-      <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 900, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Odometer</span><span>Distance</span><span>Volume</span><span>Cost</span><span>Price</span><span>Economy</span><span>Notes</span><span /></div>
-      {[...rowsAsc].reverse().map(({ r, d, e }) => (
+      {!narrow && <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 900, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Odometer</span><span>Distance</span><span>Volume</span><span>Cost</span><span>Price</span><span>Economy</span><span>Notes</span><span /></div>}
+      {[...rowsAsc].reverse().map(({ r, d, e }) => narrow ? (
+        // Phone: date and economy, then the numbers, then the grade and notes.
+        <div key={r.id} className="frow" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ fontSize: 14 }}>{fdate(r.date)}</span><span className="mono" style={{ color: e && avg ? (e >= avg ? 'var(--up)' : 'var(--down)') : 'var(--fg)', fontWeight: 700 }}>{show(e)}</span></span>
+            <span className="mono" style={{ fontSize: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}><b>{Number(r.odo).toLocaleString()}</b><span className="mut">{d != null ? `+${d.toLocaleString()}` : '—'}</span><b>{r.gallons ? `${r.gallons} ${vol}` : '—'}</b><b>{calc.money(r.cost, true)}</b><span className="mut">{r.gallons ? calc.money(+(r.cost || 0) / r.gallons, true) : ''}</span></span>
+            <span className="mut" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[r.title !== 'Fill-up' ? r.title : '', r.partial ? 'Partial fill' : '', r.missed ? 'Missed fill-up before' : '', r.notes].filter(Boolean).join(' · ')}</span>
+          </div>
+          <button className="plain ghost-del" onClick={() => del(r.id, r.title, r.date)} title="Delete" aria-label="Delete fill-up" style={{ flex: 'none', width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>
+        </div>
+      ) : (
         <div key={r.id} className="frow mono" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 900, gap: 12, padding: '12px 18px', alignItems: 'center', borderBottom: '1px solid var(--line)', fontSize: 12 }}>
           <span style={{ fontFamily: 'Geist, sans-serif', fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
           <span>{Number(r.odo).toLocaleString()}</span><span className="mut">{d != null ? `+${d.toLocaleString()}` : '—'}</span><span>{r.gallons ? `${r.gallons} ${vol}` : '—'}</span>

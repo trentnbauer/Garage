@@ -95,12 +95,12 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         </span>
       ))}
       {pills.length > 1 && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
-      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: narrow ? 10 : 12, flexWrap: 'wrap' }}>
         <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b></span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b>
-          <span aria-hidden="true" style={{ width: 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
-        <span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done column<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
+          <span aria-hidden="true" style={{ width: narrow ? 44 : 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
+        {!narrow && <><span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done column<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span></>}
       </span>
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />

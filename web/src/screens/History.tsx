@@ -5,7 +5,7 @@ import type { Tab } from './Car.tsx';
 
 const typeLabel = (t: string) => (t === 'Upgrade' ? 'Update / Modification' : t);
 
-export function History({ calc, car, nav, me }: Tab) {
+export function History({ calc, car, nav, me, narrow }: Tab) {
   const g = calc.g, u = calc.u, vol = u === 'km' ? 'L' : 'gal', eu = u === 'km' ? 'L/100km' : 'mpg';
   const [filter, setFilter] = useState('All'), [year, setYear] = useState(''), [q, setQ] = useState('');
   const recs = g.records.filter(r => r.vid === car.id);
@@ -31,9 +31,9 @@ export function History({ calc, car, nav, me }: Tab) {
 
   return <>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-      <div role="tablist" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: 'wrap' }}>
+      <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
         {[['All', yRecs.length] as const, ...types].map(([t, n]) => (
-          <button key={t} role="tab" aria-selected={filter === t} className="plain" onClick={() => setFilter(t)} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: filter === t ? 'var(--card2)' : 'transparent', color: filter === t ? 'var(--fg)' : 'var(--mut)' }}>
+          <button key={t} role="tab" aria-selected={filter === t} className="plain" onClick={() => setFilter(t)} style={{ flex: 'none', padding: '6px 12px', borderRadius: 9, fontSize: 13, background: filter === t ? 'var(--card2)' : 'transparent', color: filter === t ? 'var(--fg)' : 'var(--mut)' }}>
             {t} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span>
           </button>
         ))}
@@ -43,13 +43,26 @@ export function History({ calc, car, nav, me }: Tab) {
         {spans.map(n => <option key={n} value={n}>{n === 1 ? `This year (${thisY})` : `Last ${n} years`} · {recs.filter(r => +r.date.slice(0, 4) > thisY - n).length}</option>)}
       </select>}
       <button className="btn" onClick={exportCsv} title="Download service history as CSV" style={{ height: 40 }}>Export CSV</button>
-      <input placeholder="Search history" aria-label="Search history" value={q} onChange={e => setQ(e.target.value)} style={{ height: 40, width: 240, borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 14px', fontSize: 14 }} />
+      <input placeholder="Search history" aria-label="Search history" value={q} onChange={e => setQ(e.target.value)} style={{ height: 40, width: narrow ? '100%' : 240, order: narrow ? 1 : undefined, borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 14px', fontSize: 14 }} />
       {g.settings.showTotals !== false && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(rows.reduce((a, r) => a + +(r.cost || 0), 0), true)}</b></span>}
     </div>
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
-      <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Type</span><span>Description</span><span>Odometer</span><span style={{ textAlign: 'right' }}>Cost</span><span />{/* wraps to a second row, as in the design */}</div>
+      {!narrow && <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Type</span><span>Description</span><span>Odometer</span><span style={{ textAlign: 'right' }}>Cost</span><span />{/* wraps to a second row, as in the design */}</div>}
       {rows.map(r => {
         const extra = [r.type === 'Fuel' && r.gallons ? `${r.gallons} ${vol}` + (econ[r.id] ? ` · ${econ[r.id]} ${eu}` : '') : '', r.where === 'shop' ? 'Workshop' : '', r.checks ? `${r.checks.filter(x => x.done).length}/${r.checks.length} checks` : '', r.notes, multi && r.by ? 'by ' + (r.by === me.id ? 'You' : by(r.by)) : ''].filter(Boolean).join(' · ');
+        const open = () => nav.open({ kind: 'entry', vid: car.id, id: r.id });
+        if (narrow) return (
+          <div key={r.id} className="trow" role="button" tabIndex={0} onClick={open} onKeyDown={e => e.key === 'Enter' && open()} title="Open entry" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '14px 16px', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
+              <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999, background: tint(TCOL[r.type], '22'), color: TCOL[r.type] }}>{r.type}</span>
+              <span className="mono" style={{ marginLeft: 'auto', fontSize: 14, fontWeight: 600 }}>{calc.money(r.cost, true)}</span>
+            </div>
+            <div style={{ fontWeight: 600, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
+            {extra && <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>}
+            {+r.odo > 0 && <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>{calc.dist(r.odo)}</span>}
+          </div>
+        );
         return (
           <div key={r.id} className="trow" role="button" tabIndex={0} onClick={() => nav.open({ kind: 'entry', vid: car.id, id: r.id })} onKeyDown={e => e.key === 'Enter' && nav.open({ kind: 'entry', vid: car.id, id: r.id })} title="Open entry" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', alignItems: 'center', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
             <span style={{ fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
