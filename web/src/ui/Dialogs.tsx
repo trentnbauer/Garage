@@ -597,7 +597,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     // Keep the dialog's copy of the task in step with the events setPartStatus added on the board.
     const onBoard = Object.values(r.g.boards[vid]).flat().find(x => x.id === f.id)?.activity || [];
     const activity = [...f.activity, ...onBoard.filter(a => !f.activity.some(x => x.id === a.id))].sort((a, b) => a.at.localeCompare(b.at));
-    up({ activity, ...(r.moved ? { col: 'parts' as const, origCol: 'parts' as const, origIdx: 0 } : {}) });
+    up({ activity, ...(r.moved ? { col: 'parts' as const, origCol: 'parts' as const, origIdx: 0 } : r.ready ? { col: 'backlog' as const, origCol: 'backlog' as const, origIdx: 0 } : {}) });
   };
   const needN = ps.filter(p => p.status === 'Needed').length;
   const repair = f.type === 'Repair';

@@ -82,6 +82,16 @@ test('ordering a part for a Backlog task moves it to Waiting on parts', () => {
   assert.equal(g.boards.v1.parts[0].title, 'Install roll bar');
 });
 
+test('the last part arriving moves the task from Waiting on parts back to Backlog', () => {
+  const roll = g0.parts.find(p => p.name === 'Sport roll bar')!;
+  let g = setPartStatus(g0, roll.id, 'Ordered', 'u1').g;
+  for (const p of g.parts.filter(x => x.cardId === roll.cardId && x.id !== roll.id)) g = setPartStatus(g, p.id, 'In stock', 'u1').g;
+  const r = setPartStatus(g, roll.id, 'In stock', 'u1');
+  assert.equal(r.ready, true);
+  assert.equal(r.g.boards.v1.backlog[0].title, 'Install roll bar');
+  assert.ok(!r.g.boards.v1.parts.some(c => c.id === roll.cardId));
+});
+
 test('odometer only goes up; vehicles get a board and rego reminder', () => {
   assert.equal(setOdometer(g0, 'v1', 128450, '', '120000', 'u1', T), g0);
   assert.equal(setOdometer(g0, 'v1', 128450, '50', '', 'u1', T).vehicles[0].odometer, 128500);

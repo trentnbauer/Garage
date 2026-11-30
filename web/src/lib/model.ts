@@ -215,6 +215,8 @@ export function driveLimit(board: Partial<Board>) {
 /** Derived numbers and lookups for one garage snapshot. Built once per render. */
 export class Calc {
   private kpd: Record<string, number> = {};
+  /** Cars with enough driving data (3+ readings over 60+ days) for a dated forecast. */
+  kpdOk: Record<string, boolean> = {};
   g: Garage;
   TODAY: string;
   constructor(g: Garage, TODAY = today()) { this.g = g; this.TODAY = TODAY; }
@@ -243,7 +245,7 @@ export class Calc {
     (v.odoLog || []).forEach(x => { if (+x.odo > 0 && days(x.date, this.TODAY) <= 365) pts.push([x.date, +x.odo]); });
     pts.sort((a, b) => a[0].localeCompare(b[0]));
     let rate: number | null = null;
-    if (pts.length >= 2) { const d = days(pts[0][0], pts[pts.length - 1][0]), k = pts[pts.length - 1][1] - pts[0][1]; if (d >= 21 && k > 0) rate = k / d; }
+    if (pts.length >= 2) { const d = days(pts[0][0], pts[pts.length - 1][0]), k = pts[pts.length - 1][1] - pts[0][1]; if (d >= 21 && k > 0) rate = k / d; this.kpdOk[vid] = rate != null && pts.length >= 3 && d >= 60; }
     if (rate == null) rate = ({ daily: 40, weekend: 10, track: 5 } as Record<string, number>)[v.usage || 'weekend'] || 10;
     return (this.kpd[vid] = rate);
   }
@@ -270,8 +272,9 @@ export class Calc {
     if (dateOver) { due = fdate(dueDate) + ' · ' + -dD! + 'd overdue'; short = -dD! + ' days overdue'; }
     else if (odoOver) { due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' over'; short = kmTxt(left!) + ' over'; }
     else if (dD != null && (estD == null || dD <= estD)) { due = fdate(dueDate) + ' · in ' + dD + 'd'; short = 'in ' + dD + ' days'; }
-    else if (estD != null) { const est = addDays(this.TODAY, estD); due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' to go · ≈ ' + fdate(est) + ' at ' + Math.round(kpd * 7) + ' ' + u + '/wk'; short = kmTxt(left!) + ' to go · ≈ ' + fdate(est).replace(/,? \d{4}$/, ''); }
-    else { due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' to go · date estimate paused while ' + pause; short = kmTxt(left!) + ' to go'; }
+    // A dated forecast needs real driving data and a date within five years; otherwise just the distance left.
+    else if (estD != null && this.kpdOk[r.vid] && estD <= 1826) { const est = addDays(this.TODAY, estD); due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' to go · ≈ ' + fdate(est) + ' at ' + Math.round(kpd * 7) + ' ' + u + '/wk'; short = kmTxt(left!) + ' to go · ≈ ' + fdate(est).replace(/,? \d{4}$/, ''); }
+    else { due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' to go' + (pause ? ' · date estimate paused while ' + pause : ''); short = kmTxt(left!) + ' to go'; }
     let pct = 0;
     if (dD != null) pct = Math.max(pct, Math.min(1, 1 - dD / (+(r.repeatDays || 0) || 180)));
     if (hasOdo) pct = Math.max(pct, Math.min(1, 1 - left! / (+(r.repeatDist || 0) || 3000)));

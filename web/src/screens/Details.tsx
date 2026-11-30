@@ -53,9 +53,9 @@ export function Details({ calc, car, nav, store, me }: Tab) {
     { title: 'Mechanical', note: 'Oil, tyres, torque settings and part numbers live in Specs.', fields: [
       { label: 'Engine', k: 'engine' }, { label: 'Transmission', k: 'transmission' }, { label: 'Fuel system', k: 'fuelSystem', options: ['Carburettor', 'Fuel injection', 'Diesel', 'Electric'], ph: looks ? 'Looks like ' + looks.toLowerCase() : '' },
       { label: 'Fuel type', k: 'fuelType', options: [...FUELS, 'Electric', 'Hybrid'] }] },
-    { title: 'Ownership', note: `Odometer comes from your latest log (${logOdo.toLocaleString()} ${u}). Use the correction only if the car reads higher.`, fields: [
+    { title: 'Ownership', note: `Odometer reads ${calc.stats(car).odo.toLocaleString()} ${u}, the highest of your logs (${logOdo.toLocaleString()}) and odometer updates. Enter a reading only if the car shows more.`, fields: [
       { label: 'Purchase date', k: 'purchaseDate', type: 'date' }, { label: 'Purchase price', k: 'purchasePrice', num: true }, { label: 'Odometer at purchase', k: 'purchaseOdo', num: true, ph: 'For cost per ' + u },
-      { label: 'Estimated value today', k: 'estValue', num: true, ph: 'Optional' }, { label: 'Bought from', k: 'boughtFrom', wide: true }, { label: `Odometer correction (${u})`, k: 'odometer', num: true, ph: 'Only if higher than logs' }] },
+      { label: 'Estimated value today', k: 'estValue', num: true, ph: 'Optional' }, { label: 'Bought from', k: 'boughtFrom', wide: true }, { label: `Odometer reading (${u})`, k: 'odometer', num: true, ph: 'Full reading, if higher' }] },
   ];
 
   const docs = car.docs || [];

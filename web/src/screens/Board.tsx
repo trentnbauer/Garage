@@ -39,6 +39,9 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const pBy: Record<string, Part[]> = {};
   g.parts.forEach(p => { if (p.cardId) (pBy[p.cardId] = pBy[p.cardId] || []).push(p); });
   const ready = (c: Task) => { const ps = pBy[c.id] || []; return ps.length > 0 && ps.every(p => p.status === 'In stock' || p.status === 'Installed'); };
+  // Tasks already sitting in Waiting on parts with every part in stock (from before this moved them automatically) go back to the Backlog.
+  const stuck = board.parts.filter(ready).map(c => c.id).join();
+  useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
   const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(c.type))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => p.status === 'Needed' || p.status === 'Ordered'))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));

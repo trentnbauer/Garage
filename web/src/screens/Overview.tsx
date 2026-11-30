@@ -12,7 +12,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   const board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
 
   // Stat tiles
-  const last = st.recs.filter(r => ['Service', 'Repair', 'Upgrade'].includes(r.type)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const last = st.recs.filter(r => r.type === 'Service').sort((a, b) => b.date.localeCompare(a.date))[0];
   const nx = rems[0];
   const yr = st.recs.filter(r => r.date.startsWith(T.slice(0, 4)));
   const old = st.recs.filter(r => days(r.date, T) > 30).map(r => +r.odo);
