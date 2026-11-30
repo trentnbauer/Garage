@@ -5,7 +5,7 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { addMonths, type Calc, type Col, COLNAME, days, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
+import { addMonths, type Calc, type Col, COLNAME, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -616,11 +616,13 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
     nav.open({ kind: 'record', vid: d.vid, form: remForm({ ...r, title: f.title.trim() || r.title, checklist: f.checklist.filter(Boolean) }, calc.stats(v).odo, calc.TODAY) });
   };
   const rep = !!(+f.repeatDays || +f.repeatDist), has = !!f.newItem.trim();
+  const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, typ = saved && +f.repeatDist ? remGaps(remHistory(calc.g, saved)).km : null;
   return (
     <Shell title={f.id ? 'Edit reminder' : 'New reminder'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
       footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={todo} title="Log this job now" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="check" s={15} />Create To-do</button>}</>}>
+      <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
+      {saved && <RemHistory r={saved} calc={calc} />}
       <Grid>
-        <L label="Reminder" full><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
         <L label="Due date"><input className="field" type="date" value={f.dueDate} onChange={e => up({ dueDate: e.target.value })} /></L>
         <L label={`Or at (${u})`}><input className="field" type="number" style={mono} value={f.dueOdo} onChange={e => up({ dueOdo: e.target.value })} /></L>
       </Grid>
@@ -628,6 +630,10 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         <L label="Repeat every (days)"><input className="field" type="number" min="0" placeholder="e.g. 182" style={mono} value={f.repeatDays} onChange={e => up({ repeatDays: e.target.value })} /></L>
         <L label={`Repeat every (${u})`}><input className="field" type="number" min="0" placeholder="e.g. 5000" style={mono} value={f.repeatDist} onChange={e => up({ repeatDist: e.target.value })} /></L>
       </Grid>
+      {typ && Math.abs(typ - +f.repeatDist) > 0.1 * +f.repeatDist && <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--accs)', fontSize: 12, lineHeight: 1.45 }}>
+        <span style={{ flex: 1 }}>You usually do this every ~{fmtDist(Math.round(typ), u)}. Match the repeat to it?</span>
+        <button type="button" className="plain dim" onClick={() => up({ repeatDist: String(Math.round(typ / 100) * 100) })} style={{ fontWeight: 600 }}>Use {(Math.round(typ / 100) * 100).toLocaleString('en-US')}</button>
+      </div>}
       {rep && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Next due counts from</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{f.repeatFrom === 'fixed' ? 'Keeps the original schedule, even if you do it early or late' : 'Counts from the date and odometer when you log it'}</div></div>
         <div role="radiogroup" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12 }}>
@@ -662,6 +668,55 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>Whichever comes first. Leave repeat blank for a one-off. When you mark it done, the next due date and reading are set from the service you log.</span>
     </Shell>
   );
+}
+
+/** Average distance and days between history entries, oldest to newest. */
+const remGaps = (hs: { date: string; odo: number | '' }[]) => {
+  const o = hs.filter(h => +h.odo > 0), n = hs.length;
+  return { km: o.length > 1 ? (+o[0].odo - +o[o.length - 1].odo) / (o.length - 1) : null, days: n > 1 ? days(hs[n - 1].date, hs[0].date) / (n - 1) : null };
+};
+const agoTxt = (n: number) => (n < 1 ? 'today' : n < 45 ? `${n} day${n === 1 ? '' : 's'} ago` : n < 640 ? `${Math.round(n / 30.42)} months ago` : `${+(n / 365).toFixed(1)} years ago`);
+
+// #39: stat tiles and the timeline of services matched to a reminder (Next, then the newest; the rest behind Show all).
+function RemHistory({ r, calc }: { r: Reminder; calc: Calc }) {
+  const [all, setAll] = useState(false);
+  const g = calc.g, hs = remHistory(g, r), v = g.vehicles.find(x => x.id === r.vid);
+  if (!hs.length || !v) return null;
+  const odo = calc.stats(v).odo, last = hs[0], gp = remGaps(hs), info = calc.remInfo(r, odo);
+  const mo = (d: number) => Math.round(d / 30.42), next = r.dueDate || (r.repeatDays && r.lastDone ? nextDue(r.lastDone, +r.repeatDays) : '');
+  const tile = (label: string, val: string, sub: string, m?: boolean) => <div style={{ padding: 12, borderRadius: 12, background: 'var(--card2)', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}><span className="label">{label}</span><span style={{ fontSize: 15, fontWeight: m ? 700 : 600, fontFamily: m ? 'var(--mono)' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{val}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{sub}</span></div>;
+  const gapLine = (k: string, txt: string, late?: boolean) => <div key={k} className="mono" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 11, color: 'var(--mut)', padding: '2px 0' }}>{txt}{late && <span style={{ color: 'var(--down)' }}>over interval</span>}</div>;
+  const dot = (bg: string, extra = {}) => <span style={{ position: 'absolute', left: -21, top: 9, width: 10, height: 10, borderRadius: '50%', background: bg, ...extra }} />;
+  const shown = all ? hs : hs.slice(0, 1);
+  return <>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+      {tile('Last done', fdate(last.date), agoTxt(days(last.date, calc.TODAY)))}
+      {tile('At', +last.odo ? calc.dist(last.odo) : '—', +last.odo ? `${calc.dist(odo - +last.odo)} since` : 'No reading', true)}
+      {tile('Typical gap', gp.km ? calc.dist(Math.round(gp.km)) : gp.days ? `${mo(gp.days)} months` : '—', [gp.days ? `≈ ${+(gp.days / 30.42).toFixed(1)} months` : '', `${hs.length} time${hs.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '), true)}
+    </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <Head label="History" count={`${hs.length} service${hs.length === 1 ? '' : 's'}`} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', paddingLeft: 22 }}>
+          <div style={{ position: 'absolute', left: 5, top: 10, bottom: 10, width: 2, background: 'var(--line)' }} />
+          {!r.done && (next || r.dueOdo !== '') && <>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', gap: 10, padding: '4px 0', fontSize: 13 }}>{dot('var(--card)', { border: '2px dashed #e8b04b' })}<span style={{ fontWeight: 600 }}>Next</span><span style={{ color: 'var(--mut)', flex: 1 }}>{[next ? fdate(next) : '', r.dueOdo !== '' && r.dueOdo != null ? calc.dist(r.dueOdo) : ''].filter(Boolean).join(' or ')}</span><span className="pill" style={{ background: tint(info.color, '22'), color: info.color }}>{info.status}</span></div>
+            {(+(r.repeatDist || 0) || +(r.repeatDays || 0)) > 0 && gapLine('sched', [+(r.repeatDist || 0) ? '+' + calc.dist(r.repeatDist) : '', +(r.repeatDays || 0) ? mo(+r.repeatDays!) + ' mo' : ''].filter(Boolean).join(' · ') + ' scheduled')}
+          </>}
+          {shown.map((h, i) => {
+            const prev = hs[i + 1], dk = prev && +h.odo && +prev.odo ? +h.odo - +prev.odo : 0, dd = prev ? days(prev.date, h.date) : 0;
+            const late = !!prev && ((+(r.repeatDist || 0) > 0 && dk > +r.repeatDist!) || (+(r.repeatDays || 0) > 0 && dd > +r.repeatDays!));
+            const who = g.users.find(x => x.id === h.by)?.name || (h.where === 'shop' ? 'Workshop' : '');
+            return <div key={h.id} style={{ display: 'contents' }}>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', gap: 10, padding: '4px 0', fontSize: 13 }}>{dot('var(--up)')}<span style={{ width: 92, flex: 'none' }}>{fdate(h.date)}</span><span style={{ color: 'var(--mut)', flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[who, h.cost != null ? calc.money(h.cost) : ''].filter(Boolean).join(' · ') || h.title}</span><span className="mono">{+h.odo ? calc.dist(h.odo) : ''}</span></div>
+              {all && prev && gapLine('g' + h.id, [dk ? '+' + calc.dist(dk) : '', mo(dd) + ' mo'].filter(Boolean).join(' · '), late)}
+            </div>;
+          })}
+        </div>
+        {hs.length > 1 && <button type="button" className="plain hov" onClick={() => setAll(!all)} style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', marginLeft: 16, borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12 }}>{all ? 'Show less' : `Show all history · ${hs.length - 1} more`}<Icon n="chevron" s={13} style={{ transform: all ? 'rotate(180deg)' : 'none' }} /></button>}
+      </div>
+    </div>
+  </>;
 }
 
 // ---------- Odometer ----------

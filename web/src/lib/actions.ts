@@ -77,6 +77,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   const rec: Rec = { id: uid(), by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
   if (+(f.labour || 0)) rec.labour = +f.labour!;
   if (f.fromCard) rec.cardId = f.fromCard;
+  if (f.fromReminder) rec.remId = f.fromReminder;
   if (f.checks?.length) rec.checks = f.checks.map(x => ({ text: x.text, done: x.state ? x.state === 'pass' : !!x.done }));
   if (f.type !== 'Fuel') rec.where = f.where || 'diy';
   else {
