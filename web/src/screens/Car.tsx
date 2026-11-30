@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, fdate, type Sec, SECS, type User, type Vehicle } from '../lib/model.ts';
-import type { Store } from '../lib/store.ts';
+import { type Calc, DRIVE, driveLimit, fdate, type Lane, PRIO, type Sec, SECS, type Task, TCOL, tint, type User, type Vehicle } from '../lib/model.ts';
+import { type Store, usePersisted } from '../lib/store.ts';
+import { LANES } from './Lanes.tsx';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Overview } from './Overview.tsx';
 import { fuelRecord, odoForm } from '../ui/Dialogs.tsx';
-import { cardForm, newCardForm } from '../lib/actions.ts';
+import { cardForm, newCardForm, saveCard } from '../lib/actions.ts';
 import { Board } from './Board.tsx';
 import { History } from './History.tsx';
 import { Fuel } from './Fuel.tsx';
@@ -50,7 +51,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
 
   return (
     <>
-      {narrow && <LogFab calc={calc} car={car} nav={nav} />}
+      {narrow && <LogFab calc={calc} car={car} nav={nav} store={store} me={me} />}
 
       <div className="frame" style={{ display: 'flex', overflow: 'clip' }}>
         <nav className="noscroll" aria-label="Car sections" style={{ width: 88, flex: 'none', borderRight: '1px solid var(--line)', display: narrow ? 'none' : 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '16px 0', height: '100%', overflowY: 'auto', background: 'var(--bg)' }}>
@@ -164,9 +165,10 @@ function CarMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
 }
 
 /** Phone: the + button and its "Log for <car>" sheet. */
-function LogFab({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }) {
+function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  if (nav.ui.sec === 'board') return <NewJob calc={calc} car={car} nav={nav} store={store} me={me} />;
   const last = calc.g.records.filter(r => r.vid === car.id && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
   const pick = (f: () => void) => { setOpen(false); f(); };
   const tile = { flex: 1, minWidth: 0, minHeight: 130, borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, textAlign: 'left' } as const;
@@ -188,6 +190,45 @@ function LogFab({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }) {
           <Icon n="gauge" s={18} /><span style={{ flex: 1 }}>Update odometer</span><span className="mono mut" style={{ fontWeight: 500 }}>{Number(calc.stats(car).odo).toLocaleString()} {calc.u}</span>
         </button>
       </div>
+    </div>}
+  </>;
+}
+
+const JOB_TYPES = ['Repair', 'Maintenance', 'Upgrade', 'Bodywork', 'Electrical'];
+/** 8g: on To-do the + adds a job. Title, lane, type and priority; the rest is added in the task. */
+function NewJob({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
+  const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
+  const t0 = views[car.id]?.tab;
+  const [f, setF] = useState<{ title: string; lane: Lane; type: string; priority: Task['priority'] } | null>(null);
+  const start = () => { const lane = t0 && t0 !== 'all' ? t0 : 'repairs'; setF({ title: '', lane, type: lane === 'mods' ? 'Upgrade' : lane === 'maintenance' ? 'Maintenance' : 'Repair', priority: 'Medium' }); };
+  useEffect(() => { if (!f) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setF(null); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [f]);
+  const add = (open: boolean) => {
+    if (!f?.title.trim()) return;
+    const form = { ...newCardForm('backlog'), title: f.title.trim(), lane: f.lane, type: f.type, priority: f.priority };
+    const g2 = saveCard(calc.g, car.id, form, me.id, calc.TODAY), i = g2.boards[car.id].backlog.findIndex(c => c.id === form.pid);
+    store.update(() => g2); setF(null);
+    if (open && i > -1) nav.open({ kind: 'card', vid: car.id, form: cardForm(g2.boards[car.id].backlog[i], 'backlog', i) });
+  };
+  const seg = (on: boolean, c?: string) => ({ flex: 1, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14, border: `1px solid ${on ? c || 'var(--acc)' : 'var(--line2)'}`, background: on ? tint(c || '#5b84ff', '22') : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' } as const);
+  return <>
+    <button className="plain" onClick={start} aria-label="New job" title="New job" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 60, height: 60, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={26} w={2.4} /></button>
+    {f && <div onClick={() => setF(null)} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
+      <form role="dialog" aria-modal="true" aria-label="New job" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); add(false); }} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '22px 22px 0 0', padding: '10px 18px calc(18px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
+        <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>New job</div>
+        <input className="field" autoFocus required aria-label="Job title" placeholder="What needs doing?" maxLength={60} value={f.title} onChange={e => setF({ ...f, title: e.target.value })} style={{ height: 48, fontSize: 15 }} />
+        <span className="label">Lane</span>
+        <div style={{ display: 'flex', gap: 8 }}>{LANES.filter(([k]) => !car.lanes?.[k]?.hidden).map(([k, , , c]) => <button key={k} type="button" className="plain" aria-pressed={f.lane === k} onClick={() => setF({ ...f, lane: k })} style={seg(f.lane === k, c)}><span style={{ width: 7, height: 7, borderRadius: '50%', background: c }} />{car.lanes?.[k]?.name?.trim() || (k === 'maintenance' ? 'Maint.' : k === 'mods' ? 'Mods' : 'Repairs')}</button>)}</div>
+        <span className="label">Type</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{JOB_TYPES.map(t => { const on = f.type === t, c = TCOL[t]; return <button key={t} type="button" className="plain" aria-pressed={on} onClick={() => setF({ ...f, type: t })} style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '22') : 'transparent', color: on ? c : 'var(--mut)' }}>{t}</button>; })}</div>
+        <span className="label">Priority</span>
+        <div style={{ display: 'flex', gap: 8 }}>{(['High', 'Medium', 'Low'] as const).map(p => <button key={p} type="button" className="plain" aria-pressed={f.priority === p} onClick={() => setF({ ...f, priority: p })} style={seg(f.priority === p)}><span style={{ width: 8, height: 8, borderRadius: 2, background: PRIO[p] }} />{p}</button>)}</div>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>Goes into Backlog. Open it to add parts, photos and diagnosis.</span>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button type="button" className="btn" onClick={() => add(true)} style={{ flex: 1, justifyContent: 'center', height: 48, boxSizing: 'border-box' }}>Add and open</button>
+          <button type="submit" className="btn-p" style={{ flex: 1, justifyContent: 'center', height: 48 }}>Add</button>
+        </div>
+      </form>
     </div>}
   </>;
 }

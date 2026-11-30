@@ -1,11 +1,11 @@
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Col, COLS, days, DRIVE, fdate, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
-import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, statusOf } from './Lanes.tsx';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
+import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
 import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { cardForm, logForm, newCardForm } from '../lib/actions.ts';
+import { logForm, remEditForm, skipCard, snoozeCard } from '../lib/actions.ts';
 import type { Tab } from './Car.tsx';
 
 const TYPES = ['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'Interior'];
@@ -18,9 +18,7 @@ const av = (u: { name: string; color: string }, s: number) => <span style={{ wid
 export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boolean }) {
   const g = calc.g, T = calc.TODAY, set = g.settings;
   const board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
-  const [drag, setDrag] = useState<{ id: string; col: Col } | null>(null);
-  const [drop, setDrop] = useState<{ col: Col; idx: number } | null>(null);
-  const [showOld, setShowOld] = useState(false);
+  const showOld = false; // phone and desktop show recent Done only
   // Filters are remembered per car on this device. The full row (2a) when it fits, else a Filter button and pills (2b).
   const [filters, setFilters] = usePersisted<Record<string, Filter>>('garage-board-filters', {});
   const fl: Filter = { ...F0, ...filters[car.id] }, setF = (p: Partial<Filter>) => setFilters(all => ({ ...all, [car.id]: { ...F0, ...all[car.id], ...p } }));
@@ -55,21 +53,13 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); if (k !== 'done') visIdx[k].sort((a, b) => pr(board[k][a]) - pr(board[k][b])); });
   const vis = (k: Col) => visIdx[k].map(i => board[k][i]);
 
-  const fromIdx = drag ? vis(drag.col).findIndex(x => x.id === drag.id) : -1;
-  const noop = drag && drop && drop.col === drag.col && (drop.idx === fromIdx || drop.idx === fromIdx + 1);
-  const showAt = (col: Col, i: number) => !!(drag && drop && !noop && drop.col === col && drop.idx === i);
-  const over = (col: Col, idx: number) => (e: DragEvent) => { if (!drag) return; e.preventDefault(); e.stopPropagation(); if (!drop || drop.col !== col || drop.idx !== idx) setDrop({ col, idx }); };
   // Done goes through Log service; saving it moves the card.
   const move = (id: string, col: Col, idx: number) => {
     const c = col === 'done' && COLS.some(([k]) => k !== 'done' && board[k].some(x => x.id === id)) ? Object.values(board).flat().find(x => x.id === id) : undefined;
     if (c) nav.open({ kind: 'record', vid: car.id, form: logForm(g, car.id, c, calc.stats(car).odo, T) });
     else store.update(g2 => moveCard(g2, car.id, id, col, idx, me.id, T));
   };
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    if (drag && drop) { const m = visIdx[drop.col]; const idx = drop.idx < m.length ? m[drop.idx] : m.length ? m[m.length - 1] + 1 : 0; move(drag.id, drop.col, idx); }
-    setDrag(null); setDrop(null);
-  };
+
 
   const open = [...board.backlog, ...board.parts, ...board.progress];
   const total = open.length + board.done.length;
@@ -89,21 +79,23 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
     ...(fl.target ? [['tgt', 'Target date', () => setF({ target: false })] as [string, ReactNode, () => void]] : []),
   ];
   const colsShown = COLS.filter(([k]) => set.showDoneCol !== false || k !== 'done');
-  const gridCols = colsShown.map(([k]) => (k === 'done' ? 'minmax(200px,.75fr)' : vis(k).length || board[k].length || (drag && drop && drop.col === k) ? 'minmax(240px,1fr)' : 'minmax(170px,.55fr)')).join(' ');
-  const line = <div style={{ height: 3, margin: '-5.5px 4px', borderRadius: 2, background: 'var(--acc)' }} />;
   const setLane = (id: string, lane: Lane) => store.update(g2 => ({ ...g2, boards: { ...g2.boards, [car.id]: Object.fromEntries(Object.entries(g2.boards[car.id]).map(([k, l]) => [k, l.map(t => (t.id === id ? { ...t, lane } : t))])) as typeof board } }));
+  const [up, setUp] = usePersisted('garage-upcoming', { hidden: false });
   const ctx: LaneCtx = { calc, car, nav, T, board, vis, pBy, cols: colsShown.map(c => c[0]), lanes, tab, move, setLane };
+  const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(k => k !== 'done' || set.showDoneCol !== false) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)),
+    upcomingHidden: up.hidden, setUpcomingHidden: (hidden: boolean) => setUp({ hidden }), goReminders: () => nav.go({ sec: 'reminders' }), editRem: (id: string) => { const r = g.reminders.find(x => x.id === id); if (r) nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) }); } };
 
   return <>
     <div ref={wrap} style={{ display: 'contents' }} />
+    {narrow && <PhoneLaneSwitch x={phone} counts={Object.fromEntries(lanes.map(l => { const t = (['backlog', 'parts', 'progress'] as Col[]).flatMap(c => vis(c).filter(x => laneOf(x) === l).map(x => statusOf(ctx, x, c))); return [l, [t.length, t.some(s => s === 'due' || s === 'overdue')]]; })) as Record<Lane, [number, boolean]>} />}
     {/* One toolbar at every width: search, a Filter button for the rest, and removable pills for what's on. */}
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
       {!narrow && <div role="radiogroup" aria-label="View" style={{ display: 'flex', gap: 2, padding: 3, borderRadius: 12, border: '1px solid var(--line2)' }}>
         {([['board', 'Board', 'board'], ['list', 'List', 'notes']] as const).map(([k, l, ic]) => { const on = (k === 'list') === list; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setVw({ view: k })} style={{ height: 28, padding: '0 10px', borderRadius: 9, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 0 0 1px var(--line2)' : undefined }}><Icon n={ic} s={14} />{l}</button>; })}
       </div>}
-      {search(narrow ? '100%' : compact ? 260 : 220, 36, narrow ? 'Search tasks and notes' : 'Search jobs and notes', 999)}
-      <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${pills.length || panel ? 'var(--acc)' : 'var(--line2)'}`, background: pills.length || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)' }}>
-        <Icon n="filter" s={14} />Filter{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
+      {search(narrow ? 'calc(100% - 46px)' : compact ? 260 : 220, 36, narrow ? 'Search jobs' : 'Search jobs and notes', 999)}
+      <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${pills.length || panel ? 'var(--acc)' : 'var(--line2)'}`, background: pills.length || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)', ...(narrow ? { width: 36, padding: 0, justifyContent: 'center' } : {}) }} aria-label="Filter">
+        <Icon n="filter" s={14} />{!narrow && 'Filter'}{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
       </button>
       {pills.map(([k, label, rm, col]) => (
         <span key={k} style={{ height: 30, padding: '0 6px 0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: col ? tint(col, '22') : 'var(--accs)', color: col || 'var(--fg)' }}>
@@ -111,13 +103,13 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         </span>
       ))}
       {pills.length > 1 && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
-      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: narrow ? 10 : 12, flexWrap: 'wrap' }}>
+      {!narrow && <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b></span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b>
           <span aria-hidden="true" style={{ width: narrow ? 44 : 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
         {!narrow && <><span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{list ? 'Show done' : 'Done column'}<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span></>}
-      </span>
+      </span>}
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />
           <div style={{ position: 'absolute', left: 0, top: 42, zIndex: 41, width: 'min(380px, 100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 14, padding: 14, boxShadow: '0 16px 40px rgba(0,0,0,.5)', display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--fg)' }}>
@@ -155,57 +147,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
       {list ? <LaneList {...ctx} /> : <LaneBoard {...ctx} />}
       {editLanes && <EditLanes car={car} onClose={() => setEditLanes(false)} onSave={l => { store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(v => (v.id === car.id ? { ...v, lanes: l } : v)) })); setEditLanes(false); }} />}
     </>}
-    {narrow && <div title="Drag cards between columns · drop on a header to send to the top · moving to Done adds it to service history" style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: gridCols, gap: 12, overflowX: 'auto', maxWidth: '100%', paddingBottom: 6, alignItems: 'stretch' }}>
-      {colsShown.map(([col, label, dot]) => {
-        const list = vis(col), hiddenN = col === 'done' ? board.done.filter(isOld).length : 0;
-        return (
-          <div key={col} onDragOver={over(col, list.length)} onDrop={onDrop} style={{ background: 'var(--card)', border: `1px solid ${drag && drop?.col === col ? 'rgba(255,255,255,.35)' : 'var(--line)'}`, borderRadius: 20, display: 'flex', flexDirection: 'column', minHeight: 'max(420px, calc(100vh - 250px))', minWidth: 0 }}>
-            <div onDragOver={over(col, 0)} style={{ padding: '14px 14px 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot }} />
-              <span style={{ fontWeight: 600, fontSize: 14 }}>{label}</span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', background: 'var(--card2)', padding: '2px 7px', borderRadius: 999 }}>{on ? `${board[col].filter(match).length}/${board[col].length}` : board[col].length}</span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', marginLeft: 'auto' }}>{list.length ? calc.money(list.reduce((a, x) => a + (+x.est || 0), 0)) : ''}</span>
-              <button className="plain ghost" onClick={() => nav.open({ kind: 'card', vid: car.id, form: newCardForm(col) })} title="Add card" aria-label={`Add card to ${label}`} style={{ width: 26, height: 26, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={15} /></button>
-            </div>
-            <div style={{ padding: '4px 10px 12px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-              {list.map((cd, i) => {
-                const ps = pBy[cd.id] || [], rd = ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length, all = ps.length > 0 && rd === ps.length;
-                const drive = cd.drive && cd.drive !== 'N/A' && col !== 'done' ? DRIVE[cd.drive] : null;
-                const by = g.users.find(u => u.id === cd.assignee);
-                return <div key={cd.id} style={{ display: 'contents' }}>
-                  {showAt(col, i) && line}
-                  <div className="task" draggable role="button" tabIndex={0} aria-label={cd.title} onClick={() => nav.open({ kind: 'card', vid: car.id, form: cardForm(cd, col, board[col].indexOf(cd)) })} onKeyDown={e => e.key === 'Enter' && nav.open({ kind: 'card', vid: car.id, form: cardForm(cd, col, board[col].indexOf(cd)) })}
-                    onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', cd.id); setTimeout(() => setDrag({ id: cd.id, col }), 0); }}
-                    onDragEnd={() => { setDrag(null); setDrop(null); }}
-                    onDragOver={e => { if (!drag) return; const r = e.currentTarget.getBoundingClientRect(); over(col, e.clientY < r.top + r.height / 2 ? i : i + 1)(e); }}
-                    style={{ opacity: drag?.id === cd.id ? 0.35 : 1 }}>
-                    {/* Title and assignee, then one meta row. Notes stay in the task until it's opened. */}
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                      <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14, lineHeight: 1.35, textDecoration: col === 'done' ? 'line-through' : 'none', color: col === 'done' ? 'var(--mut)' : 'var(--fg)' }}>{cd.title}</div>
-                      {i > 0 && <button className="plain task-top" onClick={e => { e.stopPropagation(); move(cd.id, col, 0); }} title="Move to top" aria-label="Move to top" style={{ width: 22, height: 22, flex: 'none', borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="totop" s={14} /></button>}
-                      {by && <span title={'Assigned to ' + by.name} style={{ width: 20, height: 20, flex: 'none', borderRadius: '50%', background: by.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>{by.name[0].toUpperCase()}</span>}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, flexWrap: 'wrap' }}>
-                      <span title={cd.priority + ' priority'} aria-label={cd.priority + ' priority'} style={{ width: 8, height: 8, borderRadius: 2, flex: 'none', background: PRIO[cd.priority] }} />
-                      <span style={{ padding: '2px 8px', borderRadius: 999, background: tint(TCOL[cd.type] || '#8d9099', '22'), color: TCOL[cd.type] || '#8d9099' }}>{cd.type}</span>
-                      {drive && <span title={`${drive.label || cd.drive} until fixed`} style={{ padding: '2px 8px', borderRadius: 999, background: tint(drive.color, '22'), color: drive.color, display: 'flex', alignItems: 'center', gap: 4 }}><Icon n="alert" s={11} w={2.2} />{cd.drive === 'Moving in garage' ? 'Garage' : 'Town'}</span>}
-                      <span style={{ flex: 1 }} />
-                      {ps.length > 0 && col !== 'done' && <span title={`${rd} of ${ps.length} parts in hand`} className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: all ? 'var(--up)' : 'var(--mut)' }}><Icon n="box" s={12} />{all ? 'Parts ready' : `${rd}/${ps.length}`}</span>}
-                      {cd.due && col !== 'done' && <span title="Target date" className="mono" style={{ color: cd.due < T ? 'var(--down)' : 'var(--mut)' }}>{fdate(cd.due).replace(/,? \d{4}$/, '')}</span>}
-                      {!!cd.est && <span className="mono" style={{ fontSize: 12, fontWeight: 600 }}>{calc.money(cd.est)}</span>}
-                      {col === 'done' && cd.logged && <span style={{ color: 'var(--up)' }}>In history</span>}
-                    </div>
-                  </div>
-                </div>;
-              })}
-              {((list.length > 0 && showAt(col, list.length)) || (list.length === 0 && showAt(col, 0))) && line}
-              {list.length === 0 && !showAt(col, 0) && <div style={{ fontSize: 13, color: 'var(--mut)', border: '1px dashed var(--line2)', borderRadius: 14, padding: '24px 14px' }}>{on && board[col].length ? `No tasks match · ${board[col].length} hidden` : 'Drop cards here'}</div>}
-              {hiddenN > 0 && <button className="plain to-fg" onClick={() => setShowOld(!showOld)} style={{ marginTop: 'auto', padding: '8px 4px 0', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="archive" s={14} />{showOld ? `Hide ${hiddenN} older than ${hideDays} days` : `${hiddenN} older hidden · Show`}</button>}
-            </div>
-          </div>
-        );
-      })}
-    </div>}
+    {narrow && <PhoneLanes {...phone} />}
   </>;
 }
 

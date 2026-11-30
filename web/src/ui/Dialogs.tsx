@@ -60,25 +60,25 @@ const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26
 
 /** Dialog frame: Esc closes; clicking outside saves if something changed and the form is complete, else closes. */
 // bare: no padding, `head` replaces the title row and the CTA goes last, so the dialog can lay out full-bleed panes.
-function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, valid, cta, footer, children, head, bare, side, after, ctaOff }: {
+function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, valid, cta, footer, children, head, bare, side, after, ctaOff, full, noCta }: {
   title: string; byLine?: string; width?: number; narrow: boolean; onClose: () => void; onSave: () => void; dirty: boolean; valid: boolean; cta: string; footer?: ReactNode; children: ReactNode; head?: ReactNode; bare?: boolean;
-  side?: boolean; after?: ReactNode; ctaOff?: boolean; // side: a full-height panel from the right (desktop task). after: buttons after the save button. ctaOff: save is the secondary button.
+  side?: boolean; after?: ReactNode; ctaOff?: boolean; full?: boolean; noCta?: boolean; // side: a full-height panel from the right (desktop task). after: buttons after the save button. ctaOff: save is the secondary button.
 }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   const submit = (e: FormEvent) => { e.preventDefault(); onSave(); };
   return (
     <div onClick={() => (dirty && valid ? onSave() : onClose())} style={{ position: 'fixed', inset: 0, zIndex: 50, background: side ? 'rgba(0,0,0,.55)' : 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : side ? 'stretch' : 'center', justifyContent: side ? 'flex-end' : 'center', padding: narrow || side ? 0 : 16 }}>
       <form role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onSubmit={submit} className={side ? 'slide-in' : undefined}
-        style={side ? { width: `min(${width}px,100%)`, height: '100%', overflow: 'auto', background: 'var(--card)', borderLeft: '1px solid var(--line2)', display: 'flex', flexDirection: 'column', boxShadow: '-30px 0 60px rgba(0,0,0,.5)' } : { width: `min(${width}px,100%)`, maxHeight: narrow ? '94vh' : '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, padding: bare ? 0 : narrow ? '18px 16px calc(18px + env(safe-area-inset-bottom))' : 22, display: 'flex', flexDirection: 'column', gap: bare ? 0 : 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+        style={side ? { width: `min(${width}px,100%)`, height: '100%', overflow: 'auto', background: 'var(--card)', borderLeft: '1px solid var(--line2)', display: 'flex', flexDirection: 'column', boxShadow: '-30px 0 60px rgba(0,0,0,.5)' } : { width: `min(${width}px,100%)`, maxHeight: full ? 'none' : narrow ? '94vh' : '90vh', height: full ? '100%' : undefined, overflow: 'auto', background: 'var(--card)', border: full ? 0 : '1px solid var(--line2)', borderRadius: full ? 0 : narrow ? '22px 22px 0 0' : 22, padding: bare ? 0 : narrow ? '18px 16px calc(18px + env(safe-area-inset-bottom))' : 22, display: 'flex', flexDirection: 'column', gap: bare ? 0 : 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         {head || <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{title}</span>{byLine && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{byLine}</span>}</div>
           <button type="button" className="plain icon-btn" onClick={onClose} title="Close" aria-label="Close"><Icon n="x" /></button>
         </div>}
         {children}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: bare ? 0 : narrow ? -18 : -22, margin: bare ? 0 : narrow ? '0 -16px -18px' : '0 -22px -22px', padding: narrow ? '14px 16px calc(14px + env(safe-area-inset-bottom))' : '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3, ...(side ? { marginTop: 'auto' } : {}) }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: bare ? 0 : narrow ? -18 : -22, margin: bare ? 0 : narrow ? '0 -16px -18px' : '0 -22px -22px', padding: narrow ? '14px 16px calc(14px + env(safe-area-inset-bottom))' : '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3, ...(side || full ? { marginTop: 'auto' } : {}) }}>
           {!bare && <button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{cta}</button>}
           {footer}
-          {bare && <button type="submit" className={ctaOff ? 'btn' : 'btn-p'} style={{ height: 44, padding: '0 22px', fontSize: 14, boxSizing: ctaOff ? 'border-box' : undefined }}>{cta}</button>}
+          {bare && !noCta && <button type="submit" className={ctaOff ? 'btn' : 'btn-p'} style={{ height: 44, padding: '0 22px', fontSize: 14, boxSizing: ctaOff ? 'border-box' : undefined }}>{cta}</button>}
           {after}
         </div>
       </form>
@@ -683,6 +683,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [title0] = useState(f.title), [editTitle, setEditTitle] = useState(!f.id);
   const [ww0, setWw0] = useState<{ note: string; fault?: Fault } | null>(null); // What's wrong as it was, while editing it
   const [io, setIo] = useState({ odo: String(odoNow), date: T }), [finishing, setFinishing] = useState(false);
+  // Phone: the task is full screen with Details / Parts / Diagnosis tabs and its two likely next moves at the bottom.
+  const [mtab, setMtab] = useState<'details' | 'parts' | 'diag'>('details'), showT = (k: typeof mtab) => !narrow || insp || k === mtab;
+  const full = narrow && !!f.id && f.origCol !== 'done' && !insp;
+  const nextCol: Col | null = f.origCol === 'backlog' ? 'progress' : f.origCol === 'progress' ? 'parts' : f.origCol === 'parts' ? 'progress' : null;
+  const moveTo = (col: Col) => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col }, me.id, T)); done(); };
+  const closeX = () => (dirty && f.title.trim() ? save() : close());
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
   const finishIt = () => {
     const g2 = saveCard(g, vid, { ...f, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, T), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
@@ -705,7 +711,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const saveDone = () => { if (f.title.trim()) logIt(); };
 
   const head = (
-    <div style={{ padding: narrow ? '18px 16px 14px' : '22px 22px 18px', display: 'flex', flexDirection: 'column', gap: 14, borderBottom: '1px solid var(--line)' }}>
+    <div style={{ padding: narrow ? '14px 16px 14px' : '22px 22px 18px', display: 'flex', flexDirection: 'column', gap: 14, borderBottom: '1px solid var(--line)' }}>
+      {narrow && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button type="button" className="plain icon-btn" onClick={closeX} title="Close" aria-label="Close"><Icon n="x" /></button>
+        <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--mut)' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: laneC }} />{laneName(veh, lane)}</span>
+        {!insp && g.ai?.enabled && f.title.trim() ? <button type="button" className="plain icon-btn" onClick={() => setAskAI(true)} title="Ask AI about this task" aria-label="Ask AI"><Icon n="sparkle" /></button> : <span style={{ width: 32 }} />}
+      </div>}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="mono mut" style={{ fontSize: 11 }}>{kicker}</span>
@@ -720,7 +731,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none' }} title={`Parts ${calc.money(ptot, true)} + labour ${calc.money(lb, true)}`}>
           <span className="label">Cost so far</span><span className="mono" style={{ fontWeight: 700, fontSize: narrow ? 20 : 26 }}>{calc.money(ptot + lb, true)}</span>
         </div>
-        <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>
+        {!narrow && <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <Pill label="Column" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
@@ -753,10 +764,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   );
 
   return <>
-    <Shell bare side={side} head={head} title={f.id ? 'Edit task' : 'New task'} width={side ? 760 : 1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
+    <Shell bare side={side} full={narrow} noCta={full} head={head} title={f.id ? 'Edit task' : 'New task'} width={side ? 760 : 1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
       after={insp ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? 'Mark every item pass or fail first' : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />Finish inspection</button>
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button> : undefined}
-      footer={<>
+      footer={full ? <>
+        {nextCol && <button type="button" className="btn" onClick={() => moveTo(nextCol)} style={{ ...btn, flex: 1, justifyContent: 'center', boxSizing: 'border-box' }}>{COLNAME[nextCol]}</button>}
+        <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, flex: 1, justifyContent: 'center' }}><Icon n="check" s={16} w={2.2} />Done</button>
+      </> : <>
         {sched && f.origCol !== 'done' && <span style={{ display: 'flex', gap: 16 }}>
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }} title="The schedule moves on to its next date. Nothing is logged." style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button>
@@ -781,9 +795,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {cl.some(x => x.result === 'fail') && <span style={{ fontSize: 12, color: 'var(--down)' }}>A failed item adds its own Repair card to Maintenance when you finish. The check is still logged and rescheduled.</span>}
         <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>
       </div> :
-      <div style={{ display: 'grid', gridTemplateColumns: narrow || side ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', borderBottom: '1px solid var(--line)' }}>
-          {f.id && !ww0 && (f.note || f.fault) ? (
+      <div style={{ display: 'grid', gridTemplateColumns: narrow || side ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start' }}>
+        {narrow && <div role="tablist" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)' }}>
+          {([['details', 'Details', 0], ['parts', 'Parts', ps.length], ['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+        </div>}
+        <div style={{ display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', borderBottom: '1px solid var(--line)' }}>
+          {showT('details') && (f.id && !ww0 && (f.note || f.fault) ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}><span className="label" style={{ color: 'var(--fg)' }}>{repair ? 'What’s wrong' : 'Description'}</span>
                 <button type="button" className="plain to-fg" onClick={() => setWw0({ note: f.note, fault: f.fault })} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="pencil" s={12} />Edit</button></div>
@@ -798,8 +815,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           ) : <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <WhatsWrong note={f.note} setNote={note => up({ note })} fault={f.fault} setFault={fault => up({ fault })} repair={repair} u={calc.u} narrow={narrow} />
             {ww0 && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={() => { up({ note: ww0.note, fault: ww0.fault }); setWw0(null); }}>Cancel</button><button type="button" className="btn-p" onClick={() => setWw0(null)}>Done</button></div>}
-          </div>}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          </div>)}
+          {showT('details') && sched && narrow && f.origCol !== 'done' && <div style={{ display: 'flex', gap: 18 }}>
+            <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
+            <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button></div>}
+          <div style={{ display: showT('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Parts</span><span className="mono" style={{ fontSize: 11 }}>{ps.length || ''}</span>
               {needN > 0 && <button type="button" className="plain" onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); nav.open({ kind: 'shop', cardId: cid }); }} style={{ marginLeft: 'auto', color: 'var(--acc)', fontSize: 13, fontWeight: 500 }}>Order {needN} needed</button>}
             </div>
@@ -825,7 +845,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: showT('details') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Photos and files</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(100px,108px))', gap: 8 }}>
               {photos.map((p, i) => (
@@ -847,7 +867,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px' }}>
+        <div style={{ display: showT('diag') ? 'flex' : 'none', flexDirection: 'column', gap: 14, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px' }}>
           <Diagnosis f={f} g={g} me={me} nav={nav} narrow={narrow} done={f.col === 'done'} waiting={ps.some(p => p.status === 'Needed' || p.status === 'Ordered')} patchActivity={patchActivity} />
         </div>
       </div>}
