@@ -1,5 +1,5 @@
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Col, COLS, days, DRIVE, fdate, moveCard, type Part, type Task, TCOL, tint } from '../lib/model.ts';
+import { type Col, COLS, days, DRIVE, fdate, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
 import { usePersisted } from '../lib/store.ts';
 import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -7,7 +7,6 @@ import { cardForm, newCardForm } from '../lib/actions.ts';
 import { blankRecord } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
 
-const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
 const TYPES = ['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'Interior'];
 type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
 const F0: Filter = { q: '', prio: [], types: [], who: [], limits: false, parts: 'any', target: false };
