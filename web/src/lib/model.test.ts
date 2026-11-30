@@ -1,7 +1,7 @@
 // Checks the logic against the figures shown in the design screenshots (taken on 27 Nov 2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, tankSize, type Garage, type Rec } from './model.ts';
+import { Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, ownedFor, tankSize, type Garage, type Rec } from './model.ts';
 import { seed } from './seed.ts';
 
 const T = '2026-11-27';
@@ -114,4 +114,12 @@ test('Due: overdue jobs before driving blockers, most frequent first', () => {
   const b = g2.boards[v.id]; b.backlog = [{ ...b.backlog[0], id: 'blk', drive: 'Around the block', due: '' }];
   const due = new Calc(g2, T).dueFor([v], true).map(x => (x.kind === 'rem' ? x.r.title : 'task'));
   assert.deepEqual(due.slice(0, 4), ['Oil', 'Rego', 'Coolant', 'task']);
+});
+
+test('time owned in years and months', () => {
+  assert.equal(ownedFor('2023-03-12', '2026-11-30'), '3 years, 8 months');
+  assert.equal(ownedFor('2026-11-01', '2026-11-30'), '0 months');
+  assert.equal(ownedFor('2024-12-01', '2026-11-30'), '1 year, 11 months');
+  assert.equal(ownedFor('2025-11-30', '2026-11-30'), '1 year');
+  assert.equal(ownedFor('2027-01-01', '2026-11-30'), '');
 });

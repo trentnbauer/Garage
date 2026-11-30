@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import type { Nav } from '../App.tsx';
 import { cardForm, remEditForm } from '../lib/actions.ts';
 import { odoForm } from '../ui/Dialogs.tsx';
-import { type Calc, COLS, days, econSeries, fdate, RTYPES, TCOL, type Vehicle } from '../lib/model.ts';
+import { Icon } from '../ui/icons.tsx';
+import { type Calc, COLS, ownedFor, days, econSeries, fdate, RTYPES, TCOL, type Vehicle } from '../lib/model.ts';
 
 const sDate = (d: string) => fdate(d).replace(/,? \d{4}$/, '');
 
@@ -67,8 +68,28 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   const upcoming = calc.dueFor([car], true).slice(0, 8);
   const recent = [...st.recs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
+  const owned = car.purchaseDate ? ownedFor(car.purchaseDate, car.sold?.date || T) : '';
+  const toDetails = () => nav.go({ sec: 'details' });
+  const fr = car.photoFrame || { x: 50, y: 50, zoom: 1 };
+
   return (
     <>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ flex: '2 1 320px', height: 220, borderRadius: 20, overflow: 'hidden', background: 'var(--card)', border: '1px solid var(--line)', position: 'relative' }}>
+          {car.photo
+            ? <button type="button" className="plain" onClick={() => nav.view(car.photo!)} aria-label="View car photo" style={{ width: '100%', height: '100%', cursor: 'zoom-in', overflow: 'hidden', display: 'block' }}>
+                <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${car.photo}")`, backgroundSize: 'cover', backgroundPosition: `${fr.x}% ${fr.y}%`, transform: `scale(${fr.zoom})`, transformOrigin: `${fr.x}% ${fr.y}%` }} />
+              </button>
+            : <button type="button" className="plain to-fg" onClick={toDetails} style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 13 }}><Icon n="camera" s={22} />Add a photo in Car details</button>}
+        </div>
+        <div style={{ flex: '1 1 200px', minHeight: 120, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '18px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6 }}>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>Owned for</span>
+          {owned ? <>
+            <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 34, lineHeight: 1.1 }}>{owned}</span>
+            <span style={{ fontSize: 13, color: 'var(--mut)' }}>Since {fdate(car.purchaseDate!)}{car.sold ? ` · sold ${fdate(car.sold.date)}` : ''}</span>
+          </> : <button type="button" className="link" onClick={toDetails} style={{ fontSize: 14, alignSelf: 'flex-start' }}>Add the purchase date in Car details</button>}
+        </div>
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,150px),1fr))', gap: 12 }}>
         {stats.map(s => (
           <div key={s.k} {...('go' in s && s.go ? { role: 'button', tabIndex: 0, title: 'Open reminder', onClick: s.go, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') s.go!(); } } : {})} className={'go' in s && s.go ? 'hov' : undefined} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, cursor: 'go' in s && s.go ? 'pointer' : undefined }}>

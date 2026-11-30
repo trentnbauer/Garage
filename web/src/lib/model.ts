@@ -118,6 +118,14 @@ export const lastGrade = (g: Garage, vid: string) => g.records.filter(r => r.vid
 export const liso = (x: Date) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
 export const today = () => liso(new Date());
 export const days = (a: string, b: string) => Math.round((+new Date(b + 'T00:00') - +new Date(a + 'T00:00')) / 864e5);
+/** Whole years and months from one date to another, e.g. "3 years, 4 months". */
+export function ownedFor(from: string, to: string) {
+  const a = new Date(from + 'T00:00'), b = new Date(to + 'T00:00');
+  let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - (b.getDate() < a.getDate() ? 1 : 0);
+  if (m < 0) return '';
+  const y = Math.floor(m / 12); m %= 12;
+  return [y ? `${y} year${y > 1 ? 's' : ''}` : '', m || !y ? `${m} month${m === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
+}
 export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() + n); return liso(x); };
 export const addMonths = (d: string, n: number) => { const x = new Date(d + 'T00:00'); x.setMonth(x.getMonth() + n); return liso(x); };
 // Yearly repeats use calendar years so a leap day doesn't drift.
