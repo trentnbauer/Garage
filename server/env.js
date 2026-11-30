@@ -47,7 +47,7 @@ export const VARS = [
   ['APP_HOSTNAME', 'tunnel', 'appUrl', 'host'],
   ['ACCESS_EMAILS', 'tunnel', 'allow', 'list'],
   ['CROWDSEC_LAPI_URL', 'crowdsec', 'lapiUrl', 'str'],
-  ['CROWDSEC_BOUNCER_KEY', 'secret:crowdsecKey', null, 'secret'],
+  ['BOUNCER_KEY_garage', 'secret:crowdsecKey', null, 'secret'],
   ['CROWDSEC_TRUSTED_PROXIES', 'crowdsec', 'proxies', 'list'],
   ['CROWDSEC_FAILURE_ACTION', 'crowdsec', 'failure', 'enum', ['pass', 'ban']],
   ['CROWDSEC_LOG_AUTH', 'crowdsec', 'logAuth', 'bool'],
