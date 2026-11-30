@@ -1,11 +1,20 @@
-import { type DragEvent, useState } from 'react';
-import { type Col, COLS, days, DRIVE, fdate, moveCard, type Part, TCOL, tint } from '../lib/model.ts';
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type Col, COLS, days, DRIVE, fdate, moveCard, type Part, type Task, TCOL, tint } from '../lib/model.ts';
+import { usePersisted } from '../lib/store.ts';
+import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { cardForm, newCardForm } from '../lib/actions.ts';
 import { blankRecord } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
 
 const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
+const TYPES = ['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'Interior'];
+type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
+const F0: Filter = { q: '', prio: [], types: [], who: [], limits: false, parts: 'any', target: false };
+const tog = (l: string[], x: string) => (l.includes(x) ? l.filter(y => y !== x) : [...l, x]);
+const divider = <span style={{ width: 1, height: 20, background: 'var(--line2)', margin: '0 4px', flex: 'none' }} />;
+const chip = (on: boolean, color?: string) => ({ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${on ? color || 'var(--acc)' : 'var(--line2)'}`, background: on ? (color ? tint(color, '22') : 'var(--accs)') : 'transparent', color: on ? color || 'var(--fg)' : 'var(--mut)' });
+const av = (u: { name: string; color: string }, s: number) => <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: s < 24 ? 10 : 11, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span>;
 
 export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boolean }) {
   const g = calc.g, T = calc.TODAY, set = g.settings;
@@ -13,6 +22,13 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const [drag, setDrag] = useState<{ id: string; col: Col } | null>(null);
   const [drop, setDrop] = useState<{ col: Col; idx: number } | null>(null);
   const [showOld, setShowOld] = useState(false);
+  // Filters are remembered per car on this device. The full row (2a) when it fits, else a Filter button and pills (2b).
+  const [filters, setFilters] = usePersisted<Record<string, Filter>>('garage-board-filters', {});
+  const fl: Filter = { ...F0, ...filters[car.id] }, setF = (p: Partial<Filter>) => setFilters(all => ({ ...all, [car.id]: { ...F0, ...all[car.id], ...p } }));
+  const on = JSON.stringify(fl) !== JSON.stringify(F0);
+  const wrap = useRef<HTMLDivElement>(null), [compact, setCompact] = useState(narrow), [panel, setPanel] = useState(false);
+  useEffect(() => { const el = wrap.current?.parentElement; if (!el) return; const ro = new ResizeObserver(() => setCompact(narrow || el.clientWidth < 1000)); ro.observe(el); return () => ro.disconnect(); }, [narrow]);
+  const people = g.users.filter(u => !u.removed);
 
   // Done keeps the three most recent cards plus anything finished within hideDoneDays.
   const hideDays = set.hideDoneDays ?? 7;
@@ -21,7 +37,13 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const keep = new Set([...board.done].sort((a, b) => doneAt(b).localeCompare(doneAt(a))).slice(0, 3).map(c => c.id));
   const isOld = (c: typeof board.done[0]) => !keep.has(c.id) && (!doneAt(c) || days(doneAt(c), T) > hideDays);
   const visIdx: Record<Col, number[]> = { backlog: [], parts: [], progress: [], done: [] };
-  COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => k !== 'done' || showOld || !isOld(board[k][i])); });
+  const pBy: Record<string, Part[]> = {};
+  g.parts.forEach(p => { if (p.cardId) (pBy[p.cardId] = pBy[p.cardId] || []).push(p); });
+  const ready = (c: Task) => { const ps = pBy[c.id] || []; return ps.length > 0 && ps.every(p => p.status === 'In stock' || p.status === 'Installed'); };
+  const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(c.type))
+    && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
+    && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => p.status === 'Needed' || p.status === 'Ordered'))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
+  COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); });
   const vis = (k: Col) => visIdx[k].map(i => board[k][i]);
 
   const fromIdx = drag ? vis(drag.col).findIndex(x => x.id === drag.id) : -1;
@@ -35,19 +57,84 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
     setDrag(null); setDrop(null);
   };
 
-  const pBy: Record<string, Part[]> = {};
-  g.parts.forEach(p => { if (p.cardId) (pBy[p.cardId] = pBy[p.cardId] || []).push(p); });
   const open = [...board.backlog, ...board.parts, ...board.progress];
+  const total = open.length + board.done.length, shownN = COLS.reduce((a, [k]) => a + board[k].filter(match).length, 0);
+  const remaining = calc.money(open.reduce((a, x) => a + (+x.est || 0), 0)), remShown = calc.money(open.filter(match).reduce((a, x) => a + (+x.est || 0), 0));
+  const typeCol = (t: string) => TCOL[t] || '#c8c8c8';
+  const search = (w: number | string, h: number, ph: string, r: number) => (
+    <label style={{ height: h, width: w, flex: 'none', borderRadius: r, border: '1px solid var(--line2)', background: 'var(--card2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}>
+      <Icon n="search" s={14} style={{ flex: 'none' }} /><input aria-label={ph} placeholder={ph} value={fl.q} onChange={e => setF({ q: e.target.value })} style={{ all: 'unset', flex: 1, minWidth: 0, color: 'var(--fg)' }} />
+    </label>
+  );
+  const pills: [string, ReactNode, () => void, string?][] = [
+    ...fl.types.map(t => [t, 'Type: ' + t, () => setF({ types: tog(fl.types, t) }), typeCol(t)] as [string, ReactNode, () => void, string]),
+    ...fl.prio.map(x => ['p' + x, <><span style={{ width: 6, height: 6, borderRadius: '50%', background: PRIO[x] }} />Priority: {x}</>, () => setF({ prio: tog(fl.prio, x) })] as [string, ReactNode, () => void]),
+    ...fl.who.map(id => ['w' + id, 'Assigned: ' + (id === me.id ? 'Me' : id ? people.find(u => u.id === id)?.name || 'Someone' : 'Nobody'), () => setF({ who: tog(fl.who, id) })] as [string, ReactNode, () => void]),
+    ...(fl.limits ? [['lim', 'Limits driving', () => setF({ limits: false }), '#e8b04b'] as [string, ReactNode, () => void, string]] : []),
+    ...(fl.parts !== 'any' ? [['parts', 'Parts: ' + (fl.parts === 'ready' ? 'Ready' : 'Needed'), () => setF({ parts: 'any' })] as [string, ReactNode, () => void]] : []),
+    ...(fl.target ? [['tgt', 'Target date', () => setF({ target: false })] as [string, ReactNode, () => void]] : []),
+    ...(fl.q ? [['q', `“${fl.q}”`, () => setF({ q: '' })] as [string, ReactNode, () => void]] : []),
+  ];
   const colsShown = COLS.filter(([k]) => set.showDoneCol !== false || k !== 'done');
   const gridCols = colsShown.map(([k]) => (vis(k).length || board[k].length || (drag && drop && drop.col === k) ? 'minmax(240px,1fr)' : 'minmax(170px,.55fr)')).join(' ');
   const line = <div style={{ height: 3, margin: '-5.5px 4px', borderRadius: 2, background: 'var(--acc)' }} />;
 
   return <>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
-      <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(open.reduce((a, x) => a + (+x.est || 0), 0))}</b></span>
-      <span>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {open.length + board.done.length}</b></span>
-      <span style={{ marginLeft: 'auto' }}>{narrow ? 'Tap a task to change its column · moving to Done adds it to service history' : 'Drag between columns · drop on a header to send to the top · moving to Done adds it to service history'}</span>
-    </div>
+    <div ref={wrap} style={{ display: 'contents' }} />
+    {compact ? (
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
+        <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 34, padding: '0 14px', borderRadius: 999, border: `1px solid ${on || panel ? 'var(--acc)' : 'var(--line2)'}`, background: on || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)' }}>
+          <Icon n="filter" s={14} />Filter{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
+        </button>
+        {pills.map(([k, label, rm, col]) => (
+          <span key={k} style={{ height: 30, padding: '0 6px 0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: col ? tint(col, '22') : 'var(--accs)', color: col || 'var(--fg)' }}>
+            {label}<button type="button" className="plain" onClick={rm} aria-label="Remove filter" style={{ width: 20, height: 20, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: col ? undefined : 'var(--mut)' }}><Icon n="x" s={12} w={2.4} /></button>
+          </span>
+        ))}
+        {on && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
+        <span style={{ marginLeft: 'auto' }}>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{on ? remShown : remaining}</b>{on ? <> of {remaining} · showing <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{shownN} of {total}</b></> : <> · Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {total}</b></>}</span>
+        {panel && <>
+          <div className="scrim" onClick={() => setPanel(false)} />
+          <div style={{ position: 'absolute', left: 0, top: 42, zIndex: 41, width: 'min(380px, 100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 14, padding: 14, boxShadow: '0 16px 40px rgba(0,0,0,.5)', display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--fg)' }}>
+            {search('100%', 36, 'Search titles and notes', 10)}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Type</span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{TYPES.map(t => <button key={t} type="button" className="plain" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={{ ...chip(fl.types.includes(t), typeCol(t)), height: 28, padding: '0 10px' }}>{t}</button>)}</div></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Priority</span>
+              <div className="seg-full"><Seg value={fl.prio.length === 1 ? fl.prio[0] : 'Any'} opts={[['Any', 'Any'], ['High', 'High'], ['Medium', 'Medium'], ['Low', 'Low']]} onPick={x => setF({ prio: x === 'Any' ? [] : [x] })} /></div></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Assigned to</span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {[...people.filter(u => u.id === me.id), ...people.filter(u => u.id !== me.id)].map(u => <button key={u.id} type="button" className="plain" aria-pressed={fl.who.includes(u.id)} onClick={() => setF({ who: tog(fl.who, u.id) })} style={{ ...chip(fl.who.includes(u.id)), height: 28, padding: '0 10px 0 4px' }}>{av(u, 20)}{u.id === me.id ? 'Me' : u.name}</button>)}
+                <button type="button" className="plain" aria-pressed={fl.who.includes('')} onClick={() => setF({ who: tog(fl.who, '') })} style={{ ...chip(fl.who.includes('')), height: 28, padding: '0 10px' }}>Nobody</button>
+              </div></div>
+            {([['Limits driving', 'Around town or moving in garage', <Toggle on={fl.limits} label="Limits driving" onClick={() => setF({ limits: !fl.limits })} />],
+              ['Parts', 'By what’s in hand', <Seg value={fl.parts} opts={[['any', 'Any'], ['needed', 'Needed'], ['ready', 'Ready']]} onPick={x => setF({ parts: x })} />],
+              ['Target date', 'Overdue or due in the next 14 days', <Toggle on={fl.target} label="Target date" onClick={() => setF({ target: !fl.target })} />]] as [string, string, ReactNode][]).map(([t, h, ctl]) => (
+              <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 12, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14 }}>{t}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{h}</div></div>{ctl}
+              </div>
+            ))}
+          </div>
+        </>}
+      </div>
+    ) : <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
+        <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{remaining}</b></span>
+        <span>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {total}</b></span>
+        <span style={{ marginLeft: 'auto' }}>Drag between columns · drop on a header to send to the top · moving to Done adds it to service history</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {search(200, 34, 'Search tasks', 999)}
+        {divider}<span className="label">Priority</span>
+        {['High', 'Medium', 'Low'].map(x => <button key={x} type="button" className="plain to-fg" aria-pressed={fl.prio.includes(x)} onClick={() => setF({ prio: tog(fl.prio, x) })} style={chip(fl.prio.includes(x))}><span style={{ width: 6, height: 6, borderRadius: '50%', background: PRIO[x] }} />{x}</button>)}
+        {divider}<span className="label">Type</span>
+        {TYPES.map(t => <button key={t} type="button" className="plain to-fg" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={chip(fl.types.includes(t), typeCol(t))}>{t}</button>)}
+        {divider}
+        {people.map(u => { const sel = fl.who.includes(u.id); return <button key={u.id} type="button" className="plain dim" title={u.name} aria-label={'Assigned to ' + u.name} aria-pressed={sel} onClick={() => setF({ who: tog(fl.who, u.id) })} style={{ borderRadius: '50%', opacity: sel ? 1 : 0.45, boxShadow: sel ? '0 0 0 2px var(--frame), 0 0 0 4px var(--fg)' : 'none' }}>{av(u, 26)}</button>; })}
+        <button type="button" className="plain to-fg" aria-pressed={fl.limits} onClick={() => setF({ limits: !fl.limits })} style={{ ...chip(fl.limits, '#e8b04b'), marginLeft: 4 }}><Icon n="alert" s={13} w={2.2} />Limits driving</button>
+        <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Showing {shownN} of {total}</span>
+        {on && <button type="button" className="link" onClick={() => setF(F0)}>Clear</button>}
+      </div>
+    </>}
     <div style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: gridCols, gap: 12, overflowX: 'auto', maxWidth: '100%', paddingBottom: 6, alignItems: 'stretch' }}>
       {colsShown.map(([col, label, dot]) => {
         const list = vis(col), hiddenN = col === 'done' ? board.done.filter(isOld).length : 0;
@@ -56,7 +143,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
             <div onDragOver={over(col, 0)} style={{ padding: '14px 14px 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot }} />
               <span style={{ fontWeight: 600, fontSize: 14 }}>{label}</span>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', background: 'var(--card2)', padding: '2px 7px', borderRadius: 999 }}>{board[col].length}</span>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', background: 'var(--card2)', padding: '2px 7px', borderRadius: 999 }}>{on ? `${board[col].filter(match).length}/${board[col].length}` : board[col].length}</span>
               <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', marginLeft: 'auto' }}>{list.length ? calc.money(list.reduce((a, x) => a + (+x.est || 0), 0)) : ''}</span>
               <button className="plain ghost" onClick={() => nav.open({ kind: 'card', vid: car.id, form: newCardForm(col) })} title="Add card" aria-label={`Add card to ${label}`} style={{ width: 26, height: 26, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={15} /></button>
             </div>
@@ -95,7 +182,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
                 </div>;
               })}
               {((list.length > 0 && showAt(col, list.length)) || (list.length === 0 && showAt(col, 0))) && line}
-              {list.length === 0 && !showAt(col, 0) && <div style={{ fontSize: 13, color: 'var(--mut)', border: '1px dashed var(--line2)', borderRadius: 14, padding: '24px 14px' }}>Drop cards here</div>}
+              {list.length === 0 && !showAt(col, 0) && <div style={{ fontSize: 13, color: 'var(--mut)', border: '1px dashed var(--line2)', borderRadius: 14, padding: '24px 14px' }}>{on && board[col].length ? `No tasks match · ${board[col].length} hidden` : 'Drop cards here'}</div>}
               {hiddenN > 0 && <button className="plain to-fg" onClick={() => setShowOld(!showOld)} style={{ marginTop: 'auto', padding: '8px 4px 0', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="archive" s={14} />{showOld ? `Hide ${hiddenN} older than ${hideDays} days` : `${hiddenN} older hidden · Show`}</button>}
             </div>
           </div>

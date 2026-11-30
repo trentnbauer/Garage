@@ -41,6 +41,8 @@ const P: Record<string, string[]> = {
   clip: ['m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551'],
   lock: ['M7 11V7a5 5 0 0 1 10 0v4'],
   archive: ['M21 8v13H3V8', 'M1 3h22v5H1z', 'M10 12h4'],
+  search: ['m20 20-3.5-3.5'],
+  filter: ['M3 6h18', 'M7 12h10', 'M10 18h4'],
 };
 // Shapes that aren't single paths.
 const EXTRA: Record<string, JSX.Element> = {
@@ -54,6 +56,7 @@ const EXTRA: Record<string, JSX.Element> = {
   clipboard: <rect width="8" height="4" x="8" y="2" rx="1" />,
   camera: <circle cx="12" cy="13" r="3" />,
   lock: <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />,
+  search: <circle cx="11" cy="11" r="7" />,
   grid: <><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></>,
 };
 
