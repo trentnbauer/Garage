@@ -9,6 +9,7 @@ Set it up in **Admin settings → CrowdSec**: the LAPI URL, the bouncer key, tru
 - CROWDSEC_LOG_AUTH=true
 - CROWDSEC_TRUSTED_PROXIES: comma-separated exact proxy IPs, only if using a reverse proxy
 - CROWDSEC_FAILURE_ACTION=ban: optional fail-closed mode; default is passthrough
+- CROWDSEC_MACHINE_ID and CROWDSEC_MACHINE_PASSWORD: optional, from cscli machines add garage-admin --password <pw>; lets Admin › CrowdSec block and unblock IPs (the bouncer key alone can only list them)
 
 Restart Garage after changing environment variables. Restrict direct access to Garage when using a proxy, and configure the proxy to overwrite or safely append X-Forwarded-For. Never trust arbitrary proxy addresses. Keep the bouncer key secret. Use TLS or a trusted private network for LAPI.
 
