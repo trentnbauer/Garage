@@ -1,14 +1,16 @@
-// Email from Garage: reminder digests, overdue and blocker alerts, the monthly report and sign-in alerts.
-// Uses the app's own reminder logic (web/src/lib/model.ts), so emails say what the Garage screen says.
+// Email from Garage: each person's notifications and reminder digest (Settings › Notifications), the monthly report
+// and sign-in alerts. Uses the app's own logic (web/src/lib), so emails say what the Garage screen says.
 import { createHash } from 'node:crypto';
-import { Calc, DRIVE, liso } from '../web/src/lib/model.ts';
+import { Calc, liso } from '../web/src/lib/model.ts';
+import { notifications, noteText, prefsOf } from '../web/src/lib/notify.ts';
 
 const HOUR = 7; // digests and the monthly report go out from 7am server time (set TZ)
 
-/** Where Garage's email goes: the Send to list, else every admin with an email address. */
-export const recipients = (smtp, users) => {
-  const list = String(smtp.to || '').split(/[\s,;]+/).filter(Boolean);
-  return list.length ? list : users.filter(u => u.role === 'admin' && !u.removed && u.email).map(u => u.email);
+/** Whether a time falls in someone's quiet hours ["22:00", "07:00"]. Emails wait until they end. */
+export const quietNow = ([a, b], at) => {
+  if (!a || !b || a === b) return false;
+  const m = at.getHours() * 60 + at.getMinutes(), t = x => +x.slice(0, 2) * 60 + +x.slice(3);
+  return t(a) < t(b) ? m >= t(a) && m < t(b) : m >= t(a) || m < t(b);
 };
 
 /** Overdue and due-soon reminders, and blockers, across every car still in the garage, as plain text. '' if nothing. */
@@ -27,59 +29,52 @@ export function digestText(g, today) {
  */
 export function createMailer({ read, write, garage, send, smtp, users, log = () => {} }) {
   const seen = key => new Set(read(key, null) || []);
-  const mail = async (subject, text) => {
-    const to = recipients(smtp(), users());
-    if (!to.length) { log('Email is on but there is nobody to send it to. Add addresses to Send to in Admin settings → Email.'); return false; }
+  const mail = async (to, subject, text) => {
     try { await send(to, subject, text); return true; } catch (e) { log(`Couldn’t send “${subject}”: ${e.message}`); return false; }
   };
-  // Overdue reminders and new blockers: each is sent once. The first check after turning email on only records what's
-  // already there; the digest covers that.
-  const fresh = (key, keys) => { const now = [...keys], old = read(key, null); write({ [key]: now }); return old ? now.filter(k => !old.includes(k)) : []; };
+  const people = () => users().filter(u => !u.removed && u.email);
 
   async function tick(at = new Date()) {
     const s = smtp(); if (!s.enabled || !s.host) return;
     const g = garage(), today = liso(at), c = new Calc(g, today), cars = g.vehicles.filter(v => !v.sold);
     const name = v => (v.nickname || `${v.year} ${v.make} ${v.model}`).trim();
     const sent = [];
-    if (s.overdue) {
-      const over = new Map();
-      for (const v of cars) for (const { r, i } of c.activeRems(v)) if (i.rank === 0) over.set(`${r.id}|${r.dueDate || r.lastDone || ''}|${r.dueOdo ?? ''}`, `${name(v)}: ${r.title} (${i.due})`);
-      const n = fresh('mail:overdue', over.keys());
-      if (n.length && await mail(n.length === 1 ? `Overdue: ${over.get(n[0]).split(': ')[1].replace(/ \(.*/, '')}` : `${n.length} reminders are overdue`, n.map(k => '• ' + over.get(k)).join('\n'))) sent.push('overdue');
-    }
-    if (s.blockers) {
-      const blk = new Map();
-      for (const v of cars) for (const k of ['backlog', 'parts', 'progress']) for (const t of g.boards[v.id]?.[k] || []) if (DRIVE[t.drive]?.rank > 0) blk.set(`${t.id}|${t.drive}`, `${name(v)}: ${t.title} — ${t.drive} until fixed`);
-      const n = fresh('mail:blockers', blk.keys());
-      if (n.length && await mail(n.length === 1 ? `New blocker: ${blk.get(n[0]).split(': ').slice(1).join(': ')}` : `${n.length} new blockers`, n.map(k => '• ' + blk.get(k)).join('\n'))) sent.push('blockers');
-    }
-    if (at.getHours() >= HOUR) {
-      const weekly = s.digest === 'weekly', due = s.digest === 'daily' || (weekly && at.getDay() === 1);
-      if (due && read('mail:digest', '') !== today) {
-        write({ 'mail:digest': today });
-        const text = digestText(g, today);
-        if (text && await mail(`Garage: what’s due ${weekly ? 'this week' : 'today'}`, text + '\n\nOpen Garage to log the work.')) sent.push('digest');
+    for (const u of people()) {
+      const p = prefsOf(u, s); if (quietNow(p.quiet, at)) continue;
+      // New notifications since the last check, each sent once. The first check for someone only records what's there.
+      const notes = notifications(g, u.id, today), key = 'mail:seen:' + u.id, old = read(key, null);
+      write({ [key]: notes.map(n => n.id) });
+      const fresh = old ? notes.filter(n => !old.includes(n.id) && p.email[n.key]) : [];
+      if (fresh.length && await mail([u.email], fresh.length === 1 ? fresh[0].title.map(x => x[0]).join('') : `${fresh.length} new notifications`, fresh.map(n => '• ' + noteText(n)).join('\n') + '\n\nOpen Garage to see more.')) sent.push('notes:' + u.id);
+      if (at.getHours() >= HOUR) {
+        const weekly = p.digest === 'weekly', due = p.digest === 'daily' || (weekly && at.getDay() === 1), dk = 'mail:digest:' + u.id;
+        if (due && read(dk, '') !== today) {
+          write({ [dk]: today });
+          const text = digestText(g, today);
+          if (text && await mail([u.email], `Garage: what’s due ${weekly ? 'this week' : 'today'}`, text + '\n\nOpen Garage to log the work.')) sent.push('digest:' + u.id);
+        }
       }
-      const month = today.slice(0, 7);
-      if (s.summary && at.getDate() === 1 && read('mail:summary', '') !== month) {
-        write({ 'mail:summary': month });
-        const last = liso(new Date(at.getFullYear(), at.getMonth() - 1, 1)).slice(0, 7);
-        const recs = g.records.filter(r => r.date.startsWith(last));
-        const lines = cars.map(v => { const rs = recs.filter(r => r.vid === v.id); return rs.length ? `${name(v)}: ${rs.length} entr${rs.length === 1 ? 'y' : 'ies'}, ${c.money(rs.reduce((a, r) => a + (+r.cost || 0), 0), true)}` : ''; }).filter(Boolean);
-        const total = c.money(recs.reduce((a, r) => a + (+r.cost || 0), 0), true);
-        if (await mail(`Garage: ${new Date(last + '-01T00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })} report`, lines.length ? `Spent ${total} across ${recs.length} entries.\n\n${lines.join('\n')}` : 'Nothing was logged last month.')) sent.push('summary');
-      }
+    }
+    const month = today.slice(0, 7), admins = people().filter(u => u.role === 'admin').map(u => u.email);
+    if (at.getHours() >= HOUR && s.summary && admins.length && at.getDate() === 1 && read('mail:summary', '') !== month) {
+      write({ 'mail:summary': month });
+      const last = liso(new Date(at.getFullYear(), at.getMonth() - 1, 1)).slice(0, 7);
+      const recs = g.records.filter(r => r.date.startsWith(last));
+      const lines = cars.map(v => { const rs = recs.filter(r => r.vid === v.id); return rs.length ? `${name(v)}: ${rs.length} entr${rs.length === 1 ? 'y' : 'ies'}, ${c.money(rs.reduce((a, r) => a + (+r.cost || 0), 0), true)}` : ''; }).filter(Boolean);
+      const total = c.money(recs.reduce((a, r) => a + (+r.cost || 0), 0), true);
+      if (await mail(admins, `Garage: ${new Date(last + '-01T00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })} report`, lines.length ? `Spent ${total} across ${recs.length} entries.\n\n${lines.join('\n')}` : 'Nothing was logged last month.')) sent.push('summary');
     }
     return sent;
   }
 
-  /** After a sign-in: email if this person hasn't signed in from this browser before. Their first device is just recorded. */
+  /** After a sign-in: email them if they haven't signed in from this browser before. Their first device is just recorded. */
   async function signedIn(user, userAgent) {
     const s = smtp(), key = 'devices:' + user.id, dev = createHash('sha256').update(String(userAgent || '')).digest('hex').slice(0, 16);
     const known = seen(key); if (known.has(dev)) return false;
     write({ [key]: [...known, dev].slice(-50) });
-    if (!known.size || !s.enabled || !s.signin || !s.host) return false;
-    return mail(`New sign-in for ${user.name}`, `${user.name} signed in to Garage from a browser it hasn’t seen before:\n\n${String(userAgent || 'unknown browser').slice(0, 300)}\n${new Date().toLocaleString('en-AU')}\n\nIf this wasn’t them, an admin can reset their sign-in in Admin settings → People & roles.`);
+    const u = users().find(x => x.id === user.id) || user;
+    if (!known.size || !s.enabled || !s.host || !u.email || !prefsOf(u, s).email.signin) return false;
+    return mail([u.email], `New sign-in for ${u.name}`, `${u.name} signed in to Garage from a browser it hasn’t seen before:\n\n${String(userAgent || 'unknown browser').slice(0, 300)}\n${new Date().toLocaleString('en-AU')}\n\nIf this wasn’t you, an admin can reset your sign-in in Admin settings → People & roles.`);
   }
 
   return { tick, signedIn };

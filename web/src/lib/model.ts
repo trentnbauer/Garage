@@ -30,7 +30,7 @@ export type Specs = Record<string, any>;
 export interface Rec {
   id: string; vid: string; type: RecType; date: string; odo: number | ''; title: string; cost: number | null; labour?: number;
   notes: string; where?: 'diy' | 'shop'; by?: string | null; files?: FileRef[]; checks?: { text: string; done: boolean }[];
-  cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string;
+  cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string; remId?: string; // remId: the reminder it completed
 }
 
 export interface Reminder {
@@ -39,11 +39,16 @@ export interface Reminder {
   repeatFrom?: 'done' | 'fixed'; lastDone?: string; done: boolean; auto?: 'rego' | 'ins'; src?: string;
 }
 
-export interface Activity { id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null }
+export type DType = 'observation' | 'test' | 'result' | 'repair';
+export interface Activity {
+  id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null;
+  dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
+}
+export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'once'; suspect?: string }
 export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
-  files?: FileRef[]; activity?: Activity[]; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
+  files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
 }
 export type Board = Record<Col, Task[]>;
 
@@ -56,6 +61,7 @@ export interface ShelfItem { id: string; name: string; partNo: string; qty: numb
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member'; removed?: boolean;
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
+  notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
 }
 
 export interface Settings {
@@ -73,7 +79,7 @@ export interface Garage {
 }
 export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };
 export type AiCfg = { enabled: boolean; provider: 'anthropic' | 'openai' | 'ollama'; model: string; baseUrl: string; shareSpecs: boolean; shareHistory: boolean; shareNotes: boolean; shareManual: boolean; hasKey: boolean };
-export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean };
+export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean; defaults?: 'app' | 'urgent' }; // digest/overdue/blockers/signin/to: before per-person settings
 
 export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, soonDist: 500, accent: '', fullWidth: false, showTotals: true, defaultSec: 'overview', showDoneCol: true, hideDoneDays: 7 };
 
@@ -142,6 +148,38 @@ export function econSeries(fl: Rec[]) {
     rows.push({ r, d, e });
   });
   return { rows, avg: gal ? d0 / gal : null };
+}
+
+/** The Fuel tank row of Specs › Fluids, always first (added blank when missing). */
+export function fluidRows(sp: Specs | undefined): SpecRow[] {
+  const rows: SpecRow[] = [...(sp?.fluids || [])], i = rows.findIndex(r => /^fuel tank$/i.test((r?.system || '').trim()));
+  return i < 0 ? [{ system: 'Fuel tank' }, ...rows] : [rows[i], ...rows.filter((_, j) => j !== i)];
+}
+/** Tank size in the car's volume unit from the Fuel tank capacity cell. Sub-tanks add up ("95 L + 45 L"); gal and L convert. */
+export function tankSize(v: Vehicle, u: Units): number | null {
+  const cap = fluidRows(v.specs)[0].capacity || '', n = (cap.match(/\d+(\.\d+)?/g) || []).reduce((a, x) => a + +x, 0);
+  if (!n) return null;
+  const gal = /gal/i.test(cap) ? true : /\bl\b|litre|liter|\dl/i.test(cap) ? false : u === 'mi';
+  return gal === (u === 'mi') ? n : gal ? n * 3.785 : n / 3.785;
+}
+/**
+ * The economy of a fill-up being entered, against the car's usual. Economy is distance per volume, like econSeries.
+ * Looks partial when the fuel is under 60% of what the car usually uses for that distance (after 3 full fills);
+ * looks missed when the distance since the last fill is more than a tank's range.
+ */
+export function fillCheck(g: Garage, vid: string, odo: number, vol: number, u: Units) {
+  const fl = g.records.filter(r => r.vid === vid && r.type === 'Fuel' && +r.odo > 0 && +r.odo < odo).sort((a, b) => +a.odo - +b.odo);
+  const v = g.vehicles.find(x => x.id === vid), tank = v ? tankSize(v, u) : null, prev = fl[fl.length - 1];
+  const es = econSeries(fl.filter(r => r.gallons)).rows.filter(x => x.e).map(x => x.e!).sort((a, b) => a - b);
+  const median = es.length ? es[Math.floor(es.length / 2)] : null;
+  let lf = fl.length - 1, used = vol;
+  while (lf >= 0 && fl[lf].partial) used += +(fl[lf--].gallons || 0);
+  const full = lf >= 0 ? fl[lf] : null, dist = full && odo > 0 ? odo - +full.odo : null;
+  const econ = dist && used > 0 ? dist / used : null, gap = prev ? odo - +prev.odo : null;
+  let verdict: 'normal' | 'partial' | 'missed' | null = null;
+  if (median && tank && gap && gap > tank * median) verdict = 'missed';
+  else if (median && es.length >= 3 && econ) verdict = used < (0.6 * dist!) / median ? 'partial' : 'normal';
+  return { econ, dist, used, gap, median, tank, verdict, share: median && dist ? used / (dist / median) : null };
 }
 
 // ---------- reminders ----------
@@ -345,6 +383,21 @@ export function templateRem(tp: typeof TEMPLATES[0], vid: string, odo: number, u
   return { id: uid(), vid, title, dueDate: addDays(base, rd), dueOdo: dist ? bo + dist : '', repeatDays: rd, repeatDist: dist, isCheck, checklist: [...checklist], notes: '', repeatFrom: 'done', done: false, ...(l ? { lastDone: l.date } : {}) };
 }
 
+/** Service-history entries for a reminder, newest first: the ones that completed it, plus title matches (like templateRem). */
+export function remHistory(g: Garage, r: Reminder) {
+  const t = r.title.trim().toLowerCase(), re = TEMPLATES.find(x => x[0].toLowerCase() === t)?.[1];
+  return g.records.filter(x => x.vid === r.vid && x.type !== 'Fuel' && (x.remId === r.id || (!!t && (x.title || '').toLowerCase().includes(t)) || !!re?.test(x.title || ''))).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** A test line as typed: "Vacuum at idle = 17 inHg (17–21)". The verdict comes from a numeric spec range. */
+export function parseTest(t: string): NonNullable<Activity['test']> {
+  const m = t.match(/^(.*?)\s*[=:]\s*(.+?)\s*(?:\(([^)]*)\))?\s*$/);
+  if (!m) return { what: t.trim(), reading: '' };
+  const [, what, reading, spec] = m, n = parseFloat(reading.replace(/,/g, '')), r = (spec || '').match(/(-?\d+(?:\.\d+)?)\s*[–—-]\s*(-?\d+(?:\.\d+)?)/);
+  const verdict = r && !isNaN(n) ? (n < +r[1] ? 'low' : n > +r[2] ? 'high' : 'ok') : /^(ok|pass(ed)?|good|none)$/i.test(reading.trim()) ? 'ok' : undefined;
+  return { what: what.trim(), reading: reading.trim(), ...(spec ? { spec: spec.trim() } : {}), ...(verdict ? { verdict } : {}) };
+}
+
 // ---------- export ----------
 export const csv = (rows: unknown[][]) => rows.map(r => r.map(c => { const s = c == null ? '' : String(c); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n');
 export function download(name: string, text: string, type = 'text/csv') {
@@ -356,7 +409,7 @@ export function download(name: string, text: string, type = 'text/csv') {
 // key → [title, hint, columns [field, label, placeholder, flex], always shown, noun for "+ Add", starter rows]
 export const SPEC_DEF: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]> = {
   torque: ['Torque specs', 'Fasteners you undo often', [['item', 'Fastener', 'Wheel nuts', 2], ['value', 'Torque', 'e.g. 65–80 ft-lb', 1]], true, 'torque spec'],
-  fluids: ['Fluids & capacities', 'Type and fill amount', [['system', 'System', 'Engine oil', 1.3], ['type', 'Type', 'e.g. 5W-30', 1.2], ['capacity', 'Capacity', 'e.g. 3.8 L', 0.9]], true, 'fluid'],
+  fluids: ['Fluids & capacities', 'Type and fill amount', [['system', 'System', 'Engine oil', 1.3], ['type', 'Type', 'e.g. 5W-30', 1.2], ['capacity', 'Capacity', 'e.g. 3.8 L', 0.9]], true, 'fluid', ['Fuel tank']],
   tyres: ['Tyres', 'Sizes and cold pressures', [['pos', 'Position', 'Front', 0.9], ['size', 'Size', 'e.g. 195/50R15', 1.3], ['pressure', 'Pressure', 'e.g. 28 psi', 1]], true, 'tyre'],
   parts: ['Filters & bulbs', 'Part numbers you re-buy', [['item', 'Item', 'Oil filter', 1.3], ['partNo', 'Part number', 'e.g. Wix 51358', 1.3]], true, 'part number'],
   tune: ['Engine tune', 'Ignition, idle and valve settings', [['item', 'Setting', 'Spark plug gap', 1.4], ['value', 'Value', 'e.g. 1.0–1.1 mm', 1.2]], false, 'setting', ['Spark plug gap', 'Ignition timing', 'Idle speed', 'Valve clearance']],

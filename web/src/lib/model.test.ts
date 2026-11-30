@@ -1,7 +1,7 @@
 // Checks the logic against the figures shown in the design screenshots (taken on 27 Nov 2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Calc, econSeries, nextDue } from './model.ts';
+import { Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, tankSize, type Garage, type Rec } from './model.ts';
 import { seed } from './seed.ts';
 
 const T = '2026-11-27';
@@ -85,4 +85,24 @@ test('calendar feed has dated and estimated reminders, escaped', async () => {
   assert.match(ics, /SUMMARY:Coolant flush · Mariner\r\nDESCRIPTION:Garage reminder/);
   assert.match(ics, /DTSTART;VALUE=DATE:20261115/);
   assert.match(ics, /SUMMARY:Oil change · E30\r\nDESCRIPTION:Estimated from average distance\. Due at 189\\,000 km\. Garage reminder/);
+});
+
+test('fill-up check: normal, partial and missed', () => {
+  const fuel = (odo: number, gallons: number, partial = false): Rec => ({ id: 'f' + odo, vid: 'x', type: 'Fuel', date: T, odo, title: 'Diesel', cost: 1, notes: '', gallons, partial });
+  const v = { id: 'x', year: 2000, make: 'T', model: 'L', odometer: 2000, specs: { fluids: [{ system: 'Oil' }, { system: 'Fuel tank', capacity: '40 L + 10 L' }] } };
+  const gg = { ...g, vehicles: [v], records: [fuel(0 + 1, 40), fuel(501, 40), fuel(1001, 40), fuel(1501, 40), fuel(1901, 10, true)] } as unknown as Garage;
+  assert.deepEqual(fluidRows(v.specs).map(r => r.system), ['Fuel tank', 'Oil']);
+  assert.equal(tankSize(v as never, 'km'), 50);
+  assert.equal(fluidRows({}).length, 1); // a blank tank row is always first
+  assert.equal(fillCheck(gg, 'x', 2001, 40, 'km').verdict, 'normal'); // 500 km on 10 + 40 L after a partial fill
+  assert.equal(fillCheck(gg, 'x', 2001, 10, 'km').verdict, 'partial'); // 20 L for 500 km is 50% of the usual 40 L
+  assert.equal(fillCheck(gg, 'x', 2700, 40, 'km').verdict, 'missed'); // 799 km since the last fill > 50 L × 12.5 km/L
+});
+
+test('diagnosis test lines: reading, spec and verdict', () => {
+  assert.deepEqual(parseTest('Rail pressure, warm idle = 34 psi (38–44)'), { what: 'Rail pressure, warm idle', reading: '34 psi', spec: '38–44', verdict: 'low' });
+  assert.equal(parseTest('IACV coil resistance: 21.4 Ω (19-22)').verdict, 'ok');
+  assert.equal(parseTest('Vacuum = 25 inHg (17–21)').verdict, 'high');
+  assert.deepEqual(parseTest('Stored codes = None'), { what: 'Stored codes', reading: 'None', verdict: 'ok' });
+  assert.deepEqual(parseTest('Checked the plugs'), { what: 'Checked the plugs', reading: '' });
 });

@@ -1,7 +1,7 @@
-import { MentionNotifications } from './ui/MentionNotifications';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { accentTheme, Calc, has2fa, type Sec } from './lib/model.ts';
-import { useStore, usePersisted } from './lib/store.ts';
+import { DEMO, useStore, usePersisted } from './lib/store.ts';
+import { Onboarding, Welcome } from './screens/Onboarding.tsx';
 import { Login } from './screens/Login.tsx';
 import { Home } from './screens/Home.tsx';
 import { Car } from './screens/Car.tsx';
@@ -10,7 +10,7 @@ import { Admin } from './screens/Admin.tsx';
 import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin'; activeId: string; sec: Sec; tplOpen?: boolean };
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string };
 export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
 
 export function App() {
@@ -45,12 +45,13 @@ export function App() {
 
   return (
     <div className={cls} style={rootStyle}>
-      {!meU ? <Login store={store} />
+      {!DEMO && !g.users.some(u => !u.removed) ? <Onboarding store={store} onDone={() => nav.go({ view: 'home', welcome: true })} />
+        : !meU ? <Login store={store} />
+        : ui.welcome ? <Welcome store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : nag || ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} nag={nag} />
         : ui.view === 'admin' && meU.role === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'car' && car ? <Car store={store} me={meU} calc={calc} car={car} nav={nav} narrow={narrow} />
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
-      {meU && <MentionNotifications key={meU.id} g={g} me={meU} nav={nav} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {photo && <Lightbox src={photo} onClose={() => setPhoto('')} />}
