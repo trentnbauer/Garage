@@ -1,18 +1,18 @@
 // Admin settings → CrowdSec (#49): the bouncer that blocks banned IPs, and the sign-in failure log CrowdSec reads.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import type { CsCfg, Garage } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { card, Field, Head, lab, Line, Locked, mono, Secret } from './AdminMail.tsx';
 import { Seg } from './Settings.tsx';
 
-const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, hasKey: false };
+const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, hasKey: false, machineId: '', hasMachinePass: false };
 export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, ...g.crowdsec }; return !c.enabled || (!c.lapiUrl && !c.hasKey) ? ['Off', '#8d9099'] : c.lapiUrl && c.hasKey ? ['On', '#3fcf8e'] : ['Needs setup', '#e8b04b']; };
 
 export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
   const c = { ...CS0, ...g.crowdsec };
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
-  const put = async (p: Partial<CsCfg> & { key?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/crowdsec', p); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t save.' }); return r.ok; };
+  const put = async (p: Partial<CsCfg> & { key?: string | null; machinePass?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/crowdsec', p); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t save.' }); return r.ok; };
   const test = async () => {
     if (busy) return; setBusy(true); setRes(null);
     const r = await store.api('POST', '/api/admin/crowdsec/test');
@@ -38,6 +38,55 @@ export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: N
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <button type="button" className="plain hov" onClick={test} style={{ boxSizing: 'content-box', height: 36, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center' }}>{busy ? 'Testing…' : 'Test connection'}</button>
         {res && <span role={res.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: res.ok ? 'var(--up)' : 'var(--down)' }}>{res.text}</span>}
+      </div>
+      <Blocklist store={store} c={c} nav={nav} put={put} />
+    </div>
+  );
+}
+
+type Decision = { id: number; value: string; scope: string; type: string; origin: string; reason: string; duration: string };
+const FOR: [string, string][] = [['4h', '4 hours'], ['24h', '1 day'], ['168h', '1 week'], ['720h', '30 days'], ['8760h', '1 year']];
+
+/** The IPs CrowdSec is blocking right now. Reading needs the bouncer key; changes need a machine login. */
+function Blocklist({ store, c, nav, put }: { store: Store; c: CsCfg; nav: Nav; put: (p: { machineId?: string; machinePass?: string | null }) => Promise<boolean> }) {
+  const [list, setList] = useState<Decision[] | null>(null), [err, setErr] = useState(''), [f, setF] = useState({ ip: '', duration: '24h', reason: '' }), [busy, setBusy] = useState(false);
+  const load = async () => { const r = await store.api('GET', '/api/admin/crowdsec/decisions'); if (r.ok) { setList(r.json as unknown as Decision[]); setErr(''); } else setErr(r.json.error || 'Couldn’t load the blocklist.'); };
+  const ready = !!(c.lapiUrl && c.hasKey), canEdit = !!(c.machineId && c.hasMachinePass);
+  useEffect(() => { if (ready) load(); }, [ready]);
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault(); if (busy || !f.ip.trim()) return; setBusy(true);
+    const r = await store.api('POST', '/api/admin/crowdsec/decisions', { ...f, ip: f.ip.trim() });
+    setBusy(false); if (r.ok) { setF({ ...f, ip: '', reason: '' }); load(); } else setErr(r.json.error || 'Couldn’t block it.');
+  };
+  const remove = (d: Decision) => nav.ask({ title: `Unblock ${d.value}?`, body: 'CrowdSec deletes this decision, so the address can reach Garage and your other bouncers again.', label: 'Unblock', fn: async () => {
+    const r = await store.api('DELETE', `/api/admin/crowdsec/decisions/${d.id}`, { ip: d.value }); if (r.ok) load(); else setErr(r.json.error || 'Couldn’t unblock it.');
+  } });
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div><div style={{ fontSize: 14 }}>Blocklist</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Active local decisions. Community and imported lists aren't shown.</div></div>
+        {ready && <button type="button" className="plain hov" onClick={load} style={{ fontSize: 12, color: 'var(--mut)' }}>Refresh</button>}
+      </div>
+      {!ready ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Add the LAPI URL and bouncer key to see it.</span>
+        : list === null ? !err && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Loading…</span>
+        : !list.length ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Nothing is blocked right now.</span>
+        : <div style={{ display: 'flex', flexDirection: 'column' }}>{list.map(d => (
+          <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ minWidth: 0, flex: 1 }}><div style={{ ...mono, overflowWrap: 'anywhere' }}>{d.value}</div><div style={{ fontSize: 12, color: 'var(--mut)', overflowWrap: 'anywhere' }}>{[d.type !== 'ban' && d.type, d.reason, d.origin, d.duration && `${d.duration} left`].filter(Boolean).join(' · ')}</div></div>
+            {canEdit && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => remove(d)}>Unblock</button>}
+          </div>))}</div>}
+      {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
+      {canEdit && (
+        <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input aria-label="IP address to block" className="field" placeholder="IP address" value={f.ip} onChange={e => setF({ ...f, ip: e.target.value })} style={{ ...mono, flex: '1 1 160px', width: 'auto' }} />
+          <input aria-label="Reason" className="field" placeholder="Reason (optional)" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} style={{ flex: '1 1 160px', width: 'auto' }} />
+          <select aria-label="Block for" className="field" value={f.duration} onChange={e => setF({ ...f, duration: e.target.value })} style={{ width: 'auto', flex: 'none', padding: '0 8px' }}>{FOR.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <button type="submit" className="btn-p">{busy ? 'Blocking…' : 'Block'}</button>
+        </form>)}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
+        <label style={lab}><span className="label">Machine ID</span><Field value={c.machineId} placeholder="garage" style={mono} onSave={v => put({ machineId: v.trim() })} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>Needed to block and unblock. The bouncer key can only read.</span></label>
+        <Secret label="Machine password" saved={c.hasMachinePass} ph="cscli machines add garage --password …" keep="Kept on this server only, never shown again." onSave={v => put({ machinePass: v.trim() })}
+          onRemove={() => nav.ask({ title: 'Remove the machine password?', body: 'You can still see the blocklist, but not change it.', label: 'Remove', fn: () => { put({ machinePass: null }); } })} />
       </div>
     </div>
   );

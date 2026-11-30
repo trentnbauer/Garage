@@ -79,7 +79,7 @@ export interface Garage {
   /** Admin-set integrations, sent by the server. Their secrets stay there: only whether one is saved. */
   ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment
 }
-export type CsCfg = { enabled: boolean; lapiUrl: string; proxies: string; failure: 'pass' | 'ban'; logAuth: boolean; hasKey: boolean };
+export type CsCfg = { enabled: boolean; lapiUrl: string; proxies: string; failure: 'pass' | 'ban'; logAuth: boolean; hasKey: boolean; machineId: string; hasMachinePass: boolean };
 export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };
 export type AiCfg = { enabled: boolean; provider: 'anthropic' | 'openai' | 'ollama'; model: string; baseUrl: string; shareSpecs: boolean; shareHistory: boolean; shareNotes: boolean; shareManual: boolean; hasKey: boolean };
 export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean; defaults?: 'app' | 'urgent' }; // digest/overdue/blockers/signin/to: before per-person settings
