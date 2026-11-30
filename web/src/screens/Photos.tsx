@@ -1,19 +1,52 @@
 // Build photos: every task with photos, newest first, grouped Before / After as tagged in the task.
+import { useState } from 'react';
 import { cardForm } from '../lib/actions.ts';
+import { upload } from '../lib/files.ts';
 import { COLS, fdate, type Task } from '../lib/model.ts';
+import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
-export function Photos({ calc, car, nav }: Tab) {
-  const b = calc.g.boards[car.id];
+export function Photos({ calc, car, nav, store }: Tab) {
+  const b = calc.g.boards[car.id], gallery = car.gallery || [];
+  const [busy, setBusy] = useState(false);
+  const setGallery = (fn: (l: typeof gallery) => typeof gallery) => store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, gallery: fn(v.gallery || []) } : v)) }));
+  const add = async (files: File[]) => {
+    if (!files.length || busy) return;
+    setBusy(true);
+    try {
+      const at = new Date().toISOString(), added: typeof gallery = [];
+      for (const f of files) { const r = await upload(f, 1800); added.push({ id: r.id, src: r.src, at }); }
+      setGallery(l => [...added, ...l]);
+    } catch (e) { nav.ask({ title: 'Couldn’t add photos', body: (e as Error).message, label: 'OK', fn: () => {} }); }
+    finally { setBusy(false); }
+  };
+  const addBtn = (
+    <label className="btn" style={{ cursor: busy ? 'wait' : 'pointer', alignSelf: 'flex-start' }}><Icon n="camera" s={15} />{busy ? 'Uploading…' : 'Add photos'}
+      <input type="file" accept="image/*" multiple disabled={busy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; void add(fs); }} style={{ display: 'none' }} /></label>
+  );
+  const carPhotos = gallery.length > 0 && (
+    <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <span className="card-t">Car photos</span>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(120px,1fr))', gap: 8 }}>
+        {gallery.map((p, i) => (
+          <div key={p.id} style={{ position: 'relative', height: 120 }}>
+            <button type="button" className="plain" aria-label={`Car photo ${i + 1}`} onClick={() => nav.view(p.src)} style={{ width: '100%', height: '100%', borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
+            <button type="button" className="plain" title="Delete photo" aria-label={`Delete car photo ${i + 1}`} onClick={() => nav.ask({ title: 'Delete this photo?', body: 'It will be removed from this car.', label: 'Delete photo', fn: () => setGallery(l => l.filter(x => x.id !== p.id)) })} style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
   const items = COLS.flatMap(([k, name, dot]) => (b?.[k] || []).map((c: Task, idx) => {
     const ph = (c.photos || []).filter(p => p?.src); if (!ph.length) return null;
     const d = c.doneAt || (c.createdAt || '').slice(0, 10);
     const groups = [['Before', ph.filter(p => p.phase === 'before')], ['After', ph.filter(p => p.phase === 'after')], [ph.some(p => p.phase) ? 'Other' : 'Photos', ph.filter(p => !p.phase)]] as const;
     return { c, k, idx, d, name, dot, groups: groups.filter(g => g[1].length) };
   })).filter(x => !!x).sort((a, z) => (z!.d || '').localeCompare(a!.d || ''));
-  if (!items.length) return <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '40px 20px', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.6 }}>No build photos yet. Add photos to a task on the board and tag them Before or After — they line up here by date.</div>;
+  if (!items.length) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{addBtn}{carPhotos || <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '40px 20px', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.6 }}>No photos yet. Add photos of the car here, or add them to a task on the board and tag them Before or After.</div>}</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {addBtn}{carPhotos}
       {items.map(t => t && (
         <div key={t.c.id} style={{ display: 'grid', gridTemplateColumns: '120px minmax(0,1fr)', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 16, borderTop: `2px solid ${t.dot}` }}><span className="mono" style={{ fontSize: 12 }}>{t.d ? fdate(t.d) : ''}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{t.name}</span></div>

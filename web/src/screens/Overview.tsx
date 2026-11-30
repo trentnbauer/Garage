@@ -20,8 +20,9 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   const toGet = g.parts.filter(p => p.vid === car.id && (p.status === 'Needed' || p.status === 'Ordered')).length;
   const stats = [
     { k: 'Last service', v: last ? sDate(last.date) : '—', sub: last ? `${last.title} · ${(st.odo - +last.odo).toLocaleString()} ${u} ago` : 'No service logged', tag: last ? `${days(last.date, T)}d` : '', tagFg: 'var(--mut)' },
-    { k: 'Next due', v: nx ? nx.r.title : 'All clear', sub: nx ? nx.i.short : 'No reminders', tag: nx ? nx.i.status.toUpperCase() : '', tagFg: nx ? nx.i.color : 'var(--up)' },
-    { k: 'Odometer', v: Number(st.odo).toLocaleString(), sub: u === 'km' ? 'kilometres' : 'miles', tag: moved > 0 ? `▲ ${moved.toLocaleString()} / 30d` : '', tagFg: 'var(--up)', act: true },
+    { k: 'Next due', txt: true, v: nx ? nx.r.title : 'All clear', sub: nx ? nx.i.short : 'No reminders', tag: nx ? nx.i.status.toUpperCase() : '', tagFg: nx ? nx.i.color : 'var(--up)' },
+    // The reading itself is in the header; this tile shows recent driving.
+    { k: 'Driven, 30 days', v: moved > 0 ? `${moved.toLocaleString()} ${u}` : '—', sub: `≈ ${Math.round(calc.kmPerDay(car.id) * 7).toLocaleString()} ${u} a week`, tag: '', tagFg: 'var(--up)', act: true },
     showTotals
       ? { k: `Spent ${T.slice(0, 4)}`, v: calc.money(yr.reduce((a, r) => a + +(r.cost || 0), 0)), sub: `${yr.length} entries · ${calc.money(st.total)} all time`, tag: '', tagFg: 'var(--mut)' }
       : { k: 'Build board', v: `${st.open} open`, sub: `${st.doneN} done · ${toGet} parts to get`, tag: '', tagFg: 'var(--mut)' },
@@ -31,7 +32,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   const end = new Date(T + 'T00:00');
   const months = Array.from({ length: 12 }, (_, j) => {
     const d = new Date(end.getFullYear(), end.getMonth() - 11 + j, 1), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    return { key, label: d.toLocaleDateString('en-AU', { month: 'short' }), total: st.recs.filter(r => r.date.startsWith(key)).reduce((a, r) => a + +(r.cost || 0), 0) };
+    return { key, label: 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getMonth()], total: st.recs.filter(r => r.date.startsWith(key)).reduce((a, r) => a + +(r.cost || 0), 0) };
   });
   const max = Math.max(1, ...months.map(m => m.total));
   const kfmt = (n: number) => (!n ? '' : n >= 1000 ? cur + (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : cur + Math.round(n));
@@ -63,8 +64,8 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
   // Where the money goes
   const cat = RTYPES.map(t => ({ k: t, n: st.recs.filter(r => r.type === t).reduce((a, r) => a + +(r.cost || 0), 0) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n);
   const cmax = Math.max(1, ...cat.map(x => x.n));
-  const upcoming = calc.dueFor([car], true).slice(0, 10);
-  const recent = [...st.recs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
+  const upcoming = calc.dueFor([car], true).slice(0, 8);
+  const recent = [...st.recs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
   return (
     <>
@@ -80,7 +81,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
                 </button>}
               </span>
             </div>
-            <div className="mono" style={{ fontWeight: 700, fontSize: 20, letterSpacing: '-.01em', lineHeight: 1.2, textWrap: 'balance', overflowWrap: 'anywhere' } as CSSProperties}>{s.v}</div>
+            <div className={'txt' in s ? undefined : 'mono'} title={String(s.v)} style={{ fontWeight: 700, fontSize: 20, letterSpacing: '-.01em', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as CSSProperties}>{s.v}</div>
             <div style={{ fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.sub}</div>
           </div>
         ))}
@@ -159,7 +160,7 @@ export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Na
               {COLS.map(([k, label, color]) => (
                 <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 2, flex: 'none', background: color }} />
-                  <span className="mut" style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+                  <span className="mut" style={{ flex: 1, minWidth: 0 }}>{label}</span>
                   <span className="mono">{board[k].length}</span>
                 </div>
               ))}

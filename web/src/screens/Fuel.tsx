@@ -44,7 +44,7 @@ export function Fuel({ calc, car, nav, store }: Tab) {
   return <>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,150px),1fr))', gap: 12 }}>
       <div className="card" style={{ gridColumn: 'span 3', gap: 10, minHeight: 230 }}>
-        <div className="card-h"><span className="card-t">Economy per fill-up</span><span style={{ display: 'flex', alignItems: 'center', gap: 12 }}><button className="link" onClick={exportCsv}>Export CSV</button><span className="mono mut" style={{ fontSize: 12 }}>{eu}</span></span></div>
+        <div className="card-h"><span className="card-t">Economy per fill-up</span><span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{fl.length > 0 && <button className="link" onClick={exportCsv}>Export CSV</button>}<span className="mono mut" style={{ fontSize: 12 }}>{eu}</span></span></div>
         {chart ? <>
           <div style={{ position: 'relative', flex: 1, minHeight: 140 }}>
             <svg viewBox="0 0 600 140" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} aria-hidden="true">

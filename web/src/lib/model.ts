@@ -19,7 +19,7 @@ export interface Vehicle {
   purchaseDate?: string; purchasePrice?: number | ''; purchaseOdo?: number | ''; estValue?: number | '' | null;
   regoExpiry?: string; regoTerm?: 3 | 6 | 12; insurer?: string; policyNo?: string; insuranceRenewal?: string; claimsPhone?: string;
   coverType?: string; agreedValue?: number | ''; premium?: number | ''; boughtFrom?: string;
-  photo?: string; photoFrame?: { x: number; y: number; zoom: number }; docs?: (FileRef & { kind: 'rego' | 'rwc' | 'insurance' | 'purchase' })[]; specs?: Specs; manuals?: Manual[];
+  photo?: string; photoFrame?: { x: number; y: number; zoom: number }; docs?: (FileRef & { kind: 'rego' | 'rwc' | 'insurance' | 'purchase' })[]; specs?: Specs; manuals?: Manual[]; gallery?: { id: string; src: string; at: string }[];
   sold?: { date: string; price: number | null; to: string } | null; odoLog?: OdoReading[];
   src?: string; srcKeys?: string[]; noteKeys?: string[];
 }

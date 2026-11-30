@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Tab } from './Car.tsx';
+import { GrowArea } from '../ui/Dialogs.tsx';
 
 // Inline markdown: `code`, **bold**, *italic*. Built as React nodes, so nothing is injected as HTML.
 function inline(t: string, key = 0): ReactNode[] {
@@ -39,7 +40,8 @@ export function Markdown({ src }: { src: string }) {
 
 export function Notes({ calc, car, store }: Tab) {
   const text = calc.g.notes[car.id] || '';
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  // Open notes to read; Write is one click away. Empty notes open ready to type.
+  const [mode, setMode] = useState<'edit' | 'preview'>(() => (text.trim() ? 'preview' : 'edit'));
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const t = useRef<number>();
   useEffect(() => () => window.clearTimeout(t.current), []);
@@ -63,7 +65,7 @@ export function Notes({ calc, car, store }: Tab) {
         </span>
       </div>
       {mode === 'edit' ? <>
-        <textarea aria-label="Notes" value={text} onChange={e => set(e.target.value)} placeholder="Write anything about this car. Markdown works: ## Heading, - list item, **bold**, `code`." style={{ width: '100%', minHeight: 440, border: 0, background: 'transparent', color: 'var(--fg)', padding: 18, fontSize: 15, lineHeight: 1.7, resize: 'vertical', fontFamily: 'var(--mono)' }} />
+        <GrowArea aria-label="Notes" value={text} onChange={e => set(e.target.value)} placeholder="Write anything about this car. Markdown works: ## Heading, - list item, **bold**, `code`." style={{ width: '100%', boxSizing: 'border-box', minHeight: 'max(440px, calc(100vh - 330px))', border: 0, background: 'transparent', color: 'var(--fg)', padding: 18, fontSize: 15, lineHeight: 1.7, fontFamily: 'var(--mono)' }} />
         <div style={{ padding: '8px 18px 12px', fontSize: 12, color: 'var(--mut)' }}>Markdown: ## heading · - list · **bold** · `code` · | tables | too |</div>
       </> : <div style={{ padding: '6px 22px 22px', minHeight: 440 }}><div style={{ fontSize: 15, color: 'var(--fg)' }}>{text.trim() ? <Markdown src={text} /> : <p style={{ color: 'var(--mut)' }}>Nothing written yet.</p>}</div></div>}
     </div>

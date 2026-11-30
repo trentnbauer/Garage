@@ -17,6 +17,11 @@ export function Manual({ car, nav }: Tab) {
   const [id, setId] = useState(ms[0]?.id || ''), m = ms.find(x => x.id === id) || ms[0];
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState(1), [pages, setPages] = useState<string[] | null>(null), [err, setErr] = useState('');
   const cv = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null);
+  // Redraw when the viewer gets its real size (the first draw can run before layout) or is resized.
+  const [boxW, setBoxW] = useState(0);
+  useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, [m?.id]);
+  // The PDF's own bookmarks, shown until you search.
+  const [toc, setToc] = useState<{ title: string; page: number; depth: number }[] | null>(null);
   useEffect(() => { setPages(null); setPage(1); if (m) pagesOf(m).then(setPages); }, [m?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const terms = useMemo(() => [...new Set(q.toLowerCase().match(/[a-z0-9]+/g) || [])].filter(t => t.length > 1), [q]);
   const results = useMemo(() => {
@@ -29,14 +34,36 @@ export function Manual({ car, nav }: Tab) {
     });
   }, [pages, terms]);
   const isPdf = !!m && /\.pdf$/i.test(m.name);
+  useEffect(() => {
+    setToc(null); if (!m || !isPdf) return;
+    let live = true;
+    pdfOf(m).then(async doc => {
+      const out: { title: string; page: number; depth: number }[] = [];
+      const walk = async (items: { title: string; dest: unknown; items?: unknown[] }[] | null, depth: number) => {
+        for (const it of items || []) {
+          if (out.length >= 300) return;
+          try {
+            const dest = typeof it.dest === 'string' ? await doc.getDestination(it.dest) : it.dest;
+            const ref = Array.isArray(dest) ? dest[0] : null;
+            if (ref) out.push({ title: it.title, page: typeof ref === 'number' ? ref + 1 : (await doc.getPageIndex(ref)) + 1, depth });
+          } catch { /* skip a bookmark that doesn't point at a page */ }
+          if (depth < 2) await walk(it.items as typeof items, depth + 1);
+        }
+      };
+      await walk(await doc.getOutline(), 0);
+      if (live) setToc(out);
+    }).catch(() => { if (live) setToc([]); });
+    return () => { live = false; };
+  }, [m, isPdf]);
   // Draw the page to fit the viewer (zoom 1 = fit), then highlight the search terms on it.
   useEffect(() => {
     if (!m || !isPdf || !cv.current || !box.current) return;
     let live = true, task: { cancel: () => void } | null = null;
     pdfOf(m).then(async doc => {
       const pg = await doc.getPage(Math.min(page, doc.numPages)); if (!live || !cv.current || !box.current) return;
-      const w = Math.max(320, box.current.clientWidth - 32), h = Math.max(360, box.current.clientHeight - 32), base = pg.getViewport({ scale: 1 });
-      const scale = Math.min(w / base.width, h / base.height) * zoom, vp = pg.getViewport({ scale }), dpr = window.devicePixelRatio || 1, c = cv.current;
+      if (box.current.clientWidth < 100) return; // not laid out yet; the resize observer triggers the draw
+      const w = box.current.clientWidth - 32, base = pg.getViewport({ scale: 1 });
+      const scale = (w / base.width) * zoom, vp = pg.getViewport({ scale }), dpr = window.devicePixelRatio || 1, c = cv.current;
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr); c.style.width = Math.floor(vp.width) + 'px'; c.style.height = Math.floor(vp.height) + 'px';
       const ctx = c.getContext('2d')!, t = pg.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined }); task = t;
       await t.promise; if (!live || !terms.length) return;
@@ -50,7 +77,7 @@ export function Manual({ car, nav }: Tab) {
       ctx.restore(); setErr('');
     }).catch(e => { if (live && !/cancel/i.test(String(e?.name))) setErr(e?.message || 'Couldn’t show this page.'); });
     return () => { live = false; try { task?.cancel(); } catch { /* already done */ } };
-  }, [m, isPdf, page, zoom, terms]);
+  }, [m, isPdf, page, zoom, terms, boxW]);
 
   if (!m) return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
@@ -64,8 +91,14 @@ export function Manual({ car, nav }: Tab) {
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
         {ms.length > 1 && <select className="field" aria-label="Manual" value={m.id} onChange={e => setId(e.target.value)} style={{ padding: '0 10px', fontSize: 13 }}>{ms.map(x => <option key={x.id} value={x.id}>{manualName(x)}</option>)}</select>}
         <input className="field" type="search" aria-label="Search the manual" placeholder="Search the manual" value={q} onChange={e => setQ(e.target.value)} />
-        <span className="mono mut" style={{ fontSize: 11 }}>{!terms.length ? `${m.pages} pages · type to search` : !pages ? 'Loading text…' : results.length ? `${results.length} page${results.length > 1 ? 's' : ''} match` : 'No matches'}</span>
+        <span className="mono mut" style={{ fontSize: 11 }}>{!terms.length ? `${m.pages} pages${toc?.length ? ' · contents' : ''} · type to search` : !pages ? 'Loading text…' : results.length ? `${results.length} page${results.length > 1 ? 's' : ''} match` : 'No matches'}</span>
         <div style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2, margin: '0 -6px', minHeight: 0 }}>
+          {!terms.length && toc?.map((t, i) => (
+            <button key={i} type="button" className="plain hov" onClick={() => go(t.page)} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 8px', paddingLeft: 8 + t.depth * 14, borderRadius: 8, fontSize: t.depth ? 12 : 13, fontWeight: t.depth ? 400 : 500, color: t.depth ? 'var(--mut)' : 'var(--fg)', background: t.page === page ? 'var(--accs)' : undefined }}>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left' }}>{t.title}</span><span className="mono mut" style={{ fontSize: 10, flex: 'none' }}>{t.page}</span>
+            </button>
+          ))}
+          {!terms.length && isPdf && toc && !toc.length && <span style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 8px', lineHeight: 1.5 }}>This PDF has no table of contents. Search above to find pages.</span>}
           {results.slice(0, 200).map(r => (
             <button key={r.page} type="button" className="plain hov" onClick={() => go(r.page)} style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 10, background: r.page === page ? 'var(--accs)' : undefined }}>
               <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="mono" style={{ fontSize: 11, fontWeight: 600 }}>Page {r.page}</span><span className="mono mut" style={{ fontSize: 10 }}>{r.hits} hit{r.hits > 1 ? 's' : ''}</span></span>
@@ -83,7 +116,7 @@ export function Manual({ car, nav }: Tab) {
           <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'center' }}>{manualName(m)}</span>
           {isPdf && <>
             <button type="button" className="plain icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom - 0.25))} style={iconBtn}><svg className="i" viewBox="0 0 24 24" width={16} height={16} aria-hidden="true"><path d="M5 12h14" /></svg></button>
-            <span className="mono mut" style={{ fontSize: 12, minWidth: 40, textAlign: 'center' }}>{zoom === 1 ? 'Fit' : Math.round(zoom * 100) + '%'}</span>
+            <span className="mono mut" style={{ fontSize: 12, minWidth: 40, textAlign: 'center' }}>{zoom === 1 ? 'Fit width' : Math.round(zoom * 100) + '%'}</span>
             <button type="button" className="plain icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => setZoom(Math.min(3, zoom + 0.25))} style={iconBtn}><Icon n="plus" /></button>
           </>}
           <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 32, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>Open file</a>

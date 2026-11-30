@@ -125,6 +125,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{remaining}</b></span>
         <span>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{board.done.length} of {total}</b></span>
         <span style={{ marginLeft: 'auto' }}>Drag between columns · drop on a header to send to the top · moving to Done adds it to service history</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Show Done<Toggle on={g.settings.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {search(200, 34, 'Search tasks', 999)}

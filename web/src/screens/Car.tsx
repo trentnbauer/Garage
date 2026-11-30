@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { type Calc, DRIVE, driveLimit, fdate, type Sec, SECS, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -38,6 +38,9 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
   const lim = driveLimit(board);
   const limN = (['backlog', 'parts', 'progress'] as const).reduce((a, k) => a + board[k].filter(c => c.drive && DRIVE[c.drive].rank > 0).length, 0);
   const full = g.settings.fullWidth || narrow;
+  // Each section opens at the top rather than where the last one was scrolled to.
+  const pane = useRef<HTMLDivElement>(null);
+  useEffect(() => { pane.current?.scrollTo(0, 0); }, [sec, car.id]);
   const name = car.nickname || car.model;
   const kicker = [car.year, car.nickname ? `${car.make} ${car.model}` : car.make].filter(Boolean).join(' · ');
   const moreOpts = (Object.entries(SECS) as [Sec, string][]).filter(([k]) => !['overview', 'board', 'fuel', 'reminders', 'manual'].includes(k));
@@ -69,7 +72,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
           ))}
         </nav>
 
-        <div className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 150px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
+        <div ref={pane} className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 150px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
           <header style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: narrow ? '0 -14px' : '0 -28px', padding: narrow ? '14px 14px 12px' : '20px 28px 14px', background: full ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
               <div style={{ position: 'relative' }}>
@@ -94,21 +97,14 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
               {car.plate && <span className="rego">{car.plate}</span>}
               {car.vin && <span title="VIN" className="mono" style={{ display: 'inline-flex', alignItems: 'center', height: 28, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 999, fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', letterSpacing: '.04em', gap: 6 }}><span>VIN</span><span style={{ color: 'var(--fg)' }}>{car.vin}</span></span>}
             </div>
-            <div style={{ flex: 1 }} />
-            {sec === 'board' && (
-              <button type="button" role="switch" aria-checked={g.settings.showDoneCol !== false} className="btn" title="Show or hide the Done column" style={{ gap: 8, padding: '0 14px' }}
-                onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))}>
-                <span>Show Done Column<br /></span>
-                <span style={{ width: 36, height: 22, borderRadius: 999, flex: 'none', position: 'relative', background: g.settings.showDoneCol !== false ? 'var(--acc)' : '#2e2e2e' }}>
-                  <span style={{ position: 'absolute', top: 3, left: g.settings.showDoneCol !== false ? 17 : 3, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
-                </span>
-              </button>
-            )}
+            {/* One group, so the actions wrap together instead of leaving one button alone on a row. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
             <button className="btn mono" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title="Update the odometer"><Icon n="gauge" s={15} />{Number(st.odo).toLocaleString()} {calc.u}</button>
-            {!narrow && <button className="btn-fuel" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} />Add fill-up</button>}
+            {!narrow && sec !== 'fuel' && <button className="btn" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} style={{ color: '#e8b04b' }} />Add fill-up</button>}
             <button className="btn-p" onClick={() => nav.open({ kind: 'record', vid: car.id, form: blankRecord(calc, car.id) })}><Icon n="plus" w={2.2} />Log service</button>
+            </div>
           </header>
 
           {car.sold && (

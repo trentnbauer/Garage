@@ -35,6 +35,8 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
     .map(([k, d]) => ({ label: '+ ' + d[0], add: () => setSp(o => ({ ...o, _shown: [...(o._shown || []), k], [k]: o[k]?.length ? o[k] : (d[5] || ['']).map(t => ({ [d[2][0][0]]: t })) })) }));
   avail.push({ label: '+ Custom section', add: () => setSp(o => ({ ...o, custom: [...(o.custom || []), { id: uid(), title: '', rows: [{}] }] })) });
   const hasManual = !!car.manuals?.length, aiOn = !!calc.g.ai?.enabled;
+  // Read mode by default so a stray tap or keystroke can't change or delete a spec.
+  const [edit, setEdit] = useState(false);
   const [ai, setAi] = useState<{ busy?: boolean; ok?: boolean; msg?: string; undo?: SpecsT | null }>({});
   const can = hasManual && aiOn && !ai.busy;
   const fill = async () => {
@@ -59,26 +61,35 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
       <button type="button" className="plain" onClick={fill} title={!hasManual ? 'Upload a workshop manual first' : !aiOn ? 'AI help is off in Admin settings' : 'Find specs in the manual and add them here'}
         style={{ cursor: can ? 'pointer' : 'not-allowed', height: 36, padding: '0 16px', borderRadius: 999, background: can ? 'var(--acc)' : 'var(--card2)', color: can ? 'var(--accfg)' : 'var(--mut)', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" s={15} />{ai.busy ? 'Reading the manual…' : 'Fill with AI'}</button>
     </div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type.' : 'AI help reads these specs, and they’re included in the paperwork pack.'}</span>
+      <button type="button" className={edit ? 'btn-p' : 'btn'} onClick={() => setEdit(!edit)}>{edit ? 'Done' : <><Icon n="pencil" s={14} />Edit specs</>}</button>
+    </div>
     <div style={{ columns: '2 420px', columnGap: 12 }}>
       {groups.map(gr => (
         <div key={gr.key} style={{ breakInside: 'avoid', marginBottom: 12, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            {gr.custom ? <input aria-label="Section name" placeholder="Section name, e.g. Gearbox" value={gr.titleV} onChange={e => gr.onTitle!(e.target.value)} style={{ all: 'unset', flex: 1, minWidth: 0, fontWeight: 600, fontSize: 15, borderBottom: '1px dashed var(--line2)', padding: '2px 0' }} />
+            {gr.custom && edit ? <input aria-label="Section name" placeholder="Section name, e.g. Gearbox" value={gr.titleV} onChange={e => gr.onTitle!(e.target.value)} style={{ all: 'unset', flex: 1, minWidth: 0, fontWeight: 600, fontSize: 15, borderBottom: '1px dashed var(--line2)', padding: '2px 0' }} />
               : <span className="card-t">{gr.title}</span>}
             <span style={{ fontSize: 12, color: 'var(--mut)' }}>{gr.hint}</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', gap: 6, paddingRight: 34 }}>{gr.cols.map(c => <span key={c[0]} className="label" style={{ flex: c[3], minWidth: 0 }}>{c[1]}</span>)}</div>
-            {gr.rows.map((row, i) => {
+            {!edit && gr.rows.filter(r => Object.values(r || {}).some(Boolean)).map((row, i) => (
+              <div key={i} style={{ display: 'flex', gap: 6, paddingRight: 34, fontSize: 13, padding: '6px 34px 6px 0', borderTop: i ? '1px solid var(--line)' : undefined }}>
+                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}</span>)}
+              </div>
+            ))}
+            {edit && gr.rows.map((row, i) => {
               const tank = gr.key === 'fluids' && i === 0, cell = { height: 36, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 10px', fontSize: 13 };
               const line = (
                 <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {gr.cols.map(([f, label, ph, flex], ci) => tank && ci === 0
                     ? <div key={f} style={{ ...cell, flex, width: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="fuel" s={13} style={{ flex: 'none', color: 'var(--warn)' }} />Fuel tank</div>
-                    : <input key={f} aria-label={`${tank ? 'Fuel tank ' + label.toLowerCase() : label + ' ' + (i + 1)}`} placeholder={tank && f === 'type' ? 'e.g. Diesel' : tank && f === 'capacity' ? 'e.g. 60 L' : ph} value={row[f] || ''} onChange={e => gr.setCell(i, f, e.target.value)}
+                    : <input key={f} aria-label={`${tank ? 'Fuel tank ' + label.toLowerCase() : label + ' ' + (i + 1)}`} placeholder={tank && f === 'type' ? 'e.g. Diesel' : tank && f === 'capacity' ? 'e.g. 60 L' : ph} value={row[f] || ''} title={row[f] || undefined} onChange={e => gr.setCell(i, f, e.target.value)}
                       style={{ ...cell, flex, width: 0, fontFamily: ci === 0 ? 'inherit' : 'var(--mono)', ...(tank && f === 'capacity' ? { borderColor: 'var(--warn)' } : {}) }} />)}
                   {tank ? <span style={{ width: 28, flex: 'none' }} />
-                    : <button type="button" className="plain ghost-del" onClick={() => gr.removeRow(i)} title="Remove row" aria-label="Remove row" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
+                    : <button type="button" className="plain ghost-del" onClick={() => (Object.values(row || {}).some(Boolean) ? nav.ask({ title: 'Remove this row?', body: `“${Object.values(row).filter(Boolean).join(' · ')}” will be deleted.`, label: 'Remove', fn: () => gr.removeRow(i) }) : gr.removeRow(i))} title="Remove row" aria-label="Remove row" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
                 </div>
               );
               return tank ? (
@@ -88,19 +99,18 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
                 </div>
               ) : line;
             })}
-            {!gr.rows.length && <span style={{ fontSize: 13, color: 'var(--mut)', padding: '6px 0' }}>Nothing recorded yet.</span>}
+            {!(edit ? gr.rows : gr.rows.filter(r => Object.values(r || {}).some(Boolean))).length && <span style={{ fontSize: 13, color: 'var(--mut)', padding: '6px 0' }}>Nothing recorded yet.</span>}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          {edit && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
             <button type="button" className="dashed" onClick={gr.add} style={{ alignSelf: 'flex-start', height: 32, padding: '0 14px', borderRadius: 999, fontSize: 13, display: 'flex', alignItems: 'center' }}>{gr.addLabel}</button>
             {gr.canHide && <button type="button" className="plain ghost-del" onClick={gr.hide} style={{ fontSize: 12, color: 'var(--mut)' }}>Remove section</button>}
-          </div>
+          </div>}
         </div>
       ))}
     </div>
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+    {edit && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <span className="label">Add a section</span>
       {avail.map(a => <button key={a.label} type="button" className="btn" onClick={a.add} style={{ height: 32 }}>{a.label}</button>)}
-    </div>
-    <span style={{ fontSize: 12, color: 'var(--mut)' }}>Changes save as you type. AI help reads these specs, and they're included in the paperwork pack.</span>
+    </div>}
   </>;
 }

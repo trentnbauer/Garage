@@ -31,7 +31,7 @@ export function Parts({ calc, car, nav, store, me }: Tab) {
       <span>To buy <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{sum(vParts.filter(p => p.status === 'Needed'))}</b></span>
       <span>Ordered <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{sum(vParts.filter(p => p.status === 'Ordered'))}</b></span>
       <span>On the shelf <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{sum(vParts.filter(p => p.status === 'In stock'))}</b></span>
-      <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} style={{ marginLeft: 'auto', color: 'var(--fg)' }}>From the shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
+      <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} title="Spares you keep for any car. Use one and it moves to this car’s parts list as In stock." style={{ marginLeft: 'auto', color: 'var(--fg)' }}>Spare-parts shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
       <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm() })} style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add part</button>
     </div>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>
