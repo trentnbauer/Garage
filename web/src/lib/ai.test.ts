@@ -10,7 +10,7 @@ test('AI context: car, task and specs always; history and notes follow the admin
   const f = { ...newCardForm('backlog'), title: 'Squeaky brakes', note: 'Front left squeals' };
   const on = aiContext(new Calc({ ...g, ai: { enabled: true, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, hasKey: true } }, '2026-11-27'), 'v1', f);
   assert.match(on, /^Car: \d{4} /);
-  assert.match(on, /Task: Squeaky brakes\nType: .* · Status: Backlog/);
+  assert.match(on, /Task: Squeaky brakes\nArea: .* · Status: Backlog/);
   assert.match(on, /Description: Front left squeals/);
   assert.match(on, /Recent service history:/);
   assert.match(on, /Torque specs · /);

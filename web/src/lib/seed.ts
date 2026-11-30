@@ -1,8 +1,8 @@
 // Sample garage: three cars with history, reminders, boards and parts. Used by the demo build and
 // offered to a brand-new install. Dates in the "relative" items are worked out from today.
-import { addDays, type Board, type Col, type Garage, type Part, type Rec, type Reminder, SETTINGS0, syncRego, today, uid, type Vehicle } from './model.ts';
+import { addDays, type Board, type Col, type Garage, type Lane, type Part, type Rec, type Reminder, SETTINGS0, syncRego, today, uid, type Vehicle } from './model.ts';
 
-const task = (title: string, type: string, est: number, priority: 'High' | 'Medium' | 'Low', note = '') => ({ id: uid(), title, type, est, priority, note });
+const task = (title: string, area: string, est: number, priority: 'High' | 'Medium' | 'Low', note = '', lane: Lane = 'repairs') => ({ id: uid(), title, type: area, lane, est, priority, note });
 
 // [name, partNo, vendor, qty, unit cost, status] per task title
 const PART_SEED: Record<string, [string, string, string, number, number, Part['status']][]> = {
@@ -101,13 +101,13 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
 
   const boards: Record<string, Board> = {
     v1: {
-      backlog: [task('Install roll bar', 'Upgrade', 650, 'High', 'Needed before next track day.'), task('Refresh hardtop seals', 'Bodywork', 180, 'Low'), task('Retrofit LED headlights', 'Electrical', 220, 'Low')],
-      parts: [task('NB brake upgrade', 'Upgrade', 420, 'High', 'Waiting on Goodwin order.')],
-      progress: [task('Fix fuel gauge sender', 'Repair', 90, 'Medium', 'Reads half when full.'), task('Coolant flush', 'Maintenance', 40, 'Medium')],
-      done: [{ ...task('Front sway bar', 'Upgrade', 289, 'Medium'), logged: true, doneAt: '2026-11-21' }, { ...task('Bilstein shocks + springs', 'Upgrade', 1120, 'High'), logged: true, doneAt: '2026-08-20' }],
+      backlog: [task('Install roll bar', 'Body & rust', 650, 'High', 'Needed before next track day.', 'mods'), task('Refresh hardtop seals', 'Body & rust', 180, 'Low', '', 'mods'), task('Retrofit LED headlights', 'Electrical', 220, 'Low', '', 'mods')],
+      parts: [task('NB brake upgrade', 'Brakes', 420, 'High', 'Waiting on Goodwin order.', 'mods')],
+      progress: [task('Fix fuel gauge sender', 'Fuel & intake', 90, 'Medium', 'Reads half when full.'), task('Coolant flush', 'Cooling', 40, 'Medium', '', 'maintenance')],
+      done: [{ ...task('Front sway bar', 'Suspension & steering', 289, 'Medium', '', 'mods'), logged: true, doneAt: '2026-11-21' }, { ...task('Bilstein shocks + springs', 'Suspension & steering', 1120, 'High', '', 'mods'), logged: true, doneAt: '2026-08-20' }],
     },
-    v2: { backlog: [task('Rust repair — rear arches', 'Bodywork', 900, 'High'), task('Rebuild front suspension', 'Repair', 750, 'Medium')], parts: [], progress: [task('Rewire dash cluster', 'Electrical', 60, 'Medium')], done: [{ ...task('Cooling overhaul', 'Repair', 540, 'High'), logged: true }] },
-    v3: { backlog: [task('Strip & paint engine bay', 'Bodywork', 1200, 'Medium')], parts: [task('Floor pan replacement', 'Bodywork', 650, 'High')], progress: [], done: [{ ...task('Carb rebuild', 'Upgrade', 680, 'High'), logged: true }] },
+    v2: { backlog: [task('Rust repair — rear arches', 'Body & rust', 900, 'High'), task('Rebuild front suspension', 'Suspension & steering', 750, 'Medium')], parts: [], progress: [task('Rewire dash cluster', 'Electrical', 60, 'Medium')], done: [{ ...task('Cooling overhaul', 'Cooling', 540, 'High'), logged: true }] },
+    v3: { backlog: [task('Strip & paint engine bay', 'Body & rust', 1200, 'Medium', '', 'mods')], parts: [task('Floor pan replacement', 'Body & rust', 650, 'High')], progress: [], done: [{ ...task('Carb rebuild', 'Fuel & intake', 680, 'High', '', 'mods'), logged: true }] },
   };
 
   const parts: Part[] = [];

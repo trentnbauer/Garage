@@ -25,7 +25,7 @@ export function aiContext(calc: Calc, vid: string, f: CardForm): string {
     ([['Engine', v.engine], ['Transmission', v.transmission], ['Fuel', v.fuelType]] as const).forEach(([k, x]) => x && L.push(`${k}: ${x}`));
     Object.entries(SPEC_DEF).forEach(([k, [title, , cols]]) => ((v.specs?.[k] || []) as SpecRow[]).forEach(r => L.push(`${title} · ${cols.map(([ck, cl], i) => (i ? cl + ' ' : '') + (r[ck] || '?')).join(', ')}`)));
   }
-  L.push(`Odometer: ${st.odo.toLocaleString('en-AU')} ${u}`, `Use: ${v.usage || 'weekend'}`, '', `Task: ${f.title}`, `Type: ${f.type} · Priority: ${f.priority} · Status: ${COLNAME[f.col]}`);
+  L.push(`Odometer: ${st.odo.toLocaleString('en-AU')} ${u}`, `Use: ${v.usage || 'weekend'}`, '', `Task: ${f.title}`, `Area: ${f.type} · Priority: ${f.priority} · Status: ${COLNAME[f.col]}`);
   if (f.drive && f.drive !== 'N/A') L.push(`Drivability until fixed: ${f.drive}`);
   if (f.note) L.push(`Description: ${f.note}`);
   const ps = g.parts.filter(p => p.cardId === cid);

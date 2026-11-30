@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
+import { AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -8,7 +8,6 @@ import { Icon } from '../ui/icons.tsx';
 import { logForm, remEditForm, skipCard, snoozeCard } from '../lib/actions.ts';
 import type { Tab } from './Car.tsx';
 
-const TYPES = ['Upgrade', 'Repair', 'Maintenance', 'Bodywork', 'Electrical', 'Interior'];
 type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
 const F0: Filter = { q: '', prio: [], types: [], who: [], limits: false, parts: 'any', target: false };
 const tog = (l: string[], x: string) => (l.includes(x) ? l.filter(y => y !== x) : [...l, x]);
@@ -48,7 +47,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   // Tasks already sitting in Waiting on parts with every part in stock (from before this moved them automatically) go back to the Backlog.
   const stuck = board.parts.filter(ready).map(c => c.id).join();
   useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
-  const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(c.type))
+  const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => p.status === 'Needed' || p.status === 'Ordered'))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
   // Open columns show High first; the stable sort keeps the dragged order within each priority.
@@ -117,7 +116,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
           <div className="scrim" onClick={() => setPanel(false)} />
           <div style={{ position: 'absolute', left: 0, top: 42, zIndex: 41, width: 'min(380px, 100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 14, padding: 14, boxShadow: '0 16px 40px rgba(0,0,0,.5)', display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--fg)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Type</span>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{TYPES.map(t => <button key={t} type="button" className="plain" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={{ ...chip(fl.types.includes(t), typeCol(t)), height: 28, padding: '0 10px' }}>{t}</button>)}</div></div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AREAS.map(t => <button key={t} type="button" className="plain" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={{ ...chip(fl.types.includes(t), typeCol(t)), height: 28, padding: '0 10px' }}>{t}</button>)}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Priority</span>
               <div className="seg-full"><Seg value={fl.prio.length === 1 ? fl.prio[0] : 'Any'} opts={[['Any', 'Any'], ['High', 'High'], ['Medium', 'Medium'], ['Low', 'Low']]} onPick={x => setF({ prio: x === 'Any' ? [] : [x] })} /></div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Assigned to</span>

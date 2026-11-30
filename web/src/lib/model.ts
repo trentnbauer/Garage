@@ -57,7 +57,11 @@ export interface Task {
 export type Lane = 'maintenance' | 'repairs' | 'mods';
 export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string }
 /** A task's lane: set by hand, else from where it came from or its type. */
-export const laneOf = (t: Task): Lane => t.lane || (t.scheduleId || ['Inspection', 'Registration', 'Service'].includes(t.type) ? 'maintenance' : ['Repair', 'Maintenance'].includes(t.type) ? 'repairs' : 'mods');
+// Before areas, a task's type was its kind of job (Repair, Upgrade…); cards saved then still carry it and get their lane from it.
+export const laneOf = (t: Task): Lane => t.lane || (t.scheduleId || ['Inspection', 'Registration', 'Service'].includes(t.type) ? 'maintenance' : ['Upgrade', 'Bodywork', 'Electrical', 'Interior'].includes(t.type) ? 'mods' : 'repairs');
+/** Which part of the car a task is on. Inspection and Registration are kept for cards raised by those schedules. */
+export const AREAS = ['Engine', 'Cooling', 'Fuel & intake', 'Exhaust', 'Drivetrain', 'Brakes', 'Suspension & steering', 'Wheels & tyres', 'Electrical', 'Body & rust', 'Interior', 'General'];
+export const areaOf = (type: string) => (AREAS.includes(type) || type === 'Inspection' || type === 'Registration' ? type : type === 'Bodywork' ? 'Body & rust' : 'General');
 export type Board = Record<Col, Task[]>;
 
 export interface Part {
@@ -96,7 +100,8 @@ export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, s
 export const COLS: [Col, string, string][] = [['backlog', 'Backlog', '#8d9099'], ['parts', 'Waiting on parts', '#e8b04b'], ['progress', 'In progress', '#5b84ff'], ['done', 'Done', '#3fcf8e']];
 export const COLNAME: Record<Col, string> = { backlog: 'Backlog', parts: 'Waiting on parts', progress: 'In progress', done: 'Done' };
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
-export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff' };
+export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
+  Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Body & rust': '#e8935b', General: '#a3a6ad' };
 export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, hint: 'Not road-safe', color: '#f2685f' } };
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
 export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual' } as const;
@@ -324,7 +329,8 @@ export class Calc {
 }
 
 // ---------- board ----------
-export const recTypeFor = (taskType: string): RecType => (taskType === 'Repair' ? 'Repair' : taskType === 'Maintenance' || taskType === 'Service' ? 'Service' : (['Upgrade', 'Inspection', 'Registration'] as RecType[]).find(x => x === taskType) || 'Other');
+/** The history type a finished task logs as: from its lane (Maintenance → Service, Repairs → Repair, Mods → Upgrade). */
+export const recTypeFor = (t: Task): RecType => (t.type === 'Inspection' || t.type === 'Registration' ? t.type : ({ maintenance: 'Service', repairs: 'Repair', mods: 'Upgrade' } as const)[laneOf(t)]);
 const ev = (text: string, by: string | null): Activity => ({ id: uid(), at: new Date().toISOString(), kind: 'event', text, by });
 
 /** Move a task. Done logs it to service history and installs its in-stock parts; moving it back out undoes the auto entry. */
@@ -343,7 +349,7 @@ export function moveCard(g: Garage, vid: string, id: string, toCol: Col, idx: nu
   if (toCol === 'done' && f !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card.type), date: TODAY, odo, title: card.title, cost: +card.est || 0, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by };
+      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: +card.est || 0, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by };
       records = [rec, ...records];
       card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };

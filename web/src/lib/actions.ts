@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -126,11 +126,11 @@ export type CardForm = {
   createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault']; lane?: Lane; checklist?: CheckItem[];
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
-  id: c.id, title: c.title, type: c.type, priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
+  id: c.id, title: c.title, type: areaOf(c.type), priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
   createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
   activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '', lane: laneOf(c), checklist: c.checklist?.map(x => ({ ...x })),
 });
-export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'Upgrade', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
+export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'General', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
 export const partsTotal = (g: Garage, cardId?: string) => Math.round(g.parts.filter(p => p.cardId === cardId).reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0) * 100) / 100;
 
 export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null, TODAY = today()): Garage {
@@ -144,7 +144,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   else { if (changed.length) activity.push(ev('Edited ' + changed.join(', '), by)); if (f.origCol !== f.col) activity.push(ev(`Moved from ${COLNAME[f.origCol!]} to ${COLNAME[f.col]}`, by)); }
   let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
     photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
-  if (f.lane) card.lane = f.lane;
+  card.lane = f.lane || laneOf(orig || card); // lane is stored now that type no longer implies it
   if (f.checklist) card.checklist = f.checklist;
   if (f.id) (Object.keys(b) as Col[]).forEach(k => { b[k] = b[k].filter(x => x.id !== f.id); });
 
@@ -154,7 +154,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   if (f.col === 'done' && from !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card.type), date: TODAY, odo, title: card.title, cost: card.est, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by };
+      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by };
       records = [rec, ...records]; card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
     parts.filter(p => p.cardId === id && p.status === 'In stock').forEach(p => card.activity!.push(ev(`Marked “${p.name || 'a part'}” as installed`, by)));
@@ -231,7 +231,7 @@ const OPEN: Col[] = ['backlog', 'parts', 'progress'];
 /** The card a schedule raises. by: null when the app raised it because it came due. */
 export function schedCard(r: Reminder, by: string | null): Task {
   const type = remType(r);
-  return { id: uid(), title: r.title, type: type === 'Service' ? 'Maintenance' : type === 'Insurance' ? 'Registration' : type, priority: 'Medium', est: 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
+  return { id: uid(), title: r.title, type: type === 'Service' ? 'General' : type === 'Insurance' ? 'Registration' : type, priority: 'Medium', est: 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
     checklist: r.isCheck ? (r.checklist || []).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
 }
 
@@ -272,7 +272,7 @@ export function skipCard(g: Garage, vid: string, id: string, by: string | null, 
 export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = today()): RecForm {
   const r = t.scheduleId ? g.reminders.find(x => x.id === t.scheduleId && !x.done) : undefined;
   const usedParts = g.parts.filter(p => p.cardId === t.id && !p.recId).map(p => p.id);
-  const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t.type), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
+  const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
   const checks = t.checklist?.length ? t.checklist.map(x => ({ text: x.label, done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
   return { ...base, title: r ? base.title : t.title, linkTask: t.id, usedParts, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
 }
