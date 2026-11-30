@@ -21,7 +21,10 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const showOld = false; // phone and desktop show recent Done only
   // Filters are remembered per car on this device. The full row (2a) when it fits, else a Filter button and pills (2b).
   const [filters, setFilters] = usePersisted<Record<string, Filter>>('garage-board-filters', {});
-  const fl: Filter = { ...F0, ...filters[car.id] }, setF = (p: Partial<Filter>) => setFilters(all => ({ ...all, [car.id]: { ...F0, ...all[car.id], ...p } }));
+  // Search text is for this visit only, so a forgotten search can't hide jobs next time; the other filters are remembered.
+  const [q, setQ] = useState('');
+  useEffect(() => setQ(''), [car.id]);
+  const fl: Filter = { ...F0, ...filters[car.id], q }, setF = ({ q: nq, ...p }: Partial<Filter>) => { if (nq !== undefined) setQ(nq); if (Object.keys(p).length) setFilters(all => ({ ...all, [car.id]: { ...F0, ...all[car.id], ...p, q: '' } })); };
   const on = JSON.stringify(fl) !== JSON.stringify(F0);
   const wrap = useRef<HTMLDivElement>(null), [compact, setCompact] = useState(narrow), [panel, setPanel] = useState(false);
   useEffect(() => { const el = wrap.current?.parentElement; if (!el) return; const ro = new ResizeObserver(() => setCompact(narrow || el.clientWidth < 1000)); ro.observe(el); return () => ro.disconnect(); }, [narrow]);
@@ -132,6 +135,11 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
           </div>
         </>}
     </div>
+    {on && (() => { const all = [...board.backlog, ...board.parts, ...board.progress], hid = all.length - all.filter(match).length; return hid > 0 && (
+      <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderRadius: 12, background: 'var(--accs)', fontSize: 13 }}>
+        <Icon n="filter" s={14} style={{ flex: 'none' }} /><span style={{ flex: 1 }}>{hid} of {all.length} open job{all.length === 1 ? '' : 's'} hidden by your {fl.q ? 'search' : ''}{fl.q && pills.length ? ' and ' : ''}{pills.length ? 'filters' : ''}.</span>
+        <button type="button" className="link" style={{ fontSize: 13 }} onClick={() => setF(F0)}>Show all</button>
+      </div>); })()}
     {!narrow && <>
       <div role="tablist" aria-label="Lanes" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid var(--line)', marginTop: -4 }}>
         {(['all', ...lanes] as (Lane | 'all')[]).map(k => {
