@@ -1,4 +1,4 @@
-import { mentions } from '../lib/mentions';
+import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
@@ -323,6 +323,31 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const g = calc.g, f = d.form, vid = d.vid, cid = f.id || f.pid!;
   const [pm, setPm] = useState<PM | null>(null);
   const [newNote, setNewNote] = useState('');
+  const [mentionPos, setMentionPos] = useState<number | null>(null);
+  const [chosenTasks, setChosenTasks] = useState<Record<string,string>>({});
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const beforeMention = mentionPos === null ? '' : newNote.slice(0, mentionPos);
+  const mentionMatch = beforeMention.match(/(?:^|\\s)@([^@\\n]*)$/);
+  const mentionQuery = mentionMatch?.[1] ?? '';
+  const cardMatches = mentionMatch ? tasks(g).filter(t => t.task.id !== f.id && t.task.title.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8) : [];
+  const chooseTask = (task: typeof cardMatches[number]) => {
+    const end = mentionPos!;
+    const start = end - mentionQuery.length - 1;
+    const token = '@' + task.task.title;
+    setNewNote(newNote.slice(0,start) + token + ' ' + newNote.slice(end));
+    setChosenTasks(prev => ({...prev,[token]:task.task.id}));
+    setMentionPos(null);
+    requestAnimationFrame(() => { noteRef.current?.focus(); noteRef.current?.setSelectionRange(start+token.length+1,start+token.length+1); });
+  };
+  const encodeNote = (note:string) => {
+    const tokens=Object.keys(chosenTasks).sort((a,b)=>b.length-a.length);
+    let out='';
+    for(let i=0;i<note.length;) {
+      const token=tokens.find(t=>note.startsWith(t,i) && (i===0 || !/[\\w@]/.test(note[i-1])) && !/[\\w-]/.test(note[i+t.length]||''));
+      if(token){out+='@'+chosenTasks[token];i+=token.length;}else{out+=note[i++];}
+    }
+    return out;
+  };
   const [askAI, setAskAI] = useState(false);
   const up = (p: Partial<CardForm>) => set({ ...d, form: { ...f, ...p } });
   const ps = g.parts.filter(p => p.cardId === cid), ptot = partsTotal(g, cid), lb = +f.labour || 0;
@@ -471,8 +496,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
             <Head label="Activity" count={notes ? `${notes} note${notes > 1 ? 's' : ''}` : ''} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <textarea aria-label="Add an update" className="field" placeholder="Add an update — what you did, what you found, what's next…" value={newNote} onChange={e => setNewNote(e.target.value)} style={{ height: 'auto', minHeight: 70, padding: '10px 12px', fontSize: 13, resize: 'vertical' }} />
-              <button type="button" className="plain" onClick={() => { const t = newNote.trim(); if (!t) return; patchActivity([...f.activity, ev(t, me.id, 'note')]); setNewNote(''); }} style={{ alignSelf: 'flex-end', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: newNote.trim() ? 'var(--acc)' : 'var(--card2)', color: newNote.trim() ? 'var(--accfg)' : 'var(--mut)' }}>Add note</button>
+              <textarea ref={noteRef} aria-label="Add an update" className="field" placeholder="Add an update — what you did, what you found, what's next…" value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ height: 'auto', minHeight: 70, padding: '10px 12px', fontSize: 13, resize: 'vertical' }} />
+              {cardMatches.length > 0 && <div role="listbox" aria-label="Matching tasks" style={{border:'1px solid var(--line2)',borderRadius:8,overflow:'hidden'}}>{cardMatches.map(t => <button key={t.task.id} type="button" role="option" aria-selected={false} className="plain" onClick={() => chooseTask(t)} style={{display:'block',width:'100%',textAlign:'left',padding:'8px 12px'}}><b>{t.task.title}</b><span className="mut" style={{marginLeft:8,fontSize:11}}>{g.vehicles.find(v=>v.id===t.vid)?.make || t.vid} · {t.col}</span></button>)}</div>}
+              <button type="button" className="plain" onClick={() => { const t = encodeNote(newNote.trim()); if (!t) return; patchActivity([...f.activity, ev(t, me.id, 'note')]); setNewNote(''); setChosenTasks({}); setMentionPos(null); }} style={{ alignSelf: 'flex-end', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: newNote.trim() ? 'var(--acc)' : 'var(--card2)', color: newNote.trim() ? 'var(--accfg)' : 'var(--mut)' }}>Add note</button>
             </div>
             {visible.map(a => { const w = a.by === me.id ? { name: 'You', color: me.color } : who(a.by); return a.kind === 'note' ? (
               <div key={a.id} style={{ display: 'flex', gap: 10 }}>
@@ -480,7 +506,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <div style={{ flex: 1, minWidth: 0, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 12px 12px 12px', padding: '10px 12px' }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}><span style={{ fontWeight: 600, fontSize: 13 }}>{w.name}</span><span className="mono mut" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
                     <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Delete this note?', body: 'The note will be removed from the activity log.', label: 'Delete note', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) })} style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Delete</button></div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }}>{m.token}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }>@{m.task.task.title}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
                 </div>
               </div>
             ) : (
