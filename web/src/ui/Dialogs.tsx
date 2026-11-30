@@ -816,21 +816,19 @@ function RemHistory({ r, calc }: { r: Reminder; calc: Calc }) {
 // ---------- Odometer ----------
 function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<Dlg, { kind: 'odo' }>>) {
   const f = d.form, u = calc.u, g = calc.g, v = g.vehicles.find(x => x.id === d.vid)!;
-  const fix = f.reading !== '', nx = fix ? +f.reading : f.cur + (+f.add || 0), bad = nx < f.cur;
+  const nx = f.reading.trim() === '' ? f.cur : Number(f.reading);
+  const bad = !Number.isSafeInteger(nx) || nx < f.cur || nx < 0;
+  const valid = !bad && nx > f.cur;
   const rows = [...(v.odoLog || []).map(x => ({ date: x.date, odo: +x.odo, src: x.src === 'correction' ? 'Correction' : x.src === 'import' ? 'Imported' : 'Odometer update' })),
     ...g.records.filter(r => r.vid === v.id && +r.odo > 0).map(r => ({ date: r.date, odo: +r.odo, src: r.type === 'Fuel' ? 'Fill-up' : r.title }))].sort((a, b) => b.date.localeCompare(a.date) || b.odo - a.odo).slice(0, 6);
-  const save = () => { if (bad) return; store.update(g2 => setOdometer(g2, d.vid, f.cur, f.add, f.reading, me.id, calc.TODAY)); close(); };
+  const save = () => { if (!valid) return; store.update(g2 => setOdometer(g2, d.vid, f.cur, String(nx - f.cur), '', me.id, calc.TODAY)); close(); };
   return (
-    <Shell title="Update odometer" narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!bad} cta="Save reading" footer={<Cancel onClick={close} />}>
-      <Grid>
-        <L label={`Distance driven (${u})`}><input className="field" type="number" min="0" autoFocus placeholder="e.g. 120" style={mono} value={f.add} onChange={e => set({ ...d, form: { ...f, add: e.target.value } })} /></L>
-        {f.fix || fix ? <L label="Correct the reading"><input className="field" type="number" min="0" placeholder="What the dash shows" style={mono} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
-          : <button type="button" className="plain" onClick={() => set({ ...d, form: { ...f, fix: true } })} style={{ alignSelf: 'end', height: 40, fontSize: 13, color: 'var(--acc)' }}>Reading wrong? Correct it</button>}
-      </Grid>
+    <Shell title="Update odometer" narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta="Save reading" footer={<Cancel onClick={close} />}>
+      <L label={`Odometer reading (${u})`}><input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} style={mono} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
       <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)' }}>
-        <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString()} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{nx.toLocaleString()} {u}</span>
+        <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString()} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{Number.isFinite(nx) ? nx.toLocaleString() : '—'} {u}</span>{valid && <span className="mut" style={{ fontSize: 12 }}>+{(nx-f.cur).toLocaleString()} {u}</span>}
       </div>
-      {bad && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>That reading is lower than the current one. Odometers only go up — correct old entries in Service history instead.</span>}
+      {bad && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>Enter a valid whole-number reading at or above the current odometer. Correct an incorrect historical reading in Service history.</span>}
       {rows.length > 0 && <div style={{ display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 6 }}><span className="label">Recent readings</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>≈ {Math.round(calc.kmPerDay(v.id) * 7)} {u}/week</span></div>
         {rows.map((r, i) => <div key={i} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', fontSize: 13 }}><span>{fdate(r.date)} <span className="mut">· {r.src}</span></span><span className="mono">{r.odo.toLocaleString()} {u}</span></div>)}
