@@ -21,7 +21,7 @@ export function cardEvent(g: Garage, vid: string, cardId: string | null | undefi
 export type Check = { text: string; done?: boolean; state?: 'pass' | 'fail' };
 export type RecForm = {
   type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop';
-  gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean;
+  gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed';
   fromReminder?: string; linkTask?: string; fromCard?: string; labour?: string; costTouched?: boolean;
   usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
   isCheck?: boolean; result?: 'pass' | 'fail'; passTitle?: string; checks?: Check[];

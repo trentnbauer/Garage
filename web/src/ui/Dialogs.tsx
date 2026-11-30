@@ -5,7 +5,7 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, type CardForm, deleteCard, ev, logCost, newVehForm, partsTotal, type RecForm, remForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { addMonths, type Calc, type Col, COLNAME, DRIVE, type Drive, fdate, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
+import { addMonths, type Calc, type Col, COLNAME, days, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PSTAT, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -13,7 +13,7 @@ import { Icon } from './icons.tsx';
 
 export type OdoForm = { cur: number; add: string; reading: string; fix: boolean };
 export type Dlg =
-  | { kind: 'record'; vid: string; form: RecForm }
+  | { kind: 'record'; vid: string; form: RecForm; pick?: boolean }
   | { kind: 'card'; vid: string; form: CardForm }
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm }
@@ -30,6 +30,11 @@ export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {})
   return { type: 'Service', date: today(), title: '', odo: String(calc.stats(v).odo), cost: '', gallons: '', notes: '', where: 'diy', fromReminder: '', ...pre };
 };
 export const fuelRecord = (calc: Calc, vid: string): RecForm => blankRecord(calc, vid, { type: 'Fuel', title: lastGrade(calc.g, vid), fuelMode: true, partial: false, odo: '' });
+/** For Add fill-up from Home: the daily driver, else the car fuelled most recently. Sold cars are left out. */
+export const fuelCar = (calc: Calc) => {
+  const live = calc.g.vehicles.filter(v => !v.sold), last = calc.g.records.filter(r => r.type === 'Fuel' && live.some(v => v.id === r.vid)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return (live.find(v => v.usage === 'daily') || live.find(v => v.id === last?.vid) || live[0])?.id;
+};
 export const odoForm = (calc: Calc, vid: string): OdoForm => ({ cur: calc.stats(calc.g.vehicles.find(v => v.id === vid)!).odo, add: '', reading: '', fix: false });
 export const vehicleForm = newVehForm;
 
@@ -41,9 +46,6 @@ const mono = { fontFamily: 'var(--mono)' };
 const sel = { padding: '0 10px' };
 const Grid = ({ children, cols = 'minmax(0,1fr) minmax(0,1fr)', end }: { children: ReactNode; cols?: string; end?: boolean }) => <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, alignItems: end ? 'end' : undefined }}>{children}</div>;
 const Head = ({ label, count }: { label: string; count?: string }) => <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span className="label">{label}</span><span className="mono mut" style={{ fontSize: 11 }}>{count}</span></div>;
-const Tick = ({ on, size = 18 }: { on: boolean; size?: number }) => (
-  <span style={{ width: size, height: size, flex: 'none', borderRadius: 5, border: `2px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--acc)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accfg)' }}>{on && <Icon n="check" s={12} w={3} />}</span>
-);
 const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? '#7a7a7a' : '#2e2e2e' }}><span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} /></span>;
 
 /** Dialog frame: Esc closes; clicking outside saves if something changed and the form is complete, else closes. */
@@ -119,6 +121,16 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const c = +f.cost || 0, gal = +(f.gallons || 0), ppu = +(f.ppu || 0), byPpu = f.fuelBy === 'ppu';
   const calcTxt = byPpu ? (ppu && c ? `= ${(c / ppu).toFixed(2)} ${vol} added` : 'Enter cost and price to work out the amount') : gal && c ? `= ${cur}${(c / gal).toFixed(3)} per ${vol}` : `Enter cost and ${vol} to see ${cur}/${vol}`;
 
+  // Fill-ups: this fill's economy against the car's usual, instead of asking up front about partial or missed fills.
+  const eu = u === 'km' ? 'L/100km' : 'mpg', econTxt = (e: number) => (u === 'km' ? 100 / e : e).toFixed(1);
+  const litres = byPpu ? (ppu ? c / ppu : 0) : gal;
+  const chk = f.fuelMode ? fillCheck(g, vid, +f.odo || 0, litres, u) : null;
+  const fillAs = f.fillAs || (chk?.verdict === 'partial' || chk?.verdict === 'missed' ? chk.verdict : 'full');
+  const tankCap = fluidRows(v.specs)[0].capacity || '';
+  const lastFill = g.records.filter(r => r.vid === vid && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
+  const ago = (d: string) => { const n = days(d, calc.TODAY); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
+  const live = g.vehicles.filter(x => !x.sold), pickCar = (id: string) => set({ ...d, vid: id, form: { ...f, title: lastGrade(g, id), fillAs: undefined } });
+
   const save = () => {
     if (f.checks?.length && !fail) {
       const left = f.checks.filter(x => !(x.state ? x.state === 'pass' : x.done)).length;
@@ -130,7 +142,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
     finish();
   };
   const finish = () => {
-    const r = saveRecord(g, vid, f, me.id, calc.TODAY);
+    const r = saveRecord(g, vid, f.fuelMode ? { ...f, partial: fillAs === 'partial', missed: fillAs === 'missed' } : f, me.id, calc.TODAY);
     if ('odoErr' in r) { up({ odoErr: r.odoErr } as Partial<RecForm>); return; }
     store.update(() => r.g); close();
   };
@@ -152,7 +164,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const valid = f.fuelMode ? !!(+f.cost || gal || ppu) : !!f.title.trim();
 
   return (
-    <Shell title={title} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={cta}
+    <Shell title={title} byLine={f.fuelMode && !d.pick ? [v.nickname || v.model, v.plate].filter(Boolean).join(' · ') : undefined} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={cta}
       footer={<><Cancel onClick={close} />{f.type === 'Fuel' && <span className="mono" style={{ marginLeft: 'auto', textAlign: 'right', fontSize: 13, fontWeight: 600, color: (byPpu ? ppu && c : gal && c) ? 'var(--warn)' : 'var(--mut)' }}>{calcTxt}</span>}</>}>
       {f.isCheck && !f.checks?.length && <>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -163,6 +175,19 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </div>
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>{fail ? 'Adds a high-priority task to the top of the Backlog. The check is rescheduled.' : 'Logs the check in service history and schedules the next one.'}</span>
       </>}
+      {d.pick && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <span className="label">Which car?</span>
+        {live.length > 4
+          ? <select className="field" aria-label="Which car?" style={sel} value={vid} onChange={e => pickCar(e.target.value)}>{live.map(x => <option key={x.id} value={x.id}>{(x.nickname || x.model) + (x.plate ? ' · ' + x.plate : '')}</option>)}</select>
+          : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+            {live.map(x => { const on = x.id === vid; return (
+              <button key={x.id} type="button" className="plain" aria-pressed={on} onClick={() => pickCar(x.id)} style={{ padding: '10px 12px', borderRadius: 12, border: `2px solid ${on ? 'var(--warn)' : 'var(--line2)'}`, background: on ? '#e8b04b1a' : 'transparent', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}><span style={{ fontSize: 14, fontWeight: 600, color: on ? 'var(--warn)' : undefined, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.nickname || x.model}</span>{x.plate && <span className="mono" style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 5, background: 'var(--fg)', color: 'var(--bg)', flex: 'none' }}>{x.plate}</span>}</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--mut)' }}>{calc.dist(calc.stats(x).odo)}</span>
+              </button>); })}
+          </div>}
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{(v.usage === 'daily' ? 'Your daily · ' : '') + (lastFill ? 'last filled ' + ago(lastFill.date) : 'no fill-ups yet').replace(/^./, m => (v.usage === 'daily' ? m : m.toUpperCase()))}</span>
+      </div>}
       {banner && <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}><Icon n="check" s={16} style={{ flex: 'none', marginTop: 1 }} /><span>{banner}</span></div>}
 
       {!f.fuelMode && !f.isCheck && active.length > 0 && (
@@ -182,7 +207,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         <L label="Date"><input className="field" type="date" value={f.date} onChange={e => up({ date: e.target.value })} /></L>
         {!f.fuelMode && <L label={fail ? 'What needs fixing' : 'Description'} full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => auto({ title: e.target.value })} /></L>}
         {!fail && tpl.odo !== false && <L label={`Odometer (${u})`}>
-          <input className="field" aria-label={`Odometer (${u})`} type="number" style={mono} placeholder={f.fuelMode ? 'Last: ' + Number(v.odometer || 0).toLocaleString() + ' — read it off the dash' : ''} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
+          <input className="field" aria-label={`Odometer (${u})`} type="number" style={mono} placeholder={f.fuelMode ? 'Last: ' + calc.dist(odo) : ''} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
           {odoErr && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{odoErr}</span>}
         </L>}
         {(fail || tpl.cost !== false) && <L label={fail ? 'Estimated cost' : 'Cost'}>
@@ -201,12 +226,30 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </div>}
         {f.fuelMode && <>
           <L label="Fuel grade"><select className="field" style={sel} value={f.title} onChange={e => up({ title: e.target.value })}>{[...new Set([f.title, lastGrade(g, vid), ...FUELS])].filter(Boolean).map(x => <option key={x}>{x}</option>)}</select></L>
-          <button type="button" className="plain" aria-pressed={!!f.partial} onClick={() => up({ partial: !f.partial })} style={{ height: 40, padding: '0 12px', borderRadius: 10, background: 'var(--card2)', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Tick on={!!f.partial} /><span style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}><span style={{ fontSize: 13 }}>Partial fill</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>Didn't fill to the top — left out of {u === 'km' ? 'L/100km' : 'mpg'}</span></span>
-          </button>
-          <button type="button" className="plain" aria-pressed={!!f.missed} onClick={() => up({ missed: !f.missed })} style={{ minHeight: 40, padding: '6px 12px', borderRadius: 10, background: 'var(--card2)', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Tick on={!!f.missed} /><span style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}><span style={{ fontSize: 13 }}>Missed a fill-up before this one</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>Forgot to log one — economy restarts from here</span></span>
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span className="label">This fill</span>
+            <div className="mono" style={{ height: 40, borderRadius: 10, border: '1px dashed var(--line2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+              {chk?.econ ? <><span style={{ fontWeight: 600 }}>{econTxt(chk.econ)} {eu}</span><span className="mut">· {calc.dist(chk.dist)}</span></> : <span className="mut">{chk?.dist ? calc.dist(chk.dist) : '—'}</span>}
+            </div>
+          </div>
+          {chk?.verdict === 'normal' && fillAs === 'full' && <div role="status" style={{ gridColumn: '1/-1', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}>
+            <Icon n="check" s={16} w={2.2} style={{ flex: 'none' }} /><span style={{ flex: 1 }}>In line with this car’s usual {econTxt(chk.median!)} {eu}. Counted as a full tank.</span>
+            <button type="button" className="plain to-fg" onClick={() => up({ fillAs: 'partial' })} style={{ fontSize: 12, color: 'var(--mut)' }}>Not full?</button>
+          </div>}
+          {chk && (chk.verdict === 'partial' || chk.verdict === 'missed' || fillAs !== 'full') && (() => {
+            const first = chk.verdict === 'missed' ? 'missed' : 'partial', opts = [first, first === 'missed' ? 'partial' : 'missed', 'full'] as const;
+            const lbl = { partial: 'Partial fill', missed: 'Missed a fill-up', full: 'It was a full tank' };
+            const share = chk.share || 0, part = Math.abs(share - 0.5) < 0.1 ? 'about half' : `about ${Math.round(share * 100)}% of`;
+            const text = chk.verdict === 'missed' ? `${calc.dist(chk.gap)} since the last fill-up is more than one ${tankCap || Math.round(chk.tank!) + ' ' + vol} tank usually gets. Was one not logged?`
+              : chk.verdict === 'partial' ? `Only ${+chk.used.toFixed(1)} ${vol} for ${calc.dist(chk.dist)} is ${part} this car’s usual use. Probably not filled to the top.`
+              : 'Marked by hand. Partial fills roll into the next full tank; a missed fill-up restarts economy from here.';
+            return <div style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'rgba(232,176,75,.12)' }}>
+              <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', color: 'var(--warn)', fontSize: 13, lineHeight: 1.45 }}><Icon n="alert" s={16} w={2.2} style={{ flex: 'none', marginTop: 1 }} /><span>{text}</span></div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingLeft: 26 }}>
+                {opts.map(k => { const on = fillAs === k; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => up({ fillAs: k })} style={{ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', border: `1px solid ${on ? 'var(--warn)' : 'var(--line2)'}`, background: on ? '#e8b04b1a' : 'transparent', color: on ? 'var(--warn)' : 'var(--mut)' }}>{lbl[k]}</button>; })}
+              </div>
+            </div>;
+          })()}
         </>}
         {showLinks && <>
           <L label="Done by"><select className="field" style={sel} value={f.where || 'diy'} onChange={e => up({ where: e.target.value as 'diy' | 'shop' })}><option value="diy">Me / DIY</option><option value="shop">A workshop</option></select></L>
@@ -215,6 +258,10 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </>}
         {tpl.notes !== false && <L label="Notes" full><input className="field" placeholder={f.fuelMode ? 'Station, or anything unusual' : 'Anything worth remembering'} value={f.notes} onChange={e => up({ notes: e.target.value })} /></L>}
       </Grid>
+      {f.fuelMode && !d.pick && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--mut)', marginTop: -4 }}><Icon n="fuel" s={13} style={{ flex: 'none' }} />
+        {tankCap ? <>Checks use the {tankCap} tank from Specs · <button type="button" className="plain to-fg" onClick={() => { close(); nav.go({ view: 'car', activeId: vid, sec: 'specs' }); }} style={{ color: 'var(--acc)' }}>Edit</button></>
+          : 'Add the tank size in Specs to catch missed fill-ups'}
+      </span>}
 
       {!!f.checks?.length && (() => {
         const cs = f.checks!, pN = cs.filter(x => x.state === 'pass').length, fN = cs.filter(x => x.state === 'fail').length;
@@ -506,7 +553,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <div style={{ flex: 1, minWidth: 0, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 12px 12px 12px', padding: '10px 12px' }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 4 }}><span style={{ fontWeight: 600, fontSize: 13 }}>{w.name}</span><span className="mono mut" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
                     <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Delete this note?', body: 'The note will be removed from the activity log.', label: 'Delete note', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) })} style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Delete</button></div>
-                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }>@{m.task.task.title}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(() => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos,m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t=m.task!; nav.open({ kind:'card', vid:t.vid, form:cardForm(t.task,t.col,t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color:'var(--acc)' }}>{m.token}</b>); pos=m.end; } nodes.push(a.text.slice(pos)); return nodes; })()}</div>
                 </div>
               </div>
             ) : (

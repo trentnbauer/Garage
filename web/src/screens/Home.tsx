@@ -3,7 +3,7 @@ import type { Nav } from '../App.tsx';
 import { type Calc, DRIVE, driveLimit, fdate, tint, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
-import { vehicleForm } from '../ui/Dialogs.tsx';
+import { fuelCar, fuelRecord, vehicleForm } from '../ui/Dialogs.tsx';
 import { cardForm, remEditForm, remForm } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 
@@ -27,18 +27,21 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
 
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
+  const fv = fuelCar(calc), fillUp = () => fv && nav.open({ kind: 'record', vid: fv, form: fuelRecord(calc, fv), pick: true });
   const vLabel = (v: Vehicle) => (v.nickname || v.model) + (v.usage === 'daily' ? ' · Daily' : '');
 
   return (
     <div className="frame" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)}>
+      {fv && narrow && <button className="plain" onClick={fillUp} title="Add fill-up" style={{ position: 'fixed', right: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))', zIndex: 46, height: 56, padding: '0 22px', borderRadius: 999, background: '#e8b04b', color: '#1a1408', fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={18} w={2.4} />Fill-up</button>}
       <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 64px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: `${narrow ? 20 : 40}px 0 16px`, marginBottom: -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
           <div>
             <div className="kicker">{(hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + ', ' + me.name}</div>
             <div className="title" style={{ marginTop: 6 }}>Which car today?</div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
-            <button className="plain dim" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} title="Add vehicle" aria-label="Add vehicle" style={{ width: 34, height: 34, margin: '5px 0', borderRadius: '50%', background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} w={2.2} /></button>
+          <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
+            {fv && !narrow && <button className="btn-fuel" onClick={fillUp} style={{ height: 44, padding: '0 18px', fontSize: 14, gap: 8 }}><Icon n="fuel" />Add fill-up</button>}
+            <button className="plain dim" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} title="Add vehicle" aria-label="Add vehicle" style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} w={2.2} /></button>
             <AccountMenu big me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
         </div>

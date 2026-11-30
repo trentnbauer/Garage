@@ -144,6 +144,38 @@ export function econSeries(fl: Rec[]) {
   return { rows, avg: gal ? d0 / gal : null };
 }
 
+/** The Fuel tank row of Specs › Fluids, always first (added blank when missing). */
+export function fluidRows(sp: Specs | undefined): SpecRow[] {
+  const rows: SpecRow[] = [...(sp?.fluids || [])], i = rows.findIndex(r => /^fuel tank$/i.test((r?.system || '').trim()));
+  return i < 0 ? [{ system: 'Fuel tank' }, ...rows] : [rows[i], ...rows.filter((_, j) => j !== i)];
+}
+/** Tank size in the car's volume unit from the Fuel tank capacity cell. Sub-tanks add up ("95 L + 45 L"); gal and L convert. */
+export function tankSize(v: Vehicle, u: Units): number | null {
+  const cap = fluidRows(v.specs)[0].capacity || '', n = (cap.match(/\d+(\.\d+)?/g) || []).reduce((a, x) => a + +x, 0);
+  if (!n) return null;
+  const gal = /gal/i.test(cap) ? true : /\bl\b|litre|liter|\dl/i.test(cap) ? false : u === 'mi';
+  return gal === (u === 'mi') ? n : gal ? n * 3.785 : n / 3.785;
+}
+/**
+ * The economy of a fill-up being entered, against the car's usual. Economy is distance per volume, like econSeries.
+ * Looks partial when the fuel is under 60% of what the car usually uses for that distance (after 3 full fills);
+ * looks missed when the distance since the last fill is more than a tank's range.
+ */
+export function fillCheck(g: Garage, vid: string, odo: number, vol: number, u: Units) {
+  const fl = g.records.filter(r => r.vid === vid && r.type === 'Fuel' && +r.odo > 0 && +r.odo < odo).sort((a, b) => +a.odo - +b.odo);
+  const v = g.vehicles.find(x => x.id === vid), tank = v ? tankSize(v, u) : null, prev = fl[fl.length - 1];
+  const es = econSeries(fl.filter(r => r.gallons)).rows.filter(x => x.e).map(x => x.e!).sort((a, b) => a - b);
+  const median = es.length ? es[Math.floor(es.length / 2)] : null;
+  let lf = fl.length - 1, used = vol;
+  while (lf >= 0 && fl[lf].partial) used += +(fl[lf--].gallons || 0);
+  const full = lf >= 0 ? fl[lf] : null, dist = full && odo > 0 ? odo - +full.odo : null;
+  const econ = dist && used > 0 ? dist / used : null, gap = prev ? odo - +prev.odo : null;
+  let verdict: 'normal' | 'partial' | 'missed' | null = null;
+  if (median && tank && gap && gap > tank * median) verdict = 'missed';
+  else if (median && es.length >= 3 && econ) verdict = used < (0.6 * dist!) / median ? 'partial' : 'normal';
+  return { econ, dist, used, gap, median, tank, verdict, share: median && dist ? used / (dist / median) : null };
+}
+
 // ---------- reminders ----------
 export function syncRego(vehicles: Vehicle[], reminders: Reminder[]) {
   const out = reminders.slice();
@@ -356,7 +388,7 @@ export function download(name: string, text: string, type = 'text/csv') {
 // key → [title, hint, columns [field, label, placeholder, flex], always shown, noun for "+ Add", starter rows]
 export const SPEC_DEF: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]> = {
   torque: ['Torque specs', 'Fasteners you undo often', [['item', 'Fastener', 'Wheel nuts', 2], ['value', 'Torque', 'e.g. 65–80 ft-lb', 1]], true, 'torque spec'],
-  fluids: ['Fluids & capacities', 'Type and fill amount', [['system', 'System', 'Engine oil', 1.3], ['type', 'Type', 'e.g. 5W-30', 1.2], ['capacity', 'Capacity', 'e.g. 3.8 L', 0.9]], true, 'fluid'],
+  fluids: ['Fluids & capacities', 'Type and fill amount', [['system', 'System', 'Engine oil', 1.3], ['type', 'Type', 'e.g. 5W-30', 1.2], ['capacity', 'Capacity', 'e.g. 3.8 L', 0.9]], true, 'fluid', ['Fuel tank']],
   tyres: ['Tyres', 'Sizes and cold pressures', [['pos', 'Position', 'Front', 0.9], ['size', 'Size', 'e.g. 195/50R15', 1.3], ['pressure', 'Pressure', 'e.g. 28 psi', 1]], true, 'tyre'],
   parts: ['Filters & bulbs', 'Part numbers you re-buy', [['item', 'Item', 'Oil filter', 1.3], ['partNo', 'Part number', 'e.g. Wix 51358', 1.3]], true, 'part number'],
   tune: ['Engine tune', 'Ignition, idle and valve settings', [['item', 'Setting', 'Spark plug gap', 1.4], ['value', 'Value', 'e.g. 1.0–1.1 mm', 1.2]], false, 'setting', ['Spark plug gap', 'Ignition timing', 'Idle speed', 'Valve clearance']],

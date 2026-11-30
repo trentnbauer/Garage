@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { excerpts, mergeSpecs, SPEC_QUERY, specPrompt } from '../lib/manual.ts';
-import { SPEC_DEF, type SpecRow, type Specs as SpecsT, uid } from '../lib/model.ts';
+import { fluidRows, SPEC_DEF, type SpecRow, type Specs as SpecsT, uid } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -15,12 +15,13 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
 
   const groups: Group[] = [];
   Object.entries(SPEC_DEF).forEach(([k, [title, hint, cols, core, noun]]) => {
-    const rows: SpecRow[] = sp[k] || [];
+    // Fluids always starts with the Fuel tank row, which fill-ups use to spot missed entries.
+    const at = (o: SpecsT): SpecRow[] => (k === 'fluids' ? fluidRows(o) : o[k] || []), rows = at(sp);
     if (!core && !rows.length && !shown.includes(k)) return;
     groups.push({ key: k, title, hint, cols, rows, addLabel: '+ Add ' + noun, custom: false, canHide: !core,
-      add: () => setSp(o => ({ ...o, [k]: [...(o[k] || []), {}] })),
-      setCell: (i, f, v) => setSp(o => { const r = [...(o[k] || [])]; r[i] = { ...(r[i] || {}), [f]: v }; return { ...o, [k]: r }; }),
-      removeRow: i => setSp(o => ({ ...o, [k]: (o[k] || []).filter((_: SpecRow, j: number) => j !== i) })),
+      add: () => setSp(o => ({ ...o, [k]: [...at(o), {}] })),
+      setCell: (i, f, v) => setSp(o => { const r = [...at(o)]; r[i] = { ...(r[i] || {}), [f]: v }; return { ...o, [k]: r }; }),
+      removeRow: i => setSp(o => ({ ...o, [k]: at(o).filter((_: SpecRow, j: number) => j !== i) })),
       hide: () => { const go = () => setSp(o => ({ ...o, [k]: [], _shown: (o._shown || []).filter((x: string) => x !== k) })); if (filled(rows)) nav.ask({ title: `Remove ${title}?`, body: 'Its rows will be deleted from this car.', label: 'Remove', fn: go }); else go(); } });
   });
   (sp.custom || []).forEach((c: { id: string; title: string; rows: SpecRow[] }) => {
@@ -68,13 +69,25 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', gap: 6, paddingRight: 34 }}>{gr.cols.map(c => <span key={c[0]} className="label" style={{ flex: c[3], minWidth: 0 }}>{c[1]}</span>)}</div>
-            {gr.rows.map((row, i) => (
-              <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                {gr.cols.map(([f, label, ph, flex], ci) => <input key={f} aria-label={`${label} ${i + 1}`} placeholder={ph} value={row[f] || ''} onChange={e => gr.setCell(i, f, e.target.value)}
-                  style={{ flex, width: 0, height: 36, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 10px', fontSize: 13, fontFamily: ci === 0 ? 'inherit' : 'var(--mono)' }} />)}
-                <button type="button" className="plain ghost-del" onClick={() => gr.removeRow(i)} title="Remove row" aria-label="Remove row" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
-              </div>
-            ))}
+            {gr.rows.map((row, i) => {
+              const tank = gr.key === 'fluids' && i === 0, cell = { height: 36, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 10px', fontSize: 13 };
+              const line = (
+                <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {gr.cols.map(([f, label, ph, flex], ci) => tank && ci === 0
+                    ? <div key={f} style={{ ...cell, flex, width: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="fuel" s={13} style={{ flex: 'none', color: 'var(--warn)' }} />Fuel tank</div>
+                    : <input key={f} aria-label={`${tank ? 'Fuel tank ' + label.toLowerCase() : label + ' ' + (i + 1)}`} placeholder={tank && f === 'type' ? 'e.g. Diesel' : tank && f === 'capacity' ? 'e.g. 60 L' : ph} value={row[f] || ''} onChange={e => gr.setCell(i, f, e.target.value)}
+                      style={{ ...cell, flex, width: 0, fontFamily: ci === 0 ? 'inherit' : 'var(--mono)', ...(tank && f === 'capacity' ? { borderColor: 'var(--warn)' } : {}) }} />)}
+                  {tank ? <span style={{ width: 28, flex: 'none' }} />
+                    : <button type="button" className="plain ghost-del" onClick={() => gr.removeRow(i)} title="Remove row" aria-label="Remove row" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
+                </div>
+              );
+              return tank ? (
+                <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, margin: '0 -10px', borderRadius: 14, background: '#e8b04b14', border: '1px solid #e8b04b33' }}>
+                  {line}
+                  <span style={{ fontSize: 12, color: 'var(--warn)', lineHeight: 1.45 }}>Always listed first. Fill-ups use it to spot missed entries. Sub-tanks add up, e.g. “95 L + 45 L”.</span>
+                </div>
+              ) : line;
+            })}
             {!gr.rows.length && <span style={{ fontSize: 13, color: 'var(--mut)', padding: '6px 0' }}>Nothing recorded yet.</span>}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>

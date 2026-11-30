@@ -89,7 +89,7 @@ export const SPEC_QUERY = 'specification torque nm ft-lb tightening capacity lit
 
 /** The instruction for "Fill with AI": extract only what the excerpts state, as JSON shaped like the Specs tab. */
 export function specPrompt(car: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>, ex: Excerpt[]) {
-  const shape = Object.entries(def).map(([k, d]) => `"${k}": [{${d[2].map(c => `"${c[0]}": "${c[1]}"`).join(', ')}, "page": "manual page"}]  // ${d[0]}`).join('\n');
+  const shape = Object.entries(def).map(([k, d]) => `"${k}": [{${d[2].map(c => `"${c[0]}": "${c[1]}"`).join(', ')}, "page": "manual page"}]  // ${d[0]}${d[5] ? ' (look for: ' + d[5].join(', ') + ')' : ''}`).join('\n');
   return `You extract specifications for a ${car} from its workshop manual. Use ONLY values stated in the excerpts below — never guess or use general knowledge. Keep units exactly as written. Reply with JSON only, no prose, in this shape (omit groups with nothing found, keep each value short):\n{\n${shape}\n}\n\n--- WORKSHOP MANUAL EXCERPTS ---\n` + ex.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n') + '\n--- END ---';
 }
 
