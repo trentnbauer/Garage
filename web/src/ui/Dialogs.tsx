@@ -646,7 +646,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const onBoard = f.id ? Object.values(g.boards[vid] || {}).flat().find(x => x.id === f.id) : undefined, sched = !!onBoard?.scheduleId;
   // Done goes through Log service: save the card where it was, then log it (saving the log moves it to Done).
   const logIt = () => {
-    const g2 = saveCard(g, vid, { ...f, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
+    const g2 = saveCard(g, vid, { ...f, checklist: cl.length ? cl : f.checklist, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
     store.update(() => g2);
     const v = g2.vehicles.find(x => x.id === vid)!;
     nav.open({ kind: 'record', vid, form: logForm(g2, vid, t, calc.stats(v).odo, calc.TODAY) });
@@ -679,7 +679,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const dueSt = f.col !== 'backlog' || snoozed ? '' : ri ? (ri.rank === 0 ? 'Overdue · ' + ri.short.replace(/ overdue| over/, '') : ri.rank === 1 ? 'Due · ' + ri.short : '') : src ? 'Due' : '';
   const every = rem ? [rem.repeatDays ? fmtEvery(+rem.repeatDays) : rem.repeatMonths ? fmtMonths(+rem.repeatMonths) : '', rem.repeatDist ? `${(+rem.repeatDist).toLocaleString()} ${calc.u}` : ''].filter(Boolean).join(' or ') : '';
   const lane = f.lane || laneOf({ type: f.type } as Task), laneC = LANES.find(l => l[0] === lane)![3];
-  const insp = !!f.checklist?.length, cl = f.checklist || [];
+  const remCl = useState(() => (rem?.checklist || []).filter(Boolean).map(label => ({ id: uid(), label, result: null } as CheckItem)))[0];
+  const cl = f.checklist?.length ? f.checklist : f.origCol !== 'done' ? remCl : [], insp = cl.length > 0;
+  // A pass/fail check (inspection) or a service's steps, ticked off as you go.
+  const steps = insp && !rem?.isCheck && f.type !== 'Inspection';
   const [title0] = useState(f.title), [editTitle, setEditTitle] = useState(!f.id);
   const [ww0, setWw0] = useState<{ note: string; fault?: Fault } | null>(null); // What's wrong as it was, while editing it
   const [io, setIo] = useState({ odo: String(odoNow), date: T }), [finishing, setFinishing] = useState(false);
@@ -691,7 +694,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const closeX = () => (dirty && f.title.trim() ? save() : close());
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
   const finishIt = () => {
-    const g2 = saveCard(g, vid, { ...f, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, T), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
+    const g2 = saveCard(g, vid, { ...f, checklist: cl, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, T), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
     const r = saveRecord(g2, vid, { ...logForm(g2, vid, t, odoNow, T), odo: io.odo, date: io.date || T }, me.id, T);
     if ('odoErr' in r) return;
     store.update(() => r.g); done();
@@ -766,7 +769,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
 
   return <>
     <Shell bare side={side} full={narrow} noCta={full} head={head} title={f.id ? 'Edit task' : 'New task'} width={side ? 760 : 1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
-      after={insp ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? 'Mark every item pass or fail first' : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />Finish inspection</button>
+      after={steps ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button>
+        : insp ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? 'Mark every item pass or fail first' : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />Finish inspection</button>
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button> : undefined}
       footer={full ? <>
         {nextCol && <button type="button" className="btn" onClick={() => moveTo(nextCol)} style={{ ...btn, flex: 1, justifyContent: 'center', boxSizing: 'border-box' }}>{COLNAME[nextCol]}</button>}
@@ -782,8 +786,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {f.id && f.origCol !== 'done' && !sched && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Done · log it</button>}
       </>}>
       {insp ? <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: narrow ? '18px 16px' : '20px 22px' }}>
-        <Head label="Checklist" count={[['pass', 'pass'], ['fail', 'fail']].map(([k, l]) => { const n = cl.filter(x => x.result === k).length; return n ? `${n} ${l}` : ''; }).concat(cl.some(x => !x.result) ? [`${cl.filter(x => !x.result).length} to check`] : []).filter(Boolean).join(' · ')} />
-        {cl.map(x => (
+        <Head label="Checklist" count={steps ? `${cl.filter(x => x.result === 'pass').length} of ${cl.length} done` : [['pass', 'pass'], ['fail', 'fail']].map(([k, l]) => { const n = cl.filter(x => x.result === k).length; return n ? `${n} ${l}` : ''; }).concat(cl.some(x => !x.result) ? [`${cl.filter(x => !x.result).length} to check`] : []).filter(Boolean).join(' · ')} />
+        {cl.map(x => steps ? (
+          <button key={x.id} type="button" className="plain" aria-pressed={x.result === 'pass'} onClick={() => setItem(x.id, { result: x.result === 'pass' ? null : 'pass' })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 12px', borderRadius: 12, background: 'var(--card2)' }}>
+            <span style={{ width: 20, height: 20, flex: 'none', borderRadius: 6, border: `2px solid ${x.result === 'pass' ? 'var(--up)' : 'var(--line2)'}`, background: x.result === 'pass' ? 'var(--up)' : 'transparent', color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{x.result === 'pass' && <Icon n="check" s={12} w={3} />}</span>
+            <span style={{ fontSize: 14, color: x.result === 'pass' ? 'var(--mut)' : 'var(--fg)', textDecoration: x.result === 'pass' ? 'line-through' : 'none' }}>{x.label}</span>
+          </button>
+        ) : (
           <div key={x.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '6px 6px 6px 12px', borderRadius: 12, background: 'var(--card2)', border: `1px solid ${x.result === 'fail' ? 'rgba(242,104,95,.45)' : x.result === 'pass' ? 'rgba(63,207,142,.35)' : 'transparent'}` }}>
             <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{x.label}</span>
             {(['pass', 'fail'] as const).map(k => { const on = x.result === k, col = k === 'pass' ? 'var(--up)' : 'var(--down)'; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setItem(x.id, { result: on ? null : k })} style={{ height: 32, padding: '0 12px', borderRadius: 9, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, border: `1.5px solid ${on ? col : 'var(--line2)'}`, background: on ? (k === 'pass' ? 'rgba(63,207,142,.16)' : 'rgba(242,104,95,.16)') : 'transparent', color: on ? col : 'var(--mut)' }}><Icon n={k === 'pass' ? 'check' : 'x'} s={14} w={2.4} />{k === 'pass' ? 'Pass' : 'Fail'}</button>; })}
@@ -794,7 +803,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
         ))}
         {cl.some(x => x.result === 'fail') && <span style={{ fontSize: 12, color: 'var(--down)' }}>A failed item adds its own Repair card to Maintenance when you finish. The check is still logged and rescheduled.</span>}
-        <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>
+        {steps ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Tick steps off as you go; Save for later keeps them. Done · log it records the job in History{rem ? ' and sets the next due date' : ''}.</span> : <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>}
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow || side ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start' }}>
         {narrow && <div role="tablist" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)' }}>

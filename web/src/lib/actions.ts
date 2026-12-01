@@ -232,7 +232,7 @@ const OPEN: Col[] = ['backlog', 'parts', 'progress'];
 export function schedCard(r: Reminder, by: string | null): Task {
   const type = remType(r);
   return { id: uid(), title: r.title, type: type === 'Service' ? 'General' : type === 'Insurance' ? 'Registration' : type, priority: 'Medium', est: 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
-    checklist: r.isCheck ? (r.checklist || []).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
+    checklist: r.checklist?.some(Boolean) ? r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
 }
 
 /** Put a card in Backlog for each schedule that's due soon or overdue and has no open card. Safe to run any time. */
