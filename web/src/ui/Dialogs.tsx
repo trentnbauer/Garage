@@ -467,6 +467,14 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
   const [filter, setFilter] = useState<DType | 'note' | 'all'>('all');
   const [dtype, setDtype] = useState<DType | 'note'>('note');
   const [newNote, setNewNote] = useState('');
+  const [pics, setPics] = useState<{ id: string; src: string }[]>([]), [picBusy, setPicBusy] = useState(false);
+  const addPics = async (fs: File[]) => {
+    if (!fs.length || picBusy) return;
+    setPicBusy(true);
+    try { const up = await Promise.all(fs.map(fl => upload(fl, 1400))); setPics(p => [...p, ...up.map(r => ({ id: r.id, src: r.src }))]); }
+    catch (e) { nav.ask({ title: 'Couldn’t add the photo', body: (e as Error).message, label: 'OK', fn: () => {} }); }
+    finally { setPicBusy(false); }
+  };
   const [mentionPos, setMentionPos] = useState<number | null>(null);
   const [chosenTasks, setChosenTasks] = useState<Record<string,string>>({});
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -504,26 +512,34 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
   const groups: Activity[][] = [];
   list.forEach(a => { const last = groups[groups.length - 1]; if (a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) last.push(a); else groups.push([a]); });
   const add = () => {
-    const t = encodeNote(newNote.trim()); if (!t) return;
-    const a = ev(t, me.id, 'note');
+    const t = encodeNote(newNote.trim()); if (!t && !pics.length) return;
+    const a = { ...ev(t, me.id, 'note'), ...(pics.length ? { photos: pics } : {}) };
     patchActivity([...f.activity, dtype === 'note' ? a : { ...a, dtype, ...(dtype === 'test' ? { test: parseTest(t) } : {}) }]);
-    setNewNote(''); setChosenTasks({}); setMentionPos(null);
+    setNewNote(''); setPics([]); setChosenTasks({}); setMentionPos(null);
   };
   const del = (a: Activity) => nav.ask({ title: 'Delete this entry?', body: 'It will be removed from the diagnosis.', label: 'Delete', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) });
   const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos, m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.token}</b>); pos = m.end; } nodes.push(a.text.slice(pos)); return nodes; };
   const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
   const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
-  const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim();
+  const thumbs = (ps: { id: string; src: string }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{ps.map(x => <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label="View photo" onClick={() => nav.view(x.src)} style={{ width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in', display: 'block' }}><img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>{rm && <button type="button" className="plain" aria-label="Remove photo" onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
+  const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
     <Head label="Diagnosis" count={count} />
-    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
+    <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
       <label style={{ position: 'relative', height: 34, padding: '0 10px', borderRadius: 999, background: 'rgba(255,255,255,.06)', display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 500, flex: 'none' }}>
         <span style={{ width: 7, height: 7, borderRadius: '50%', background: cur[3] || 'var(--mut)' }} />{cur[1]}<Icon n="chevron" s={13} style={{ opacity: 0.6 }} />
         <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.filter(x => x[0] !== 'inspection').map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
       </label>
       <GrowArea rows={3} taRef={noteRef} aria-label="Add an entry" placeholder={cur[4]} value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } }} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.5, minHeight: 64, padding: '7px 4px', background: 'transparent', border: 0, color: 'var(--fg)' }} />
-      <button type="button" className="plain" onClick={add} style={{ height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center', flex: 'none' }}>Add</button>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 'none' }}>
+        <button type="button" className="plain" onClick={add} style={{ height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center', flex: 'none' }}>Add</button>
+        <label className="plain icon-btn" title="Add photos" aria-label="Add photos" style={{ flex: 'none', cursor: picBusy ? 'wait' : 'pointer', opacity: picBusy ? 0.5 : 1 }}>
+          <Icon n="camera" s={17} />
+          <input type="file" accept="image/*" multiple disabled={picBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPics(fs); }} style={{ display: 'none' }} />
+        </label>
+      </div>
     </div>
+    {(pics.length > 0 || picBusy) && <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: -4 }}>{thumbs(pics, id => setPics(p => p.filter(x => x.id !== id)))}{picBusy && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Uploading…</span>}</div>}
     <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
       {([['all', 'All', ''], ...DT.filter(x => x[0] !== 'inspection').map(x => [x[0], x[2], x[3]])] as [typeof filter, string, string][]).map(([k, l, c]) => { const on = filter === k; return <button key={k} type="button" className="plain to-fg" aria-pressed={on} onClick={() => setFilter(k)} style={{ height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>{c && <span style={{ width: 6, height: 6, borderRadius: '50%', background: c }} />}{l}</button>; })}
     </div>
@@ -544,10 +560,12 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
             </div>
           </div>
         );
+        const kept = a.photos?.filter(x => k !== 'event' || (f.photos || []).some(y => y.id === x.id)) || []; // a photo removed from the task drops off its event
         if (k === 'event') return (
-          <div key={a.id} style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: 'var(--mut)' }}>
+          <div key={a.id} style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: 'var(--mut)' }}>
             <span style={{ position: 'absolute', left: -23, top: 4, width: 10, height: 10, boxSizing: 'border-box', borderRadius: '50%', border: `2px solid ${/Done/.test(a.text) || /installed/i.test(a.text) ? 'var(--up)' : /photo/i.test(a.text) ? 'var(--warn)' : /part/i.test(a.text) ? '#e8b04b' : 'var(--acc)'}` }} />
             <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{w.name}</b> · {a.text}</span><span className="mono" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
+            {kept.length > 0 && <div style={{ flexBasis: '100%' }}>{thumbs(kept)}</div>}
           </div>
         );
         const color = t![3] || w.color, rep = k === 'repair';
@@ -555,6 +573,7 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
           <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 }}>
             {node(color, rep && !done)}{head(t![1], k === 'note' ? 'var(--mut)' : color, rep ? (done ? 'Done' : 'Planned' + (waiting ? ' · waiting on part' : '')) : `${w.name} · ${ftime(a.at)}`, a)}
             <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !done ? 'var(--mut)' : undefined }}>{body(a)}</div>
+            {!!a.photos?.length && thumbs(a.photos)}
           </div>
         );
       })}
@@ -655,7 +674,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         } catch (e) { errors.push(fl.name + ': ' + (e as Error).message); }
       }
       const n = addedPhotos.length + addedFiles.length;
-      if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, ev(n === 1 ? 'Added a photo or attachment' : `Added ${n} photos and attachments`, me.id)] });
+      if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, { ...ev(n === 1 ? 'Added a photo or attachment' : `Added ${n} photos and attachments`, me.id), ...(addedPhotos.length ? { photos: addedPhotos.map(x => ({ id: x.id, src: x.src })) } : {}) }] });
       if (errors.length) nav.ask({ title: 'Some files could not be added', body: errors.join('; '), label: 'OK', fn: () => {} });
     } finally { setPhotoBusy(''); }
   };
@@ -887,7 +906,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>
                 <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => nav.ask({ title: 'Remove attachment?', body: file.name, label: 'Remove', fn: () => patchCard({ files: (f.files || []).filter(x => x.id !== file.id) }) })}><Icon n="x" s={12} /></button>
               </div>)}
-              <label className="drop" style={{ cursor: 'pointer', height: 96, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
+              <label className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addPhotos([...e.dataTransfer.files]); }} style={{ cursor: 'pointer', height: 96, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
                 <Icon n="camera" s={18} /><span style={{ textAlign: 'center', padding: '0 6px' }}>{photoBusy || 'Add or drop'}</span>
                 <input type="file" multiple disabled={!!photoBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
               </label>
