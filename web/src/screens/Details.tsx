@@ -17,8 +17,8 @@ export function Details({ calc, car, nav, store, me }: Tab) {
   const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
   const mans = car.manuals || [];
-  const addManual = async (e: ChangeEvent<HTMLInputElement>) => {
-    const fl = e.target.files?.[0]; e.target.value = ''; if (!fl) return;
+  const addManual = async (fl?: File) => {
+    if (!fl) return;
     setManMsg({ ok: true, t: `Reading ${fl.name}…` });
     try {
       const pages = await readPages(fl, t => setManMsg({ ok: true, t }));
@@ -108,7 +108,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
             <button className="plain icon-btn ghost-del" title="Remove manual" aria-label={`Remove ${manualName(m)}`} onClick={() => nav.ask({ title: 'Remove this manual?', body: `“${manualName(m)}” will be removed. AI help stops using it.`, label: 'Remove manual', fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
           </div>
         ))}
-        <label className="dashed" style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? 'Add another manual' : 'Upload workshop manual (PDF)'}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={addManual} style={{ display: 'none' }} /></label>
+        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManual(e.dataTransfer.files[0]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? 'Add another manual' : 'Upload workshop manual (PDF)'}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; void addManual(fl); }} style={{ display: 'none' }} /></label>
         {manMsg && <span role={manMsg.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: manMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{manMsg.t}</span>}
       </div>
 

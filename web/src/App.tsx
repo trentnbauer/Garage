@@ -26,6 +26,8 @@ export function App() {
   const [toast, setToast] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
   const [dlg, setDlg] = useState<Dlg | null>(null), [photo, setPhoto] = useState('');
+  // A file dropped outside a drop zone would otherwise replace the app or open in a new tab.
+  useEffect(() => { const h = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); }; window.addEventListener('dragover', h); window.addEventListener('drop', h); return () => { window.removeEventListener('dragover', h); window.removeEventListener('drop', h); }; }, []);
   useEffect(() => { const h = () => setNarrow(window.innerWidth < 760); window.addEventListener('resize', h); return () => window.removeEventListener('resize', h); }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
 

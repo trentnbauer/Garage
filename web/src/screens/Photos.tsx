@@ -21,7 +21,7 @@ export function Photos({ calc, car, nav, store }: Tab) {
     finally { setBusy(false); }
   };
   const addBtn = (
-    <label className="btn" style={{ cursor: busy ? 'wait' : 'pointer', alignSelf: 'flex-start' }}><Icon n="camera" s={15} />{busy ? 'Uploading…' : 'Add photos'}
+    <label className="btn" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void add([...e.dataTransfer.files].filter(x => x.type.startsWith('image/'))); }} style={{ cursor: busy ? 'wait' : 'pointer', alignSelf: 'flex-start' }}><Icon n="camera" s={15} />{busy ? 'Uploading…' : 'Add photos'}
       <input type="file" accept="image/*" multiple disabled={busy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; void add(fs); }} style={{ display: 'none' }} /></label>
   );
   const carPhotos = gallery.length > 0 && (
