@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { AREAS, type Calc, DRIVE, driveLimit, fdate, type Lane, PRIO, type Sec, SECS, type Task, TCOL, tint, type User, type Vehicle } from '../lib/model.ts';
-import { type Store, usePersisted } from '../lib/store.ts';
-import { LANES } from './Lanes.tsx';
+import { type Calc, DRIVE, driveLimit, fdate, type Sec, SECS, type User, type Vehicle } from '../lib/model.ts';
+import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Overview } from './Overview.tsx';
 import { fuelRecord, odoForm } from '../ui/Dialogs.tsx';
-import { cardForm, newCardForm, saveCard } from '../lib/actions.ts';
+import { cardForm } from '../lib/actions.ts';
 import { Board } from './Board.tsx';
 import { History } from './History.tsx';
 import { Fuel } from './Fuel.tsx';
@@ -106,7 +105,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
             <button className="btn mono" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title="Update the odometer"><Icon n="gauge" s={15} />{Number(st.odo).toLocaleString()} {calc.u}</button>
             {!narrow && sec !== 'fuel' && <button className="btn-fuel" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} />Fill-up</button>}
-            <button className="btn-p" onClick={() => nav.open({ kind: 'card', vid: car.id, form: newCardForm('backlog') })} title="Add a job to To-do. Pick Done to log one you've already finished."><Icon n="plus" w={2.2} />New task</button>
+            <button className="btn-p" onClick={() => nav.open({ kind: 'newtask', vid: car.id })} title="Add a job to To-do, or log one you've already finished."><Icon n="plus" w={2.2} />New task</button>
             <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
@@ -168,12 +167,11 @@ function CarMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
 function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-  if (nav.ui.sec === 'board') return <NewJob calc={calc} car={car} nav={nav} store={store} me={me} />;
   const last = calc.g.records.filter(r => r.vid === car.id && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
   const pick = (f: () => void) => { setOpen(false); f(); };
   const tile = { flex: 1, minWidth: 0, minHeight: 130, borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, textAlign: 'left' } as const;
   return <>
-    <button className="plain" onClick={() => setOpen(true)} aria-label="Log something" aria-expanded={open} title="Log something" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 60, height: 60, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={26} w={2.4} /></button>
+    <button className="plain" onClick={() => (nav.ui.sec === 'board' ? nav.open({ kind: 'newtask', vid: car.id }) : setOpen(true))} aria-label={nav.ui.sec === 'board' ? 'New task' : 'Log something'} aria-expanded={open} title={nav.ui.sec === 'board' ? 'New task' : 'Log something'} style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 60, height: 60, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={26} w={2.4} /></button>
     {open && <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
       <div role="dialog" aria-modal="true" aria-label={`Log for ${car.nickname || car.model}`} onClick={e => e.stopPropagation()} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '24px 24px 0 0', padding: '10px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
@@ -182,7 +180,7 @@ function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: 
           <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
             <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{last ? `Last ${fdate(last.date).replace(' ' + calc.TODAY.slice(0, 4), '')}${last.title ? ' · ' + last.title : ''}` : 'First fill-up'}</span></span>
           </button>
-          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'card', vid: car.id, form: newCardForm('backlog') }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
+          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
             <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>New task</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Service, repair, upgrade…</span></span>
           </button>
         </div>
@@ -190,44 +188,6 @@ function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: 
           <Icon n="gauge" s={18} /><span style={{ flex: 1 }}>Update odometer</span><span className="mono mut" style={{ fontWeight: 500 }}>{Number(calc.stats(car).odo).toLocaleString()} {calc.u}</span>
         </button>
       </div>
-    </div>}
-  </>;
-}
-
-/** 8g: on To-do the + adds a job. Title, lane, type and priority; the rest is added in the task. */
-function NewJob({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
-  const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
-  const t0 = views[car.id]?.tab;
-  const [f, setF] = useState<{ title: string; lane: Lane; type: string; priority: Task['priority'] } | null>(null);
-  const start = () => { const lane = t0 && t0 !== 'all' ? t0 : 'repairs'; setF({ title: '', lane, type: 'General', priority: 'Medium' }); };
-  useEffect(() => { if (!f) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setF(null); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [f]);
-  const add = (open: boolean) => {
-    if (!f?.title.trim()) return;
-    const form = { ...newCardForm('backlog'), title: f.title.trim(), lane: f.lane, type: f.type, priority: f.priority };
-    const g2 = saveCard(calc.g, car.id, form, me.id, calc.TODAY), i = g2.boards[car.id].backlog.findIndex(c => c.id === form.pid);
-    store.update(() => g2); setF(null);
-    if (open && i > -1) nav.open({ kind: 'card', vid: car.id, form: cardForm(g2.boards[car.id].backlog[i], 'backlog', i) });
-  };
-  const seg = (on: boolean, c?: string) => ({ flex: 1, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14, border: `1px solid ${on ? c || 'var(--acc)' : 'var(--line2)'}`, background: on ? tint(c || '#5b84ff', '22') : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' } as const);
-  return <>
-    <button className="plain" onClick={start} aria-label="New job" title="New job" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 60, height: 60, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={26} w={2.4} /></button>
-    {f && <div onClick={() => setF(null)} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
-      <form role="dialog" aria-modal="true" aria-label="New job" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); add(false); }} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '22px 22px 0 0', padding: '10px 18px calc(18px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
-        <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>New job</div>
-        <input className="field" autoFocus required aria-label="Job title" placeholder="What needs doing?" maxLength={60} value={f.title} onChange={e => setF({ ...f, title: e.target.value })} style={{ height: 48, fontSize: 15 }} />
-        <span className="label">Lane</span>
-        <div style={{ display: 'flex', gap: 8 }}>{LANES.filter(([k]) => !car.lanes?.[k]?.hidden).map(([k, , , c]) => <button key={k} type="button" className="plain" aria-pressed={f.lane === k} onClick={() => setF({ ...f, lane: k })} style={seg(f.lane === k, c)}><span style={{ width: 7, height: 7, borderRadius: '50%', background: c }} />{car.lanes?.[k]?.name?.trim() || (k === 'maintenance' ? 'Maint.' : k === 'mods' ? 'Mods' : 'Repairs')}</button>)}</div>
-        <span className="label">Area</span>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{AREAS.map(t => { const on = f.type === t, c = TCOL[t]; return <button key={t} type="button" className="plain" aria-pressed={on} onClick={() => setF({ ...f, type: t })} style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '22') : 'transparent', color: on ? c : 'var(--mut)' }}>{t}</button>; })}</div>
-        <span className="label">Priority</span>
-        <div style={{ display: 'flex', gap: 8 }}>{(['High', 'Medium', 'Low'] as const).map(p => <button key={p} type="button" className="plain" aria-pressed={f.priority === p} onClick={() => setF({ ...f, priority: p })} style={seg(f.priority === p)}><span style={{ width: 8, height: 8, borderRadius: 2, background: PRIO[p] }} />{p}</button>)}</div>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>Goes into Backlog. Open it to add parts, photos and diagnosis.</span>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="btn" onClick={() => add(true)} style={{ flex: 1, justifyContent: 'center', height: 48, boxSizing: 'border-box' }}>Add and open</button>
-          <button type="submit" className="btn-p" style={{ flex: 1, justifyContent: 'center', height: 48 }}>Add</button>
-        </div>
-      </form>
     </div>}
   </>;
 }
