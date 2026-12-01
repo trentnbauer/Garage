@@ -141,7 +141,8 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const eu = u === 'km' ? 'L/100km' : 'mpg', econTxt = (e: number) => (u === 'km' ? 100 / e : e).toFixed(1);
   const litres = byPpu ? (ppu ? c / ppu : 0) : gal;
   const chk = f.fuelMode ? fillCheck(g, vid, +f.odo || 0, litres, u) : null;
-  const fillAs = f.fillAs || (chk?.verdict === 'partial' || chk?.verdict === 'missed' ? chk.verdict : 'full');
+  // Not a full tank unless ticked; a likely missed fill-up is still flagged.
+  const fillAs = f.fillAs || (chk?.verdict === 'missed' ? 'missed' : 'partial');
   const tankCap = fluidRows(v.specs)[0].capacity || '';
   const lastFill = g.records.filter(r => r.vid === vid && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
   const ago = (d: string) => { const n = days(d, calc.TODAY); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
@@ -245,20 +246,22 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span className="label">This fill</span>
             <div className="mono" style={{ height: 40, borderRadius: 10, border: '1px dashed var(--line2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-              {chk?.econ ? <><span style={{ fontWeight: 600 }}>{econTxt(chk.econ)} {eu}</span><span className="mut">· {calc.dist(chk.dist)}</span></> : <span className="mut">{chk?.dist ? calc.dist(chk.dist) : '—'}</span>}
+              {chk?.econ && fillAs === 'full' ? <><span style={{ fontWeight: 600 }}>{econTxt(chk.econ)} {eu}</span><span className="mut">· {calc.dist(chk.dist)}</span></> : <span className="mut">{chk?.dist ? calc.dist(chk.dist) : '—'}</span>}
             </div>
           </div>
+          <label style={{ gridColumn: '1/-1', display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={fillAs === 'full'} onChange={e => up({ fillAs: e.target.checked ? 'full' : 'partial' })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: 0 }} />
+            <span>Full tank</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>Filled to the top. Economy is worked out between full tanks.</span>
+          </label>
           {chk?.verdict === 'normal' && fillAs === 'full' && <div role="status" style={{ gridColumn: '1/-1', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}>
-            <Icon n="check" s={16} w={2.2} style={{ flex: 'none' }} /><span style={{ flex: 1 }}>In line with this car’s usual {econTxt(chk.median!)} {eu}. Counted as a full tank.</span>
-            <button type="button" className="plain to-fg" onClick={() => up({ fillAs: 'partial' })} style={{ fontSize: 12, color: 'var(--mut)' }}>Not full?</button>
+            <Icon n="check" s={16} w={2.2} style={{ flex: 'none' }} /><span style={{ flex: 1 }}>In line with this car’s usual {econTxt(chk.median!)} {eu}.</span>
           </div>}
-          {chk && (chk.verdict === 'partial' || chk.verdict === 'missed' || fillAs !== 'full') && (() => {
+          {chk && (chk.verdict === 'missed' || (chk.verdict === 'partial' && fillAs === 'full')) && (() => {
             const first = chk.verdict === 'missed' ? 'missed' : 'partial', opts = [first, first === 'missed' ? 'partial' : 'missed', 'full'] as const;
             const lbl = { partial: 'Partial fill', missed: 'Missed a fill-up', full: 'It was a full tank' };
             const share = chk.share || 0, part = Math.abs(share - 0.5) < 0.1 ? 'about half' : `about ${Math.round(share * 100)}% of`;
             const text = chk.verdict === 'missed' ? `${calc.dist(chk.gap)} since the last fill-up is more than one ${tankCap || Math.round(chk.tank!) + ' ' + vol} tank usually gets. Was one not logged?`
-              : chk.verdict === 'partial' ? `Only ${+chk.used.toFixed(1)} ${vol} for ${calc.dist(chk.dist)} is ${part} this car’s usual use. Probably not filled to the top.`
-              : 'Marked by hand. Partial fills roll into the next full tank; a missed fill-up restarts economy from here.';
+              : `Only ${+chk.used.toFixed(1)} ${vol} for ${calc.dist(chk.dist)} is ${part} this car’s usual use. Probably not filled to the top.`;
             return <div style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'rgba(232,176,75,.12)' }}>
               <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', color: 'var(--warn)', fontSize: 13, lineHeight: 1.45 }}><Icon n="alert" s={16} w={2.2} style={{ flex: 'none', marginTop: 1 }} /><span>{text}</span></div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', paddingLeft: 26 }}>
