@@ -337,6 +337,18 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   // Edit in place: changes the entry's own fields only, without the side effects of logging a new one.
   const [ed, setEd] = useState<{ type: RecType; title: string; date: string; odo: string; cost: string; where: string; notes: string } | null>(null);
   if (!r) return null;
+  const linked = g.boards[r.vid]?.done.find(c => c.id === r.cardId || c.autoRec === r.id);
+  const reopen = () => nav.ask({ title: 'Move back to To-do?', body: 'The original task will return to Backlog and this completion record will be removed from History. Task details and attachments are retained.', label: 'Move back to To-do', fn: () => {
+    store.update(g2 => {
+      const board = g2.boards[r.vid];
+      const idx = board?.done.findIndex(c => c.id === linked?.id) ?? -1;
+      if (idx < 0) return g2;
+      const task = board.done[idx];
+      const out = saveCard(g2, r.vid, { ...cardForm(task, 'done', idx), col: 'backlog', logged: false }, me.id, calc.TODAY);
+      return { ...out, records: out.records.filter(x => x.id !== r.id), parts: out.parts.map(p => p.recId === r.id ? { ...p, recId: undefined, cardId: task.id } : p) };
+    });
+    close();
+  } });
   const startEdit = () => setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '' });
   const saveEdit = () => {
     if (!ed || !ed.title.trim() || !ed.date) return;
@@ -365,7 +377,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, p.qty > 1 ? '×' + p.qty : ''].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
   return (
-    <Shell title={r.title} byLine={[fdate(r.date), by ? 'logged by ' + by.name : ''].filter(Boolean).join(' · ')} narrow={narrow} onClose={close} onSave={close} dirty={false} valid cta="Close" footer={<><button type="button" className="btn" onClick={startEdit} style={{ height: 40 }}><Icon n="pencil" s={14} />Edit</button><DelLink onClick={del}>Delete entry</DelLink></>}>
+    <Shell title={r.title} byLine={[fdate(r.date), by ? 'logged by ' + by.name : ''].filter(Boolean).join(' · ')} narrow={narrow} onClose={close} onSave={close} dirty={false} valid cta="Close" footer={<><button type="button" className="btn" onClick={startEdit} style={{ height: 40 }}><Icon n="pencil" s={14} />Edit</button>{linked && <button type="button" className="btn" onClick={reopen}>Move back to To-do</button>}<DelLink onClick={del}>Delete entry</DelLink></>}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <span style={{ fontSize: 12, padding: '3px 10px', borderRadius: 999, background: tint(TCOL[r.type] || '#8d9099', '22'), color: TCOL[r.type] || '#8d9099' }}>{r.type === 'Upgrade' ? 'Update / Modification' : r.type}</span>
         {r.where && <span style={{ fontSize: 12, padding: '3px 10px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{r.where === 'shop' ? 'Workshop' : 'DIY'}</span>}
@@ -645,12 +657,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const addEvent = (text: string) => patchActivity([...f.activity, ev(text, me.id)]);
   const onBoard = f.id ? Object.values(g.boards[vid] || {}).flat().find(x => x.id === f.id) : undefined, sched = !!onBoard?.scheduleId;
   // Done goes through Log service: save the card where it was, then log it (saving the log moves it to Done).
-  const logIt = () => {
+  const logIt = () => nav.ask({ title: 'Do you want to mark this as completed?', body: 'You can review the service record before saving it to History.', label: 'Mark complete', fn: () => {
     const g2 = saveCard(g, vid, { ...f, checklist: cl.length ? cl : f.checklist, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
     store.update(() => g2);
     const v = g2.vehicles.find(x => x.id === vid)!;
     nav.open({ kind: 'record', vid, form: logForm(g2, vid, t, calc.stats(v).odo, calc.TODAY) });
-  };
+  } });
   const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
   const savePm = (e: FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
