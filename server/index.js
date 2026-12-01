@@ -28,7 +28,8 @@ import { crowdsec, proxyList } from './crowdsec.js';
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,7 +53,7 @@ const PORT = +(process.env.PORT || 3000);
 const DATA_DIR = resolve(process.env.DATA_DIR || join(here, '..', 'data'));
 const STATIC_DIR = resolve(process.env.STATIC_DIR || join(here, '..', 'web', 'dist'));
 const MAX_BODY = 5 * 1024 * 1024;
-const MAX_FILE = 100 * 1024 * 1024; // workshop manuals run large
+const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
 const COOKIE = 'garage_session';
@@ -133,11 +134,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     req.on('end', () => { try { ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { fail(Object.assign(new Error('Bad JSON'), { code: 400 })); } });
     req.on('error', fail);
   });
-  const raw = (req, limit) => new Promise((ok, fail) => {
-    let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > limit) { fail(Object.assign(new Error(`Files can be up to ${limit / 1048576} MB.`), { code: 413 })); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => ok(Buffer.concat(chunks)));
-    req.on('error', fail);
+  // Streamed to disk, so a big manual isn't held in memory. Over the limit, the rest is read and dropped rather than
+  // cut off, so the browser gets the 413 and its message.
+  const saveTo = (req, dest, limit) => new Promise((ok, fail) => {
+    let size = 0, over = false; const out = createWriteStream(dest);
+    const drop = e => { out.destroy(); unlink(dest).catch(() => {}); fail(e); };
+    out.on('error', drop); req.on('error', drop);
+    req.on('data', c => { size += c.length; if (size > limit) over = true; if (!over && !out.write(c)) { req.pause(); out.once('drain', () => req.resume()); } });
+    req.on('end', () => out.end(() => (over ? drop(Object.assign(new Error(`Files can be up to ${limit / 1048576} MB. This one is ${Math.ceil(size / 1048576)} MB.`), { code: 413 })) : ok(size))));
   });
   const token = req => (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === COOKIE)?.[1] || '';
   const userOf = req => { const t = token(req), id = t && db.session(t), u = id && db.read('users', []).find(x => x.id === id && !x.removed); return u || null; };
@@ -530,12 +534,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (path === '/api/files' && req.method === 'POST') {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
-      const data = await raw(req, MAX_FILE);
+      const id = randomBytes(12).toString('hex');
+      await mkdir(filesDir, { recursive: true });
+      const size = await saveTo(req, join(filesDir, id), MAX_FILE);
       const name = decodeURIComponent(String(req.headers['x-file-name'] || 'file')).replace(/[\\/\0]/g, '_').slice(0, 200) || 'file';
       const type = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().slice(0, 100);
-      const f = { id: randomBytes(12).toString('hex'), name, type, size: data.length, at: new Date().toISOString(), by: me.id };
-      await mkdir(filesDir, { recursive: true });
-      await writeFile(join(filesDir, f.id), data);
+      const f = { id, name, type, size, at: new Date().toISOString(), by: me.id };
       db.addFile(f);
       return send(res, 200, { id: f.id, name, type, size: f.size, at: f.at, src: '/api/files/' + f.id });
     }
@@ -543,15 +547,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const fm = path.match(/^\/api\/files\/([0-9a-f]{24})$/);
     if (fm && req.method === 'GET') {
       if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
-      const f = db.file(fm[1]), data = f && await readFile(join(filesDir, f.id)).catch(() => null);
-      if (!data) return send(res, 404, { error: 'Not found' });
+      const f = db.file(fm[1]), st = f && await stat(join(filesDir, f.id)).catch(() => null);
+      if (!st) return send(res, 404, { error: 'Not found' });
       const inline = INLINE.test(f.type);
       res.writeHead(200, {
-        'content-type': inline ? f.type : 'application/octet-stream', 'content-length': data.length,
+        'content-type': inline ? f.type : 'application/octet-stream', 'content-length': st.size,
         'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
         'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=31536000, immutable',
       });
-      return res.end(data);
+      return createReadStream(join(filesDir, f.id)).on('error', () => res.destroy()).pipe(res);
     }
 
     if (path === '/api/users' && req.method === 'POST') {

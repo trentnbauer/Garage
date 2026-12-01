@@ -93,7 +93,12 @@ test('sign-in, saving and PIN rules', async t => {
   const gi = await fetch(base + img.src, { headers: { cookie: login.cookie } });
   assert.equal(gi.headers.get('content-type'), 'image/jpeg');
   assert.match(gi.headers.get('content-disposition'), /^inline; filename\*=UTF-8''car%20photo\.jpg/);
-  assert.equal((await up(new Uint8Array(101 * 1024 * 1024), 'image/jpeg', 'big.jpg', login.cookie).catch(() => ({ status: 413 }))).status, 413);
+  const manual = await (await up(new Uint8Array(177 * 1024 * 1024), 'application/pdf', 'manual.pdf', login.cookie)).json(); // a 177 MB manual fits
+  assert.equal(manual.size, 177 * 1024 * 1024);
+  assert.equal(+(await fetch(base + manual.src, { headers: { cookie: login.cookie } })).headers.get('content-length'), 177 * 1024 * 1024);
+  const big = await up(new Uint8Array(501 * 1024 * 1024), 'application/pdf', 'big.pdf', login.cookie); // a reply, not a cut-off connection
+  assert.equal(big.status, 413);
+  assert.match((await big.json()).error, /up to 500 MB\. This one is 501 MB/);
 
   // Admin routes are admins only; the last admin can't be demoted; sign-ins need your own PIN first.
   const alex = await call('POST', '/api/login', { userId: alexId, pin: '5555' });

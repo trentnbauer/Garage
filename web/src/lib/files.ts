@@ -28,8 +28,11 @@ export async function upload(file: File, maxPx = 1800): Promise<FileRef> {
   if (DEMO) return { id: Math.random().toString(36).slice(2), name: file.name, type, size: body.size, src: await dataUrl(body), at };
   const r = await fetch('/api/files', { method: 'POST', headers: { 'content-type': type, 'x-file-name': encodeURIComponent(file.name) }, body, credentials: 'same-origin' }).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
-  if (!r?.ok) throw new Error(j.error || 'Couldn’t upload that file.');
+  // No JSON error means something in front of Garage (a reverse proxy or tunnel) answered, or the connection dropped.
+  if (!r) throw new Error(`Couldn’t upload ${file.name} (${fmtSize(body.size)}): the connection dropped. A proxy or tunnel in front of Garage may limit upload size.`);
+  if (!r.ok) throw new Error(j.error || (r.status === 413 ? `${file.name} (${fmtSize(body.size)}) is too large for a proxy or tunnel in front of Garage. Raise its upload limit, or upload a smaller file.` : `Couldn’t upload ${file.name} (error ${r.status}).`));
   return j as FileRef;
 }
 
-export { fmtSize } from './model.ts';
+import { fmtSize } from './model.ts';
+export { fmtSize };
