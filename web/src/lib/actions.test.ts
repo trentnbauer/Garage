@@ -77,7 +77,7 @@ test('due schedules raise one card each, once', () => {
 });
 
 test('Done on a schedule card logs it, moves the card and rolls the schedule', () => {
-  const g1 = raiseDue(g0, T), c = g1.boards.v1.backlog.find(x => x.scheduleId && !x.checklist)!;
+  const g1 = raiseDue(g0, T), c = g1.boards.v1.backlog.find(x => x.scheduleId && x.type !== 'Inspection')!;
   const r0 = g1.reminders.find(r => r.id === c.scheduleId)!;
   const g = ok(saveRecord(g1, 'v1', logForm(g1, 'v1', c, 128450, T), 'u1', T));
   assert.equal(g.boards.v1.done[0].id, c.id);
@@ -136,4 +136,9 @@ test('cards saved before areas keep their lane and history type', () => {
   assert.deepEqual(['Repair', 'Maintenance', 'Upgrade', 'Bodywork', 'Electrical'].map(t => [laneOf(old(t)), areaOf(t), recTypeFor(old(t))]),
     [['repairs', 'General', 'Repair'], ['repairs', 'General', 'Repair'], ['mods', 'General', 'Upgrade'], ['mods', 'Body & rust', 'Upgrade'], ['mods', 'Electrical', 'Upgrade']]);
   assert.equal(laneOf(old('Brakes')), 'repairs'); // a new area with no lane set
+});
+
+test('a service schedule with steps puts them on its card', () => {
+  const g = raiseDue(g0, T), c = Object.values(g.boards.v1).flat().find(x => x.title === 'Brake fluid')!;
+  assert.deepEqual(c.checklist!.map(x => [x.label, x.result]), [['Check brake pads', null], ['Check rotors', null], ['Flush fluid', null]]);
 });
