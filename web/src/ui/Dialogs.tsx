@@ -9,6 +9,7 @@ import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmt
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
+import { NewTask } from './NewTask.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg } from '../screens/Settings.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -17,6 +18,7 @@ export type OdoForm = { cur: number; add: string; reading: string; fix: boolean 
 export type Dlg =
   | { kind: 'record'; vid: string; form: RecForm; pick?: boolean }
   | { kind: 'card'; vid: string; form: CardForm }
+  | { kind: 'newtask'; vid: string }
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm }
   | { kind: 'vehicle'; form: VehForm }
@@ -1261,6 +1263,7 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
   switch (dlg.kind) {
     case 'record': return <RecordDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'entry': return <EntryDialog d={dlg} set={setDlg} {...common} />;
+    case 'newtask': return <NewTask key={kindKey} vid={dlg.vid} calc={calc} store={store} me={me} nav={nav} narrow={narrow} close={close} />;
     case 'card': return <CardDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'reminder': return <ReminderDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'odo': return <OdoDialog d={dlg} set={setDlg} {...common} />;
