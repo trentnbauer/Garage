@@ -62,22 +62,22 @@ const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26
 
 /** Dialog frame: Esc closes; clicking outside saves if something changed and the form is complete, else closes. */
 // bare: no padding, `head` replaces the title row and the CTA goes last, so the dialog can lay out full-bleed panes.
-function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, valid, cta, footer, children, head, bare, side, after, ctaOff, full, noCta }: {
+function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, valid, cta, footer, children, head, bare, after, ctaOff, full, noCta }: {
   title: string; byLine?: string; width?: number; narrow: boolean; onClose: () => void; onSave: () => void; dirty: boolean; valid: boolean; cta: string; footer?: ReactNode; children: ReactNode; head?: ReactNode; bare?: boolean;
-  side?: boolean; after?: ReactNode; ctaOff?: boolean; full?: boolean; noCta?: boolean; // side: a full-height panel from the right (desktop task). after: buttons after the save button. ctaOff: save is the secondary button.
+  after?: ReactNode; ctaOff?: boolean; full?: boolean; noCta?: boolean; // after: buttons after the save button. ctaOff: save is the secondary button.
 }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   const submit = (e: FormEvent) => { e.preventDefault(); onSave(); };
   return (
-    <div onClick={() => (dirty && valid ? onSave() : onClose())} style={{ position: 'fixed', inset: 0, zIndex: 50, background: side ? 'rgba(0,0,0,.55)' : 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : side ? 'stretch' : 'center', justifyContent: side ? 'flex-end' : 'center', padding: narrow || side ? 0 : 16 }}>
-      <form role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onSubmit={submit} className={side ? 'slide-in' : undefined}
-        style={side ? { width: `min(${width}px,100%)`, height: '100%', overflow: 'auto', background: 'var(--card)', borderLeft: '1px solid var(--line2)', display: 'flex', flexDirection: 'column', boxShadow: '-30px 0 60px rgba(0,0,0,.5)' } : { width: `min(${width}px,100%)`, maxHeight: full ? 'none' : narrow ? '94vh' : '90vh', height: full ? '100%' : undefined, overflow: 'auto', background: 'var(--card)', border: full ? 0 : '1px solid var(--line2)', borderRadius: full ? 0 : narrow ? '22px 22px 0 0' : 22, padding: bare ? 0 : narrow ? '18px 16px calc(18px + env(safe-area-inset-bottom))' : 22, display: 'flex', flexDirection: 'column', gap: bare ? 0 : 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+    <div onClick={() => (dirty && valid ? onSave() : onClose())} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
+      <form role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onSubmit={submit}
+        style={{ width: `min(${width}px,100%)`, maxHeight: full ? 'none' : narrow ? '94vh' : '90vh', height: full ? '100%' : undefined, overflow: 'auto', background: 'var(--card)', border: full ? 0 : '1px solid var(--line2)', borderRadius: full ? 0 : narrow ? '22px 22px 0 0' : 22, padding: bare ? 0 : narrow ? '18px 16px calc(18px + env(safe-area-inset-bottom))' : 22, display: 'flex', flexDirection: 'column', gap: bare ? 0 : 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         {head || <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{title}</span>{byLine && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{byLine}</span>}</div>
           <button type="button" className="plain icon-btn" onClick={onClose} title="Close" aria-label="Close"><Icon n="x" /></button>
         </div>}
         {children}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: bare ? 0 : narrow ? -18 : -22, margin: bare ? 0 : narrow ? '0 -16px -18px' : '0 -22px -22px', padding: narrow ? '14px 16px calc(14px + env(safe-area-inset-bottom))' : '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3, ...(side || full ? { marginTop: 'auto' } : {}) }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: bare ? 0 : narrow ? -18 : -22, margin: bare ? 0 : narrow ? '0 -16px -18px' : '0 -22px -22px', padding: narrow ? '14px 16px calc(14px + env(safe-area-inset-bottom))' : '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3, ...(full ? { marginTop: 'auto' } : {}) }}>
           {!bare && <button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{cta}</button>}
           {footer}
           {bare && !noCta && <button type="submit" className={ctaOff ? 'btn' : 'btn-p'} style={{ height: 44, padding: '0 22px', fontSize: 14, boxSizing: ctaOff ? 'border-box' : undefined }}>{cta}</button>}
@@ -685,7 +685,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   };
   const needN = ps.filter(p => p.status === 'Needed').length;
   const repair = laneOf({ type: f.type, lane: f.lane } as Task) === 'repairs';
-  const side = !narrow, T = calc.TODAY, short = (d: string) => fdate(d).replace(/,? \d{4}$/, '');
+  const T = calc.TODAY, short = (d: string) => fdate(d).replace(/,? \d{4}$/, '');
   const veh = g.vehicles.find(x => x.id === vid)!, odoNow = calc.stats(veh).odo;
   const rem = onBoard?.scheduleId ? g.reminders.find(r => r.id === onBoard.scheduleId) : undefined, ri = rem && !rem.done ? calc.remInfo(rem, odoNow) : undefined;
   const src = onBoard?.sourceInspectionId ? g.records.find(r => r.id === onBoard.sourceInspectionId) : undefined;
@@ -758,7 +758,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {!insp && <Pill label="Priority" value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{f.priority}</Pill>}
         {!insp && !rem && <Pill label="Until this is fixed, the car is good for" value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? 'No driving limits' : `${DRIVE[k].label || k} until fixed`])}
           fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : `${DRIVE[drive].label || drive} until fixed`}</Pill>}
-        <span style={{ marginLeft: side ? undefined : 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {!rem && <label className="hov" style={{ ...pillBox, border: '1px solid var(--line2)', color: 'var(--mut)', fontWeight: 400 }}>
             {f.due ? <>Target <b className="mono" style={{ color: 'var(--fg)' }}>{new Date(f.due + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</b> · {dueIn! < 0 ? `${-dueIn!}d late` : dueIn === 0 ? 'today' : `in ${dueIn} day${dueIn === 1 ? '' : 's'}`}</> : 'Set target date'}
             <input ref={dateRef} type="date" aria-label="Target date" value={f.due} onChange={e => up({ due: e.target.value })} onClick={() => { try { dateRef.current?.showPicker(); } catch { /* older browsers: native input still works */ } }} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
@@ -782,7 +782,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   );
 
   return <>
-    <Shell bare side={side} full={narrow} noCta={full} head={head} title={f.id ? 'Edit task' : 'New task'} width={side ? 760 : 1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
+    <Shell bare full={narrow} noCta={full} head={head} title={f.id ? 'Edit task' : 'New task'} width={1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
       after={steps ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button>
         : insp ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? 'Mark every item pass or fail first' : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />Finish inspection</button>
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button> : undefined}
@@ -819,11 +819,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {cl.some(x => x.result === 'fail') && <span style={{ fontSize: 12, color: 'var(--down)' }}>A failed item adds its own Repair card to Maintenance when you finish. The check is still logged and rescheduled.</span>}
         {steps ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Tick steps off as you go; Save for later keeps them. Done · log it records the job in History{rem ? ' and sets the next due date' : ''}.</span> : <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>}
       </div> :
-      <div style={{ display: 'grid', gridTemplateColumns: narrow || side ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start' }}>
         {narrow && <div role="tablist" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)' }}>
           {([['details', 'Details', 0], ['parts', 'Parts', ps.length], ['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
         </div>}
-        <div style={{ display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', borderBottom: '1px solid var(--line)' }}>
+        <div style={{ display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', [narrow ? 'borderBottom' : 'borderRight']: '1px solid var(--line)' }}>
           {showT('details') && (f.id && !ww0 && (f.note || f.fault) ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}><span className="label" style={{ color: 'var(--fg)' }}>{repair ? 'What’s wrong' : 'Description'}</span>
