@@ -18,14 +18,14 @@ const SUGG: Record<'repairs' | 'mods', [string, string, string][]> = {
 const DRV: [Drive, string, string, string][] = [['N/A', 'Yes', 'Yes', 'No limits'], ['Around the block', 'Around town', 'Town only', 'Short trips / no highway'], ['Moving in garage', 'No', 'Not safe', 'Not road-safe']];
 const START = COLS.filter(c => c[0] !== 'done');
 
-type W = { step: 1 | 2 | 3; lane: Lane | null; done: boolean; title: string; area: string; scheduleId?: string; chip?: string; symptom: string; budget: string; drive: Drive;
+type W = { step: 1 | 2 | 3; lane: Lane | null; done: boolean | null; title: string; area: string; scheduleId?: string; chip?: string; symptom: string; budget: string; drive: Drive;
   priority: Task['priority']; col: Col; assignee: string; due: string; labour: string; doneDate: string; odo: string };
 
 export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
   const g = calc.g, car = g.vehicles.find(v => v.id === vid)!, odoNow = calc.stats(car).odo;
   const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
   const t0 = views[vid]?.tab;
-  const [w, setW] = useState<W>({ step: 1, lane: t0 && t0 !== 'all' ? t0 : null, done: false, title: '', area: 'General', symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', labour: '', doneDate: '', odo: '' });
+  const [w, setW] = useState<W>({ step: 1, lane: t0 && t0 !== 'all' ? t0 : null, done: null, title: '', area: 'General', symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', labour: '', doneDate: '', odo: '' });
   const up = (p: Partial<W>) => setW(x => ({ ...x, ...p }));
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [close]);
 
@@ -33,7 +33,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
   const laneC = w.lane ? LANES.find(l => l[0] === w.lane)![3] : '#8d9099';
   const users = g.users.filter(x => !x.removed);
   const rems = calc.activeRems(car, odoNow);
-  const ok = w.step === 1 ? !!w.lane : w.step === 2 ? !!w.title.trim() : true;
+  const ok = w.step === 1 ? !!w.lane && w.done !== null : w.step === 2 ? !!w.title.trim() : true;
   const next = () => { if (ok) up({ step: (w.step + 1) as 2 | 3 }); };
   const back = () => up({ step: (w.step - 1) as 1 | 2 });
 
@@ -79,26 +79,26 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
   );
 
   const step1 = narrow ? <>
+    {doneSeg}
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {lanes.map(([k, , , c]) => { const on = w.lane === k; return (
-        <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setW(x => ({ ...x, lane: k, chip: undefined, scheduleId: undefined, step: 2 }))} style={{ minHeight: 76, borderRadius: 20, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left', background: on ? c : 'var(--card2)', color: on ? '#0b0b0b' : 'var(--fg)' }}>
-          <Icon n={ICON[k]} s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>{laneName(car, k)}</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75 }}>{EX[k]}</span></span>
+        <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setW(x => ({ ...x, lane: k, chip: undefined, scheduleId: undefined, step: x.done === null ? 1 : 2 }))} style={{ minHeight: 76, borderRadius: 20, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left', background: 'var(--card2)', border: `2px solid ${on ? c : 'transparent'}`, color: 'var(--fg)' }}>
+          <Icon n={ICON[k]} s={26} style={on ? { color: c } : undefined} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>{laneName(car, k)}</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75 }}>{EX[k]}</span></span>
         </button>); })}
     </div>
-    {doneSeg}
   </> : <>
+    {lbl('Is it done yet?')}
+    {doneSeg}
+    {w.done !== null && help(w.done ? 'Skips the board — saves straight to service history and completes any linked reminder.' : 'Goes on the To-do board. You can log it as done later.')}
     <div style={{ fontSize: 16, fontWeight: 600 }}>What kind of job is it?</div>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {lanes.map(([k, , desc, c]) => { const on = w.lane === k, bc = on ? c : 'var(--line2)'; return (
-        <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setW(x => ({ ...x, lane: k, ...(x.lane !== k ? { chip: undefined, scheduleId: undefined } : {}) }))} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 14, border: `2px solid ${bc}`, background: on ? tint(c, '1a') : 'transparent', textAlign: 'left' }}>
+        <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setW(x => ({ ...x, lane: k, ...(x.lane !== k ? { chip: undefined, scheduleId: undefined } : {}) }))} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 14, border: `2px solid ${bc}`, background: 'transparent', textAlign: 'left' }}>
           <span style={{ width: 40, height: 40, borderRadius: '50%', flex: 'none', background: tint(c, '22'), color: c, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n={ICON[k]} s={20} /></span>
           <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>{laneName(car, k)}</span><span style={{ display: 'block', fontSize: 13, color: 'var(--mut)' }}>{desc} · {EX[k]}</span></span>
           <span style={{ width: 22, height: 22, borderRadius: '50%', flex: 'none', border: `2px solid ${bc}`, background: on ? c : 'transparent', color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>{on && <Icon n="check" s={12} w={3} />}</span>
         </button>); })}
     </div>
-    {lbl('Is it done yet?')}
-    {doneSeg}
-    {help(w.done ? 'Skips the board — saves straight to service history and completes any linked reminder.' : 'Goes on the To-do board. You can log it as done later.')}
   </>;
 
   const chips: { key: string; title: string; area: string; c: string; meta?: string; sid?: string }[] = w.lane === 'maintenance'
