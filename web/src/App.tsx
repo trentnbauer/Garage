@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import { accentTheme, Calc, has2fa, type Sec } from './lib/model.ts';
-import { DEMO, useStore, usePersisted } from './lib/store.ts';
+import { DEMO, useStore } from './lib/store.ts';
+import { fromPath, toPath } from './lib/route.ts';
 import { Onboarding, Welcome } from './screens/Onboarding.tsx';
 import { Login } from './screens/Login.tsx';
 import { Home } from './screens/Home.tsx';
@@ -15,10 +16,12 @@ export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; ask:
 
 export function App() {
   const store = useStore();
-  const [ui, setUi] = usePersisted<Ui>('garage-ui', { view: 'home', activeId: 'v1', sec: 'overview' });
+  // The address bar says which screen; history state keeps the rest (dialog flags). The demo leaves its URL alone.
+  const here = (st: unknown): Ui => ({ view: 'home', activeId: '', sec: 'overview', ...(st as { garageUi?: Ui } | null)?.garageUi, ...(DEMO ? {} : fromPath(location.pathname)) });
+  const [ui, setUi] = useState<Ui>(() => here(window.history.state));
   useEffect(() => {
     window.history.replaceState({ ...window.history.state, garageUi: ui }, '');
-    const pop = (e: PopStateEvent) => { if (e.state?.garageUi) setUi(e.state.garageUi as Ui); };
+    const pop = (e: PopStateEvent) => setUi(here(e.state));
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
@@ -39,7 +42,7 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, ''); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), ask: setAsk, open: setDlg, view: setPhoto };
+  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), ask: setAsk, open: setDlg, view: setPhoto };
   const calc = new Calc(g);
   // Two-factor required but not set up: Settings until it is.
   const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
