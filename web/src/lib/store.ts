@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
 import { raiseDue } from './actions.ts';
+import { merge } from './merge.ts';
 
 export const DEMO = !!import.meta.env.VITE_DEMO;
 
@@ -35,36 +36,52 @@ const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.set
 export function useStore(): Store {
   const [s, setS] = useState<Loaded | null>(null);
   const [error, setError] = useState('');
-  const version = useRef(0), timer = useRef<number>(), latest = useRef<Garage | null>(null);
+  // base: the server's copy this tab last saw; mine: this tab's copy. Saves and loads run one at a time, in order.
+  const version = useRef(0), timer = useRef<number>(), base = useRef<Garage | null>(null), mine = useRef<Garage | null>(null), dirty = useRef(false), meRef = useRef<string | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const serial = useCallback(<T,>(f: () => Promise<T>) => { const p = queue.current.then(f, f); queue.current = p.catch(() => {}); return p; }, []);
+  const [chan] = useState(() => (typeof BroadcastChannel === 'undefined' || DEMO ? null : new BroadcastChannel('garage')));
 
-  const load = useCallback(async () => {
+  const fetchState = useCallback(async () => {
     if (DEMO) { setS({ garage: raiseDue(seed()), me: null }); return; }
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { setError('Can’t reach the Garage server.'); return; }
-    // Anything still queued was built on the old copy; the fresh copy replaces it.
-    window.clearTimeout(timer.current); latest.current = null;
-    version.current = r.json.version;
-    setS({ garage: fill(r.json.garage), me: r.json.me });
-  }, []);
+    const fresh = fill(r.json.garage);
+    // Edits this tab hasn't saved yet go on top of the fresh copy instead of being dropped.
+    const garage = dirty.current && base.current && mine.current ? raiseDue(merge(base.current, mine.current, fresh)) : fresh;
+    version.current = r.json.version; base.current = fresh; mine.current = garage; meRef.current = r.json.me;
+    setS({ garage, me: r.json.me });
+    chan?.postMessage({ version: version.current, me: meRef.current });
+    if (dirty.current) { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 400); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- save is hoisted and stable
+  const load = useCallback(() => serial(fetchState), [serial, fetchState]);
   useEffect(() => { load(); }, [load]);
 
-  const save = useCallback(async () => {
-    const g = latest.current; if (!g || DEMO) return;
-    latest.current = null;
-    const r = await call('PUT', '/api/state', { version: version.current, garage: g });
-    if (r.ok) { version.current = r.json.version; setError(''); }
-    else if (r.status === 409) { setError(r.json.error); load(); }
-    else setError(r.json.error || 'Couldn’t save. Your last change may be lost.');
-  }, [load]);
+  async function save() {
+    const g = mine.current; if (!g || !dirty.current || DEMO) return;
+    dirty.current = false;
+    const r = await call('PUT', '/api/state', { version: version.current, garage: g }).catch(() => null);
+    if (r?.ok) { version.current = r.json.version; base.current = g; setError(''); chan?.postMessage({ version: version.current, me: meRef.current }); return; }
+    dirty.current = true; // kept, and tried again with the next change
+    if (r?.status === 409) await fetchState(); // another tab or person saved first: merge onto theirs and save again
+    else setError(r?.json.error || 'Couldn’t save. Your last change may be lost.');
+  }
+
+  // Another tab saved or signed in or out: catch up.
+  useEffect(() => {
+    if (!chan) return;
+    chan.onmessage = (e: MessageEvent<{ version: number; me: string | null }>) => { if (e.data.version !== version.current || e.data.me !== meRef.current) load(); };
+    return () => { chan.onmessage = null; };
+  }, [chan, load]);
 
   const update = useCallback((fn: (g: Garage) => Garage) => {
     setS(cur => {
       if (!cur) return cur;
-      const garage = raiseDue(fn(cur.garage)); latest.current = garage; // a change (odometer, new schedule) can bring a job due
-      window.clearTimeout(timer.current); timer.current = window.setTimeout(save, 400);
+      const garage = raiseDue(fn(cur.garage)); mine.current = garage; dirty.current = true; // a change (odometer, new schedule) can bring a job due
+      window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 400);
       return { ...cur, garage };
     });
-  }, [save]);
+  }, [serial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const login = useCallback(async (userId: string, cred: { pin?: string; newPin?: string; code?: string }) => {
     if (DEMO) { setS(cur => cur && { ...cur, me: userId }); return {}; }
@@ -89,11 +106,11 @@ export function useStore(): Store {
     }
     if (DEMO) return { ok: false, json: { error: 'The demo doesn’t save account or admin changes.' } };
     // Send any queued edit first, so the reload after this call can't drop it.
-    if (latest.current) { window.clearTimeout(timer.current); await save(); }
+    window.clearTimeout(timer.current); await serial(save);
     const r = await call(method, path, body).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
     if (r.ok) await load();
     return { ok: r.ok, json: r.json };
-  }, [load, save]);
+  }, [load, serial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addUser = useCallback(async (name: string, color: string, pin: string) => {
     if (DEMO) {
@@ -122,8 +139,8 @@ export function useStore(): Store {
 
   const logout = useCallback(() => {
     setS(cur => cur && { ...cur, me: null });
-    if (!DEMO) call('POST', '/api/logout').catch(() => {});
-  }, []);
+    if (!DEMO) call('POST', '/api/logout').then(load, () => {}); // the reload tells the other tabs too
+  }, [load]);
 
   return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout };
 }

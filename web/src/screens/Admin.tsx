@@ -22,7 +22,7 @@ const ago = (iso: string) => { const m = Math.round((Date.now() - +new Date(iso)
 
 export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g, a = g.auth, users = g.users.filter(u => !u.removed), admins = users.filter(u => u.role === 'admin');
-  const [tab, setTab] = useState<TabKey>((nav.ui.adminTab as TabKey) || 'access');
+  const tab = (nav.ui.adminTab as TabKey) || 'access', setTab = (k: TabKey) => nav.go({ adminTab: k });
   const [msg, setMsg] = useState(''), [pMsg, setPMsg] = useState('');
   const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
   const [all, setAll] = useState(false);
