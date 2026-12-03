@@ -56,6 +56,14 @@ export function rollReminder(r: Reminder, date: string, odo: number): Reminder {
   return { ...r, lastDone: date, dueDate: r.repeatDays ? nextDue(date, +r.repeatDays) : '', dueOdo: r.repeatDist ? odo + +r.repeatDist : '' };
 }
 
+/** Tick off a reminder with an entry already in history: link them, and count the next due from the entry unless it's older than the last time done. */
+export function linkReminder(g: Garage, recId: string, remId: string, by: string | null): Garage {
+  const rec = g.records.find(x => x.id === recId), rem = g.reminders.find(x => x.id === remId);
+  if (!rec || !rem) return g;
+  const roll = rec.date >= (rem.lastDone || '');
+  return track({ ...g, records: g.records.map(x => (x.id === recId ? { ...x, remId } : x)), reminders: roll ? g.reminders.map(x => (x.id === remId ? rollReminder(x, rec.date, +rec.odo) : x)) : g.reminders }, by, rec.vid, `ticked off reminder "${rem.title}" with "${rec.title}"`);
+}
+
 export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null, TODAY = today()): { g: Garage } | { odoErr: string } {
   const unit = g.settings.units;
   const v = g.vehicles.find(x => x.id === vid);

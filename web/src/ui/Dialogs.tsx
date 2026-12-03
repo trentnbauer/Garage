@@ -3,7 +3,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
 import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -411,6 +411,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const cardParts = card ? g.parts.filter(p => p.cardId === card.id) : [];
   const cks = r.checks || [], pf = r.type === 'Inspection', by = g.users.find(x => x.id === r.by);
   const rem = r.remId ? g.reminders.find(x => x.id === r.remId) : undefined;
+  const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
   const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
   const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, p.qty > 1 ? '×' + p.qty : ''].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
@@ -445,7 +446,12 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
             <div style={{ flex: 1, minWidth: 0 }}><span className="label">Reminder</span><div style={{ fontWeight: 600, fontSize: 15, marginTop: 2 }}>{rem.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{rem.done ? 'Completed' : calc.remInfo(rem, calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo).short}</div></div>
             <button type="button" className="plain" onClick={() => nav.open({ kind: 'reminder', vid: r.vid, form: remEditForm(rem) })} style={{ fontWeight: 600, flex: 'none' }}>Edit reminder</button>
           </div>
-        : <button type="button" className="btn" onClick={() => nav.open({ kind: 'reminder', vid: r.vid, form: { ...newRemForm(), title: r.title, recId: r.id } })} style={{ alignSelf: 'flex-start', height: 36 }}><Icon n="plus" s={14} />Set reminder</button>)}
+        : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn" onClick={() => nav.open({ kind: 'reminder', vid: r.vid, form: { ...newRemForm(), title: r.title, recId: r.id } })} style={{ height: 36 }}><Icon n="plus" s={14} />Set reminder</button>
+            {openRems.length > 0 && <select className="field" aria-label="Tick off a reminder with this entry" value="" style={{ ...sel, height: 36, width: 'auto', fontSize: 13 }} onChange={e => { const x = openRems.find(y => y.id === e.target.value); if (x) nav.ask({ title: `Tick off “${x.title}”?`, body: `This entry (${fdate(r.date)}) counts as the time it was done, and the next due date counts from it.`, label: 'Tick off', fn: () => store.update(g2 => linkReminder(g2, r.id, x.id, me.id)) }); }}>
+              <option value="">Tick off a reminder…</option>{openRems.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
+            </select>}
+          </div>)}
       {card && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, border: '1px solid var(--line)', background: 'var(--card2)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0 }}><span className="label">From To-do</span><div style={{ fontWeight: 600, fontSize: 15, marginTop: 2 }}>{card.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{[areaOf(card.type), card.priority + ' priority', card.doneAt ? 'done ' + fdate(card.doneAt) : ''].filter(Boolean).join(' · ')}</div></div>
