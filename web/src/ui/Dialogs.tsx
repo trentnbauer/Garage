@@ -3,7 +3,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, relinkParts, type CardForm, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
 import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -410,6 +410,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const own = g.parts.filter(p => p.recId === r.id && (!card || p.cardId !== card.id));
   const cardParts = card ? g.parts.filter(p => p.cardId === card.id) : [];
   const cks = r.checks || [], pf = r.type === 'Inspection', by = g.users.find(x => x.id === r.by);
+  const rem = r.remId ? g.reminders.find(x => x.id === r.remId) : undefined;
   const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
   const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, p.qty > 1 ? '×' + p.qty : ''].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
@@ -439,6 +440,12 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       </div>}
       {!!r.actions?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><Head label="Actions taken" count={String(r.actions.length)} />{r.actions.map((a, i) => <div key={i} className="row" style={{ fontSize: 13, padding: '6px 0', overflowWrap: 'anywhere' }}>{a}</div>)}</div>}
       {own.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><Head label="Parts used" count={calc.money(own.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0), true)} />{own.map(line)}</div>}
+      {r.type !== 'Fuel' && (rem
+        ? <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, border: '1px solid var(--line)', background: 'var(--card2)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}><span className="label">Reminder</span><div style={{ fontWeight: 600, fontSize: 15, marginTop: 2 }}>{rem.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{rem.done ? 'Completed' : calc.remInfo(rem, calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo).short}</div></div>
+            <button type="button" className="plain" onClick={() => nav.open({ kind: 'reminder', vid: r.vid, form: remEditForm(rem) })} style={{ fontWeight: 600, flex: 'none' }}>Edit reminder</button>
+          </div>
+        : <button type="button" className="btn" onClick={() => nav.open({ kind: 'reminder', vid: r.vid, form: { ...newRemForm(), title: r.title, recId: r.id } })} style={{ alignSelf: 'flex-start', height: 36 }}><Icon n="plus" s={14} />Set reminder</button>)}
       {card && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, border: '1px solid var(--line)', background: 'var(--card2)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0 }}><span className="label">From To-do</span><div style={{ fontWeight: 600, fontSize: 15, marginTop: 2 }}>{card.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{[areaOf(card.type), card.priority + ' priority', card.doneAt ? 'done ' + fdate(card.doneAt) : ''].filter(Boolean).join(' · ')}</div></div>
@@ -1050,6 +1057,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
       <button type="button" role="switch" aria-checked={f.isCheck} className="plain" onClick={() => up({ isCheck: !f.isCheck })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
         <span><span style={{ display: 'block', fontSize: 14 }}>Pass / fail check</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>Each failed item adds a fix-it task to To-do</span></span><Switch on={f.isCheck} />
       </button>
+      {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: leave the due fields blank to count the repeat from that entry.</span>}
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>Whichever comes first. Leave repeat blank for a one-off. When you mark it done, the next due date and reading are set from the service you log.</span>
     </Shell>
   );
