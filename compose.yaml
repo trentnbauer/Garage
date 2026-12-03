@@ -1,14 +1,42 @@
 services:
   app:
-    image: ghcr.io/trentnbauer/garage:${IMAGE_TAG:-latest}
+    image: ghcr.io/trentnbauer/garage:${GARAGE_VER:-latest}
     restart: unless-stopped
     environment:
       PORT: "3000"
       DATA_DIR: /data
+      CROWDSEC_LAPI_URL: http://crowdsec:8080
+      CROWDSEC_LOG_AUTH: "true"
+      BOUNCER_KEY_garage: ${CROWDSEC_BOUNCER_KEY:-06e36213370b10747f270752587d289e2d89bba7ec1777a12db5d9d45e188b74} #"openssl rand -base64 32" to generate your own key. This key is relatively safe as the Crowdsec container is not exposed outside of the Garage network
     ports:
-      - ${PORT:-3000}:3000
+      - 4000:3000
     volumes:
-      - data:/data
+      - garage-data:/data
+    env_file:
+      -path: ./stack.env  #You can set your settings inside of the app, then export the .env file
+       required: false
+
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.2
+    restart: unless-stopped
+    volumes:
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+    healthcheck:
+      test: ["CMD", "cscli", "lapi", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    environment:
+      DISABLE_LOCAL_API: false
+      CUSTOM_HOSTNAME: "Garage"
+      BOUNCER_KEY_garage: ${CROWDSEC_BOUNCER_KEY:-06e36213370b10747f270752587d289e2d89bba7ec1777a12db5d9d45e188b74} #"openssl rand -base64 32" to generate your own key. This key is relatively safe as the Crowdsec container is not exposed outside of the Garage network
+    env_file:
+      -path: ./stack.env
+       required: false
 
 volumes:
-  data:
+  garage-data:
+  crowdsec-config:
+  crowdsec-data:
