@@ -23,7 +23,7 @@ export type RecForm = {
   type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop';
   gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed';
   fromReminder?: string; linkTask?: string; fromCard?: string; labour?: string; costTouched?: boolean;
-  usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
+  actions?: string[]; usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
   isCheck?: boolean; result?: 'pass' | 'fail'; passTitle?: string; checks?: Check[];
   tpl?: { cost: boolean; odo: boolean; notes: boolean };
 };
@@ -67,6 +67,8 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0;
   const rec: Rec = { id: uid(), by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
   if (+(f.labour || 0)) rec.labour = +f.labour!;
+  const actions = (f.actions || []).map(x => x.trim()).filter(Boolean);
+  if (actions.length) rec.actions = actions;
   if (f.fromCard) rec.cardId = f.fromCard;
   if (f.fromReminder) rec.remId = f.fromReminder;
   if (f.checks?.length) rec.checks = f.checks.map(x => ({ text: x.text, done: x.state ? x.state === 'pass' : !!x.done }));
@@ -267,11 +269,18 @@ export function skipCard(g: Garage, vid: string, id: string, by: string | null, 
   return track(out, by, vid, `skipped "${t.title}" this time`);
 }
 
+/** Edit entry: link exactly `ids` to the entry (as installed), unlink the rest of its parts, and add `nps` as new installed parts. */
+export function relinkParts(g: Garage, r: Rec, ids: string[], nps: NonNullable<RecForm['newParts']>, by: string | null): Part[] {
+  const parts = g.parts.map(p => (ids.includes(p.id) ? { ...p, recId: r.id, status: 'Installed' as const } : p.recId === r.id ? { ...p, recId: undefined } : p));
+  return [...parts, ...nps.map((n): Part => ({ id: uid(), vid: r.vid, cardId: r.cardId || null, recId: r.id, name: n.name, partNo: '', vendor: '', qty: 1, cost: +n.cost || 0, status: 'Installed', url: '', by: by || undefined, at: now() }))];
+}
+
 /** Log service for a card moving to Done: prefilled from the card, and from its schedule if it has one. Saving moves the card. */
 export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = today()): RecForm {
   const r = t.scheduleId ? g.reminders.find(x => x.id === t.scheduleId && !x.done) : undefined;
   const usedParts = g.parts.filter(p => p.cardId === t.id && !p.recId).map(p => p.id);
   const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
   const checks = t.checklist?.length ? t.checklist.map(x => ({ text: x.label, done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
-  return { ...base, title: r ? base.title : t.title, linkTask: t.id, usedParts, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
+  const actions = (t.activity || []).filter(a => a.dtype === 'repair').map(a => a.text.trim()).filter(Boolean);
+  return { ...base, title: r ? base.title : t.title, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
 }

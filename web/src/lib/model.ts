@@ -34,6 +34,7 @@ export interface Rec {
   id: string; vid: string; type: RecType; date: string; odo: number | ''; title: string; cost: number | null; labour?: number;
   notes: string; where?: 'diy' | 'shop'; by?: string | null; files?: FileRef[]; checks?: { text: string; done: boolean }[];
   cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string; remId?: string; // remId: the reminder it completed
+  actions?: string[]; // what was done: the task's Repair diagnosis entries
 }
 
 export interface Reminder {

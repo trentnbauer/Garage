@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, newCardForm, raiseDue, remForm, rollReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder } from './model.ts';
 
@@ -55,6 +55,21 @@ test('linking a service to a task moves the task to Done and installs its parts'
   assert.equal(g.boards.v1.done[0].id, sender.id);
   assert.equal(g.boards.v1.done[0].autoRec, g.records[0].id);
   assert.ok(g.parts.filter(p => p.cardId === sender.id).every(p => p.status === 'Installed'));
+});
+
+test('repair entries become the entry\'s actions; editing relinks its parts', () => {
+  const sender = g0.boards.v1.progress.find(c => c.title === 'Fix fuel gauge sender')!;
+  const repair = { id: 'a1', at: T, kind: 'note' as const, text: ' Replaced sender ', by: 'u1', dtype: 'repair' as const };
+  const t = { ...sender, activity: [...(sender.activity || []), repair, { ...repair, id: 'a2', text: 'Smells of fuel', dtype: 'observation' as const }] };
+  const f = logForm(g0, 'v1', t, 128450, T);
+  assert.deepEqual(f.actions, ['Replaced sender']);
+  const g = ok(saveRecord(g0, 'v1', { ...f, actions: [...f.actions!, '  '] }, 'u1', T)), rec = g.records[0];
+  assert.deepEqual(rec.actions, ['Replaced sender']);
+  const mine = g.parts.filter(p => p.recId === rec.id), spare = g.parts.find(p => p.vid === 'v1' && !p.recId)!;
+  assert.ok(mine.length > 0);
+  const parts = relinkParts(g, rec, [spare.id], [{ id: 'n1', name: 'Clamp', cost: '4' }], 'u1');
+  assert.deepEqual(parts.filter(p => p.recId === rec.id).map(p => p.name).sort(), [spare.name, 'Clamp'].sort());
+  assert.equal(parts.find(p => p.id === spare.id)!.status, 'Installed');
 });
 
 test('an inspection with failed items is logged, rolls, and adds one fix per failed item', () => {
