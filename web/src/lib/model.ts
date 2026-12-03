@@ -1,7 +1,7 @@
 // Garage data model (see DATA_MODEL.md in the design handoff) and the pure logic around it.
 
 export type Units = 'km' | 'mi';
-export type Col = 'backlog' | 'parts' | 'progress' | 'done';
+export type Col = 'backlog' | 'next' | 'parts' | 'progress' | 'done'; // 'parts' is shown as On hold
 export type RecType = 'Service' | 'Repair' | 'Inspection' | 'Upgrade' | 'Fuel' | 'Registration' | 'Insurance' | 'Other';
 export type Drive = 'N/A' | 'Around the block' | 'Moving in garage';
 
@@ -79,7 +79,7 @@ export interface User {
 
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
-  showTotals: boolean; defaultSec: string; showDoneCol: boolean; hideDoneDays: number; compact?: boolean;
+  showTotals: boolean; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
 }
 
 export interface Garage {
@@ -98,8 +98,12 @@ export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 
 export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, soonDist: 500, accent: '', fullWidth: false, showTotals: true, defaultSec: 'overview', showDoneCol: true, hideDoneDays: 7 };
 
 // ---------- constants ----------
-export const COLS: [Col, string, string][] = [['backlog', 'Backlog', '#8d9099'], ['parts', 'Waiting on parts', '#e8b04b'], ['progress', 'In progress', '#5b84ff'], ['done', 'Done', '#3fcf8e']];
-export const COLNAME: Record<Col, string> = { backlog: 'Backlog', parts: 'Waiting on parts', progress: 'In progress', done: 'Done' };
+export const COLS: [Col, string, string][] = [['backlog', 'Backlog', '#8d9099'], ['next', 'Do next', '#b48cff'], ['parts', 'On hold', '#e8b04b'], ['progress', 'In progress', '#5b84ff'], ['done', 'Done', '#3fcf8e']];
+/** The columns of work not yet done. */
+export const OPEN: Col[] = ['backlog', 'next', 'parts', 'progress'];
+/** Boards saved before Do next existed lack that column. */
+export const emptyBoard = (): Board => ({ backlog: [], next: [], parts: [], progress: [], done: [] });
+export const COLNAME: Record<Col, string> = { backlog: 'Backlog', next: 'Do next', parts: 'On hold', progress: 'In progress', done: 'Done' };
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
 export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
   Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Body & rust': '#e8935b', General: '#a3a6ad' };
@@ -225,7 +229,7 @@ export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: 
 
 export function driveLimit(board: Partial<Board>) {
   let best: Task | null = null;
-  (['backlog', 'parts', 'progress'] as Col[]).forEach(k => (board[k] || []).forEach(c => {
+  OPEN.forEach(k => (board[k] || []).forEach(c => {
     const d = c.drive && DRIVE[c.drive];
     if (d && d.rank > 0 && (!best || d.rank > DRIVE[best.drive!].rank)) best = c;
   }));
@@ -252,7 +256,7 @@ export class Calc {
     const fuel = recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo);
     const es = econSeries(fuel);
     const b = this.g.boards[v.id] || ({} as Board);
-    const open = (['backlog', 'parts', 'progress'] as Col[]).reduce((a, k) => a + (b[k] || []).length, 0);
+    const open = OPEN.reduce((a, k) => a + (b[k] || []).length, 0);
     return { recs, total, odo, econ: es.avg, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
   }
 
@@ -274,7 +278,7 @@ export class Calc {
     const v = this.g.vehicles.find(x => x.id === vid);
     if (v?.usage === 'storage') return 'in storage';
     const b = this.g.boards[vid] || ({} as Board);
-    return (['backlog', 'parts', 'progress'] as Col[]).some(k => (b[k] || []).some(c => c.drive === 'Moving in garage')) ? 'it’s limited to moving in the garage' : '';
+    return OPEN.some(k => (b[k] || []).some(c => c.drive === 'Moving in garage')) ? 'it’s limited to moving in the garage' : '';
   }
 
   /** Status of a reminder: whichever of the date or distance limit comes first. */
@@ -318,11 +322,11 @@ export class Calc {
     const items: Item[] = [];
     vs.forEach(v => {
       const odo = this.stats(v).odo;
-      const b = this.g.boards[v.id] || ({} as Board), open = (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => b[k] || []);
+      const b = this.g.boards[v.id] || ({} as Board), open = OPEN.flatMap(k => b[k] || []);
       // A schedule's card stands for it, so the schedule is listed once (as itself) and hidden while its card is snoozed.
       const snoozed = new Set(open.filter(c => c.scheduleId && c.snoozedUntil && c.snoozedUntil > this.TODAY).map(c => c.scheduleId));
       this.g.reminders.filter(r => r.vid === v.id && !r.done && !snoozed.has(r.id)).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, grp: 0, every: i.rank ? 0 : i.every, key: i.sortKey }); });
-      (['backlog', 'parts', 'progress'] as Col[]).forEach(k => (b[k] || []).forEach(c => {
+      OPEN.forEach(k => (b[k] || []).forEach(c => {
         if (c.scheduleId) return;
         const d = c.drive ? DRIVE[c.drive] : null, blk = !!(d && d.rank > 0), dd = c.due ? days(this.TODAY, c.due) : null;
         const rank = blk || (dd != null && dd < 0) ? 0 : dd != null && dd <= soon ? 1 : dd != null ? 2 : null;

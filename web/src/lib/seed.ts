@@ -100,14 +100,14 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   records.forEach(r => { if (r.type !== 'Fuel') r.where = /timing belt|cooling|rear main|registration|insurance|inspection/i.test(r.title) ? 'shop' : 'diy'; });
 
   const boards: Record<string, Board> = {
-    v1: {
+    v1: { next: [],
       backlog: [task('Install roll bar', 'Body & rust', 650, 'High', 'Needed before next track day.', 'mods'), task('Refresh hardtop seals', 'Body & rust', 180, 'Low', '', 'mods'), task('Retrofit LED headlights', 'Electrical', 220, 'Low', '', 'mods')],
       parts: [task('NB brake upgrade', 'Brakes', 420, 'High', 'Waiting on Goodwin order.', 'mods')],
       progress: [task('Fix fuel gauge sender', 'Fuel & intake', 90, 'Medium', 'Reads half when full.'), task('Coolant flush', 'Cooling', 40, 'Medium', '', 'maintenance')],
       done: [{ ...task('Front sway bar', 'Suspension & steering', 289, 'Medium', '', 'mods'), logged: true, doneAt: '2026-11-21' }, { ...task('Bilstein shocks + springs', 'Suspension & steering', 1120, 'High', '', 'mods'), logged: true, doneAt: '2026-08-20' }],
     },
-    v2: { backlog: [task('Rust repair — rear arches', 'Body & rust', 900, 'High'), task('Rebuild front suspension', 'Suspension & steering', 750, 'Medium')], parts: [], progress: [task('Rewire dash cluster', 'Electrical', 60, 'Medium')], done: [{ ...task('Cooling overhaul', 'Cooling', 540, 'High'), logged: true }] },
-    v3: { backlog: [task('Strip & paint engine bay', 'Body & rust', 1200, 'Medium', '', 'mods')], parts: [task('Floor pan replacement', 'Body & rust', 650, 'High')], progress: [], done: [{ ...task('Carb rebuild', 'Fuel & intake', 680, 'High', '', 'mods'), logged: true }] },
+    v2: { next: [], backlog: [task('Rust repair — rear arches', 'Body & rust', 900, 'High'), task('Rebuild front suspension', 'Suspension & steering', 750, 'Medium')], parts: [], progress: [task('Rewire dash cluster', 'Electrical', 60, 'Medium')], done: [{ ...task('Cooling overhaul', 'Cooling', 540, 'High'), logged: true }] },
+    v3: { next: [], backlog: [task('Strip & paint engine bay', 'Body & rust', 1200, 'Medium', '', 'mods')], parts: [task('Floor pan replacement', 'Body & rust', 650, 'High')], progress: [], done: [{ ...task('Carb rebuild', 'Fuel & intake', 680, 'High', '', 'mods'), logged: true }] },
   };
 
   const parts: Part[] = [];
@@ -125,7 +125,7 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
       const made = r ? addDays(r.date, -28) : addDays(TODAY, -(9 + i * 8 + (col === 'backlog' ? 18 : 0)));
       const ps = parts.filter(p => p.cardId === cd.id), act = [E(made, 'Task created in Backlog')];
       ps.forEach((p, j) => act.push(E(addDays(made, 1 + j), `Added part “${p.name}” to the parts list`, 10)));
-      if (col === 'parts') { const o = ps.find(p => p.status === 'Ordered'); act.push(E(addDays(made, 3), `Moved from Backlog to Waiting on parts${o ? ` — ${o.name} ordered` : ''}`, 11)); }
+      if (col === 'parts') { const o = ps.find(p => p.status === 'Ordered'); act.push(E(addDays(made, 3), `Moved from Backlog to On hold${o ? ` — ${o.name} ordered` : ''}`, 11)); }
       if (col === 'progress') act.push(E(addDays(made, 4), 'Moved from Backlog to In progress', 11));
       ps.filter(p => p.status === 'In stock').forEach(p => act.push(E(addDays(made, 6), `Marked “${p.name}” as in stock`, 12)));
       if (RECORD_NOTES[key]) act.push(E(r ? addDays(r.date, -1) : addDays(made, 7), RECORD_NOTES[key], 18, 'note'));

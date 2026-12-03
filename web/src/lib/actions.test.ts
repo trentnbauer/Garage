@@ -106,14 +106,14 @@ test('new tasks: estimate is parts + labour; saving to Done logs it', () => {
   assert.equal(g2.records[0].title, 'Seat covers');
 });
 
-test('ordering a part for a Backlog task moves it to Waiting on parts', () => {
+test('ordering a part for a Backlog task moves it to On hold', () => {
   const roll = g0.parts.find(p => p.name === 'Sport roll bar')!;
   const { g, moved } = setPartStatus(g0, roll.id, 'Ordered', 'u1');
   assert.equal(moved, true);
   assert.equal(g.boards.v1.parts[0].title, 'Install roll bar');
 });
 
-test('the last part arriving moves the task from Waiting on parts back to Backlog', () => {
+test('the last part arriving moves the task from On hold back to Backlog', () => {
   const roll = g0.parts.find(p => p.name === 'Sport roll bar')!;
   let g = setPartStatus(g0, roll.id, 'Ordered', 'u1').g;
   for (const p of g.parts.filter(x => x.cardId === roll.cardId && x.id !== roll.id)) g = setPartStatus(g, p.id, 'In stock', 'u1').g;

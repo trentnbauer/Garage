@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint } from '../lib/model.ts';
+import { AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, OPEN } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -16,7 +16,7 @@ const av = (u: { name: string; color: string }, s: number) => <span style={{ wid
 
 export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boolean }) {
   const g = calc.g, T = calc.TODAY, set = g.settings;
-  const board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
+  const board = g.boards[car.id] || emptyBoard();
   const showOld = false; // phone and desktop show recent Done only
   // Filters are remembered per car on this device. The full row (2a) when it fits, else a Filter button and pills (2b).
   const [filters, setFilters] = usePersisted<Record<string, Filter>>('garage-board-filters', {});
@@ -40,11 +40,11 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const doneAt = (c: typeof board.done[0]) => c.doneAt || recDate(c.autoRec) || '';
   const keep = new Set([...board.done].sort((a, b) => doneAt(b).localeCompare(doneAt(a))).slice(0, 3).map(c => c.id));
   const isOld = (c: typeof board.done[0]) => !keep.has(c.id) && (!doneAt(c) || days(doneAt(c), T) > hideDays);
-  const visIdx: Record<Col, number[]> = { backlog: [], parts: [], progress: [], done: [] };
+  const visIdx: Record<Col, number[]> = { backlog: [], next: [], parts: [], progress: [], done: [] };
   const pBy: Record<string, Part[]> = {};
   g.parts.forEach(p => { if (p.cardId) (pBy[p.cardId] = pBy[p.cardId] || []).push(p); });
   const ready = (c: Task) => { const ps = pBy[c.id] || []; return ps.length > 0 && ps.every(p => p.status === 'In stock' || p.status === 'Installed'); };
-  // Tasks already sitting in Waiting on parts with every part in stock (from before this moved them automatically) go back to the Backlog.
+  // Tasks already sitting in On hold with every part in stock (from before this moved them automatically) go back to the Backlog.
   const stuck = board.parts.filter(ready).map(c => c.id).join();
   useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
   const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
@@ -80,16 +80,18 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
     ...(fl.parts !== 'any' ? [['parts', 'Parts: ' + (fl.parts === 'ready' ? 'Ready' : 'Needed'), () => setF({ parts: 'any' })] as [string, ReactNode, () => void]] : []),
     ...(fl.target ? [['tgt', 'Target date', () => setF({ target: false })] as [string, ReactNode, () => void]] : []),
   ];
-  const colsShown = COLS.filter(([k]) => set.showDoneCol !== false || k !== 'done');
+  // Do next is optional; it stays visible while it holds cards so they can't go missing.
+  const shown = (k: Col) => (k !== 'done' || set.showDoneCol !== false) && (k !== 'next' || !!set.showNextCol || board.next.length > 0);
+  const colsShown = COLS.filter(([k]) => shown(k));
   const setLane = (id: string, lane: Lane) => store.update(g2 => ({ ...g2, boards: { ...g2.boards, [car.id]: Object.fromEntries(Object.entries(g2.boards[car.id]).map(([k, l]) => [k, l.map(t => (t.id === id ? { ...t, lane } : t))])) as typeof board } }));
   const [up, setUp] = usePersisted('garage-upcoming', { hidden: false });
   const ctx: LaneCtx = { calc, car, nav, T, board, vis, pBy, cols: colsShown.map(c => c[0]), lanes, tab, move, setLane };
-  const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(k => k !== 'done' || set.showDoneCol !== false) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)),
+  const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(shown) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)),
     upcomingHidden: up.hidden, setUpcomingHidden: (hidden: boolean) => setUp({ hidden }), goReminders: () => nav.go({ sec: 'reminders' }), editRem: (id: string) => { const r = g.reminders.find(x => x.id === id); if (r) nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) }); } };
 
   return <>
     <div ref={wrap} style={{ display: 'contents' }} />
-    {narrow && <PhoneLaneSwitch x={phone} counts={Object.fromEntries(lanes.map(l => { const t = (['backlog', 'parts', 'progress'] as Col[]).flatMap(c => vis(c).filter(x => laneOf(x) === l).map(x => statusOf(ctx, x, c))); return [l, [t.length, t.some(s => s === 'due' || s === 'overdue')]]; })) as Record<Lane, [number, boolean]>} />}
+    {narrow && <PhoneLaneSwitch x={phone} counts={Object.fromEntries(lanes.map(l => { const t = OPEN.flatMap(c => vis(c).filter(x => laneOf(x) === l).map(x => statusOf(ctx, x, c))); return [l, [t.length, t.some(s => s === 'due' || s === 'overdue')]]; })) as Record<Lane, [number, boolean]>} />}
     {/* One toolbar at every width: search, a Filter button for the rest, and removable pills for what's on. */}
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
       {!narrow && <div role="radiogroup" aria-label="View" style={{ display: 'flex', gap: 2, padding: 3, borderRadius: 12, border: '1px solid var(--line2)' }}>
@@ -110,7 +112,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b>
           <span aria-hidden="true" style={{ width: narrow ? 44 : 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
         {!narrow && <><span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{list ? 'Show done' : 'Done column'}<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span></>}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{list ? 'Show done' : 'Done column'}<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
+        {!list && <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Do next column<Toggle on={!!set.showNextCol} label="Show Do next column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showNextCol: !g2.settings.showNextCol } }))} /></span>}</>}
       </span>}
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />
@@ -142,7 +145,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
     {!narrow && <>
       <div role="tablist" aria-label="Lanes" style={{ display: 'flex', alignItems: 'center', gap: 4, borderBottom: '1px solid var(--line)', marginTop: -4 }}>
         {(['all', ...lanes] as (Lane | 'all')[]).map(k => {
-          const on = tab === k, l = LANES.find(y => y[0] === k), n = (['backlog', 'parts', 'progress'] as Col[]).reduce((a, c) => a + vis(c).filter(t => k === 'all' || laneOf(t) === k).length, 0);
+          const on = tab === k, l = LANES.find(y => y[0] === k), n = OPEN.reduce((a, c) => a + vis(c).filter(t => k === 'all' || laneOf(t) === k).length, 0);
           const due = k === 'maintenance' && (['backlog'] as Col[]).some(c => vis(c).some(t => laneOf(t) === k && ['due', 'overdue'].includes(statusOf(ctx, t, c))));
           return <button key={k} type="button" role="tab" aria-selected={on} className="plain" onClick={() => setVw({ tab: k })} style={{ height: 40, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? `inset 0 -2px 0 ${l ? l[3] : 'var(--fg)'}` : undefined }}>
             {l && <span style={{ width: 7, height: 7, borderRadius: '50%', background: l[3] }} />}{k === 'all' ? 'All' : laneName(car, k)}

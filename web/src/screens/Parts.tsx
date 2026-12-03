@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { cardForm, setPartStatus } from '../lib/actions.ts';
-import { type Col, COLNAME, fdate, type Part, PCOL, PSTAT, tint } from '../lib/model.ts';
+import { type Col, COLNAME, fdate, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
 export const partForm = (p?: Part) => ({ id: p?.id, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '' });
 
 export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
-  const g = calc.g, board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
+  const g = calc.g, board = g.boards[car.id] || emptyBoard();
   const [pf, setPf] = useState<'All' | Part['status']>('All');
   // Older LubeLogger imports added a finished plan's parts twice: on the done task and on its service record. Show the record's copy only.
   const onRec = new Set(g.parts.filter(p => p.vid === car.id && p.recId).map(p => p.name.trim().toLowerCase()));
@@ -23,7 +23,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   const cols = 'minmax(0,1.3fr) minmax(0,1fr) 44px 96px 104px 44px';
 
   return <>
-    <div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5, maxWidth: 780 }}>The shopping list for this car. Link a part to a build task and it shows on the task card. Marking a part <b style={{ color: 'var(--fg)', fontWeight: 500 }}>Ordered</b> moves its task to Waiting on parts, and finishing the task marks in-stock parts as installed.</div>
+    <div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5, maxWidth: 780 }}>The shopping list for this car. Link a part to a build task and it shows on the task card. Marking a part <b style={{ color: 'var(--fg)', fontWeight: 500 }}>Ordered</b> moves its task to On hold, and finishing the task marks in-stock parts as installed.</div>
     <div style={{ display: 'flex', gap: 16, alignItems: 'center', fontSize: 13, color: 'var(--mut)', flexWrap: 'wrap' }}>
       <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
         {(['All', ...PSTAT] as const).map(t => <button key={t} role="tab" aria-selected={pf === t} className="plain" onClick={() => setPf(t)} style={{ flex: 'none', padding: '6px 12px', borderRadius: 9, fontSize: 13, background: pf === t ? 'var(--card2)' : 'transparent', color: pf === t ? 'var(--fg)' : 'var(--mut)' }}>{t} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{t === 'All' ? vParts.length : vParts.filter(p => p.status === t).length}</span></button>)}

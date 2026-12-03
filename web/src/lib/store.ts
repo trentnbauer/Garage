@@ -1,6 +1,6 @@
 // Loads and saves the garage. The demo build keeps everything in memory (nothing is saved).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type Garage, SETTINGS0 } from './model.ts';
+import { emptyBoard, type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
 import { raiseDue } from './actions.ts';
 import { merge } from './merge.ts';
@@ -31,7 +31,7 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 // A new garage arrives with nothing in it, not even people: that shows first-run setup.
-const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.settings || {}) }, vehicles: g.vehicles || [], records: g.records || [], reminders: g.reminders || [], parts: g.parts || [], users: g.users || [], shelf: g.shelf || [], log: g.log || [], notes: g.notes || {}, boards: g.boards || {} });
+const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.settings || {}) }, vehicles: g.vehicles || [], records: g.records || [], reminders: g.reminders || [], parts: g.parts || [], users: g.users || [], shelf: g.shelf || [], log: g.log || [], notes: g.notes || {}, boards: Object.fromEntries(Object.entries(g.boards || {}).map(([k, b]) => [k, { ...emptyBoard(), ...b }])) });
 
 export function useStore(): Store {
   const [s, setS] = useState<Loaded | null>(null);

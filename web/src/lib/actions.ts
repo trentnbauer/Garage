@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle, emptyBoard, OPEN } from './model.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -92,7 +92,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
     boards = { ...boards, [vid]: b }; rec.cardId = linked.c.id;
   }
   if (fails.length) {
-    const b = structuredClone(boards[vid] || { backlog: [], parts: [], progress: [], done: [] });
+    const b = structuredClone(boards[vid] || emptyBoard());
     b.backlog.unshift(...fails.map((title): Task => ({ id: uid(), createdBy: by, createdAt: now(), title: title.slice(0, 60), type: 'Repair', priority: 'High', est: 0, drive: 'N/A', lane: 'maintenance', sourceInspectionId: rec.id,
       note: '', activity: [{ ...ev('✗ ' + title, by, 'note'), dtype: 'inspection' }] })));
     boards = { ...boards, [vid]: b };
@@ -175,25 +175,25 @@ export function deleteCard(g: Garage, vid: string, id: string): Garage {
   return { ...g, boards: { ...g.boards, [vid]: b }, parts: g.parts.map(p => (p.cardId === id ? { ...p, cardId: null } : p)) };
 }
 
-/** Change a part's status. Ordering a part for a Backlog task moves the task to Waiting on parts. */
+/** Change a part's status. Ordering a part for a Backlog task moves the task to On hold. */
 export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: string | null): { g: Garage; moved: boolean; ready: boolean } {
   const p = g.parts.find(x => x.id === id); if (!p) return { g, moved: false, ready: false };
   let out: Garage = { ...g, parts: g.parts.map(x => (x.id === id ? { ...x, status: nx } : x)) }, moved = false, ready = false;
   const b = p.cardId ? out.boards[p.vid] : null, i = b ? b.backlog.findIndex(c => c.id === p.cardId) : -1;
   if (nx === 'Ordered' && b && i > -1) {
     const nb = structuredClone(b), [cd] = nb.backlog.splice(i, 1);
-    cd.activity = [...(cd.activity || []), ev(`Moved from Backlog to Waiting on parts — ${p.name || 'a part'} ordered`, by)];
+    cd.activity = [...(cd.activity || []), ev(`Moved from Backlog to On hold — ${p.name || 'a part'} ordered`, by)];
     nb.parts.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; moved = true;
   }
-  // The last part arriving takes the task out of Waiting on parts, back to the top of the Backlog.
+  // The last part arriving takes the task out of On hold, back to the top of the Backlog.
   const j = b && (nx === 'In stock' || nx === 'Installed') ? b.parts.findIndex(c => c.id === p.cardId) : -1;
   if (j > -1 && out.parts.filter(x => x.cardId === p.cardId).every(x => x.status === 'In stock' || x.status === 'Installed')) {
     const nb = structuredClone(out.boards[p.vid]), [cd] = nb.parts.splice(j, 1);
-    cd.activity = [...(cd.activity || []), ev('Moved from Waiting on parts to Backlog — all parts in stock', by)];
+    cd.activity = [...(cd.activity || []), ev('Moved from On hold to Backlog — all parts in stock', by)];
     nb.backlog.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; ready = true;
   }
   out = cardEvent(out, p.vid, p.cardId, `Marked “${p.name || 'a part'}” as ${nx === 'In stock' ? 'in stock' : nx.toLowerCase()}`, by);
-  return { g: track(out, by, p.vid, `marked "${p.name || 'a part'}" as ${nx.toLowerCase()}` + (moved ? ' → task moved to Waiting on parts' : ready ? ' → task back in Backlog' : '')), moved, ready };
+  return { g: track(out, by, p.vid, `marked "${p.name || 'a part'}" as ${nx.toLowerCase()}` + (moved ? ' → task moved to On hold' : ready ? ' → task back in Backlog' : '')), moved, ready };
 }
 
 // ---------- reminders, odometer, vehicles ----------
@@ -222,11 +222,10 @@ export function addVehicle(g: Garage, f: VehForm, by: string | null): { g: Garag
   const id = 'v' + uid();
   const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12 };
   const vehicles = [...g.vehicles, v];
-  return { id, g: track({ ...g, vehicles, reminders: syncRego(vehicles, g.reminders), boards: { ...g.boards, [id]: { backlog: [], parts: [], progress: [], done: [] } }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
+  return { id, g: track({ ...g, vehicles, reminders: syncRego(vehicles, g.reminders), boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
 }
 
 // ---------- schedules on the board ----------
-const OPEN: Col[] = ['backlog', 'parts', 'progress'];
 
 /** The card a schedule raises. by: null when the app raised it because it came due. */
 export function schedCard(r: Reminder, by: string | null): Task {
@@ -241,8 +240,8 @@ export function raiseDue(g: Garage, TODAY = today()): Garage {
   let boards = g.boards || {}, changed = false;
   for (const v of g.vehicles || []) {
     if (v.sold) continue;
-    const odo = c.stats(v).odo, b0 = boards[v.id] || { backlog: [], parts: [], progress: [], done: [] };
-    const have = new Set(OPEN.flatMap(k => b0[k]).map(x => x.scheduleId).filter(Boolean));
+    const odo = c.stats(v).odo, b0 = boards[v.id] || emptyBoard();
+    const have = new Set(OPEN.flatMap(k => b0[k] || []).map(x => x.scheduleId).filter(Boolean));
     const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && c.remInfo(r, odo).rank < 2).map(r => schedCard(r, null));
     if (!add.length) continue;
     boards = { ...boards, [v.id]: { ...b0, backlog: [...add, ...b0.backlog] } }; changed = true;
