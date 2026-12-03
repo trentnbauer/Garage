@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder } from './model.ts';
 
@@ -168,4 +168,16 @@ test('a reminder set from a history entry links to it and counts its repeat from
   assert.ok(rem.dueDate > rec.date);
   const typed = saveReminder(g0, rec.vid, { ...newRemForm(), title: 'Fixed', dueDate: '2030-01-01', repeatDays: '30', recId: rec.id }, null);
   assert.equal(typed.reminders.find(r => r.title === 'Fixed')!.dueDate, '2030-01-01');
+});
+
+test('ticking off a reminder with an existing entry links it and rolls the reminder, unless the entry is older', () => {
+  const g0 = seed(), rec = g0.records.find(r => r.type !== 'Fuel' && +r.odo > 0)!;
+  const rem: Reminder = { id: 'rx', vid: rec.vid, title: 'Trans flush', dueDate: '2000-01-01', dueOdo: '', repeatDays: 365, repeatDist: '', done: false, repeatFrom: 'done' };
+  const g = linkReminder({ ...g0, reminders: [...g0.reminders, rem] }, rec.id, 'rx', null);
+  assert.equal(g.records.find(r => r.id === rec.id)!.remId, 'rx');
+  const x = g.reminders.find(r => r.id === 'rx')!;
+  assert.equal(x.lastDone, rec.date);
+  assert.ok(x.dueDate > rec.date);
+  const later = linkReminder({ ...g0, reminders: [...g0.reminders, { ...rem, lastDone: '2999-01-01' }] }, rec.id, 'rx', null);
+  assert.equal(later.reminders.find(r => r.id === 'rx')!.dueDate, '2000-01-01');
 });
