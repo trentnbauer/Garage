@@ -12,7 +12,7 @@ test('sign-in, saving and PIN rules', async t => {
   // Cloudflare answers every call; the token call returns the run token.
   const cfFetch = async url => ({ status: 200, json: async () => ({ success: true, result: url.endsWith('/token') ? 'RUNTOK' : url.includes('/zones?') ? [{ id: 'z' }] : url.endsWith('cfd_tunnel?name=Garage&is_deleted=false') ? [{ id: 't' }] : /\/(access\/policies|access\/apps|dns_records\?)/.test(url) && !/POST/.test(url) ? [] : { id: 'p' } }) });
   const csFetch = async () => ({ ok: true, status: 200, json: async () => [] });
-  const app = createApp(db, dir, { tunnel: fakeRun, cfFetch, csFetch });
+  const app = createApp(db, dir, { tunnel: fakeRun, cfFetch, csFetch, ghFetch: async () => ({ ok: false, status: 503 }) });
   await new Promise(r => app.listen(0, r));
   t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
   const base = `http://localhost:${app.address().port}`;

@@ -1,4 +1,5 @@
 import { crowdsec, proxyList } from './crowdsec.js';
+import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
 //   GET  /api/state          the garage (PINs left out) and who this browser is signed in as
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
@@ -19,6 +20,7 @@ import { crowdsec, proxyList } from './crowdsec.js';
 //   PATCH /api/admin/users/:id { role?, removed?, resetPin? }   (admins only)
 //   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
+//   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   POST /api/ai { prompt } → { text }   (anyone signed in, while AI help is on)
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
@@ -69,7 +71,8 @@ export function checkPin(pin, stored) {
 }
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch } = {}) {
+  const releases = createReleases(db, ghFetch);
   const filesDir = join(dataDir, 'files');
   // Lock a profile for a minute after 5 wrong PINs. In memory: a restart clears it.
   const fails = new Map();
@@ -570,6 +573,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (b.pin) db.setPin(u.id, hashPin(b.pin));
       return send(res, 200, { me: u.id, version: version() }, startSession(res, u.id, req));
     }
+
+    if (path === '/api/releases' && req.method === 'GET') { if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' }); return send(res, 200, await releases(process.env.GARAGE_VERSION || 'dev')); }
 
     return send(res, 404, { error: 'Not found' });
   }
