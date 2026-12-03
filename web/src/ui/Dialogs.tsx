@@ -3,7 +3,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, type CardForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, relinkParts, type CardForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
 import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -165,15 +165,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   };
   const odoErr = (f as { odoErr?: string }).odoErr;
 
-  // Parts used
-  const ids = f.usedParts || [], nps = f.newParts || [];
-  const usedRows = [
-    ...ids.map(id => g.parts.find(p => p.id === id)).filter(Boolean).map(p => ({ key: p!.id, name: p!.name || 'Untitled part', meta: [p!.partNo, p!.vendor, p!.qty > 1 ? '×' + p!.qty : '', p!.status !== 'Installed' ? p!.status + ' → Installed' : ''].filter(Boolean).join(' · ') || 'From parts list', c: +(p!.cost || 0) * (p!.qty || 1), remove: () => up({ usedParts: ids.filter(x => x !== p!.id) }) })),
-    ...nps.map(p => ({ key: p.id, name: p.name, meta: 'New part · added to the Parts list as installed', c: +p.cost || 0, remove: () => up({ newParts: nps.filter(x => x.id !== p.id) }) })),
-  ];
-  const usedTotal = usedRows.reduce((a, r) => a + r.c, 0);
-  const avail = g.parts.filter(p => p.vid === vid && !ids.includes(p.id) && !p.recId).sort((x, y) => PSTAT.indexOf(y.status) - PSTAT.indexOf(x.status));
-  const [np, setNp] = useState({ name: '', cost: '' });
+  const ids = f.usedParts || [], nps = f.newParts || [], usedN = ids.length + nps.length, usedTotal = logCost(g, { ...f, labour: '' });
   const showUsed = !f.fuelMode;
 
   const title = f.fuelMode ? 'Add fill-up' : f.isCheck ? f.passTitle || 'Check' : 'Log service';
@@ -306,8 +298,32 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </div>;
       })()}
 
+      {showUsed && <Actions list={f.actions || []} set={actions => up({ actions })} />}
       {showUsed && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <UsedParts g={g} vid={vid} calc={calc} ids={ids} nps={nps} up={up} />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <span className="label">Labour</span>
+            <input aria-label="Labour" className="field" type="number" step="0.01" min="0" placeholder="0" value={f.labour || ''} onChange={e => up({ labour: e.target.value })} style={{ height: 36, width: 120, padding: '0 10px', fontSize: 13, ...mono }} />
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>Workshop or your own time. Added to the cost.</span>
+          </div>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{usedN ? `Saved parts are marked Installed and linked to this entry.${usedTotal && !+f.cost ? ` Parts come to ${cur}${usedTotal.toFixed(2)}.` : ''}` : 'Pick from this car’s parts list, or type a new one.'}</span>
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+// Parts used on a history entry, for the log form and Edit entry. recId: the entry being edited, whose own parts can be picked again.
+function UsedParts({ g, vid, calc, ids, nps, up, recId }: { g: Garage; vid: string; calc: Calc; ids: string[]; nps: NonNullable<RecForm['newParts']>; up: (p: Pick<RecForm, 'usedParts' | 'newParts'>) => void; recId?: string }) {
+  const usedRows = [
+    ...ids.map(id => g.parts.find(p => p.id === id)).filter(Boolean).map(p => ({ key: p!.id, name: p!.name || 'Untitled part', meta: [p!.partNo, p!.vendor, p!.qty > 1 ? '×' + p!.qty : '', p!.status !== 'Installed' ? p!.status + ' → Installed' : ''].filter(Boolean).join(' · ') || 'From parts list', c: +(p!.cost || 0) * (p!.qty || 1), remove: () => up({ usedParts: ids.filter(x => x !== p!.id) }) })),
+    ...nps.map(p => ({ key: p.id, name: p.name, meta: 'New part · added to the Parts list as installed', c: +p.cost || 0, remove: () => up({ newParts: nps.filter(x => x.id !== p.id) }) })),
+  ];
+  const usedTotal = usedRows.reduce((a, r) => a + r.c, 0);
+  const avail = g.parts.filter(p => p.vid === vid && !ids.includes(p.id) && (!p.recId || p.recId === recId)).sort((x, y) => PSTAT.indexOf(y.status) - PSTAT.indexOf(x.status));
+  const [np, setNp] = useState({ name: '', cost: '' });
+  return <>
           <Head label="Parts used" count={usedRows.length ? `${usedRows.length} · ${calc.money(usedTotal, true)}` : ''} />
           {usedRows.map(r => (
             <div key={r.key} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 8px 8px 12px', borderRadius: 10, background: 'var(--card2)' }}>
@@ -324,23 +340,34 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
             <input aria-label="New part price" className="field" type="number" step="0.01" placeholder="Price" value={np.cost} onChange={e => setNp({ ...np, cost: e.target.value })} style={{ height: 36, padding: '0 10px', fontSize: 13, ...mono }} />
             <button type="button" className="plain" onClick={() => { if (!np.name.trim()) return; up({ newParts: [...nps, { id: 'n' + uid(), name: np.name.trim(), cost: np.cost }] }); setNp({ name: '', cost: '' }); }} style={{ height: 36, padding: '0 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: np.name.trim() ? 'var(--acc)' : 'var(--card)', color: np.name.trim() ? 'var(--accfg)' : 'var(--mut)' }}>Add</button>
           </div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span className="label">Labour</span>
-            <input aria-label="Labour" className="field" type="number" step="0.01" min="0" placeholder="0" value={f.labour || ''} onChange={e => up({ labour: e.target.value })} style={{ height: 36, width: 120, padding: '0 10px', fontSize: 13, ...mono }} />
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>Workshop or your own time. Added to the cost.</span>
-          </div>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{usedRows.length ? `Saved parts are marked Installed and linked to this entry.${usedTotal && !+f.cost ? ` Parts come to ${cur}${usedTotal.toFixed(2)}.` : ''}` : 'Pick from this car’s parts list, or type a new one.'}</span>
-        </div>
-      )}
-    </Shell>
-  );
+  </>;
+}
+
+// Actions taken on a history entry: prefilled from the task's Repair entries, editable in the log form and Edit entry.
+function Actions({ list, set }: { list: string[]; set: (l: string[]) => void }) {
+  const [txt, setTxt] = useState('');
+  const add = () => { if (!txt.trim()) return; set([...list, txt.trim()]); setTxt(''); };
+  const h = { height: 36, padding: '0 10px', fontSize: 13 };
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <Head label="Actions taken" count={list.length ? String(list.length) : ''} />
+    {list.map((a, i) => (
+      <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <input className="field" aria-label={`Action ${i + 1}`} value={a} onChange={e => set(list.map((x, j) => (j === i ? e.target.value : x)))} style={{ ...h, flex: 1, minWidth: 0 }} />
+        <button type="button" className="plain ghost-del" onClick={() => set(list.filter((_, j) => j !== i))} title="Remove action" aria-label="Remove action" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
+      </div>
+    ))}
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <input className="field" aria-label="New action" placeholder="What did you do? e.g. Replaced rear caliper" value={txt} onChange={e => setTxt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} style={{ ...h, flex: 1, minWidth: 0 }} />
+      <button type="button" className="plain" onClick={add} style={{ height: 36, padding: '0 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: txt.trim() ? 'var(--acc)' : 'var(--card)', color: txt.trim() ? 'var(--accfg)' : 'var(--mut)' }}>Add</button>
+    </div>
+  </div>;
 }
 
 // ---------- History entry (read only) ----------
 function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'entry' }>>) {
   const g = calc.g, r = g.records.find(x => x.id === d.id);
   // Edit in place: changes the entry's own fields only, without the side effects of logging a new one.
-  const [ed, setEd] = useState<{ type: RecType; title: string; date: string; odo: string; cost: string; where: string; notes: string } | null>(null);
+  const [ed, setEd] = useState<{ type: RecType; title: string; date: string; odo: string; cost: string; where: string; notes: string; actions: string[]; usedParts: string[]; newParts: NonNullable<RecForm['newParts']> } | null>(null);
   if (!r) return null;
   const linked = g.boards[r.vid]?.done.find(c => c.id === r.cardId || c.autoRec === r.id);
   const reopen = () => nav.ask({ title: 'Move back to To-do?', body: 'The original task will return to Backlog and this completion record will be removed from History. Task details and attachments are retained.', label: 'Move back to To-do', fn: () => {
@@ -354,11 +381,12 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     });
     close();
   } });
-  const startEdit = () => setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '' });
+  const startEdit = () => setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '', actions: r.actions || [], usedParts: g.parts.filter(p => p.recId === r.id).map(p => p.id), newParts: [] });
   const saveEdit = () => {
     if (!ed || !ed.title.trim() || !ed.date) return;
     const patch = { type: ed.type, title: ed.title.trim(), date: ed.date, odo: +ed.odo || 0, cost: ed.cost === '' ? 0 : +ed.cost, where: (ed.where || undefined) as Rec['where'], notes: ed.notes };
-    store.update(g2 => track({ ...g2, records: g2.records.map(x => (x.id === r.id ? { ...x, ...patch } : x)) }, me.id, r.vid, `edited "${patch.title}" in service history`));
+    const actions = ed.actions.map(x => x.trim()).filter(Boolean);
+    store.update(g2 => track({ ...g2, parts: relinkParts(g2, r, ed.usedParts, ed.newParts, me.id), records: g2.records.map(x => (x.id === r.id ? { ...x, ...patch, actions: actions.length ? actions : undefined } : x)) }, me.id, r.vid, `edited "${patch.title}" in service history`));
     setEd(null);
   };
   if (ed) return (
@@ -372,6 +400,10 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
         <L label="Done by"><select className="field" style={sel} value={ed.where} onChange={e => setEd({ ...ed, where: e.target.value })}><option value="">Not set</option><option value="diy">DIY</option><option value="shop">Workshop</option></select></L>
       </Grid>
       <L label="Notes"><GrowArea className="field" value={ed.notes} onChange={e => setEd({ ...ed, notes: e.target.value })} style={{ height: 'auto', minHeight: 72, padding: '10px 12px', lineHeight: 1.5 }} /></L>
+      {r.type !== 'Fuel' && <>
+        <Actions list={ed.actions} set={actions => setEd({ ...ed, actions })} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><UsedParts g={g} vid={r.vid} calc={calc} ids={ed.usedParts} nps={ed.newParts} up={p => setEd({ ...ed, ...p })} recId={r.id} /></div>
+      </>}
     </Shell>
   );
   const card = Object.values(g.boards[r.vid] || {}).flat().find(c => c.autoRec === r.id || (r.cardId && c.id === r.cardId));
@@ -405,6 +437,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
         <Head label="Checklist" count={`${cks.filter(c => c.done).length} of ${cks.length} ${pf ? 'passed' : 'done'}`} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: '4px 16px' }}>{cks.map((c, i) => <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, padding: '3px 0' }}><span className="mono" style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', minWidth: 34, color: c.done ? 'var(--up)' : 'var(--down)' }}>{c.done ? (pf ? 'Pass' : 'Done') : pf ? 'Fail' : 'Skip'}</span><span>{c.text}</span></div>)}</div>
       </div>}
+      {!!r.actions?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><Head label="Actions taken" count={String(r.actions.length)} />{r.actions.map((a, i) => <div key={i} className="row" style={{ fontSize: 13, padding: '6px 0', overflowWrap: 'anywhere' }}>{a}</div>)}</div>}
       {own.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><Head label="Parts used" count={calc.money(own.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0), true)} />{own.map(line)}</div>}
       {card && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, border: '1px solid var(--line)', background: 'var(--card2)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>

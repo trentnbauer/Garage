@@ -15,7 +15,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
   const thisY = +calc.TODAY.slice(0, 4), oldest = Math.min(thisY, ...recs.map(r => +r.date.slice(0, 4) || thisY));
   const yRecs = recs.filter(r => !year || +r.date.slice(0, 4) > thisY - +year);
   const ql = q.trim().toLowerCase();
-  const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && (!ql || (r.title + ' ' + r.notes).toLowerCase().includes(ql))).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
+  const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && (!ql || [r.title, r.notes, ...(r.actions || [])].join(' ').toLowerCase().includes(ql))).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
   const spans = [1, 2, 5, 10, 20].filter(n => n <= thisY - oldest);
   const types = RTYPES.map(t => [t, yRecs.filter(r => r.type === t).length] as const).filter(([t, n]) => n || t === filter).sort((a, b) => b[1] - a[1]);
   const multi = g.users.filter(x => !x.removed).length > 1;
