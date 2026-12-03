@@ -43,7 +43,10 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
         {spans.map(n => <option key={n} value={n}>{n === 1 ? `This year (${thisY})` : `Last ${n} years`} · {recs.filter(r => +r.date.slice(0, 4) > thisY - n).length}</option>)}
       </select>}
       <button className="btn" onClick={exportCsv} title="Download service history as CSV" style={{ height: 40 }}>Export CSV</button>
-      <input placeholder="Search history" aria-label="Search history" value={q} onChange={e => setQ(e.target.value)} style={{ height: 40, width: narrow ? '100%' : 240, order: narrow ? 1 : undefined, borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 14px', fontSize: 14 }} />
+      <span style={{ position: 'relative', width: narrow ? '100%' : 240, order: narrow ? 1 : undefined }}>
+        <input placeholder="Search history" aria-label="Search history" value={q} onChange={e => setQ(e.target.value)} style={{ boxSizing: 'border-box', height: 40, width: '100%', borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 34px 0 14px', fontSize: 14 }} />
+        {q && <button type="button" className="plain to-fg" aria-label="Clear search" title="Clear search" onClick={() => setQ('')} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'flex', padding: 2, color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
+      </span>
       {g.settings.showTotals !== false && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(rows.reduce((a, r) => a + +(r.cost || 0), 0), true)}</b></span>}
     </div>
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
