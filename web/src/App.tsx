@@ -10,6 +10,7 @@ import { Settings } from './screens/Settings.tsx';
 import { Admin } from './screens/Admin.tsx';
 import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
+import { Releases } from './ui/Releases.tsx';
 
 export type Ui = { view: 'home' | 'car' | 'settings' | 'admin'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string };
 export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
@@ -58,6 +59,7 @@ export function App() {
         : ui.view === 'car' && car ? <Car store={store} me={meU} calc={calc} car={car} nav={nav} narrow={narrow} />
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
+      {meU && !DEMO && !ui.welcome && <Releases admin={meU.role === 'admin'} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {photo && <Lightbox src={photo} onClose={() => setPhoto('')} />}
       {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: '0 16px 40px rgba(0,0,0,.5)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}
