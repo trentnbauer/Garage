@@ -70,6 +70,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const search = (w: number | string, h: number, ph: string, r: number) => (
     <label style={{ height: h, width: w, flex: 'none', borderRadius: r, border: '1px solid var(--line2)', background: 'var(--card2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}>
       <Icon n="search" s={14} style={{ flex: 'none' }} /><input aria-label={ph} placeholder={ph} value={fl.q} onChange={e => setF({ q: e.target.value })} style={{ all: 'unset', flex: 1, minWidth: 0, color: 'var(--fg)' }} />
+      {fl.q && <button type="button" className="plain to-fg" aria-label="Clear search" title="Clear search" onClick={e => { e.preventDefault(); setF({ q: '' }); }} style={{ flex: 'none', display: 'flex', padding: 2, color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
     </label>
   );
   const pills: [string, ReactNode, () => void, string?][] = [
