@@ -1,6 +1,6 @@
 // LubeLogger → Garage: turns LubeLogger's collections into Garage objects for the review screen and the import.
 // Follows the design's LUBELOGGER_IMPORT.md field by field. The server reads the source; this does the mapping.
-import { addMonths, type Col, type FileRef, type Garage, type OdoReading, type Part, type Rec, type Reminder, type ShelfItem, type Task, syncRego, today, uid, type Units, type Vehicle } from './model.ts';
+import { addMonths, type Col, type FileRef, type Garage, type OdoReading, type Part, type Rec, type Reminder, type ShelfItem, type Task, syncRego, today, uid, type Units, type Vehicle, emptyBoard } from './model.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Dump = Record<string, any>;
@@ -152,8 +152,8 @@ export function applyPlan(g: Garage, p: Plan, stored: Record<string, { id: strin
     return x;
   });
   const vehicles = [...old, ...nv], boards = { ...g.boards }, notes = { ...g.notes };
-  nv.forEach(v => { boards[v.id] = { backlog: [], parts: [], progress: [], done: [] }; notes[v.id] = ''; });
-  p.cards.forEach(({ vid, col, card }) => { const b = { ...(boards[vid] || { backlog: [], parts: [], progress: [], done: [] }) }; b[col] = [...(b[col] || []), fill(card)]; boards[vid] = b; });
+  nv.forEach(v => { boards[v.id] = emptyBoard(); notes[v.id] = ''; });
+  p.cards.forEach(({ vid, col, card }) => { const b = { ...(boards[vid] || emptyBoard()) }; b[col] = [...(b[col] || []), fill(card)]; boards[vid] = b; });
   Object.entries(p.notes).forEach(([vid, t]) => { notes[vid] = [notes[vid], t].filter(x => (x || '').trim()).join('\n\n'); });
   const n = planTotal(p);
   return {

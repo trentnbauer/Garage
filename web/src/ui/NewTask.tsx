@@ -2,7 +2,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
-import { AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type Garage, type Lane, PRIO, type Task, TCOL, tint, type User } from '../lib/model.ts';
+import { AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type Garage, type Lane, PRIO, type Task, TCOL, tint, type User, OPEN } from '../lib/model.ts';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -41,7 +41,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
     if (!w.lane || !w.title.trim()) return;
     const T = calc.TODAY, b = g.boards[vid];
     // A due schedule may already have its card on the board (raised when it came due): use that one instead of adding a second.
-    const hit = w.scheduleId ? (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === w.scheduleId) : undefined;
+    const hit = w.scheduleId ? OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === w.scheduleId) : undefined;
     const note = w.lane === 'mods' ? [w.symptom.trim(), w.budget.trim() ? 'Budget ' + calc.money(+w.budget.replace(/[^\d.]/g, '') || 0) : ''].filter(Boolean).join(' · ') : w.symptom.trim();
     const fields = { title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: w.done ? '' : w.labour };
     const base = hit ? { ...cardForm(hit.c, hit.k, hit.i), ...fields, note: note || cardForm(hit.c, hit.k, hit.i).note } : { ...newCardForm('backlog'), ...fields, note };

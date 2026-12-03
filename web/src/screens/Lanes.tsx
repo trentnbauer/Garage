@@ -1,6 +1,6 @@
 // To-do on desktop: the three lanes as a board (7a) or as tables (7b). Phone uses Board.tsx's own layout.
 import { type DragEvent, Fragment, type ReactNode, useState } from 'react';
-import { addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle } from '../lib/model.ts';
+import { addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN } from '../lib/model.ts';
 import { cardForm, newCardForm } from '../lib/actions.ts';
 import type { Nav } from '../App.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -12,9 +12,9 @@ export const LANES: [Lane, string, string, string][] = [
 ];
 export const laneName = (v: Vehicle, l: Lane) => v.lanes?.[l]?.name?.trim() || LANES.find(x => x[0] === l)![1];
 
-export type Status = 'overdue' | 'due' | 'progress' | 'parts' | 'backlog' | 'done';
-export const STATUS: Record<Status, [string, string]> = { overdue: ['Overdue', '#f2685f'], due: ['Due', '#f2685f'], progress: ['In progress', '#5b84ff'], parts: ['Waiting on parts', '#e8b04b'], backlog: ['Backlog', '#8d9099'], done: ['Done', '#3fcf8e'] };
-const ORDER: Status[] = ['overdue', 'due', 'progress', 'parts', 'backlog', 'done'];
+export type Status = 'overdue' | 'due' | 'progress' | 'next' | 'parts' | 'backlog' | 'done';
+export const STATUS: Record<Status, [string, string]> = { overdue: ['Overdue', '#f2685f'], due: ['Due', '#f2685f'], progress: ['In progress', '#5b84ff'], next: ['Do next', '#b48cff'], parts: ['On hold', '#e8b04b'], backlog: ['Backlog', '#8d9099'], done: ['Done', '#3fcf8e'] };
+const ORDER: Status[] = ['overdue', 'due', 'progress', 'next', 'parts', 'backlog', 'done'];
 
 /** What the lane views need from the board. */
 export type LaneCtx = {
@@ -94,9 +94,9 @@ export function LaneBoard(x: LaneCtx) {
     </div>
     {shownLanes.map(ln => {
       const [, , desc, color] = LANES.find(y => y[0] === ln)!;
-      const open = (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => laneTasks(x, ln, k).map(c => statusOf(x, c, k)));
+      const open = OPEN.flatMap(k => laneTasks(x, ln, k).map(c => statusOf(x, c, k)));
       const due = open.filter(s => s === 'due' || s === 'overdue').length;
-      const openL = (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => laneTasks(x, ln, k));
+      const openL = OPEN.flatMap(k => laneTasks(x, ln, k));
       const cap = x.tab === 'all' && ln !== 'maintenance' ? 6 : Infinity;
       return (
         <section key={ln} aria-label={laneName(x.car, ln)} style={{ display: 'grid', gridTemplateColumns: grid, gap: 12, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 12 }}>
@@ -217,7 +217,7 @@ export function LaneList(x: LaneCtx) {
 }
 
 // ---------- Phone (8a–8c) ----------
-const GROUPS: [string, Status[], string][] = [['Due now', ['overdue', 'due'], '#f2685f'], ['In progress', ['progress'], '#5b84ff'], ['Waiting on parts', ['parts'], '#e8b04b'], ['Backlog', ['backlog'], '#8d9099'], ['Done', ['done'], '#3fcf8e']];
+const GROUPS: [string, Status[], string][] = [['Due now', ['overdue', 'due'], '#f2685f'], ['In progress', ['progress'], '#5b84ff'], ['Do next', ['next'], '#b48cff'], ['On hold', ['parts'], '#e8b04b'], ['Backlog', ['backlog'], '#8d9099'], ['Done', ['done'], '#3fcf8e']];
 export type PhoneCtx = LaneCtx & { setTab: (l: Lane) => void; snooze: (id: string) => void; skip: (id: string) => void; upcomingHidden: boolean; setUpcomingHidden: (v: boolean) => void; goReminders: () => void; editRem: (id: string) => void };
 
 export function PhoneLaneSwitch({ x, counts }: { x: PhoneCtx; counts: Record<Lane, [number, boolean]> }) {
@@ -241,7 +241,7 @@ export function PhoneLanes(x: PhoneCtx) {
   const rows = x.cols.flatMap(k => laneTasks(x, ln, k).map(c => ({ c, col: k, st: statusOf(x, c, k) })));
   const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
   // Not yet due: schedules for this car with no open card.
-  const carded = new Set((['backlog', 'parts', 'progress'] as Col[]).flatMap(k => x.board[k]).map(c => c.scheduleId));
+  const carded = new Set(OPEN.flatMap(k => x.board[k]).map(c => c.scheduleId));
   const odo = x.calc.stats(x.car).odo;
   const upcoming = ln !== 'maintenance' ? [] : x.calc.activeRems(x.car, odo).filter(({ r, i }) => !carded.has(r.id) && i.rank === 2).sort((a, b) => a.i.sortKey - b.i.sortKey);
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -332,7 +332,8 @@ function StatusSheet({ x, c, col, onClose }: { x: PhoneCtx; c: Task; col: Col; o
         <div style={{ padding: '0 18px 12px', borderBottom: '1px solid var(--line)' }}><div style={{ fontSize: 17, fontWeight: 600 }}>{c.title}</div>{every && <div className="mut" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}><Icon n="repeat" s={12} />{every[0].toUpperCase() + every.slice(1)}</div>}</div>
         <div className="label" style={{ padding: '12px 18px 4px' }}>Move to</div>
         {row('#5b84ff', null, 'In progress', 'Start it', () => x.move(c.id, 'progress', 0), col === 'progress')}
-        {row('#e8b04b', null, 'Waiting on parts', '', () => x.move(c.id, 'parts', 0), col === 'parts')}
+        {row('#b48cff', null, 'Do next', '', () => x.move(c.id, 'next', 0), col === 'next')}
+        {row('#e8b04b', null, 'On hold', '', () => x.move(c.id, 'parts', 0), col === 'parts')}
         {row('#3fcf8e', null, 'Done', 'Opens Log service, prefilled', () => x.move(c.id, 'done', 0), col === 'done')}
         {row('#8d9099', null, 'Backlog', sched ? 'Keeps it due' : '', () => x.move(c.id, 'backlog', 0), col === 'backlog')}
         {sched && <div style={{ borderTop: '1px solid var(--line)', marginTop: 6, paddingTop: 6 }}>

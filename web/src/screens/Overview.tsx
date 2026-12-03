@@ -3,14 +3,14 @@ import type { Nav } from '../App.tsx';
 import { cardForm, remEditForm } from '../lib/actions.ts';
 import { odoForm } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { type Calc, COLS, ownedFor, days, econSeries, fdate, RTYPES, TCOL, type Vehicle } from '../lib/model.ts';
+import { type Calc, COLS, ownedFor, days, econSeries, fdate, RTYPES, TCOL, type Vehicle, emptyBoard } from '../lib/model.ts';
 
 const sDate = (d: string) => fdate(d).replace(/,? \d{4}$/, '');
 
 export function Overview({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }) {
   const g = calc.g, T = calc.TODAY, u = calc.u, cur = calc.cur, showTotals = g.settings.showTotals !== false;
   const st = calc.stats(car), rems = calc.activeRems(car, st.odo);
-  const board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
+  const board = g.boards[car.id] || emptyBoard();
 
   // Stat tiles
   const last = st.recs.filter(r => r.type === 'Service').sort((a, b) => b.date.localeCompare(a.date))[0];

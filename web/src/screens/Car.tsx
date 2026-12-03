@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, fdate, type Sec, SECS, type User, type Vehicle } from '../lib/model.ts';
+import { type Calc, DRIVE, driveLimit, fdate, type Sec, SECS, type User, type Vehicle, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
@@ -36,9 +36,9 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
   const [carMenu, setCarMenu] = useState(false);
   const st = calc.stats(car);
   const tab: Tab = { calc, car, nav, store, me, narrow };
-  const board = g.boards[car.id] || { backlog: [], parts: [], progress: [], done: [] };
+  const board = g.boards[car.id] || emptyBoard();
   const lim = driveLimit(board);
-  const limN = (['backlog', 'parts', 'progress'] as const).reduce((a, k) => a + board[k].filter(c => c.drive && DRIVE[c.drive].rank > 0).length, 0);
+  const limN = OPEN.reduce((a, k) => a + board[k].filter(c => c.drive && DRIVE[c.drive].rank > 0).length, 0);
   const full = g.settings.fullWidth || narrow;
   // Each section opens at the top rather than where the last one was scrolled to.
   const pane = useRef<HTMLDivElement>(null);
@@ -126,7 +126,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
                 <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}>{DRIVE[lim.drive!].label || lim.drive} only</div>
                 <div style={{ fontSize: 13, opacity: 0.8 }}>Until “{lim.title}” is fixed{limN > 1 ? ` · ${limN - 1} more task${limN > 2 ? 's' : ''} also limit driving` : ''}</div>
               </div>
-              <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = (['backlog', 'parts', 'progress'] as const).find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'rgba(0,0,0,.82)', color: '#fff', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>View task<Icon n="arrow" s={14} /></button>
+              <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = OPEN.find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'rgba(0,0,0,.82)', color: '#fff', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>View task<Icon n="arrow" s={14} /></button>
             </div>
           )}
 

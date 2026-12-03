@@ -5,7 +5,7 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, type CardForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User } from '../lib/model.ts';
+import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -35,8 +35,8 @@ export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {})
 };
 /** Open a schedule's card on To-do. A schedule that isn't due yet has no card; with add, one is put in Backlog now. */
 export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?: (fn: (g: Garage) => Garage) => void) {
-  const b = g.boards[vid] || { backlog: [], parts: [], progress: [], done: [] };
-  let hit = (['backlog', 'parts', 'progress'] as Col[]).flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === r.id);
+  const b = g.boards[vid] || emptyBoard();
+  let hit = OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === r.id);
   if (!hit) { if (!add) return; const c = schedCard(r, null); add(g2 => ({ ...g2, boards: { ...g2.boards, [vid]: { ...(g2.boards[vid] || b), backlog: [c, ...(g2.boards[vid] || b).backlog] } } })); hit = { c, k: 'backlog', i: 0 }; }
   nav.go({ view: 'car', activeId: vid, sec: 'board' });
   nav.open({ kind: 'card', vid, form: cardForm(hit.c, hit.k, hit.i) });
@@ -273,7 +273,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         {showLinks && <>
           <L label="Done by"><select className="field" style={sel} value={f.where || 'diy'} onChange={e => up({ where: e.target.value as 'diy' | 'shop' })}><option value="diy">Me / DIY</option><option value="shop">A workshop</option></select></L>
           <L label="Completes reminder"><select className="field" style={sel} value={f.fromReminder || ''} onChange={e => { setMatch({ auto: false, touched: true }); up({ fromReminder: e.target.value }); }}><option value="">None</option>{active.map(x => <option key={x.r.id} value={x.r.id}>{x.r.title} · {x.i.short}</option>)}</select></L>
-          <L label="Link to task"><select className="field" style={sel} value={f.linkTask || ''} onChange={e => up({ linkTask: e.target.value })}><option value="">None</option>{(['progress', 'parts', 'backlog'] as const).flatMap(k => (g.boards[vid]?.[k] || []).map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
+          <L label="Link to task"><select className="field" style={sel} value={f.linkTask || ''} onChange={e => up({ linkTask: e.target.value })}><option value="">None</option>{(['progress', 'next', 'parts', 'backlog'] as const).flatMap(k => (g.boards[vid]?.[k] || []).map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
         </>}
         {tpl.notes !== false && <L label="Notes" full><input className="field" placeholder={f.fuelMode ? 'Station, or anything unusual' : 'Anything worth remembering'} value={f.notes} onChange={e => up({ notes: e.target.value })} /></L>}
       </Grid>
@@ -725,7 +725,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // Phone: the task is full screen with Details / Parts / Diagnosis tabs and its two likely next moves at the bottom.
   const [mtab, setMtab] = useState<'details' | 'parts' | 'diag'>('details'), showT = (k: typeof mtab) => !narrow || insp || k === mtab;
   const full = narrow && !!f.id && f.origCol !== 'done' && !insp;
-  const nextCol: Col | null = f.origCol === 'backlog' ? 'progress' : f.origCol === 'progress' ? 'parts' : f.origCol === 'parts' ? 'progress' : null;
+  const nextCol: Col | null = f.origCol === 'backlog' || f.origCol === 'next' ? 'progress' : f.origCol === 'progress' ? 'parts' : f.origCol === 'parts' ? 'progress' : null;
   const moveTo = (col: Col) => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col }, me.id, T)); done(); };
   const closeX = () => (dirty && f.title.trim() ? save() : close());
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
@@ -1125,7 +1125,7 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P
 // ---------- Part ----------
 function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'part' }>>) {
   const f = d.form, up = (p: Partial<PartForm>) => set({ ...d, form: { ...f, ...p } });
-  const board = calc.g.boards[d.vid] || { backlog: [], parts: [], progress: [], done: [] };
+  const board = calc.g.boards[d.vid] || emptyBoard();
   const save = () => {
     if (!f.name.trim()) return;
     const data = { name: f.name.trim(), partNo: f.partNo, vendor: f.vendor, qty: Math.max(1, +f.qty || 1), cost: +f.cost || 0, status: f.status, cardId: f.cardId || null, url: f.url.trim() };
@@ -1142,7 +1142,7 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
         <L label="Cost (each)"><input className="field" type="number" step="0.01" style={mono} value={f.cost} onChange={e => up({ cost: e.target.value })} /></L>
         <L label="Status"><select className="field" style={sel} value={f.status} onChange={e => up({ status: e.target.value as Part['status'] })}>{PSTAT.map(x => <option key={x}>{x}</option>)}</select></L>
         <L label="Link"><input className="field" placeholder="https://…" value={f.url} onChange={e => up({ url: e.target.value })} /></L>
-        <L label="For task" full><select className="field" style={sel} value={f.cardId} onChange={e => up({ cardId: e.target.value })}><option value="">Not linked to a task</option>{(['backlog', 'parts', 'progress', 'done'] as Col[]).flatMap(k => board[k].map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
+        <L label="For task" full><select className="field" style={sel} value={f.cardId} onChange={e => up({ cardId: e.target.value })}><option value="">Not linked to a task</option>{(['backlog', 'next', 'parts', 'progress', 'done'] as Col[]).flatMap(k => board[k].map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
       </Grid>
     </Shell>
   );
@@ -1238,7 +1238,7 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   const NS = 'No supplier yet', by: Record<string, Part[]> = {};
   need.forEach(p => { const k = (p.vendor || '').trim() || NS; (by[k] = by[k] || []).push(p); });
   const keys = Object.keys(by).sort((x, y) => Number(x === NS) - Number(y === NS) || sum(by[y]) - sum(by[x]));
-  // Marking ordered goes through setPartStatus, so a Backlog task moves to Waiting on parts.
+  // Marking ordered goes through setPartStatus, so a Backlog task moves to On hold.
   const mark = (ids: string[]) => store.update(g2 => track(ids.reduce((acc, id) => setPartStatus(acc, id, 'Ordered', me.id).g, g2), me.id, null, `marked ${ids.length} part${ids.length === 1 ? '' : 's'} as ordered`));
   const txt = keys.map(k => [k, ...by[k].map(p => '- [ ] ' + p.name + (p.partNo ? ' · ' + p.partNo : '') + (p.qty > 1 ? ' ×' + p.qty : '') + ' · ' + vName(p.vid) + (+p.cost ? ' · ' + calc.money(+p.cost * (p.qty || 1), true) : '') + (p.url ? ' · ' + p.url : ''))].join('\n')).join('\n\n');
   return (
