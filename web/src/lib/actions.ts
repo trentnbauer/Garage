@@ -199,7 +199,7 @@ export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: str
 }
 
 // ---------- reminders, odometer, vehicles ----------
-export type RemForm = { id?: string; title: string; dueDate: string; dueOdo: string; repeatDays: string; repeatDist: string; isCheck: boolean; checklist: string[]; newItem: string; notes: string; repeatFrom: 'done' | 'fixed'; tpl: { cost: boolean; odo: boolean; notes: boolean } };
+export type RemForm = { id?: string; title: string; dueDate: string; dueOdo: string; repeatDays: string; repeatDist: string; isCheck: boolean; checklist: string[]; newItem: string; notes: string; repeatFrom: 'done' | 'fixed'; tpl: { cost: boolean; odo: boolean; notes: boolean }; recId?: string }; // recId: the history entry it was set from
 export const TPL0 = { cost: true, odo: true, notes: true };
 export const remEditForm = (r: Reminder): RemForm => ({ id: r.id, title: r.title, dueDate: r.dueDate || '', dueOdo: r.dueOdo === '' || r.dueOdo == null ? '' : String(r.dueOdo), repeatDays: r.repeatDays ? String(r.repeatDays) : '', repeatDist: r.repeatDist ? String(r.repeatDist) : '', isCheck: !!r.isCheck, checklist: [...(r.checklist || [])], newItem: '', notes: r.notes || '', repeatFrom: r.repeatFrom === 'fixed' ? 'fixed' : 'done', tpl: { ...TPL0, ...((r as { fields?: RemForm['tpl'] }).fields || {}) } });
 export const newRemForm = (): RemForm => ({ title: '', dueDate: '', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], newItem: '', notes: '', repeatFrom: 'done', tpl: { ...TPL0 } });
@@ -208,7 +208,11 @@ export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | nu
   const data = { title: f.title.trim(), dueDate: f.dueDate || '', dueOdo: f.dueOdo ? +f.dueOdo : '' as const, repeatDays: f.repeatDays ? +f.repeatDays : '' as const, repeatDist: f.repeatDist ? +f.repeatDist : '' as const, isCheck: !!f.isCheck, fields: { ...f.tpl },
     checklist: [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean), notes: f.notes.trim(), repeatFrom: f.repeatFrom };
   if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, `edited reminder "${data.title}"`);
-  return track({ ...g, reminders: [...g.reminders, { id: uid(), vid, ...data, done: false }] }, by, vid, `added reminder "${data.title}"`);
+  const id = uid(), rec = f.recId ? g.records.find(x => x.id === f.recId) : undefined;
+  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, done: false }] }, by, vid, `added reminder "${data.title}"`);
+  // Set from a history entry: blank due fields count the repeat from that entry, and the entry links to the reminder.
+  const due = { dueDate: data.dueDate || (data.repeatDays ? addDays(rec.date, data.repeatDays) : ''), dueOdo: data.dueOdo !== '' ? data.dueOdo : data.repeatDist && +rec.odo ? +rec.odo + data.repeatDist : '' as const };
+  return track({ ...g, records: g.records.map(x => (x.id === rec.id ? { ...x, remId: id } : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, `added reminder "${data.title}" from "${rec.title}"`);
 }
 
 export function setOdometer(g: Garage, vid: string, cur: number, add: string, reading: string, by: string | null, TODAY = today()): Garage {

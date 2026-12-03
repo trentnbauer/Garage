@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder } from './model.ts';
 
@@ -156,4 +156,16 @@ test('cards saved before areas keep their lane and history type', () => {
 test('a service schedule with steps puts them on its card', () => {
   const g = raiseDue(g0, T), c = Object.values(g.boards.v1).flat().find(x => x.title === 'Brake fluid')!;
   assert.deepEqual(c.checklist!.map(x => [x.label, x.result]), [['Check brake pads', null], ['Check rotors', null], ['Flush fluid', null]]);
+});
+
+test('a reminder set from a history entry links to it and counts its repeat from it', () => {
+  const g0 = seed(), rec = g0.records.find(r => r.type !== 'Fuel' && +r.odo > 0)!;
+  const g = saveReminder(g0, rec.vid, { ...newRemForm(), title: 'Again', repeatDays: '30', repeatDist: '1000', recId: rec.id }, null);
+  const rem = g.reminders.find(r => r.title === 'Again')!;
+  assert.equal(g.records.find(r => r.id === rec.id)!.remId, rem.id);
+  assert.equal(rem.lastDone, rec.date);
+  assert.equal(rem.dueOdo, +rec.odo + 1000);
+  assert.ok(rem.dueDate > rec.date);
+  const typed = saveReminder(g0, rec.vid, { ...newRemForm(), title: 'Fixed', dueDate: '2030-01-01', repeatDays: '30', recId: rec.id }, null);
+  assert.equal(typed.reminders.find(r => r.title === 'Fixed')!.dueDate, '2030-01-01');
 });
