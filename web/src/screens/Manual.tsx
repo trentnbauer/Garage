@@ -90,7 +90,10 @@ export function Manual({ car, nav }: Tab) {
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px,320px) minmax(0,1fr)', gap: 12, alignItems: 'start', height: 'calc(100vh - 110px)' }}>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
         {ms.length > 1 && <select className="field" aria-label="Manual" value={m.id} onChange={e => setId(e.target.value)} style={{ padding: '0 10px', fontSize: 13 }}>{ms.map(x => <option key={x.id} value={x.id}>{manualName(x)}</option>)}</select>}
-        <input className="field" type="search" aria-label="Search the manual" placeholder="Search the manual" value={q} onChange={e => setQ(e.target.value)} />
+        <div style={{ position: 'relative' }}>
+          <input className="field" type="search" aria-label="Search the manual" placeholder="Search the manual" value={q} onChange={e => setQ(e.target.value)} style={{ paddingRight: 34 }} />
+          {q && <button type="button" className="plain to-fg" aria-label="Clear search" title="Clear search" onClick={() => setQ('')} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'flex', padding: 2, color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
+        </div>
         <span className="mono mut" style={{ fontSize: 11 }}>{!terms.length ? `${m.pages} pages${toc?.length ? ' · contents' : ''} · type to search` : !pages ? 'Loading text…' : results.length ? `${results.length} page${results.length > 1 ? 's' : ''} match` : 'No matches'}</span>
         <div style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2, margin: '0 -6px', minHeight: 0 }}>
           {!terms.length && toc?.map((t, i) => (
