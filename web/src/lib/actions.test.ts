@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
-import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder } from './model.ts';
+import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
 
 const T = '2026-11-27';
 const g0 = seed('u1', T);
@@ -180,4 +180,19 @@ test('ticking off a reminder with an existing entry links it and rolls the remin
   assert.ok(x.dueDate > rec.date);
   const later = linkReminder({ ...g0, reminders: [...g0.reminders, { ...rem, lastDone: '2999-01-01' }] }, rec.id, 'rx', null);
   assert.equal(later.reminders.find(r => r.id === 'rx')!.dueDate, '2000-01-01');
+});
+
+test('one entry can tick off several reminders', () => {
+  const g0 = seed(), rec = g0.records.find(r => r.type !== 'Fuel' && +r.odo > 0)!;
+  const mk = (id: string): Reminder => ({ id, vid: rec.vid, title: id, dueDate: '2000-01-01', dueOdo: '', repeatDays: 365, repeatDist: '', done: false, repeatFrom: 'done' });
+  let g = linkReminder({ ...g0, reminders: [...g0.reminders, mk('ra'), mk('rb')] }, rec.id, 'ra', null);
+  g = linkReminder(g, rec.id, 'rb', null);
+  g = linkReminder(g, rec.id, 'rb', null);
+  const r = g.records.find(x => x.id === rec.id)!;
+  assert.deepEqual([r.remId, r.remIds], ['ra', ['rb']]);
+  for (const id of ['ra', 'rb']) {
+    const rem = g.reminders.find(x => x.id === id)!;
+    assert.equal(rem.lastDone, rec.date);
+    assert.ok(remHistory(g, rem).some(x => x.id === rec.id));
+  }
 });
