@@ -65,7 +65,9 @@ export function LaneBoard(x: LaneCtx) {
   const [drag, setDrag] = useState<{ id: string; lane: Lane } | null>(null);
   const [drop, setDrop] = useState<{ col: Col; lane: Lane; idx: number } | null>(null);
   const [more, setMore] = useState<Record<string, boolean>>({});
-  const grid = `150px ${x.cols.map(k => (k === 'done' ? 'minmax(0,.8fr)' : 'minmax(0,1fr)')).join(' ')}`;
+  // One lane picked: its tab already names it, so the label column goes.
+  const all = x.tab === 'all';
+  const grid = `${all ? '150px ' : ''}${x.cols.map(k => (k === 'done' ? 'minmax(0,.8fr)' : 'minmax(0,1fr)')).join(' ')}`;
   const over = (col: Col, lane: Lane, idx: number) => (e: DragEvent) => { if (!drag) return; e.preventDefault(); e.stopPropagation(); if (drop?.col !== col || drop.lane !== lane || drop.idx !== idx) setDrop({ col, lane, idx }); };
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -83,7 +85,7 @@ export function LaneBoard(x: LaneCtx) {
 
   return <div onDragEnd={() => { setDrag(null); setDrop(null); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
     <div style={{ display: 'grid', gridTemplateColumns: grid, gap: 12, padding: '0 13px' }}>
-      <span />
+      {all && <span />}
       {x.cols.map(k => { const l = shownLanes.flatMap(ln => laneTasks(x, ln, k)), c = COLS.find(y => y[0] === k)!; return (
         <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: c[2] }} /><span style={{ fontWeight: 600, fontSize: 14 }}>{COLNAME[k]}</span>
@@ -100,12 +102,12 @@ export function LaneBoard(x: LaneCtx) {
       const cap = x.tab === 'all' && ln !== 'maintenance' ? 6 : Infinity;
       return (
         <section key={ln} aria-label={laneName(x.car, ln)} style={{ display: 'grid', gridTemplateColumns: grid, gap: 12, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 12 }}>
-          <div style={{ padding: '6px 4px', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+          {all && <div style={{ padding: '6px 4px', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
             <span style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flex: 'none', transform: 'translateY(-3px)' }} /><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 20, lineHeight: 1.1 }}>{laneName(x.car, ln)}</span></span>
             <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.4 }}>{desc}</span>
             {due ? <span style={{ fontSize: 11, padding: '2px 7px', borderRadius: 6, background: 'rgba(242,104,95,.16)', color: 'var(--down)' }}>{due} due</span>
               : <span className="mono mut" style={{ fontSize: 11 }}>{openL.length} open · {money(openL)}</span>}
-          </div>
+          </div>}
           {x.cols.map(k => {
             const cell = laneTasks(x, ln, k), key = ln + ':' + k, shown = more[key] ? cell : cell.slice(0, cap);
             const at = (i: number) => !!(drag && drop && drop.col === k && drop.lane === ln && drop.idx === i);
