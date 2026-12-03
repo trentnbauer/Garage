@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle, emptyBoard, OPEN } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, syncRego, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN } from './model.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -61,7 +61,7 @@ export function linkReminder(g: Garage, recId: string, remId: string, by: string
   const rec = g.records.find(x => x.id === recId), rem = g.reminders.find(x => x.id === remId);
   if (!rec || !rem) return g;
   const roll = rec.date >= (rem.lastDone || '');
-  return track({ ...g, records: g.records.map(x => (x.id === recId ? { ...x, remId } : x)), reminders: roll ? g.reminders.map(x => (x.id === remId ? rollReminder(x, rec.date, +rec.odo) : x)) : g.reminders }, by, rec.vid, `ticked off reminder "${rem.title}" with "${rec.title}"`);
+  return track({ ...g, records: g.records.map(x => (x.id === recId ? withRem(x, remId) : x)), reminders: roll ? g.reminders.map(x => (x.id === remId ? rollReminder(x, rec.date, +rec.odo) : x)) : g.reminders }, by, rec.vid, `ticked off reminder "${rem.title}" with "${rec.title}"`);
 }
 
 export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null, TODAY = today()): { g: Garage } | { odoErr: string } {
@@ -220,7 +220,7 @@ export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | nu
   if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, done: false }] }, by, vid, `added reminder "${data.title}"`);
   // Set from a history entry: blank due fields count the repeat from that entry, and the entry links to the reminder.
   const due = { dueDate: data.dueDate || (data.repeatDays ? addDays(rec.date, data.repeatDays) : ''), dueOdo: data.dueOdo !== '' ? data.dueOdo : data.repeatDist && +rec.odo ? +rec.odo + data.repeatDist : '' as const };
-  return track({ ...g, records: g.records.map(x => (x.id === rec.id ? { ...x, remId: id } : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, `added reminder "${data.title}" from "${rec.title}"`);
+  return track({ ...g, records: g.records.map(x => (x.id === rec.id ? withRem(x, id) : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, `added reminder "${data.title}" from "${rec.title}"`);
 }
 
 export function setOdometer(g: Garage, vid: string, cur: number, add: string, reading: string, by: string | null, TODAY = today()): Garage {

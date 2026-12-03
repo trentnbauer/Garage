@@ -33,7 +33,7 @@ export type Specs = Record<string, any>;
 export interface Rec {
   id: string; vid: string; type: RecType; date: string; odo: number | ''; title: string; cost: number | null; labour?: number;
   notes: string; where?: 'diy' | 'shop'; by?: string | null; files?: FileRef[]; checks?: { text: string; done: boolean }[];
-  cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string; remId?: string; // remId: the reminder it completed
+  cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string; remId?: string; remIds?: string[]; // remId: the reminder it completed; remIds: more ticked off with it
   actions?: string[]; // what was done: the task's Repair diagnosis entries
 }
 
@@ -422,10 +422,15 @@ export function templateRem(tp: typeof TEMPLATES[0], vid: string, odo: number, u
   return { id: uid(), vid, title, dueDate: addDays(base, rd), dueOdo: dist ? bo + dist : '', repeatDays: rd, repeatDist: dist, isCheck, checklist: [...checklist], notes: '', repeatFrom: 'done', done: false, ...(l ? { lastDone: l.date } : {}) };
 }
 
+/** Every reminder an entry ticked off. */
+export const recRems = (r: Rec) => [r.remId, ...(r.remIds || [])].filter((x): x is string => !!x);
+/** Link a reminder to an entry, alongside any it already has. */
+export const withRem = (r: Rec, id: string): Rec => (recRems(r).includes(id) ? r : r.remId ? { ...r, remIds: [...(r.remIds || []), id] } : { ...r, remId: id });
+
 /** Service-history entries for a reminder, newest first: the ones that completed it, plus title matches (like templateRem). */
 export function remHistory(g: Garage, r: Reminder) {
   const t = r.title.trim().toLowerCase(), re = TEMPLATES.find(x => x[0].toLowerCase() === t)?.[1];
-  return g.records.filter(x => x.vid === r.vid && x.type !== 'Fuel' && (x.remId === r.id || (!!t && (x.title || '').toLowerCase().includes(t)) || !!re?.test(x.title || ''))).sort((a, b) => b.date.localeCompare(a.date));
+  return g.records.filter(x => x.vid === r.vid && x.type !== 'Fuel' && (recRems(x).includes(r.id) || (!!t && (x.title || '').toLowerCase().includes(t)) || !!re?.test(x.title || ''))).sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** A test line as typed: "Vacuum at idle = 17 inHg (17–21)". The verdict comes from a numeric spec range. */
