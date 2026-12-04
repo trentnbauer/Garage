@@ -196,3 +196,13 @@ test('one entry can tick off several reminders', () => {
     assert.ok(remHistory(g, rem).some(x => x.id === rec.id));
   }
 });
+
+test('a new reminder is overdue until it is first done', () => {
+  const g0 = seed(), vid = g0.vehicles[0].id, T = '2026-12-04';
+  const g = saveReminder(g0, vid, { ...newRemForm(), title: 'Fresh', repeatDays: '365' }, null, T);
+  const r = g.reminders.find(x => x.title === 'Fresh')!;
+  assert.equal(r.dueDate, T);
+  const c = new Calc(g, T);
+  assert.equal(c.remInfo(r, 0).rank, 0);
+  assert.equal(rollReminder(r, T, 0).dueDate > T, true);
+});

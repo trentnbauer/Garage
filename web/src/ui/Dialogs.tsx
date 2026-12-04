@@ -58,7 +58,6 @@ const mono = { fontFamily: 'var(--mono)' };
 const sel = { padding: '0 10px' };
 const Grid = ({ children, cols = 'minmax(0,1fr) minmax(0,1fr)', end }: { children: ReactNode; cols?: string; end?: boolean }) => <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, alignItems: end ? 'end' : undefined }}>{children}</div>;
 const Head = ({ label, count }: { label: string; count?: string }) => <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span className="label">{label}</span><span className="mono mut" style={{ fontSize: 11 }}>{count}</span></div>;
-const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? '#7a7a7a' : '#2e2e2e' }}><span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} /></span>;
 
 /** Dialog frame: Esc closes; clicking outside saves if something changed and the form is complete, else closes. */
 // bare: no padding, `head` replaces the title row and the CTA goes last, so the dialog can lay out full-bleed panes.
@@ -1003,10 +1002,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
 }
 
 // ---------- Reminder ----------
+const PER = { days: 1, months: 30.42, years: 365 };
 function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<Extract<Dlg, { kind: 'reminder' }>>) {
   const f = d.form, u = calc.u, up = (p: Partial<RemForm>) => set({ ...d, form: { ...f, ...p } });
   const addItem = () => { const t = f.newItem.trim(); if (t) up({ checklist: [...f.checklist, t], newItem: '' }); };
-  const save = () => { if (!f.title.trim()) return; store.update(g2 => saveReminder(g2, d.vid, f, me.id)); close(); };
+  const save = () => { if (!f.title.trim()) return; store.update(g2 => saveReminder(g2, d.vid, f, me.id, calc.TODAY)); close(); };
   // The job itself is done from its card on To-do.
   const todo = () => { const r = calc.g.reminders.find(x => x.id === f.id); if (r) openSchedule(calc.g, nav, d.vid, r, store.update); };
   const reset = () => nav.ask({ title: 'Reset reminder?', body: 'Restart the saved reminder from today and the current odometer. No service record will be created.', label: 'Reset reminder', fn: () => {
@@ -1017,18 +1017,29 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
     close();
   } });
   const rep = !!(+f.repeatDays || +f.repeatDist), has = !!f.newItem.trim();
+  // Repeat is stored in days; years and months are shown when the days convert back exactly (months as in syncRego).
+  const [editDue, setEditDue] = useState(false);
+  const [unit, setUnit] = useState<keyof typeof PER>(() => { const n = +f.repeatDays; return !n ? 'days' : n % 365 === 0 ? 'years' : n === Math.round(Math.round(n / 30.42) * 30.42) ? 'months' : 'days'; });
+  const [every, setEvery] = useState(() => (+f.repeatDays ? String(+(+f.repeatDays / PER[unit]).toFixed(2)) : ''));
+  const putEvery = (n: string, un = unit) => { setEvery(n); setUnit(un); up({ repeatDays: +n > 0 ? String(Math.round(+n * PER[un])) : '' }); };
   const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, typ = saved && +f.repeatDist ? remGaps(remHistory(calc.g, saved)).km : null;
   return (
     <Shell title={f.id ? 'Edit reminder' : 'New reminder'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
       footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={reset} style={{ fontSize: 13, padding: '0 6px' }}>Reset</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Open this job's card on To-do" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>Open task<Icon n="arrow" s={15} /></button>}</>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Kind</span><div className="seg-full seg-card"><Seg value={f.isCheck ? 'check' : 'service'} opts={[['service', 'Service'], ['check', 'Check']]} onPick={v => up({ isCheck: v === 'check' })} /></div><span style={{ fontSize: 12, color: 'var(--mut)' }}>{f.isCheck ? 'Pass / fail: each failed item adds a fix-it task to To-do.' : 'A job to do, like an oil change.'}</span></div>
       <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
       {saved && <RemHistory r={saved} calc={calc} />}
-      <Grid>
+      {!f.id || !editDue
+        ? <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}><span className="label">Next due</span><div className="mono" style={{ fontSize: 14, marginTop: 2 }}>{f.id ? [f.dueDate ? fdate(f.dueDate) : '', f.dueOdo ? calc.dist(+f.dueOdo) : ''].filter(Boolean).join(' or ') || 'Not set' : f.recId ? 'From the entry and the repeat' : 'Now, until it’s first done'}</div></div>
+            {f.id && <button type="button" className="plain" onClick={() => setEditDue(true)} style={{ fontWeight: 600, flex: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="pencil" s={13} />Edit</button>}
+          </div>
+        : <Grid>
         <L label="Due date"><input className="field" type="date" value={f.dueDate} onChange={e => up({ dueDate: e.target.value })} /></L>
         <L label={`Or at (${u})`}><input className="field" type="number" style={mono} value={f.dueOdo} onChange={e => up({ dueOdo: e.target.value })} /></L>
-      </Grid>
+      </Grid>}
       <Grid>
-        <L label="Repeat every (days)"><input className="field" type="number" min="0" placeholder="e.g. 182" style={mono} value={f.repeatDays} onChange={e => up({ repeatDays: e.target.value })} /></L>
+        <L label="Repeat every"><div style={{ display: 'flex', gap: 6 }}><input className="field" type="number" min="0" step="any" placeholder={unit === 'years' ? 'e.g. 2' : unit === 'months' ? 'e.g. 6' : 'e.g. 182'} aria-label="Repeat every" style={{ ...mono, flex: 1, minWidth: 0 }} value={every} onChange={e => putEvery(e.target.value)} /><select className="field" aria-label="Repeat unit" style={{ ...sel, width: 'auto', flex: 'none' }} value={unit} onChange={e => putEvery(every, e.target.value as keyof typeof PER)}><option value="days">days</option><option value="months">months</option><option value="years">years</option></select></div></L>
         <L label={`Repeat every (${u})`}><input className="field" type="number" min="0" placeholder="e.g. 5000" style={mono} value={f.repeatDist} onChange={e => up({ repeatDist: e.target.value })} /></L>
       </Grid>
       {typ && Math.abs(typ - +f.repeatDist) > 0.1 * +f.repeatDist && <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--accs)', fontSize: 12, lineHeight: 1.45 }}>
@@ -1063,10 +1074,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         </div>
       </div>
       <L label="Notes"><textarea className="field" placeholder="Anything to remember, e.g. use the Motul oil, check the rear diff too" value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
-      <button type="button" role="switch" aria-checked={f.isCheck} className="plain" onClick={() => up({ isCheck: !f.isCheck })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
-        <span><span style={{ display: 'block', fontSize: 14 }}>Pass / fail check</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>Each failed item adds a fix-it task to To-do</span></span><Switch on={f.isCheck} />
-      </button>
-      {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: leave the due fields blank to count the repeat from that entry.</span>}
+      {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: the repeat counts from that entry.</span>}
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>Whichever comes first. Leave repeat blank for a one-off. When you mark it done, the next due date and reading are set from the service you log.</span>
     </Shell>
   );

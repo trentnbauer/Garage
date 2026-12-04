@@ -294,7 +294,7 @@ export class Calc {
     const soon = !overdue && ((dD != null && dD <= sw) || (hasOdo && left! <= sd) || (estD != null && estD <= sw));
     const kmTxt = (n: number) => Math.abs(n).toLocaleString() + ' ' + u;
     let due: string, short: string;
-    if (dateOver) { due = fdate(dueDate) + ' · ' + -dD! + 'd overdue'; short = -dD! + ' days overdue'; }
+    if (dateOver) { due = fdate(dueDate) + ' · ' + -dD! + 'd overdue'; short = dD ? -dD! + ' days overdue' : 'due today'; }
     else if (odoOver) { due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' over'; short = kmTxt(left!) + ' over'; }
     else if (dD != null && (estD == null || dD <= estD)) { due = fdate(dueDate) + ' · in ' + dD + 'd'; short = 'in ' + dD + ' days'; }
     // A dated forecast needs real driving data and a date within five years; otherwise just the distance left.
