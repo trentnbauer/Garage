@@ -82,6 +82,17 @@ test('sign-in, saving and PIN rules', async t => {
   for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/login', { userId: 'u1', pin: '0000' })).status, 401);
   assert.equal((await call('POST', '/api/login', { userId: 'u1', pin: '4321' })).status, 429);
 
+  // Signed out: the sign-in screen's view only, no garage data or emails. JSON bodies must say they're JSON.
+  const out = (await call('GET', '/api/state')).json.garage;
+  assert.deepEqual([out.vehicles, out.smtp, out.log, JSON.stringify(out).includes('me@x.com'), out.users[0].hasPin], [undefined, undefined, undefined, false, true]);
+  assert.equal((await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ userId: alexId, pin: '5555' }) })).status, 415);
+  assert.equal((await fetch(base + '/%E0%A4%A')).status, 400);
+  // An admin resetting someone's PIN signs them out everywhere.
+  const kim = await call('POST', '/api/users', { name: 'Kim', pin: '2468' });
+  assert.equal((await call('GET', '/api/state', null, kim.cookie)).json.me, kim.json.me);
+  assert.equal((await call('PATCH', '/api/admin/users/' + kim.json.me, { resetPin: true }, login.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/state', null, kim.cookie)).json.me, null);
+
   // Files: need a session; HTML is never served as a page; images are.
   const up = (body, type, name, cookie) => fetch(base + '/api/files', { method: 'POST', headers: { 'content-type': type, 'x-file-name': encodeURIComponent(name), ...(cookie ? { cookie } : {}) }, body });
   assert.equal((await up('x', 'text/plain', 'a.txt')).status, 401);

@@ -1,7 +1,7 @@
 import { crowdsec, proxyList } from './crowdsec.js';
 import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
-//   GET  /api/state          the garage (PINs left out) and who this browser is signed in as
+//   GET  /api/state          the garage (PINs left out) and who this browser is signed in as; signed out, only the sign-in screen's view
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
 //   POST /api/logout
@@ -70,6 +70,7 @@ export function checkPin(pin, stored) {
   const a = scryptSync(String(pin), Buffer.from(salt, 'hex'), 32), b = Buffer.from(hash, 'hex');
   return a.length === b.length && timingSafeEqual(a, b);
 }
+const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
 export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch } = {}) {
@@ -77,8 +78,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const filesDir = join(dataDir, 'files');
   // Lock a profile for a minute after 5 wrong PINs. In memory: a restart clears it.
   const fails = new Map();
-  const locked = id => { const f = fails.get(id); return f && f.n >= 5 && Date.now() - f.at < 60_000; };
-  const failed = id => { const f = fails.get(id); fails.set(id, { n: f && Date.now() - f.at < 60_000 ? f.n + 1 : 1, at: Date.now() }); };
+  // Each wrong try past 5 doubles the lock (1, 2, 4… minutes, up to an hour), so a 4-digit PIN can't be walked in a day.
+  const lockMs = n => 60_000 * Math.min(2 ** (n - 5), 60);
+  const locked = id => { const f = fails.get(id); return f && f.n >= 5 && Date.now() - f.at < lockMs(f.n); };
+  const failed = id => { const f = fails.get(id); fails.set(id, { n: f && Date.now() - f.at < 24 * 3600_000 ? f.n + 1 : 1, at: Date.now() }); };
 
   const AUTH0 = { signins: false, tfaTotp: true, tfaPasskey: true, tfaRequire: 'off', google: false, oProvider: 'google', oName: 'Google', issuer: 'https://accounts.google.com', clientId: '', scopes: 'openid email profile', allowed: '', googleRole: 'member' };
   const oauth = createOAuth({ doFetch: oauthFetch });
@@ -126,6 +129,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.envLocked = lockedVars(env);
     return g;
   };
+  // Signed out: only what the sign-in screen needs. The garage, emails and admin settings wait for a session.
+  const signInView = () => ({
+    users: db.read('users', []).map(u => ({ id: u.id, name: u.name, color: u.color, role: u.role, removed: u.removed, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id })) })),
+    auth: (({ signins, google, oName, tfaTotp, tfaPasskey }) => ({ signins, google, oName, tfaTotp, tfaPasskey }))(auth()),
+    settings: (({ accent = '', fullWidth }) => ({ accent, fullWidth }))(db.read('settings', null) || {}),
+  });
   const scans = new Map(); // import token → LubeLogger source, kept for 30 minutes between preview and import
   const tickets = new Map(), pending = new Map(); // second-step tickets and TOTP setups, both short-lived
   const log = (by, text) => db.write({ log: [{ id: randomBytes(5).toString('hex'), at: new Date().toISOString(), by, vid: null, text }, ...db.read('log', []) || []].slice(0, 500), version: version() + 1 });
@@ -133,6 +142,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   const send = (res, code, body, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
   const body = req => new Promise((ok, fail) => {
+    if (req.headers['content-length'] !== '0' && (req.headers['content-length'] || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(req.headers['content-type'] || '')) { req.resume(); return fail(Object.assign(new Error('Send JSON.'), { code: 415 })); }
     let size = 0; const chunks = [];
     req.on('data', c => { size += c.length; if (size > MAX_BODY) { fail(Object.assign(new Error('Too large'), { code: 413 })); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { fail(Object.assign(new Error('Bad JSON'), { code: 400 })); } });
@@ -158,7 +168,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: state(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null }); }
+    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null }); }
 
     if (path === '/api/state' && req.method === 'PUT') {
       const b = await body(req), empty = db.read('users', null) == null;
@@ -296,7 +306,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
         setMe(patch); return send(res, 200, {});
       }
-      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); db.setPin(me.id, hashPin(b.pin)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
+      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); db.setPin(me.id, hashPin(b.pin)); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
       if (path === '/api/pin' && req.method === 'DELETE') {
         if (me.role === 'admin' || a.signins) return send(res, 400, { error: me.role === 'admin' ? 'Admins always need a PIN.' : 'Everyone needs a PIN while sign-ins are on.' });
         db.clearPin(me.id); return send(res, 200, {});
@@ -397,6 +407,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           if (!email && u.id === me.id && a.google) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
           patch.email = email;
         }
+        if (b.resetPin || b.removed) db.dropSessions(u.id);
         if (b.resetPin) { db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
         log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s PIN and two-factor` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
@@ -541,10 +552,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
       const id = randomBytes(12).toString('hex');
+      const name = uri(String(req.headers['x-file-name'] || 'file')).replace(/[\\/\0]/g, '_').slice(0, 200) || 'file';
+      const type = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().slice(0, 100);
       await mkdir(filesDir, { recursive: true });
       const size = await saveTo(req, join(filesDir, id), MAX_FILE);
-      const name = decodeURIComponent(String(req.headers['x-file-name'] || 'file')).replace(/[\\/\0]/g, '_').slice(0, 200) || 'file';
-      const type = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().slice(0, 100);
       const f = { id, name, type, size, at: new Date().toISOString(), by: me.id };
       db.addFile(f);
       return send(res, 200, { id: f.id, name, type, size: f.size, at: f.at, src: '/api/files/' + f.id });
@@ -584,13 +595,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
   async function file(req, res, path) {
-    let p = normalize(join(STATIC_DIR, decodeURIComponent(path)));
+    let p = normalize(join(STATIC_DIR, uri(path)));
     if (p !== STATIC_DIR && !p.startsWith(STATIC_DIR + sep)) { res.writeHead(403); return res.end(); }
     const s = await stat(p).catch(() => null);
     if (!s || s.isDirectory()) p = join(STATIC_DIR, 'index.html'); // app routes fall back to the shell
     const data = await readFile(p).catch(() => null);
     if (!data) { res.writeHead(404); return res.end('Build the web app first: cd web && npm run build'); }
-    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': p.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache' });
+    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': p.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' });
     res.end(data);
   }
 
@@ -629,7 +640,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       else if (status === 404) security.event(ip, 'garage_not_found');
     });
     try { if (path.startsWith('/api/')) await api(req, res, path); else await file(req, res, path); }
-    catch (e) { if (!res.headersSent) send(res, e.code === 413 || e.code === 400 ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
+    catch (e) { if (!res.headersSent) send(res, [400, 413, 415].includes(e.code) ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
   });
 }
 
