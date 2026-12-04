@@ -52,6 +52,8 @@ export const VARS = [
   ['CROWDSEC_FAILURE_ACTION', 'crowdsec', 'failure', 'enum', ['pass', 'ban']],
   ['CROWDSEC_LOG_AUTH', 'crowdsec', 'logAuth', 'bool'],
   ['CROWDSEC_BAN_AFTER', 'crowdsec', 'banAfter', 'num'],
+  ['CROWDSEC_RATE_LIMIT', 'crowdsec', 'rateLimit', 'num'],
+  ['CROWDSEC_BAN_SCANNERS', 'crowdsec', 'banScanners', 'bool'],
   ['CROWDSEC_MACHINE_ID', 'crowdsec', 'machineId', 'str'],
   ['CROWDSEC_MACHINE_PASSWORD', 'secret:crowdsecMachinePass', null, 'secret'],
 ];
