@@ -12,7 +12,7 @@ export type Store = {
   g: Garage | null; me: string | null; error: string;
   update: (fn: (g: Garage) => Garage) => void;
   /** Sign in. `ticket` means a second step is needed: send the authenticator code to loginTotp. */
-  login: (userId: string, cred: { pin?: string; newPin?: string; code?: string }) => Promise<{ error?: string; ticket?: string; totp?: boolean; passkey?: boolean }>;
+  login: (userId: string, cred: { pin?: string; newPin?: string; code?: string; setupCode?: string }) => Promise<{ error?: string; ticket?: string; totp?: boolean; passkey?: boolean }>;
   loginTotp: (ticket: string, code: string) => Promise<string>; // '' on success, else the reason
   /** Account and admin calls; reloads the garage after a change. */
   api: (method: string, path: string, body?: unknown) => Promise<{ ok: boolean; json: Record<string, unknown> & { error?: string } }>;
@@ -83,7 +83,7 @@ export function useStore(): Store {
     });
   }, [serial]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const login = useCallback(async (userId: string, cred: { pin?: string; newPin?: string; code?: string }) => {
+  const login = useCallback(async (userId: string, cred: { pin?: string; newPin?: string; code?: string; setupCode?: string }) => {
     if (DEMO) { setS(cur => cur && { ...cur, me: userId }); return {}; }
     const r = await call('POST', '/api/login', { userId, ...cred });
     if (!r.ok) return { error: r.json.error || 'Couldn’t sign in' };

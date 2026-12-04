@@ -10,6 +10,7 @@ Set it up in **Admin settings → CrowdSec**: the LAPI URL, the bouncer key, tru
 - CROWDSEC_TRUSTED_PROXIES: comma-separated exact proxy IPs, only if using a reverse proxy
 - CROWDSEC_FAILURE_ACTION=ban: optional fail-closed mode; default is passthrough
 - CROWDSEC_MACHINE_ID and CROWDSEC_MACHINE_PASSWORD: optional, from cscli machines add garage-admin --password <pw>; lets Admin › CrowdSec block and unblock IPs (the bouncer key alone can only list them)
+- CROWDSEC_BAN_AFTER=10: with the machine login set, Garage bans an IP for 24 hours itself after this many failed sign-ins (wrong PINs, codes, setup codes or passkeys) with no 15-minute break; 0 turns it off. Trusted proxies and 127.0.0.1/::1 are never banned, so list your reverse proxy (or 127.0.0.1 behind the Cloudflare tunnel) as a trusted proxy or every visitor shares one address that can't be banned.
 
 Restart Garage after changing environment variables. Restrict direct access to Garage when using a proxy, and configure the proxy to overwrite or safely append X-Forwarded-For. Never trust arbitrary proxy addresses. Keep the bouncer key secret. Use TLS or a trusted private network for LAPI.
 

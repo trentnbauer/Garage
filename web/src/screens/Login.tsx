@@ -17,7 +17,7 @@ export function Login({ store }: { store: Store }) {
   // In OAuth2 mode only admins see profiles, behind a link: a way back in if the provider is down.
   const users = g.users.filter(u => !u.removed && (!oauth || (pinOpen && u.role === 'admin')));
   const [pinFor, setPinFor] = useState<string | null>(null);
-  const [pin, setPin] = useState(''), [err, setErr] = useState('');
+  const [pin, setPin] = useState(''), [err, setErr] = useState(''), [setupCode, setSetupCode] = useState('');
   const [adding, setAdding] = useState(false);
   const [mode, setMode] = useState<'pin' | 'code'>('pin');
   const [tfa, setTfa] = useState<{ ticket: string; name: string; totp?: boolean; passkey?: boolean } | null>(null), [code, setCode] = useState('');
@@ -34,6 +34,7 @@ export function Login({ store }: { store: Store }) {
   const [nu, setNu] = useState({ name: '', pin: '', color: UCOLORS[users.length % UCOLORS.length] });
   const needPin = (u: typeof users[0]) => on || u.role === 'admin';
   const px = users.find(u => u.id === pinFor), setting = !!px && !px.hasPin;
+  const needSetup = setting && g.users.some(u => u.hasPin); // the server asks for an admin's setup code once anyone has a PIN
   const canCode = !!px && !!px.hasTotp && g.auth.tfaTotp !== false && !setting;
   const result = (r: { error?: string; ticket?: string; totp?: boolean; passkey?: boolean }, name: string) => { if (r.ticket) { setTfa({ ticket: r.ticket, name, totp: r.totp, passkey: r.passkey }); setPinFor(null); setCode(''); setErr(''); } else if (r.error) { setErr(r.error); setPin(''); } };
 
@@ -45,7 +46,8 @@ export function Login({ store }: { store: Store }) {
   const submitPin = async (e: FormEvent) => {
     e.preventDefault(); if (!px) return;
     if (setting && pin.length < 4) { setErr('Use at least 4 digits'); return; }
-    result(await store.login(px.id, mode === 'code' ? { code: pin } : setting ? { newPin: pin } : { pin }), px.name);
+    if (needSetup && !setupCode.trim()) { setErr('Enter the setup code an admin gave you.'); return; }
+    result(await store.login(px.id, mode === 'code' ? { code: pin } : setting ? { newPin: pin, ...(needSetup ? { setupCode } : {}) } : { pin }), px.name);
   };
   const submitAdd = async (e: FormEvent) => {
     e.preventDefault(); const name = nu.name.trim(); if (!name || on) return;
@@ -108,6 +110,7 @@ export function Login({ store }: { store: Store }) {
           {px && (
             <form className="box" onSubmit={submitPin}>
               <span style={{ fontSize: 14 }}>{mode === 'code' ? 'Authenticator code for' : setting ? 'Create a PIN for' : 'PIN for'} <b>{px.name}</b></span>
+              {needSetup && <input className="field" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="Setup code from an admin, e.g. K7MQ-2XPA" aria-label="Setup code" value={setupCode} onChange={e => { setSetupCode(e.target.value.toUpperCase().slice(0, 12)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.1em' }} />}
               <div style={{ display: 'flex', gap: 8 }}>
                 <input className="field" type={mode === 'code' ? 'text' : 'password'} inputMode="numeric" autoFocus autoComplete={mode === 'code' ? 'one-time-code' : setting ? 'new-password' : 'current-password'} placeholder={mode === 'code' ? '6-digit code' : 'PIN'} aria-label={mode === 'code' ? 'Authenticator code' : 'PIN'} value={pin} onChange={e => { setPin(digits(e.target.value).slice(0, mode === 'code' ? 6 : 8)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.3em' }} />
                 <button type="submit" className="btn-p" style={{ height: 40, padding: '0 18px' }}>Sign in</button>

@@ -17,7 +17,8 @@ import { createReleases } from './releases.js';
 //   OAuth2: GET /api/oauth/start → the provider; GET /api/oauth/callback → back to Garage signed in (or to ?tfa= for the second step)
 //   PUT  /api/admin/oauth { oProvider, oName, issuer, clientId, scopes, allowed, googleRole, secret?: string|null }
 //   PUT  /api/admin/auth { signins?, google? (OAuth2 on), tfaTotp?, tfaPasskey?, tfaRequire? }; POST /api/admin/users { name, role };
-//   PATCH /api/admin/users/:id { role?, removed?, resetPin? }   (admins only)
+//   PATCH /api/admin/users/:id { role?, removed?, resetPin?, setupCode? } → { code? }   (admins only; POST /api/admin/users also → { id, code })
+//   A profile with no PIN needs a one-time setup code from an admin to create one (POST /api/login { newPin, setupCode }).
 //   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
@@ -117,6 +118,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Passkeys too: public keys aren't secret, but they stay out of the garage data like other sign-in details.
   const keysOf = id => db.read('passkeys:' + id, null) || [];
   const pk = createPasskeys({ keys: keysOf, setKeys: (id, l) => db.write({ ['passkeys:' + id]: l }), allKeys: () => db.read('users', []).filter(u => !u.removed).flatMap(u => keysOf(u.id).map(k => [u.id, k])) });
+  // One-time setup codes: 8 letters and digits (no 0/O/1/I), hashed like a PIN, good for a week.
+  const newSetupCode = id => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = [...randomBytes(8)].map(x => A[x % 32]).join(''); db.write({ ['setup:' + id]: { hash: hashPin(c), at: Date.now() } }); return c.slice(0, 4) + '-' + c.slice(4); };
+  const setupOk = (id, code) => { const s = db.read('setup:' + id, null); return !!s && Date.now() - s.at < 7 * 86_400_000 && checkPin(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), s.hash); };
   const has2 = id => { const a = auth(); return !!((a.tfaTotp && totpOf(id)) || (a.tfaPasskey && keysOf(id).length)); };
   const state = () => {
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
@@ -182,8 +186,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
       if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
       if (b.version !== version()) return send(res, 409, { error: 'Someone else saved changes. Reloading.', version: version() });
-      const v = version() + 1, patch = { version: v };
+      const me = userOf(req), v = version() + 1, patch = { version: v };
       for (const k of DATA_KEYS) if (b.garage && k in b.garage) patch[k] = b.garage[k];
+      // The activity log only grows: a save adds its new entries, as the person saving (or the app, for automatic ones),
+      // and can't change or drop what's there.
+      if ('log' in patch) {
+        const old = db.read('log', []) || [], seen = new Set(old.map(e => e.id));
+        const add = (Array.isArray(patch.log) ? patch.log : []).filter(e => e && typeof e.id === 'string' && e.id.length <= 40 && !seen.has(e.id)).slice(0, 50);
+        patch.log = [...add.map(e => ({ id: e.id, at: new Date().toISOString(), by: e.by == null ? null : me.id, vid: typeof e.vid === 'string' ? e.vid.slice(0, 40) : null, text: String(e.text || '').slice(0, 300) })), ...old].slice(0, 500);
+      }
       if (patch.settings && envSet.settings) patch.settings = { ...patch.settings, ...envSet.settings };
       db.write(patch);
       return send(res, 200, { version: v });
@@ -221,9 +232,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (stored) {
         if (!checkPin(b.pin || '', stored)) { failed(u.id); return send(res, 401, { error: 'Wrong PIN' }); }
       } else if (u.role === 'admin' || a.signins) {
-        // A profile that needs a PIN and has none sets it on first sign-in.
+        // A profile that needs a PIN and has none sets it with an admin's one-time setup code, so nobody else can claim it.
+        // The one exception: while no profile has a PIN at all, the first admin sets theirs.
         if (!validPin(b.newPin)) return send(res, 400, { error: 'Use 4–8 digits' });
-        db.setPin(u.id, hashPin(b.newPin));
+        if (db.anyPin()) {
+          if (!b.setupCode) return send(res, 400, { error: 'Enter the setup code an admin gave you.', needCode: true });
+          if (!setupOk(u.id, b.setupCode)) { failed(u.id); return send(res, 401, { error: 'That setup code didn’t match or has expired. Ask an admin for a new one.', needCode: true }); }
+        }
+        db.setPin(u.id, hashPin(b.newPin)); db.write({ ['setup:' + u.id]: null });
       }
       fails.delete(u.id);
       if (has2(u.id)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
@@ -387,7 +403,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (email && users.some(x => !x.removed && x.email === email)) return send(res, 400, { error: 'Someone already has that email.' });
         const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: b.role === 'admin' ? 'admin' : 'member', ...(email ? { email } : {}) };
         db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${u.role === 'admin' ? 'an admin' : 'a member'}`);
-        return send(res, 200, { id: u.id });
+        return send(res, 200, { id: u.id, code: newSetupCode(u.id) });
       }
       const um = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
       if (um && req.method === 'PATCH') {
@@ -410,8 +426,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.resetPin || b.removed) db.dropSessions(u.id);
         if (b.resetPin) { db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
-        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s PIN and two-factor` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
-        return send(res, 200, {});
+        if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: `${u.name} already has a PIN. Reset their sign-in first.` });
+        const code = !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
+        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s PIN and two-factor` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
+        return send(res, 200, code ? { code } : {});
       }
       if (path === '/api/admin/ai' && req.method === 'PUT') {
         { const lk = lockedIn('ai', b, ['apiKey', 'secret:aiKey']); if (lk) return send(res, 400, { error: lk }); }
