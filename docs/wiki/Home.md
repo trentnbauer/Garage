@@ -7,3 +7,21 @@ Garage is a self-hosted vehicle logbook for service history, fuel, reminders, pr
 - [Administration and backups](Administration.md)
 
 - [Technical reference: installation, migration, sign-in, development and releases](Technical-Reference.md)
+
+## What you can manage
+
+- **Vehicles and servicing:** service history, fuel, expenses and recurring reminders.
+- **Projects and faults:** tasks, a build board, parts, notes and photos or other attachments.
+- **Documents:** receipts, manuals and other vehicle files, with optional OCR/AI assistance.
+- **People and access:** shared vehicle records and configurable sign-in options.
+
+Try the [live demo](https://trentnbauer.github.io/Garage/) before deployment. Demo content is illustrative and does not represent your self-hosted data.
+
+## More guides
+
+- [CrowdSec](CrowdSec.md): optional security integration.
+- [Technical reference](Technical-Reference.md): migration, authentication, development and release process.
+
+## Screenshots
+
+No verified application screenshots are included in this repository's wiki assets. Add screenshots captured from the running demo when available, excluding personal data, credentials and vehicle registration details.
