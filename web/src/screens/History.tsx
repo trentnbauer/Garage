@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { csv, download, econSeries, fdate, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
+import { csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -25,7 +25,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
     const rs = recs.filter(r => r.type !== 'Fuel').sort((a, b) => a.date.localeCompare(b.date));
     const slug = (car.nickname || car.model || 'car').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     download(slug + '-history.csv', csv([['Date', 'Type', 'Title', `Odometer (${u})`, 'Cost', 'Done by', 'Notes', 'Parts'],
-      ...rs.map(r => [r.date, typeLabel(r.type), r.title, r.odo || '', r.cost == null ? '' : r.cost, r.where === 'shop' ? 'Workshop' : 'DIY', r.notes || '', g.parts.filter(p => p.recId === r.id).map(p => p.name + (p.qty > 1 ? ' x' + p.qty : '')).join('; ')])]));
+      ...rs.map(r => [r.date, typeLabel(r.type), r.title, r.odo || '', r.cost == null ? '' : r.cost, r.where === 'shop' ? 'Workshop' : 'DIY', r.notes || '', g.parts.filter(p => p.recId === r.id).map(p => p.name + (fmtQty(p) ? ' ' + fmtQty(p) : '')).join('; ')])]));
   };
   const cols = '110px 130px minmax(0,1fr) 130px 100px';
 

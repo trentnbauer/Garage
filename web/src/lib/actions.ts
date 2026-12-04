@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN } from './model.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -213,7 +213,7 @@ export const remEditForm = (r: Reminder): RemForm => ({ id: r.id, title: r.title
 export const newRemForm = (): RemForm => ({ title: '', dueDate: '', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], newItem: '', notes: '', repeatFrom: 'done', tpl: { ...TPL0 }, parts: [] });
 
 export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | null, TODAY = today()): Garage {
-  const data = { title: f.title.trim(), dueDate: f.dueDate || '', dueOdo: f.dueOdo ? +f.dueOdo : '' as const, repeatDays: f.repeatDays ? +f.repeatDays : '' as const, repeatDist: f.repeatDist ? +f.repeatDist : '' as const, isCheck: !!f.isCheck, fields: { ...f.tpl }, parts: f.isCheck ? [] : f.parts.map(p => ({ name: p.name.trim(), partNo: p.partNo.trim(), qty: Math.max(1, Math.round(+p.qty) || 1) })).filter(p => p.name),
+  const data = { title: f.title.trim(), dueDate: f.dueDate || '', dueOdo: f.dueOdo ? +f.dueOdo : '' as const, repeatDays: f.repeatDays ? +f.repeatDays : '' as const, repeatDist: f.repeatDist ? +f.repeatDist : '' as const, isCheck: !!f.isCheck, fields: { ...f.tpl }, parts: f.isCheck ? [] : f.parts.map(p => ({ name: p.name.trim(), partNo: p.partNo.trim(), qty: toQty(p.qty), ...(p.unit ? { unit: p.unit } : {}) })).filter(p => p.name),
     checklist: f.isCheck ? [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean) : [], notes: f.notes.trim(), repeatFrom: f.repeatFrom };
   if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, `edited reminder "${data.title}"`);
   const id = uid(), rec = f.recId ? g.records.find(x => x.id === f.recId) : undefined;
@@ -251,7 +251,7 @@ export function schedCard(r: Reminder, by: string | null): Task {
 
 /** The parts a schedule lists, as Needed parts on the card it raised. src 'schedule' marks them as the app's, so an unused card's can go with it. */
 export const schedParts = (r: Reminder, cardId: string): Part[] =>
-  (r.parts || []).map(p => ({ id: uid(), vid: r.vid, cardId, recId: null, name: p.name, partNo: p.partNo, vendor: '', qty: p.qty || 1, cost: '' as const, status: 'Needed' as const, url: '', at: now(), src: 'schedule' }));
+  (r.parts || []).map(p => ({ id: uid(), vid: r.vid, cardId, recId: null, name: p.name, partNo: p.partNo, vendor: '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}), cost: '' as const, status: 'Needed' as const, url: '', at: now(), src: 'schedule' }));
 
 /** Keep To-do in step with reminders. Safe to run any time.
  * Raises a Backlog card for each schedule that's overdue or 90% through its interval and has no open card.

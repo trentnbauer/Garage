@@ -291,6 +291,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const time = t => (typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : '');
           patch.notify = { app: flags(n.app), email: flags(n.email), ...(['off', 'daily', 'weekly'].includes(n.digest) ? { digest: n.digest } : {}), quiet: [time(n.quiet?.[0]), time(n.quiet?.[1])] };
         }
+        // Units offered for parts: short unit names only; absent or null means the default set.
+        if (Array.isArray(b.partUnits)) patch.partUnits = [...new Set(b.partUnits.filter(u => typeof u === 'string' && u && u.length <= 8))].slice(0, 30);
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); db.setPin(me.id, hashPin(b.pin)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }

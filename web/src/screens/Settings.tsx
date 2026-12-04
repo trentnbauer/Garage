@@ -1,7 +1,7 @@
 import { type ChangeEvent, type FormEvent, Fragment, useState } from 'react';
 import { NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
 import type { Nav } from '../App.tsx';
-import { buildIcs, type Calc, download, fdate, has2fa, type Settings as S, type User } from '../lib/model.ts';
+import { buildIcs, type Calc, download, fdate, has2fa, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -156,6 +156,8 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
             {rows.map(t => <div key={t.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><div><div style={{ fontSize: 14 }}>{t.label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{t.hint}</div></div><Toggle on={t.on} label={t.label} onClick={t.flip} /></div>)}
           </div>
 
+          <PartUnitsCard store={store} me={me} calc={calc} />
+
           <div style={card}><span className="card-t">Calendar feed</span>            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
               <div><div style={{ fontSize: 14 }}>Calendar feed</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.</div></div>
               <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}>Download .ics</button>
@@ -202,4 +204,20 @@ function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc:
       {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
     </div>
   );
+}
+
+// Which units show in the unit pickers for parts. Saved to your own profile.
+function PartUnitsCard({ store, me, calc }: { store: Store; me: User; calc: Calc }) {
+  const [on, setOn] = useState(() => unitsOn(me, calc.u)), [err, setErr] = useState('');
+  const flip = async (u: string) => { const next = on.includes(u) ? on.filter(x => x !== u) : [...on, u]; setOn(next); const r = await store.api('POST', '/api/me', { partUnits: next }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save.'); };
+  const groups = [['count', 'Counted'], [calc.u === 'km' ? 'metric' : 'imperial', calc.u === 'km' ? 'Metric' : 'US'], [calc.u === 'km' ? 'imperial' : 'metric', calc.u === 'km' ? 'US' : 'Metric']] as const;
+  return <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <span className="card-t">Part units</span>
+    <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -8 }}>The units you can pick for a part, e.g. 4.5 L of oil. “Each” is always there. Just for you.</span>
+    {groups.map(([sys, label]) => <div key={sys} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <span className="label" style={{ width: 70 }}>{label}</span>
+      {UNITS.filter(x => x.sys === sys && x.u).map(x => { const o = on.includes(x.u); return <button key={x.u} type="button" className="plain" aria-pressed={o} onClick={() => flip(x.u)} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${o ? 'var(--acc)' : 'var(--line2)'}`, background: o ? 'var(--accs)' : 'transparent', color: o ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{o && <Icon n="check" s={13} w={2.4} />}{x.label}</button>; })}
+    </div>)}
+    {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
+  </div>;
 }
