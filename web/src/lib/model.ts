@@ -41,7 +41,9 @@ export interface Reminder {
   id: string; vid: string; title: string; dueDate: string; dueOdo: number | ''; repeatDays?: number | '';
   repeatMonths?: number; repeatDist?: number | ''; isCheck?: boolean; checklist?: string[]; notes?: string;
   repeatFrom?: 'done' | 'fixed'; lastDone?: string; done: boolean; auto?: 'rego' | 'ins'; src?: string;
+  parts?: RemPart[]; // added to each card it raises on To-do, as Needed
 }
+export interface RemPart { name: string; partNo: string; qty: number }
 
 export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection'; // inspection: the failed item a fix came from
 export interface Activity {

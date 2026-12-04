@@ -3,9 +3,9 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
 } from '../lib/actions.ts';
-import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
+import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -37,7 +37,7 @@ export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {})
 export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?: (fn: (g: Garage) => Garage) => void) {
   const b = g.boards[vid] || emptyBoard();
   let hit = OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === r.id);
-  if (!hit) { if (!add) return; const c = schedCard(r, null); add(g2 => ({ ...g2, boards: { ...g2.boards, [vid]: { ...(g2.boards[vid] || b), backlog: [c, ...(g2.boards[vid] || b).backlog] } } })); hit = { c, k: 'backlog', i: 0 }; }
+  if (!hit) { if (!add) return; const c = schedCard(r, null); add(g2 => ({ ...g2, parts: [...g2.parts, ...schedParts(r, c.id)], boards: { ...g2.boards, [vid]: { ...(g2.boards[vid] || b), backlog: [c, ...(g2.boards[vid] || b).backlog] } } })); hit = { c, k: 'backlog', i: 0 }; }
   nav.go({ view: 'car', activeId: vid, sec: 'board' });
   nav.open({ kind: 'card', vid, form: cardForm(hit.c, hit.k, hit.i) });
 }
@@ -1052,13 +1052,25 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
           {([['done', 'When it’s done'], ['fixed', 'Fixed schedule']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={f.repeatFrom === k} className="plain" onClick={() => up({ repeatFrom: k })} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: f.repeatFrom === k ? 'var(--acc)' : 'transparent', color: f.repeatFrom === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
         </div>
       </div>}
+      {!f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Head label="Parts" count={f.parts.length ? `${f.parts.length} part${f.parts.length > 1 ? 's' : ''}` : ''} />
+        <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4 }}>Added to the To-do card as Needed each time this comes due.</span>
+        {f.parts.map((p, i) => { const put = (q: Partial<RemPart>) => up({ parts: f.parts.map((x, j) => (j === i ? { ...x, ...q } : x)) }); return (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input aria-label={`Part ${i + 1} name`} className="field" placeholder="Oil filter" value={p.name} onChange={e => put({ name: e.target.value })} style={{ height: 36, flex: 2, minWidth: 0, fontSize: 13 }} />
+            <input aria-label={`Part ${i + 1} number`} className="field" placeholder="Part no." value={p.partNo} onChange={e => put({ partNo: e.target.value })} style={{ ...mono, height: 36, flex: 1, minWidth: 0, fontSize: 12 }} />
+            <input aria-label={`Part ${i + 1} quantity`} className="field" type="number" min="1" value={p.qty} onChange={e => put({ qty: +e.target.value })} style={{ ...mono, height: 36, width: 56, flex: 'none', fontSize: 13 }} />
+            <button type="button" className="plain ghost-del" onClick={() => up({ parts: f.parts.filter((_, j) => j !== i) })} title="Remove" aria-label={`Remove part ${i + 1}`} style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
+          </div>); })}
+        <button type="button" className="plain to-fg" onClick={() => up({ parts: [...f.parts, { name: '', partNo: '', qty: 1 }] })} style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6, height: 36, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={15} />Add part</button>
+      </div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span className="label">When marking done, ask for</span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {([['cost', 'Cost'], ['odo', 'Odometer'], ['notes', 'Notes']] as const).map(([k, l]) => { const on = f.tpl[k]; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => up({ tpl: { ...f.tpl, [k]: !on } })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{on && <Icon n="check" s={13} w={2.4} />}{l}</button>; })}
         </div>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Checklist" count={f.checklist.length ? `${f.checklist.length} item${f.checklist.length > 1 ? 's' : ''}` : ''} />
         {f.checklist.map((t, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1072,7 +1084,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
           <input aria-label="New checklist item" className="field" placeholder="Add a tick box, e.g. Inspect tyre tread" value={f.newItem} onChange={e => up({ newItem: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } }} style={{ height: 36, flex: 1, fontSize: 13 }} />
           <button type="button" className="plain" onClick={addItem} style={{ height: 36, padding: '0 14px', flex: 'none', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center' }}>Add</button>
         </div>
-      </div>
+      </div>}
       <L label="Notes"><textarea className="field" placeholder="Anything to remember, e.g. use the Motul oil, check the rear diff too" value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
       {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: the repeat counts from that entry.</span>}
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>Whichever comes first. Leave repeat blank for a one-off. When you mark it done, the next due date and reading are set from the service you log.</span>
