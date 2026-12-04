@@ -249,17 +249,27 @@ export function schedCard(r: Reminder, by: string | null): Task {
     checklist: r.checklist?.some(Boolean) ? r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
 }
 
-/** Put a card in Backlog for each schedule that's due soon or overdue and has no open card. Safe to run any time. */
+/** Keep To-do in step with reminders. Safe to run any time.
+ * Raises a Backlog card for each schedule that's overdue or 90% through its interval and has no open card.
+ * Clears Backlog / Up next cards whose schedule was deleted or completed, or isn't due any more (an app-raised card,
+ * or one done since it was raised, e.g. from History). Cards someone has started stay put. */
 export function raiseDue(g: Garage, TODAY = today()): Garage {
   const c = new Calc(g, TODAY);
   let boards = g.boards || {}, changed = false;
   for (const v of g.vehicles || []) {
     if (v.sold) continue;
     const odo = c.stats(v).odo, b0 = boards[v.id] || emptyBoard();
-    const have = new Set(OPEN.flatMap(k => b0[k] || []).map(x => x.scheduleId).filter(Boolean));
-    const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && c.remInfo(r, odo).rank < 2).map(r => schedCard(r, null));
-    if (!add.length) continue;
-    boards = { ...boards, [v.id]: { ...b0, backlog: [...add, ...b0.backlog] } }; changed = true;
+    const due = (r: Reminder) => { const i = c.remInfo(r, odo); return i.rank === 0 || parseInt(i.pct) >= 90; };
+    const stale = (t: Task) => {
+      if (!t.scheduleId) return false;
+      const r = (g.reminders || []).find(x => x.id === t.scheduleId);
+      return !r || r.done || (!due(r) && (!t.createdBy || (!!r.lastDone && r.lastDone >= (t.createdAt || '').slice(0, 10))));
+    };
+    const b1 = { ...b0, backlog: b0.backlog.filter(t => !stale(t)), next: (b0.next || []).filter(t => !stale(t)) };
+    const have = new Set(OPEN.flatMap(k => b1[k] || []).map(x => x.scheduleId).filter(Boolean));
+    const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && due(r)).map(r => schedCard(r, null));
+    if (!add.length && b1.backlog.length === b0.backlog.length && b1.next.length === (b0.next || []).length) continue;
+    boards = { ...boards, [v.id]: { ...b1, backlog: [...add, ...b1.backlog] } }; changed = true;
   }
   return changed ? { ...g, boards } : g;
 }

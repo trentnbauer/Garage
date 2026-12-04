@@ -5,7 +5,7 @@ import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
 import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { logForm, remEditForm, skipCard, snoozeCard } from '../lib/actions.ts';
+import { logForm, skipCard, snoozeCard } from '../lib/actions.ts';
 import type { Tab } from './Car.tsx';
 
 type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
@@ -85,10 +85,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const shown = (k: Col) => (k !== 'done' || set.showDoneCol !== false) && (k !== 'next' || !!set.showNextCol || board.next.length > 0);
   const colsShown = COLS.filter(([k]) => shown(k));
   const setLane = (id: string, lane: Lane) => store.update(g2 => ({ ...g2, boards: { ...g2.boards, [car.id]: Object.fromEntries(Object.entries(g2.boards[car.id]).map(([k, l]) => [k, l.map(t => (t.id === id ? { ...t, lane } : t))])) as typeof board } }));
-  const [up, setUp] = usePersisted('garage-upcoming', { hidden: false });
   const ctx: LaneCtx = { calc, car, nav, T, board, vis, pBy, cols: colsShown.map(c => c[0]), lanes, tab, move, setLane };
-  const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(shown) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)),
-    upcomingHidden: up.hidden, setUpcomingHidden: (hidden: boolean) => setUp({ hidden }), goReminders: () => nav.go({ sec: 'reminders' }), editRem: (id: string) => { const r = g.reminders.find(x => x.id === id); if (r) nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) }); } };
+  const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(shown) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)) };
 
   return <>
     <div ref={wrap} style={{ display: 'contents' }} />
