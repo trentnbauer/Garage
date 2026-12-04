@@ -22,11 +22,19 @@ export type Store = {
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
   ai: (prompt: string) => Promise<{ text?: string; error?: string }>;
   logout: () => void;
+  /** The Turnstile site key while the server holds this IP for a captcha, else ''. */
+  challenge: string;
+  /** Sends a Turnstile token. '' once it passed, else the reason. */
+  solve: (token: string) => Promise<string>;
 };
+
+// Any answer can say this IP is held for a captcha; the store shows it.
+let held = (_k: string) => {};
 
 async function call(method: string, path: string, body?: unknown) {
   const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   const json = await r.json().catch(() => ({}));
+  if (typeof json?.challenge === 'string') held(json.challenge);
   return { ok: r.ok, status: r.status, json };
 }
 
@@ -35,7 +43,8 @@ const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.set
 
 export function useStore(): Store {
   const [s, setS] = useState<Loaded | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''), [challenge, setChallenge] = useState('');
+  useEffect(() => { held = setChallenge; }, []);
   // base: the server's copy this tab last saw; mine: this tab's copy. Saves and loads run one at a time, in order.
   const version = useRef(0), timer = useRef<number>(), base = useRef<Garage | null>(null), mine = useRef<Garage | null>(null), dirty = useRef(false), meRef = useRef<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -46,6 +55,7 @@ export function useStore(): Store {
     if (DEMO) { setS({ garage: raiseDue(seed()), me: null }); return; }
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { setError('Can’t reach the Garage server.'); return; }
+    setChallenge(typeof r.json.challenge === 'string' ? r.json.challenge : '');
     const fresh = fill(r.json.garage);
     // Edits this tab hasn't saved yet go on top of the fresh copy instead of being dropped.
     const garage = dirty.current && base.current && mine.current ? raiseDue(merge(base.current, mine.current, fresh)) : fresh;
@@ -142,7 +152,13 @@ export function useStore(): Store {
     if (!DEMO) call('POST', '/api/logout').then(load, () => {}); // the reload tells the other tabs too
   }, [load]);
 
-  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout };
+  const solve = useCallback(async (token: string) => {
+    const r = await call('POST', '/api/challenge', { token }).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
+    if (!r.ok) return r.json.error || 'That didn’t work. Try again.';
+    setChallenge(''); await load(); return '';
+  }, [load]);
+
+  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout, challenge, solve };
 }
 
 /** Per-device UI state (which screen is open). Optional: a blocked or empty storage just starts at home. */

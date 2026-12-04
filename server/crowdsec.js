@@ -6,7 +6,8 @@ export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.
 
 /**
  * CrowdSec bouncer and auth-event logger. cfg() is read on every request, so Admin changes apply at once:
- * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, banAfter, rateLimit, banScanners, machineId, machinePass }.
+ * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, banAfter, rateLimit, banScanners, machineId, machinePass,
+ *   turnstileSite, turnstileSecret }.
  * The bouncer key can only read decisions; adding and removing them needs a machine login (cscli machines add).
  */
 export function crowdsec(cfg, request = fetch) {
@@ -29,9 +30,10 @@ export function crowdsec(cfg, request = fetch) {
     const r = await request(u, { headers: { 'X-Api-Key': c.key }, redirect: 'error', signal: AbortSignal.timeout(1000) });
     if (r.status === 403 || r.status === 401) throw Error('CrowdSec refused the bouncer key. Check it with cscli bouncers list.');
     if (!r.ok) throw Error(`CrowdSec answered ${r.status}.`);
-    const d = await r.json();
-    return Array.isArray(d) && d.some(x => x.type === 'ban');
+    const j = await r.json(), d = Array.isArray(j) ? j : [];
+    return d.some(x => x.type === 'ban') ? 'ban' : d.some(x => x.type === 'captcha') ? 'captcha' : false;
   };
+  /** 'ban', 'captcha' (a CrowdSec captcha decision) or false. */
   async function banned(ip) {
     const c = cfg();
     if (!c.enabled || !c.lapiUrl || !c.key || !ip) return false;
@@ -42,7 +44,7 @@ export function crowdsec(cfg, request = fetch) {
       if (cache.size >= 10000) cache.delete(cache.keys().next().value);
       cache.set(ip, { ban, until: Date.now() + 1000 });
       return ban;
-    } catch { return c.failure === 'ban'; }
+    } catch { return c.failure === 'ban' && 'ban'; }
   }
   /** For Admin → Test connection: '' if the LAPI answers with this key, else the reason. */
   async function check() {
@@ -110,8 +112,46 @@ export function crowdsec(cfg, request = fetch) {
     strikes.set(k, { n, at: Date.now() });
     if (n < after) return null;
     strikes.delete(k);
+    // With Turnstile set up, the first strike-out in a day is a captcha; a second one is the ban.
+    if (turnstile() && !(Date.now() - (passed.get(ip) || 0) < DAY)) { keep(challenges, ip, { duration, reason, n: 0, at: Date.now() }); return { challenge: true, duration, reason }; }
     await add(ip, duration, 'Garage: ' + reason);
     return { duration, reason };
+  }
+  // Turnstile: a captcha before a ban. ip → { duration, reason, n (tries without solving it), at }; ip → when it passed.
+  const DAY = 86_400_000, challenges = new Map(), passed = new Map();
+  const keep = (m, k, v) => { if (!m.has(k) && m.size >= 10000) m.delete(m.keys().next().value); m.set(k, v); };
+  const turnstile = () => { const c = cfg(); return c.turnstileSite && c.turnstileSecret ? c.turnstileSite : ''; };
+  /** The Turnstile site key when this IP has to pass a captcha first, else ''. decision: what banned() said. */
+  function challenged(ip, decision) {
+    if (!turnstile() || exempt(ip)) return '';
+    const x = challenges.get(ip);
+    if (x && Date.now() - x.at > DAY) challenges.delete(ip);
+    if (decision === 'captcha' && !challenges.has(ip) && !(Date.now() - (passed.get(ip) || 0) < DAY)) keep(challenges, ip, { duration: '4h', reason: 'a CrowdSec captcha decision', n: 0, at: Date.now() });
+    return challenges.has(ip) ? turnstile() : '';
+  }
+  /** A request held for the captcha (weight 1) or a wrong answer (10): past 60, a bot, banned for the first reason. */
+  async function stuck(ip, weight = 1) {
+    const x = challenges.get(ip);
+    if (!x || (x.n += weight) < 60) return null;
+    challenges.delete(ip);
+    const reason = x.reason + ', then no captcha';
+    await add(ip, x.duration, 'Garage: ' + reason);
+    return { duration: x.duration, reason };
+  }
+  /** Checks a Turnstile token with Cloudflare. '' when it passed (strikes cleared), else what to show. */
+  async function solve(ip, token) {
+    const c = cfg();
+    if (!challenges.has(ip)) return '';
+    let ok = false;
+    try {
+      const r = await request(new URL('https://challenges.cloudflare.com/turnstile/v0/siteverify'), { method: 'POST', body: new URLSearchParams({ secret: c.turnstileSecret, response: String(token || '').slice(0, 2048), remoteip: ip }), signal: AbortSignal.timeout(5000) });
+      ok = (await r.json())?.success === true;
+    } catch { return 'Couldn’t reach Cloudflare to check it. Try again.'; }
+    if (!ok) { await stuck(ip, 10).catch(() => {}); return 'That didn’t check out. Try again.'; }
+    challenges.delete(ip); keep(passed, ip, Date.now());
+    for (const k of strikes.keys()) if (k.endsWith(' ' + ip)) strikes.delete(k);
+    hits.delete(ip);
+    return '';
   }
   // Requests per IP per minute, CrowdSec or not: over rateLimit they get 429; over 3× it is a flood (2), once a minute.
   const hits = new Map();
@@ -128,5 +168,5 @@ export function crowdsec(cfg, request = fetch) {
     if (!r.ok) throw fail(r, 'machine login');
     cache.clear();
   }
-  return { ipOf, banned, event, strike, limited, check, list, add, remove };
+  return { ipOf, banned, event, strike, limited, challenged, stuck, solve, check, list, add, remove };
 }

@@ -7,13 +7,13 @@ test('bouncer follows the saved settings live: off, ban, trusted proxies, failur
   const calls = [];
   const request = async (u, o) => { calls.push([String(u), o.headers['X-Api-Key']]); if (down) throw Error('ECONNREFUSED'); return { ok: o.headers['X-Api-Key'] === 'k', status: o.headers['X-Api-Key'] === 'k' ? 200 : 403, json: async () => (u.searchParams.get('ip') === '6.6.6.6' ? [{ type: 'ban' }] : []) }; };
   const cs = crowdsec(() => c, request);
-  assert.equal(await cs.banned('6.6.6.6'), true);
+  assert.equal(await cs.banned('6.6.6.6'), 'ban');
   assert.equal(await cs.banned('1.2.3.4'), false);
   assert.deepEqual(calls[0], ['http://cs:8080/v1/decisions?ip=6.6.6.6', 'k']);
   c = { ...c, enabled: false }; assert.equal(await cs.banned('9.9.9.9'), false); assert.equal(calls.length, 2); // off: LAPI not asked
   c = { ...c, enabled: true }; down = true;
   assert.equal(await cs.banned('8.8.8.8'), false); // fail open by default
-  c = { ...c, failure: 'ban' }; assert.equal(await cs.banned('8.8.4.4'), true);
+  c = { ...c, failure: 'ban' }; assert.equal(await cs.banned('8.8.4.4'), 'ban');
   assert.match(await cs.check(), /Couldn’t reach CrowdSec/);
   down = false; c = { ...c, key: 'wrong' }; assert.match(await cs.check(), /refused the bouncer key/);
   c = { ...c, key: 'k' }; assert.equal(await cs.check(), '');
@@ -70,4 +70,32 @@ test('rate limit: 429 over the limit, a flood once at 3×; scanners banned after
   assert.equal(cs.limited('7.7.7.7'), 0);
   for (let i = 0; i < 4; i++) assert.equal(await cs.strike('4.4.4.4', 'scan'), null);
   assert.deepEqual(bans.map(b => [b.value, b.duration]), [['6.6.6.6', '4h'], ['5.5.5.5', '24h']]);
+});
+
+test('turnstile: a captcha before the first ban; passing clears strikes; a second strike-out, or no answer, is the ban', async () => {
+  let c = { enabled: true, lapiUrl: 'http://cs:8080', key: 'k', proxies: '', machineId: 'garage', machinePass: 'pw', banAfter: 2, turnstileSite: 'site', turnstileSecret: 'sec' };
+  const bans = [], checks = [];
+  const request = async (u, o) => {
+    if (u.hostname === 'challenges.cloudflare.com') { checks.push(Object.fromEntries(o.body)); return { ok: true, json: async () => ({ success: o.body.get('response') === 'good' }) }; }
+    if (u.pathname === '/v1/alerts') bans.push(JSON.parse(o.body)[0].decisions[0].value);
+    if (u.pathname === '/v1/decisions') return { ok: true, json: async () => (u.searchParams.get('ip') === '3.3.3.3' ? [{ type: 'captcha' }] : []) };
+    return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) };
+  };
+  const cs = crowdsec(() => c, request);
+  await cs.strike('6.6.6.6');
+  assert.deepEqual(await cs.strike('6.6.6.6'), { challenge: true, duration: '24h', reason: '2 failed sign-ins' });
+  assert.equal(cs.challenged('6.6.6.6'), 'site');
+  assert.equal(await cs.solve('6.6.6.6', 'bad'), 'That didn’t check out. Try again.');
+  assert.equal(await cs.solve('6.6.6.6', 'good'), '');
+  assert.deepEqual(checks[1], { secret: 'sec', response: 'good', remoteip: '6.6.6.6' });
+  assert.equal(cs.challenged('6.6.6.6'), '');
+  await cs.strike('6.6.6.6'); assert.deepEqual(await cs.strike('6.6.6.6'), { duration: '24h', reason: '2 failed sign-ins' }); // passed today: now the ban
+  // Never answering: 60 held requests and it's a ban.
+  await cs.strike('5.5.5.5'); await cs.strike('5.5.5.5');
+  let b = null; for (let i = 0; i < 60 && !b; i++) b = await cs.stuck('5.5.5.5');
+  assert.deepEqual(b, { duration: '24h', reason: '2 failed sign-ins, then no captcha' });
+  // A CrowdSec captcha decision holds the IP for Turnstile too; without Turnstile it's let through as before.
+  assert.equal(cs.challenged('3.3.3.3', await cs.banned('3.3.3.3')), 'site');
+  c = { ...c, turnstileSecret: '' }; assert.equal(cs.challenged('2.2.2.2', 'captcha'), '');
+  assert.deepEqual(bans, ['6.6.6.6', '5.5.5.5']);
 });

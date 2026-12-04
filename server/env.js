@@ -56,8 +56,10 @@ export const VARS = [
   ['CROWDSEC_BAN_SCANNERS', 'crowdsec', 'banScanners', 'bool'],
   ['CROWDSEC_MACHINE_ID', 'crowdsec', 'machineId', 'str'],
   ['CROWDSEC_MACHINE_PASSWORD', 'secret:crowdsecMachinePass', null, 'secret'],
+  ['TURNSTILE_SITE_KEY', 'crowdsec', 'turnstileSite', 'str'],
+  ['TURNSTILE_SECRET_KEY', 'secret:turnstileSecret', null, 'secret'],
 ];
-const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec', 'secret:crowdsecMachinePass': 'CrowdSec' };
+const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec', 'secret:crowdsecMachinePass': 'CrowdSec', 'secret:turnstileSecret': 'CrowdSec' };
 const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistory', 'history'], ['shareNotes', 'notes']];
 
 /** The variables set in env (an empty value counts: it says "blank"). */

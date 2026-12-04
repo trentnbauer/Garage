@@ -6,13 +6,13 @@ import type { Store } from '../lib/store.ts';
 import { card, Field, Head, lab, Line, Locked, mono, Secret } from './AdminMail.tsx';
 import { Seg } from './Settings.tsx';
 
-const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, hasKey: false, machineId: '', hasMachinePass: false };
+const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, turnstileSite: '', hasTurnstileSecret: false, hasKey: false, machineId: '', hasMachinePass: false };
 export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, ...g.crowdsec }; return !c.enabled || (!c.lapiUrl && !c.hasKey) ? ['Off', '#8d9099'] : c.lapiUrl && c.hasKey ? ['On', '#3fcf8e'] : ['Needs setup', '#e8b04b']; };
 
 export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
   const c = { ...CS0, ...g.crowdsec };
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
-  const put = async (p: Partial<CsCfg> & { key?: string | null; machinePass?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/crowdsec', p); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t save.' }); return r.ok; };
+  const put = async (p: Partial<CsCfg> & { key?: string | null; machinePass?: string | null; turnstileSecret?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/crowdsec', p); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t save.' }); return r.ok; };
   const test = async () => {
     if (busy) return; setBusy(true); setRes(null);
     const r = await store.api('POST', '/api/admin/crowdsec/test');
@@ -43,6 +43,14 @@ export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: N
         <Seg value={String(c.rateLimit)} opts={[['0', 'Off'], ['300', '300'], ['600', '600'], ['1200', '1200']]} onPick={v => put({ rateLimit: +v })} />
       </div>
       <Line label="Block scanners" hint={`Bots probing for .env, .git, wp-admin or .php files: 3 in an hour and CrowdSec blocks the IP for a day${c.machineId && c.hasMachinePass ? '' : ' (needs the machine login)'}`} on={c.banScanners} flip={() => put({ banScanners: !c.banScanners })} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+        <div><div style={{ fontSize: 14 }}>Captcha before a ban (Cloudflare Turnstile)</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{c.turnstileSite && c.hasTurnstileSecret ? 'On. The first time an IP would be blocked in a day, it gets a Turnstile check instead; passing clears its count. A second time, or no answer, is the block. CrowdSec captcha decisions use it too.' : 'Optional. Add a widget in Cloudflare → Turnstile for your Garage address and paste its keys here, so a person who mistypes their PIN gets a captcha instead of a block.'}</div></div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
+          <label style={lab}><span className="label">Site key</span><Field value={c.turnstileSite} placeholder="0x4AAAAAAA…" style={mono} onSave={v => put({ turnstileSite: v.trim() })} /></label>
+          <Secret label="Secret key" saved={c.hasTurnstileSecret} ph="0x4AAAAAAA…" keep="Kept on this server only, never shown again." onSave={v => put({ turnstileSecret: v.trim() })}
+            onRemove={() => nav.ask({ title: 'Remove the Turnstile secret key?', body: 'IPs go straight to a block again, without a captcha first.', label: 'Remove key', fn: () => { put({ turnstileSecret: null }); } })} />
+        </div>
+      </div>
       <Line label="Log failed sign-ins" hint="JSON lines on stdout for CrowdSec's garage parser: only the IP, the event and the time" on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <button type="button" className="plain hov" onClick={test} style={{ boxSizing: 'content-box', height: 36, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center' }}>{busy ? 'Testing…' : 'Test connection'}</button>
