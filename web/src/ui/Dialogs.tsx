@@ -1051,7 +1051,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   const putEvery = (n: string, un = unit) => { setEvery(n); setUnit(un); up({ repeatDays: +n > 0 ? String(Math.round(+n * PER[un])) : '' }); };
   const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, typ = saved && +f.repeatDist ? remGaps(remHistory(calc.g, saved)).km : null;
   return (
-    <Shell title={f.id ? 'Edit reminder' : 'New reminder'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
+    <Shell title={f.id ? 'Edit reminder' : 'New reminder'} width={720} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
       footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={reset} style={{ fontSize: 13, padding: '0 6px' }}>Reset</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Open this job's card on To-do" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>Open task<Icon n="arrow" s={15} /></button>}</>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Kind</span><div className="seg-full seg-card"><Seg value={f.isCheck ? 'check' : 'service'} opts={[['service', 'Service'], ['check', 'Check']]} onPick={v => up({ isCheck: v === 'check' })} /></div><span style={{ fontSize: 12, color: 'var(--mut)' }}>{f.isCheck ? 'Pass / fail: each failed item adds a fix-it task to To-do.' : 'A job to do, like an oil change.'}</span></div>
       <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
@@ -1084,16 +1084,12 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4 }}>Added to the To-do card as Needed each time this comes due.</span>
         {!narrow && <>
         {f.parts.map((p, i) => { const put = (q: Partial<RemPart>) => up({ parts: f.parts.map((x, j) => (j === i ? { ...x, ...q } : x)) }); return (
-            <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 10, borderBottom: '1px solid var(--line)' }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input aria-label={`Part ${i + 1} name`} className="field" placeholder="Oil filter" value={p.name} onChange={e => put({ name: e.target.value })} style={{ height: 36, flex: 1, minWidth: 0, fontSize: 13 }} />
-                <button type="button" className="plain ghost-del" onClick={() => up({ parts: f.parts.filter((_, j) => j !== i) })} title="Remove" aria-label={`Remove part ${i + 1}`} style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', paddingRight: 40 }}>
-                <input aria-label={`Part ${i + 1} number`} className="field" placeholder="Part no. or spec" value={p.partNo} onChange={e => put({ partNo: e.target.value })} style={{ ...mono, height: 36, flex: 1, minWidth: 0, fontSize: 12 }} />
+            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input aria-label={`Part ${i + 1} name`} className="field" placeholder="Oil filter" value={p.name} onChange={e => put({ name: e.target.value })} style={{ height: 36, flex: 3, minWidth: 0, fontSize: 13 }} />
+                <input aria-label={`Part ${i + 1} number`} className="field" placeholder="Part no. or spec" value={p.partNo} onChange={e => put({ partNo: e.target.value })} style={{ ...mono, height: 36, flex: 2, minWidth: 0, fontSize: 12 }} />
                 <input aria-label={`Part ${i + 1} quantity`} className="field" type="number" min="0" step="any" value={p.qty} onChange={e => put({ qty: e.target.value as unknown as number })} style={{ ...mono, height: 36, width: 72, flex: 'none', fontSize: 13 }} />
                 <UnitSel label={`Part ${i + 1} unit`} value={p.unit} onChange={v => put({ unit: v })} me={me} u={u} style={{ height: 36, width: 'auto', flex: 'none', fontSize: 13, padding: '0 8px' }} />
-              </div>
+                <button type="button" className="plain ghost-del" onClick={() => up({ parts: f.parts.filter((_, j) => j !== i) })} title="Remove" aria-label={`Remove part ${i + 1}`} style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
             </div>); })}
         </>}
         {narrow && f.parts.map((p, i) => (
