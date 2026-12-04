@@ -127,6 +127,10 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
                 <Seg mono value={String(set[k])} opts={opts as unknown as [string, string][]} onPick={v => { if (!g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY')) setS({ [k]: v } as Partial<S>); }} />
               </div>
             ))}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div><div style={{ fontSize: 14 }}>Fuel price</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Price per {set.units === 'mi' ? 'gallon' : 'litre'}, in dollars or cents</div></div>
+              <Seg mono value={set.fuelCents ? 'c' : 'd'} opts={[['d', set.currency + '1.899'], ['c', '189.9¢']]} onPick={v => setS({ fuelCents: v === 'c' } as Partial<S>)} />
+            </div>
           </div>
 
           <div style={card}>

@@ -97,7 +97,7 @@ const STOPW = new Set(['and', 'the', 'with', 'check', 'service', 'every', 'new',
 const words = (t: string) => (t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(w => w.length > 2 && !STOPW.has(w));
 
 function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<Extract<Dlg, { kind: 'record' }>>) {
-  const g = calc.g, u = calc.u, f = d.form, vid = d.vid, vol = u === 'km' ? 'L' : 'gal', cur = calc.cur;
+  const g = calc.g, u = calc.u, f = d.form, vid = d.vid, vol = u === 'km' ? 'L' : 'gal', cur = calc.cur, pu = g.settings.fuelCents ? '¢' : cur;
   const [match, setMatch] = useState({ auto: false, touched: false });
   const v = g.vehicles.find(x => x.id === vid)!, odo = calc.stats(v).odo;
   const active = calc.activeRems(v, odo);
@@ -133,8 +133,8 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   }
   const tpl = f.tpl || TPL0;
   const showLinks = !f.fuelMode && !f.isCheck && !f.fromCard;
-  const c = +f.cost || 0, gal = +(f.gallons || 0), ppu = +(f.ppu || 0), byPpu = f.fuelBy === 'ppu';
-  const calcTxt = byPpu ? (ppu && c ? `= ${(c / ppu).toFixed(2)} ${vol} added` : 'Enter cost and price to work out the amount') : gal && c ? `= ${cur}${(c / gal).toFixed(3)} per ${vol}` : `Enter cost and ${vol} to see ${cur}/${vol}`;
+  const c = +f.cost || 0, gal = +(f.gallons || 0), ppu = +(f.ppu || 0) / (g.settings.fuelCents ? 100 : 1), byPpu = f.fuelBy === 'ppu';
+  const calcTxt = byPpu ? (ppu && c ? `= ${(c / ppu).toFixed(2)} ${vol} added` : 'Enter cost and price to work out the amount') : gal && c ? `= ${calc.ppu(c / gal)} per ${vol}` : `Enter cost and ${vol} to see ${pu}/${vol}`;
 
   // Fill-ups: this fill's economy against the car's usual, instead of asking up front about partial or missed fills.
   const eu = u === 'km' ? 'L/100km' : 'mpg', econTxt = (e: number) => (u === 'km' ? 100 / e : e).toFixed(1);
@@ -158,7 +158,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
     finish();
   };
   const finish = () => {
-    const r = saveRecord(g, vid, f.fuelMode ? { ...f, partial: fillAs === 'partial', missed: fillAs === 'missed' } : f, me.id, calc.TODAY);
+    const r = saveRecord(g, vid, f.fuelMode ? { ...f, ppu: String(ppu), partial: fillAs === 'partial', missed: fillAs === 'missed' } : f, me.id, calc.TODAY);
     if ('odoErr' in r) { up({ odoErr: r.odoErr } as Partial<RecForm>); return; }
     store.update(() => r.g); close();
   };
@@ -224,12 +224,12 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </L>}
         {f.type === 'Fuel' && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <span className="label">{byPpu ? `Price per ${vol}` : `Fuel added (${vol})`}</span>
+            <span className="label">{byPpu ? `Price per ${vol} (${pu})` : `Fuel added (${vol})`}</span>
             <div role="tablist" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--card2)', borderRadius: 8 }}>
-              {([['vol', vol + ' added'], ['ppu', cur + '/' + vol]] as const).map(([k, l]) => { const on = (f.fuelBy || 'vol') === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain mono" onClick={() => up({ fuelBy: k })} style={{ padding: '2px 8px', borderRadius: 6, fontSize: 11, background: on ? 'var(--acc)' : 'transparent', color: on ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>; })}
+              {([['vol', vol + ' added'], ['ppu', pu + '/' + vol]] as const).map(([k, l]) => { const on = (f.fuelBy || 'vol') === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain mono" onClick={() => up({ fuelBy: k })} style={{ padding: '2px 8px', borderRadius: 6, fontSize: 11, background: on ? 'var(--acc)' : 'transparent', color: on ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>; })}
             </div>
           </div>
-          {byPpu ? <input className="field" aria-label={`Price per ${vol}`} type="number" step="0.001" style={mono} value={f.ppu || ''} onChange={e => up({ ppu: e.target.value })} />
+          {byPpu ? <input className="field" aria-label={`Price per ${vol}`} type="number" step={g.settings.fuelCents ? '0.1' : '0.001'} style={mono} value={f.ppu || ''} onChange={e => up({ ppu: e.target.value })} />
             : <input className="field" aria-label={`Fuel added (${vol})`} type="number" step="0.01" style={mono} value={f.gallons || ''} onChange={e => up({ gallons: e.target.value })} />}
         </div>}
         {f.fuelMode && <>
