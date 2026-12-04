@@ -212,12 +212,13 @@ export const TPL0 = { cost: true, odo: true, notes: true };
 export const remEditForm = (r: Reminder): RemForm => ({ id: r.id, title: r.title, dueDate: r.dueDate || '', dueOdo: r.dueOdo === '' || r.dueOdo == null ? '' : String(r.dueOdo), repeatDays: r.repeatDays ? String(r.repeatDays) : '', repeatDist: r.repeatDist ? String(r.repeatDist) : '', isCheck: !!r.isCheck, checklist: [...(r.checklist || [])], newItem: '', notes: r.notes || '', repeatFrom: r.repeatFrom === 'fixed' ? 'fixed' : 'done', tpl: { ...TPL0, ...((r as { fields?: RemForm['tpl'] }).fields || {}) } });
 export const newRemForm = (): RemForm => ({ title: '', dueDate: '', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], newItem: '', notes: '', repeatFrom: 'done', tpl: { ...TPL0 } });
 
-export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | null): Garage {
+export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | null, TODAY = today()): Garage {
   const data = { title: f.title.trim(), dueDate: f.dueDate || '', dueOdo: f.dueOdo ? +f.dueOdo : '' as const, repeatDays: f.repeatDays ? +f.repeatDays : '' as const, repeatDist: f.repeatDist ? +f.repeatDist : '' as const, isCheck: !!f.isCheck, fields: { ...f.tpl },
     checklist: [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean), notes: f.notes.trim(), repeatFrom: f.repeatFrom };
   if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, `edited reminder "${data.title}"`);
   const id = uid(), rec = f.recId ? g.records.find(x => x.id === f.recId) : undefined;
-  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, done: false }] }, by, vid, `added reminder "${data.title}"`);
+  // A new reminder is due now (shows overdue) until it's first done; then the repeat counts from that.
+  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, dueDate: data.dueDate || TODAY, done: false }] }, by, vid, `added reminder "${data.title}"`);
   // Set from a history entry: blank due fields count the repeat from that entry, and the entry links to the reminder.
   const due = { dueDate: data.dueDate || (data.repeatDays ? addDays(rec.date, data.repeatDays) : ''), dueOdo: data.dueOdo !== '' ? data.dueOdo : data.repeatDist && +rec.odo ? +rec.odo + data.repeatDist : '' as const };
   return track({ ...g, records: g.records.map(x => (x.id === rec.id ? withRem(x, id) : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, `added reminder "${data.title}" from "${rec.title}"`);
@@ -248,17 +249,27 @@ export function schedCard(r: Reminder, by: string | null): Task {
     checklist: r.checklist?.some(Boolean) ? r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
 }
 
-/** Put a card in Backlog for each schedule that's due soon or overdue and has no open card. Safe to run any time. */
+/** Keep To-do in step with reminders. Safe to run any time.
+ * Raises a Backlog card for each schedule that's overdue or 90% through its interval and has no open card.
+ * Clears Backlog / Up next cards whose schedule was deleted or completed, or isn't due any more (an app-raised card,
+ * or one done since it was raised, e.g. from History). Cards someone has started stay put. */
 export function raiseDue(g: Garage, TODAY = today()): Garage {
   const c = new Calc(g, TODAY);
   let boards = g.boards || {}, changed = false;
   for (const v of g.vehicles || []) {
     if (v.sold) continue;
     const odo = c.stats(v).odo, b0 = boards[v.id] || emptyBoard();
-    const have = new Set(OPEN.flatMap(k => b0[k] || []).map(x => x.scheduleId).filter(Boolean));
-    const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && c.remInfo(r, odo).rank < 2).map(r => schedCard(r, null));
-    if (!add.length) continue;
-    boards = { ...boards, [v.id]: { ...b0, backlog: [...add, ...b0.backlog] } }; changed = true;
+    const due = (r: Reminder) => { const i = c.remInfo(r, odo); return i.rank === 0 || parseInt(i.pct) >= 90; };
+    const stale = (t: Task) => {
+      if (!t.scheduleId) return false;
+      const r = (g.reminders || []).find(x => x.id === t.scheduleId);
+      return !r || r.done || (!due(r) && (!t.createdBy || (!!r.lastDone && r.lastDone >= (t.createdAt || '').slice(0, 10))));
+    };
+    const b1 = { ...b0, backlog: b0.backlog.filter(t => !stale(t)), next: (b0.next || []).filter(t => !stale(t)) };
+    const have = new Set(OPEN.flatMap(k => b1[k] || []).map(x => x.scheduleId).filter(Boolean));
+    const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && due(r)).map(r => schedCard(r, null));
+    if (!add.length && b1.backlog.length === b0.backlog.length && b1.next.length === (b0.next || []).length) continue;
+    boards = { ...boards, [v.id]: { ...b1, backlog: [...add, ...b1.backlog] } }; changed = true;
   }
   return changed ? { ...g, boards } : g;
 }

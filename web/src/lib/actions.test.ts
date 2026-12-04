@@ -85,7 +85,7 @@ test('an inspection with failed items is logged, rolls, and adds one fix per fai
 test('due schedules raise one card each, once', () => {
   const g = raiseDue(g0, T);
   const raised = Object.values(g.boards.v1).flat().filter(c => c.scheduleId);
-  const due = g0.reminders.filter(r => r.vid === 'v1' && !r.done && new Calc(g0, T).remInfo(r, new Calc(g0, T).stats(g0.vehicles[0]).odo).rank < 2);
+  const due = g0.reminders.filter(r => r.vid === 'v1' && !r.done && (i => i.rank === 0 || parseInt(i.pct) >= 90)(new Calc(g0, T).remInfo(r, new Calc(g0, T).stats(g0.vehicles[0]).odo)));
   assert.equal(raised.length, due.length);
   assert.ok(raised.length > 0);
   assert.equal(raiseDue(g, T), g); // nothing new: same object back
@@ -195,4 +195,32 @@ test('one entry can tick off several reminders', () => {
     assert.equal(rem.lastDone, rec.date);
     assert.ok(remHistory(g, rem).some(x => x.id === rec.id));
   }
+});
+
+test('a new reminder is overdue until it is first done', () => {
+  const g0 = seed(), vid = g0.vehicles[0].id, T = '2026-12-04';
+  const g = saveReminder(g0, vid, { ...newRemForm(), title: 'Fresh', repeatDays: '365' }, null, T);
+  const r = g.reminders.find(x => x.title === 'Fresh')!;
+  assert.equal(r.dueDate, T);
+  const c = new Calc(g, T);
+  assert.equal(c.remInfo(r, 0).rank, 0);
+  assert.equal(rollReminder(r, T, 0).dueDate > T, true);
+});
+
+test('To-do drops schedule cards whose reminder is deleted, done or no longer due, but keeps started ones', () => {
+  const mk = (id: string): Reminder => ({ id, vid: 'v1', title: id, dueDate: '2000-01-01', dueOdo: '', repeatDays: 365, repeatDist: '', done: false, repeatFrom: 'done' });
+  const g1 = raiseDue({ ...g0, reminders: [...g0.reminders, mk('ra'), mk('rb')] }, T);
+  const [a, b] = ['ra', 'rb'].map(id => g1.boards.v1.backlog.find(x => x.scheduleId === id)!);
+  assert.ok(a && b);
+  // deleted
+  let g = raiseDue({ ...g1, reminders: g1.reminders.filter(r => r.id !== a.scheduleId) }, T);
+  assert.ok(!Object.values(g.boards.v1).flat().some(x => x.id === a.id));
+  // ticked off from History: no longer due, so its card goes and isn't raised again
+  const rec = g1.records.find(r => r.vid === 'v1' && r.type !== 'Fuel')!;
+  g = raiseDue(linkReminder({ ...g1, records: [...g1.records, { ...rec, id: 'new', date: T, odo: 128450 }] }, 'new', b.scheduleId!, null), T);
+  assert.ok(!Object.values(g.boards.v1).flat().some(x => x.scheduleId === b.scheduleId));
+  // a card someone moved to In progress stays even when its reminder is deleted
+  const started = { ...g1, boards: { ...g1.boards, v1: { ...g1.boards.v1, backlog: g1.boards.v1.backlog.filter(x => x.id !== a.id), progress: [a, ...g1.boards.v1.progress] } } };
+  g = raiseDue({ ...started, reminders: started.reminders.filter(r => r.id !== a.scheduleId) }, T);
+  assert.ok(g.boards.v1.progress.some(x => x.id === a.id));
 });

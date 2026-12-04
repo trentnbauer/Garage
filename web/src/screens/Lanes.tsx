@@ -220,7 +220,7 @@ export function LaneList(x: LaneCtx) {
 
 // ---------- Phone (8a–8c) ----------
 const GROUPS: [string, Status[], string][] = [['Due now', ['overdue', 'due'], '#f2685f'], ['In progress', ['progress'], '#5b84ff'], ['Do next', ['next'], '#b48cff'], ['On hold', ['parts'], '#e8b04b'], ['Backlog', ['backlog'], '#8d9099'], ['Done', ['done'], '#3fcf8e']];
-export type PhoneCtx = LaneCtx & { setTab: (l: Lane) => void; snooze: (id: string) => void; skip: (id: string) => void; upcomingHidden: boolean; setUpcomingHidden: (v: boolean) => void; goReminders: () => void; editRem: (id: string) => void };
+export type PhoneCtx = LaneCtx & { setTab: (l: Lane) => void; snooze: (id: string) => void; skip: (id: string) => void };
 
 export function PhoneLaneSwitch({ x, counts }: { x: PhoneCtx; counts: Record<Lane, [number, boolean]> }) {
   const tab = x.tab === 'all' ? 'maintenance' : x.tab;
@@ -242,10 +242,6 @@ export function PhoneLanes(x: PhoneCtx) {
   const [swiped, setSwiped] = useState('');
   const rows = x.cols.flatMap(k => laneTasks(x, ln, k).map(c => ({ c, col: k, st: statusOf(x, c, k) })));
   const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
-  // Not yet due: schedules for this car with no open card.
-  const carded = new Set(OPEN.flatMap(k => x.board[k]).map(c => c.scheduleId));
-  const odo = x.calc.stats(x.car).odo;
-  const upcoming = ln !== 'maintenance' ? [] : x.calc.activeRems(x.car, odo).filter(({ r, i }) => !carded.has(r.id) && i.rank === 2).sort((a, b) => a.i.sortKey - b.i.sortKey);
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
     {GROUPS.map(([label, sts, color]) => {
       const list = rows.filter(r => sts.includes(r.st)).sort((a, b) => ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || pr(a.c) - pr(b.c));
@@ -261,20 +257,6 @@ export function PhoneLanes(x: PhoneCtx) {
       </section>;
     })}
     {!rows.length && <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '24px 16px', fontSize: 14, color: 'var(--mut)' }}>Nothing in {laneName(x.car, ln)} yet. Tap + to add a job.</div>}
-    {upcoming.length > 0 && (x.upcomingHidden
-      ? <button className="plain to-fg" onClick={() => x.setUpcomingHidden(false)} style={{ fontSize: 12, color: 'var(--mut)', alignSelf: 'flex-start' }}>Show upcoming ({upcoming.length})</button>
-      : <section aria-label="Upcoming" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: '#8d9099' }} />Upcoming <span className="mono">{upcoming.length}</span>
-          <button className="plain to-fg" onClick={x.goReminders} style={{ marginLeft: 'auto', fontSize: 12, letterSpacing: 0, textTransform: 'none', fontFamily: 'Geist, sans-serif', color: 'var(--mut)' }}>Reminders →</button>
-          <button className="plain to-fg" onClick={() => x.setUpcomingHidden(true)} aria-label="Hide upcoming" title="Hide upcoming" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
-        </div>
-        <div className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -14px', padding: '0 14px' }}>
-          {upcoming.map(({ r, i }) => <button key={r.id} className="plain hov" onClick={() => x.editRem(r.id)} style={{ flex: 'none', minWidth: 110, maxWidth: 170, padding: '10px 12px', borderRadius: 14, background: 'var(--card)', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
-            <span className="mut" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.short.replace(/ · .*/, '')}</span>
-          </button>)}
-        </div>
-      </section>)}
     {sheet && <StatusSheet x={x} c={sheet.c} col={sheet.col} onClose={() => setSheet(null)} />}
   </div>;
 }
