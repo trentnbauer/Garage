@@ -27,15 +27,16 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
   const [all, setAll] = useState(false);
   const setAuth = async (p: Record<string, unknown>) => { const r = await store.api('PUT', '/api/admin/auth', p); setMsg(r.ok ? '' : r.json.error || ''); };
-  const patch = async (id: string, p: Record<string, unknown>) => { const r = await store.api('PATCH', `/api/admin/users/${id}`, p); setPMsg(r.ok ? '' : r.json.error || ''); };
-  const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen and create a PIN.`); } else setInvMsg(r.json.error || ''); };
+  const [setup, setSetup] = useState<{ name: string; code: string } | null>(null); // a one-time code, shown once
+  const patch = async (id: string, p: Record<string, unknown>) => { const r = await store.api('PATCH', `/api/admin/users/${id}`, p); setPMsg(r.ok ? '' : r.json.error || ''); if (typeof r.json.code === 'string') setSetup({ name: users.find(u => u.id === id)?.name || '', code: r.json.code }); };
+  const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen.`); if (typeof r.json.code === 'string') setSetup({ name: inv.name.trim(), code: r.json.code }); } else setInvMsg(r.json.error || ''); };
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
     ['access', 'Sign-in', null], ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email (SMTP)', badge(...smtpStatus(g))],
     ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'CrowdSec', badge(...csStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
   const log = (g.log || []).filter(l => !/^(signed in|signed out)$/.test(l.text)), shown = all ? log.slice(0, 100) : log.slice(0, 12);
-  const who = (id: string | null) => g.users.find(u => u.id === id) || { name: 'Someone', color: '#8d9099' };
+  const who = (id: string | null) => g.users.find(u => u.id === id) || { name: id === 'crowdsec' ? 'CrowdSec' : 'Someone', color: '#8d9099' };
   const carName = (id: string | null) => { const v = g.vehicles.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
 
   return (
@@ -88,10 +89,15 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                     <div style={{ flex: 1, minWidth: 140 }}><div style={{ fontWeight: 500 }}>{u.name} {u.id === me.id && <span style={{ fontSize: 11, color: 'var(--acc)' }}>You</span>}</div><div className="mono mut" style={{ fontSize: 11 }}>{[u.hasPin ? 'PIN' : 'No PIN yet', u.hasTotp ? 'authenticator app' : '', u.passkeys?.length ? `${u.passkeys.length} passkey${u.passkeys.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</div></div>
                     <Field value={u.email || ''} type="email" aria-label={`Email for ${u.name}`} placeholder={`Email, for ${a.oName || 'OAuth2'} sign-in`} onSave={v => patch(u.id, { email: v })} style={{ flex: '1 1 200px', width: 'auto', height: 36, fontSize: 13 }} />
                     <select aria-label={`Role for ${u.name}`} value={u.role} disabled={lastAdmin} title={lastAdmin ? 'Garage needs at least one admin' : 'Role'} onChange={e => patch(u.id, { role: e.target.value })} style={{ height: 36, opacity: lastAdmin ? 0.5 : 1, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 8px', fontSize: 13 }}><option value="admin">Admin</option><option value="member">Member</option></select>
-                    {u.id !== me.id && (u.hasPin || u.hasTotp || !!u.passkeys?.length) && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => nav.ask({ title: `Reset ${u.name}’s sign-in?`, body: 'Their PIN, authenticator app and passkeys are cleared. They create a new PIN the next time they sign in.', label: 'Reset sign-in', fn: () => patch(u.id, { resetPin: true }) })}>Reset sign-in</button>}
+                    {u.id !== me.id && (u.hasPin || u.hasTotp || !!u.passkeys?.length) && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => nav.ask({ title: `Reset ${u.name}’s sign-in?`, body: 'Their PIN, authenticator app and passkeys are cleared, and they’re signed out everywhere. You get a one-time setup code to give them for their new PIN.', label: 'Reset sign-in', fn: () => patch(u.id, { resetPin: true }) })}>Reset sign-in</button>}
+                    {u.id !== me.id && !u.hasPin && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => patch(u.id, { setupCode: true })}>Setup code</button>}
                     {u.id !== me.id && !lastAdmin && <button className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => nav.ask({ title: `Remove ${u.name}?`, body: 'They can no longer sign in. Their history entries keep their name.', label: 'Remove', fn: () => patch(u.id, { removed: true }) })}>Remove</button>}
                   </div>); })}
                 {pMsg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{pMsg}</span>}
+                {setup && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--acc)', fontSize: 13 }}>
+                  <span>Setup code for <b>{setup.name}</b>:</span><b className="mono" style={{ fontSize: 16, letterSpacing: '.1em' }}>{setup.code}</b>
+                  <span className="mut" style={{ fontSize: 12, flex: '1 1 200px' }}>Give it to them in person or by message. It works once, for 7 days, to create their PIN. It isn’t shown again.</span>
+                  <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => setSetup(null)}>Done</button></div>}
                 <form onSubmit={invite} style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, marginTop: 6, borderTop: '1px solid var(--line)' }}>
                   <span className="label">Add someone</span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -100,7 +106,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                     <select aria-label="Role" className="field" value={inv.role} onChange={e => setInv({ ...inv, role: e.target.value })} style={{ width: 'auto', flex: 'none', padding: '0 8px' }}><option value="member">Member</option><option value="admin">Admin</option></select>
                     <button type="submit" className="btn-p">Add</button>
                   </div>
-                  <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{invMsg || (a.google ? `With an email they sign in through ${a.oName || 'OAuth2'} and land on this profile.` : 'They get a profile on the sign-in screen and create a PIN the first time they sign in.')}</span>
+                  <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{invMsg || (a.google ? `With an email they sign in through ${a.oName || 'OAuth2'} and land on this profile.` : 'They get a profile on the sign-in screen and a one-time setup code to create their PIN.')}</span>
                 </form>
               </div>
             )}

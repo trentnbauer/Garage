@@ -92,6 +92,21 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal((await call('GET', '/api/state', null, kim.cookie)).json.me, kim.json.me);
   assert.equal((await call('PATCH', '/api/admin/users/' + kim.json.me, { resetPin: true }, login.cookie)).status, 200);
   assert.equal((await call('GET', '/api/state', null, kim.cookie)).json.me, null);
+  // Kim has no PIN now: only the one-time code from the reset lets someone create one, once.
+  await call('PATCH', '/api/admin/users/' + kim.json.me, { role: 'admin' }, login.cookie); // admins always need a PIN
+  const sKim = await call('PATCH', '/api/admin/users/' + kim.json.me, { setupCode: true }, login.cookie);
+  assert.match(sKim.json.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.equal((await call('POST', '/api/login', { userId: kim.json.me, newPin: '1111' })).json.needCode, true);
+  assert.equal((await call('POST', '/api/login', { userId: kim.json.me, newPin: '1111', setupCode: 'AAAA-AAAA' })).status, 401);
+  assert.equal((await call('POST', '/api/login', { userId: kim.json.me, newPin: '1111', setupCode: sKim.json.code.toLowerCase() })).status, 200);
+  assert.equal((await call('PATCH', '/api/admin/users/' + kim.json.me, { setupCode: true }, login.cookie)).status, 400); // has a PIN now
+  await call('PATCH', '/api/admin/users/' + kim.json.me, { removed: true }, login.cookie);
+  // The activity log only grows: a save can't drop or reword old entries, and new ones are the saver's.
+  const lg = (await call('GET', '/api/state', null, login.cookie)).json;
+  const saved = await call('PUT', '/api/state', { version: lg.version, garage: { log: [{ id: 'new1', by: kim.json.me, text: 'did a thing' }, { ...lg.garage.log[0], text: 'rewritten' }] } }, login.cookie);
+  assert.equal(saved.status, 200);
+  const lg2 = (await call('GET', '/api/state', null, login.cookie)).json.garage.log;
+  assert.deepEqual([lg2.length, lg2[0].id, lg2[0].by, lg2[1].text], [lg.garage.log.length + 1, 'new1', 'u1', lg.garage.log[0].text]);
 
   // Files: need a session; HTML is never served as a page; images are.
   const up = (body, type, name, cookie) => fetch(base + '/api/files', { method: 'POST', headers: { 'content-type': type, 'x-file-name': encodeURIComponent(name), ...(cookie ? { cookie } : {}) }, body });
