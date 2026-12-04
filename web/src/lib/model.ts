@@ -43,7 +43,7 @@ export interface Reminder {
   repeatFrom?: 'done' | 'fixed'; lastDone?: string; done: boolean; auto?: 'rego' | 'ins'; src?: string;
   parts?: RemPart[]; // added to each card it raises on To-do, as Needed
 }
-export interface RemPart { name: string; partNo: string; qty: number }
+export interface RemPart { name: string; partNo: string; qty: number; unit?: string }
 
 export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection'; // inspection: the failed item a fix came from
 export interface Activity {
@@ -68,15 +68,29 @@ export const AREAS = ['Engine', 'Cooling', 'Fuel & intake', 'Exhaust', 'Drivetra
 export const areaOf = (type: string) => (AREAS.includes(type) || type === 'Inspection' || type === 'Registration' ? type : type === 'Bodywork' ? 'Body & rust' : 'General');
 export type Board = Record<Col, Task[]>;
 
-export interface Part {
+export interface Part { // unit: '' or absent = counted; cost is per unit
   id: string; vid: string; cardId: string | null; recId?: string | null; name: string; partNo: string; vendor: string;
-  qty: number; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed'; url: string; files?: FileRef[]; at?: string; by?: string; src?: string;
+  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed'; url: string; files?: FileRef[]; at?: string; by?: string; src?: string;
 }
+/** Units a part can be measured in. '' is counted (each) and is always offered. */
+export const UNITS: { u: string; label: string; sys: 'count' | 'metric' | 'imperial' }[] = [
+  { u: '', label: 'each', sys: 'count' }, { u: 'pair', label: 'pair', sys: 'count' }, { u: 'set', label: 'set', sys: 'count' }, { u: 'kit', label: 'kit', sys: 'count' },
+  { u: 'L', label: 'L', sys: 'metric' }, { u: 'ml', label: 'ml', sys: 'metric' }, { u: 'kg', label: 'kg', sys: 'metric' }, { u: 'g', label: 'g', sys: 'metric' }, { u: 'm', label: 'm', sys: 'metric' }, { u: 'cm', label: 'cm', sys: 'metric' },
+  { u: 'qt', label: 'qt', sys: 'imperial' }, { u: 'gal', label: 'gal', sys: 'imperial' }, { u: 'fl oz', label: 'fl oz', sys: 'imperial' }, { u: 'lb', label: 'lb', sys: 'imperial' }, { u: 'oz', label: 'oz', sys: 'imperial' }, { u: 'ft', label: 'ft', sys: 'imperial' },
+];
+/** The units someone has turned on: their own choice, else counted units plus the garage's system (km → metric, mi → imperial). */
+export const unitsOn = (u: Pick<User, 'partUnits'> | undefined, sys: Units) => u?.partUnits ?? UNITS.filter(x => x.u && (x.sys === 'count' || x.sys === (sys === 'km' ? 'metric' : 'imperial'))).map(x => x.u);
+/** "4.5 L", "×2", or '' for one of something counted. */
+export const fmtQty = (p: { qty: number; unit?: string }) => (p.unit ? `${+p.qty || 1} ${p.unit}` : +p.qty !== 1 && +p.qty > 0 ? `×${+p.qty}` : '');
+/** A typed quantity: positive, up to 3 decimals, else 1. */
+export const toQty = (v: unknown) => (+(v as number) > 0 ? Math.round(+(v as number) * 1000) / 1000 : 1);
+
 export interface ShelfItem { id: string; name: string; partNo: string; qty: number; fits: string; at: string; src?: string }
 
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member'; removed?: boolean;
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
+  partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
 }
 

@@ -27,6 +27,8 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
   const t0 = views[vid]?.tab;
   const [w, setW] = useState<W>({ step: 1, lane: t0 && t0 !== 'all' ? t0 : null, done: null, title: '', area: 'General', symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', labour: '', doneDate: '', odo: '' });
   const up = (p: Partial<W>) => setW(x => ({ ...x, ...p }));
+  // A tap outside closes only before anything is typed, so a stray tap doesn't lose a half-made task.
+  const outside = () => { if (w.step === 1 && !w.title.trim()) close(); };
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [close]);
 
   const lanes = LANES.filter(([k]) => !car.lanes?.[k]?.hidden);
@@ -179,7 +181,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
   const bars = (n: number, wd?: number) => Array.from({ length: 3 }, (_, i) => <span key={i} style={{ flex: wd ? 'none' : 1, width: wd, height: wd ? 4 : 3, borderRadius: 2, background: i < n ? 'var(--acc)' : 'var(--line2)' }} />);
 
   if (narrow) return (
-    <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
+    <div onClick={outside} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
       <div role="dialog" aria-modal="true" aria-label="New task" onClick={e => e.stopPropagation()} style={{ width: '100%', height: 'min(640px,94vh)', overflow: 'auto', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '22px 22px 0 0', padding: '10px 18px 0', display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box' }}>
         <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)', flex: 'none' }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -195,7 +197,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
     </div>
   );
   return (
-    <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+    <div onClick={outside} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div role="dialog" aria-modal="true" aria-label="New task" onClick={e => e.stopPropagation()} style={{ width: 'min(640px,100%)', height: 'min(720px,90vh)', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>New task</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{[car.nickname || car.model, car.plate].filter(Boolean).join(' · ')}</span></div>

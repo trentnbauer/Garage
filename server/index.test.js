@@ -67,6 +67,8 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal((await call('POST', '/api/me', { email: 'Me@X.com', notify: { app: { mention: false, bogus: true }, email: { overdue: 'yes' }, digest: 'daily', quiet: ['22:00', 'late'] } }, login.cookie)).status, 200);
   const meNow = (await call('GET', '/api/state', null, login.cookie)).json.garage.users[0];
   assert.deepEqual([meNow.email, meNow.notify], ['me@x.com', { app: { mention: false }, email: {}, digest: 'daily', quiet: ['22:00', ''] }]);
+  assert.equal((await call('POST', '/api/me', { partUnits: ['L', 'L', 5, '', 'way-too-long-unit'] }, login.cookie)).status, 200);
+  assert.deepEqual((await call('GET', '/api/state', null, login.cookie)).json.garage.users[0].partUnits, ['L']);
   assert.deepEqual(after.vehicles, [{ id: 'v2' }]);
   assert.equal(after.users.length, 1);
   assert.equal(after.auth.signins, false);

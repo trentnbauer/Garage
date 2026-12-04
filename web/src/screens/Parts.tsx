@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { cardForm, setPartStatus } from '../lib/actions.ts';
-import { type Col, COLNAME, fdate, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
+import { type Col, COLNAME, fdate, fmtQty, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
-export const partForm = (p?: Part) => ({ id: p?.id, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '' });
+export const partForm = (p?: Part) => ({ id: p?.id, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), unit: p?.unit || '', cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '' });
 
 export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, board = g.boards[car.id] || emptyBoard();
@@ -47,7 +47,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
         if (narrow) return (
           <div key={p.id} className="frow" style={{ display: 'flex', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
             <button className="plain" onClick={edit} title="Edit part" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={{ fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name || 'Untitled part'}{p.qty > 1 ? ` ×${p.qty}` : ''}</span>
+              <span style={{ fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name || 'Untitled part'}{fmtQty(p) ? ' ' + fmtQty(p) : ''}</span>
               {(p.partNo || p.vendor) && <span className="mono mut" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[p.partNo, p.vendor].filter(Boolean).join(' · ')}</span>}
               <span style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w ? <>{w.c.title}<span className="mut"> · {COLNAME[w.k]}</span></> : rr ? <>{rr.title}<span className="mut"> · {fdate(rr.date)}</span></> : <span className="mut">No task</span>}</span>
             </button>
@@ -67,7 +67,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
               style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, color: w || rr ? 'var(--fg)' : 'var(--mut)' }}>
               <span style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{w ? w.c.title : rr ? rr.title : 'Link to a task'}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{w ? COLNAME[w.k] : rr ? 'Service history · ' + fdate(rr.date) : ''}</span>
             </button>
-            <span className="mono" style={{ fontSize: 12 }}>{p.qty || 1}</span>
+            <span className="mono" style={{ fontSize: 12 }}>{fmtQty(p) || 1}</span>
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}><span className="mono" style={{ fontSize: 13 }}>{calc.money(+(p.cost || 0) * (p.qty || 1), true)}</span><span className="mono mut" style={{ fontSize: 10 }}>{p.qty > 1 ? `${calc.money(+(p.cost || 0), true)} each` : ''}</span></span>
             <span><button className="plain" onClick={() => store.update(g2 => setPartStatus(g2, p.id, PSTAT[(PSTAT.indexOf(p.status) + 1) % PSTAT.length], me.id).g)} title="Click to change status" style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button></span>
             <button className="plain ghost-del" onClick={() => nav.ask({ title: 'Delete this part?', body: `${p.name || 'This part'} will be removed from the parts list.`, label: 'Delete part', fn: () => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) })) })} title="Delete" aria-label="Delete part" style={{ width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>

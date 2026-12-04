@@ -1,7 +1,7 @@
 // Checks the logic against the figures shown in the design screenshots (taken on 27 Nov 2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, ownedFor, tankSize, type Garage, type Rec } from './model.ts';
+import { Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, ownedFor, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
 import { seed } from './seed.ts';
 
 const T = '2026-11-27';
@@ -122,4 +122,15 @@ test('time owned in years and months', () => {
   assert.equal(ownedFor('2024-12-01', '2026-11-30'), '1 year, 11 months');
   assert.equal(ownedFor('2025-11-30', '2026-11-30'), '1 year');
   assert.equal(ownedFor('2027-01-01', '2026-11-30'), '');
+});
+
+test('part quantities: units, decimals and the default unit set', () => {
+  assert.equal(fmtQty({ qty: 4.5, unit: 'L' }), '4.5 L');
+  assert.equal(fmtQty({ qty: 2 }), '×2');
+  assert.equal(fmtQty({ qty: 1 }), '');
+  assert.equal(fmtQty({ qty: 1, unit: 'set' }), '1 set');
+  assert.deepEqual([toQty('4.5'), toQty(''), toQty(-2), toQty('0.3333')], [4.5, 1, 1, 0.333]);
+  assert.ok(unitsOn(undefined, 'km').includes('L') && !unitsOn(undefined, 'km').includes('qt'));
+  assert.ok(unitsOn(undefined, 'mi').includes('qt') && !unitsOn(undefined, 'mi').includes('L'));
+  assert.deepEqual(unitsOn({ partUnits: ['gal'] }, 'km'), ['gal']);
 });

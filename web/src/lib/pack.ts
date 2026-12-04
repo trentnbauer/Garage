@@ -1,7 +1,7 @@
 // The paperwork pack: one self-contained HTML file for the next owner, printable to PDF.
 // Ported from the design's packHTML; photos and receipts are inlined so it opens anywhere.
 // @ts-nocheck -- string-building port of the design's code; covered by pack.test.ts
-import { areaOf, type Calc, COLNAME, fdate, fmtEvery, fmtSize, SPEC_DEF, type Vehicle } from './model.ts';
+import { areaOf, type Calc, COLNAME, fdate, fmtEvery, fmtQty, fmtSize, SPEC_DEF, type Vehicle } from './model.ts';
 
 export const PW0 = { specs: true, docs: true, details: true, history: true, inspections: true, mods: true, schedule: true, rego: true, files: true, issues: true, fuel: false, notes: false, costs: true, who: true, private: false };
 export type PackOpts = typeof PW0;
@@ -36,7 +36,7 @@ export function packHTML(calc: Calc, v: Vehicle, o: PackOpts, p: { seller: strin
     const head = [['Date'], ['Odometer', 1], ['Type'], ['Work done'], ...(o.who ? [['Done by']] : []), ...(o.costs ? [['Cost', 1]] : []), ...(o.files ? [['Receipts']] : [])];
     const partsOf = r => { const b = s.boards[r.vid] || {}; let cid = r.cardId; if (!cid) Object.keys(b).forEach(k => (b[k] || []).forEach(cd => { if (cd.autoRec === r.id) cid = cd.id; })); return s.parts.filter(p => p.recId === r.id || (cid && p.cardId === cid && !p.recId)); };
     const plist = r => { const ps = partsOf(r); if (!ps.length) return ''; const tot = ps.reduce((a, p) => a + (+p.cost || 0) * (+p.qty || 1), 0), diff = (+r.cost || 0) - tot;
-      return `<table class="pl">${ps.map(p => `<tr><td>${E(p.name)}</td><td class="mono">${E(p.partNo || '')}</td><td>${E(p.vendor || '')}</td><td class="num nw">${+p.qty > 1 ? p.qty + ' × ' : ''}${o.costs ? M(p.cost) : ''}</td></tr>`).join('')}${o.costs && diff > 0.5 ? `<tr><td>Labour &amp; sundries</td><td></td><td></td><td class="num nw">${M(diff)}</td></tr>` : ''}</table>`; };
+      return `<table class="pl">${ps.map(p => `<tr><td>${E(p.name)}</td><td class="mono">${E(p.partNo || '')}</td><td>${E(p.vendor || '')}</td><td class="num nw">${fmtQty(p) ? E(fmtQty(p).replace('×', '')) + ' × ' : ''}${o.costs ? M(p.cost) : ''}</td></tr>`).join('')}${o.costs && diff > 0.5 ? `<tr><td>Labour &amp; sundries</td><td></td><td></td><td class="num nw">${M(diff)}</td></tr>` : ''}</table>`; };
     const row = r => `<tr><td class="nw">${D(r.date)}</td><td class="num nw">${O(r.odo)}</td><td>${E(r.type === 'Upgrade' ? 'Modification' : r.type)}</td><td><b>${E(r.title)}</b>${r.notes ? `<div class="muted">${E(r.notes)}</div>` : ''}${plist(r)}${thumbs(r)}</td>${o.who ? `<td>${r.where === 'shop' ? 'Workshop' : r.where === 'diy' ? 'Owner (DIY)' : '—'}</td>` : ''}${o.costs ? `<td class="num nw">${r.cost ? M(r.cost) : '—'}</td>` : ''}${o.files ? `<td class="nw">${ref(r) || '—'}</td>` : ''}</tr>`;
     if (o.details) {
       const f = [['Year', v.year], ['Make', v.make], ['Model', v.model], ['Chassis code', v.chassisCode], ['Colour', v.colour], ['VIN / chassis no.', v.vin], ['Rego number', v.plate], ['Engine', v.engine], ['Transmission', v.transmission], ['Fuel type', v.fuelType], ['Oil spec', v.oilSpec], ['Tyre size', v.tyres], ['Tyre pressure — front', v.tyrePressure], ['Tyre pressure — rear', v.tyrePressureR], ['Odometer at handover', O(st.odo)]];
