@@ -27,6 +27,7 @@ export function openDb(dataDir) {
     hasPin: id => !!db.prepare('SELECT 1 FROM pins WHERE user_id = ?').get(id),
     session: token => db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token)?.user_id || null,
     addSession: (token, id) => db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)').run(token, id, new Date().toISOString()),
+    dropSessions: (id, keep = '') => db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(id, keep),
     dropSession: token => db.prepare('DELETE FROM sessions WHERE token = ?').run(token),
     addFile: f => db.prepare('INSERT INTO files (id, name, type, size, at, by) VALUES (?, ?, ?, ?, ?, ?)').run(f.id, f.name, f.type, f.size, f.at, f.by),
     file: id => db.prepare('SELECT * FROM files WHERE id = ?').get(id) || null,
