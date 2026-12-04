@@ -26,7 +26,7 @@ import { createReleases } from './releases.js';
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
 //   GET  /api/admin/env?secrets=1 → { text, count }   (settings as a .env file; variables set in the environment lock their fields)
-//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, banAfter? (0|5|10|20), machineId?, key?, machinePass?: string|null}; POST /api/admin/crowdsec/test
+//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, banAfter? (0|5|10|20), rateLimit? (0|300|600|1200), banScanners?, machineId?, key?, machinePass?: string|null}; POST /api/admin/crowdsec/test
 //   GET|POST /api/admin/crowdsec/decisions {ip, duration, reason?}; DELETE /api/admin/crowdsec/decisions/:id {ip?}
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
@@ -60,6 +60,7 @@ const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
 const COOKIE = 'garage_session';
+const SCAN = /(^|\/)(\.env|\.git|\.aws|\.ssh|\.svn|\.DS_Store|\.htaccess|wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|cgi-bin|vendor\/phpunit|actuator|HNAP1|boaform)(\/|$|\.)|\.(php\d?|aspx?|jsp|cgi)$/i;
 // Collections the browser may save. Users and auth change only through their own routes.
 const DATA_KEYS = ['vehicles', 'records', 'reminders', 'parts', 'boards', 'notes', 'shelf', 'settings', 'log'];
 const cleanUnits = a => [...new Set(a.filter(u => typeof u === 'string' && u && u.length <= 8))].slice(0, 30);
@@ -95,7 +96,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
   // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
-  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, machineId: '' };
+  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '' };
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
@@ -467,6 +468,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
         if (!['pass', 'ban'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
         if (![0, 5, 10, 20].includes(nx.banAfter)) return send(res, 400, { error: 'Pick off, 5, 10 or 20 failed sign-ins.' });
+        if (![0, 300, 600, 1200].includes(nx.rateLimit)) return send(res, 400, { error: 'Pick off, 300, 600 or 1200 requests a minute.' });
         const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
         if (bad.length) return send(res, 400, { error: `${bad[0]} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.` });
         nx.proxies = proxyList(nx.proxies).join(', ');
@@ -474,6 +476,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const sec = (f, k) => (typeof b[f] === 'string' ? { [k]: b[f].trim() } : b[f] === null ? { [k]: '' } : {});
         db.write({ crowdsec: nx, ...sec('key', 'secret:crowdsecKey'), ...sec('machinePass', 'secret:crowdsecMachinePass') });
         if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} CrowdSec`);
+        if ('rateLimit' in b) log(me.id, nx.rateLimit ? `limited each IP to ${nx.rateLimit} requests a minute` : 'turned off the request limit');
+        if ('banScanners' in b) log(me.id, `turned ${nx.banScanners ? 'on' : 'off'} CrowdSec blocks for scanners`);
         if ('banAfter' in b) log(me.id, nx.banAfter ? `set CrowdSec to block an IP after ${nx.banAfter} failed sign-ins` : 'turned off CrowdSec blocks for failed sign-ins');
         if ('failure' in b) log(me.id, `set CrowdSec to ${nx.failure === 'ban' ? 'block everyone' : 'let traffic through'} when it can’t be reached`);
         if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
@@ -651,12 +655,18 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);
     if (await security.banned(ip)) return send(res, 403, { error: 'Access denied.' });
+    const ban = kind => security.strike(ip, kind).then(b => b && log('crowdsec', `blocked ${ip} for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`)).catch(e => console.warn('Garage CrowdSec:', e.message));
+    const lim = security.limited(ip);
+    if (lim === 2) ban('flood');
+    if (lim) { security.event(ip, 'garage_rate_limited'); return send(res, 429, { error: 'Too many requests. Wait a minute.' }, { 'retry-after': '60' }); }
+    // Bots looking for other apps' secrets and admin pages: never a Garage address, so a few of them earn a ban.
+    if (SCAN.test(path)) { security.event(ip, 'garage_scan'); ban('scan'); return send(res, 404, { error: 'Not found' }); }
     res.once('finish', () => {
       const status = res.statusCode;
       const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
       if (authRoute && [400, 401, 403, 404, 429].includes(status)) {
         security.event(ip, 'garage_auth_failed');
-        security.strike(ip).then(n => n && log('crowdsec', `blocked ${ip} for a day after ${n} failed sign-ins`)).catch(e => console.warn('Garage CrowdSec:', e.message));
+        ban('auth');
       }
       else if (status === 429) security.event(ip, 'garage_rate_limited');
       else if (status === 401 || status === 403) security.event(ip, 'garage_access_denied');

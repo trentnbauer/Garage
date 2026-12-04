@@ -6,7 +6,7 @@ export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.
 
 /**
  * CrowdSec bouncer and auth-event logger. cfg() is read on every request, so Admin changes apply at once:
- * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, banAfter, machineId, machinePass }.
+ * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, banAfter, rateLimit, banScanners, machineId, machinePass }.
  * The bouncer key can only read decisions; adding and removing them needs a machine login (cscli machines add).
  */
 export function crowdsec(cfg, request = fetch) {
@@ -90,24 +90,43 @@ export function crowdsec(cfg, request = fetch) {
     if (!r.ok) throw fail(r, 'machine login');
     cache.delete(ip);
   }
-  // Failed sign-ins per IP; banAfter of them, with no 15-minute gap, and Garage bans the IP for a day itself.
-  // Never a trusted proxy or this machine: through those, everyone would be locked out.
-  const strikes = new Map();
-  async function strike(ip) {
+  // Never a trusted proxy or this machine: through those everyone shares one address, so all would be locked out.
+  const exempt = ip => !isIP(ip || '') || trusted().has(ip) || /^127\.|^::1$/.test(ip);
+  // What Garage bans by itself (through the machine login): [strikes, longest gap between them, duration, reason].
+  const RULES = {
+    auth: (c, n) => [c.banAfter, 900_000, '24h', `${n} failed sign-ins`],
+    scan: (c, n) => [c.banScanners ? 3 : 0, 3600_000, '24h', `${n} probes for files Garage doesn’t have (.env, .git, wp-admin…)`],
+    flood: c => [c.rateLimit ? 1 : 0, 0, '4h', `over ${c.rateLimit * 3} requests in a minute`],
+  };
+  const strikes = new Map(); // "kind ip" → { n, at }
+  /** Counts one strike; at the rule's limit bans the IP and returns { duration, reason }, else null. */
+  async function strike(ip, kind = 'auth') {
     const c = cfg();
-    if (!c.enabled || !(c.banAfter > 0) || !c.lapiUrl || !c.machineId || !c.machinePass || !isIP(ip) || trusted().has(ip) || /^127\.|^::1$/.test(ip)) return 0;
-    const s = strikes.get(ip), n = s && Date.now() - s.at < 900_000 ? s.n + 1 : 1;
+    if (!c.enabled || !c.lapiUrl || !c.machineId || !c.machinePass || exempt(ip)) return null;
+    const k = kind + ' ' + ip, s = strikes.get(k), n = s && Date.now() - s.at < RULES[kind](c, 0)[1] ? s.n + 1 : 1;
+    const [after, , duration, reason] = RULES[kind](c, n);
+    if (!(after > 0)) return null;
     if (!s && strikes.size >= 10000) strikes.delete(strikes.keys().next().value);
-    strikes.set(ip, { n, at: Date.now() });
-    if (n < c.banAfter) return 0;
-    strikes.delete(ip);
-    await add(ip, '24h', `Garage: ${n} failed sign-ins`);
-    return n;
+    strikes.set(k, { n, at: Date.now() });
+    if (n < after) return null;
+    strikes.delete(k);
+    await add(ip, duration, 'Garage: ' + reason);
+    return { duration, reason };
+  }
+  // Requests per IP per minute, CrowdSec or not: over rateLimit they get 429; over 3× it is a flood (2), once a minute.
+  const hits = new Map();
+  function limited(ip) {
+    const c = cfg();
+    if (!(c.rateLimit > 0) || exempt(ip)) return 0;
+    let h = hits.get(ip);
+    if (!h || Date.now() - h.at >= 60_000) { if (!h && hits.size >= 10000) hits.delete(hits.keys().next().value); h = { n: 0, at: Date.now() }; hits.set(ip, h); }
+    h.n++;
+    return h.n === c.rateLimit * 3 + 1 ? 2 : h.n > c.rateLimit ? 1 : 0;
   }
   async function remove(id) {
     const r = await call(`/v1/decisions/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + (await token()) } });
     if (!r.ok) throw fail(r, 'machine login');
     cache.clear();
   }
-  return { ipOf, banned, event, strike, check, list, add, remove };
+  return { ipOf, banned, event, strike, limited, check, list, add, remove };
 }

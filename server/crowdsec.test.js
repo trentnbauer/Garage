@@ -48,10 +48,26 @@ test('failed sign-ins: banAfter strikes from one IP ban it for a day; never a tr
   const bans = [];
   const request = async (u, o) => { if (u.pathname === '/v1/alerts') bans.push(JSON.parse(o.body)[0].decisions[0]); return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) }; };
   const cs = crowdsec(() => c, request);
-  assert.deepEqual([await cs.strike('6.6.6.6'), await cs.strike('6.6.6.6'), await cs.strike('6.6.6.6')], [0, 0, 3]);
+  assert.deepEqual([await cs.strike('6.6.6.6'), await cs.strike('6.6.6.6'), await cs.strike('6.6.6.6')], [null, null, { duration: '24h', reason: '3 failed sign-ins' }]);
   assert.deepEqual(bans, [{ duration: '24h', origin: 'cscli', scenario: 'Garage: 3 failed sign-ins', scope: 'Ip', type: 'ban', value: '6.6.6.6' }]);
   for (const ip of ['10.0.0.2', '127.0.0.1', '::1', '']) for (let i = 0; i < 3; i++) await cs.strike(ip);
   c = { ...c, banAfter: 0 }; for (let i = 0; i < 3; i++) await cs.strike('5.5.5.5');
   c = { ...c, banAfter: 3, machinePass: '' }; for (let i = 0; i < 3; i++) await cs.strike('4.4.4.4');
   assert.equal(bans.length, 1);
+});
+
+test('rate limit: 429 over the limit, a flood once at 3×; scanners banned after 3 probes; proxies and loopback exempt', async () => {
+  let c = { enabled: true, lapiUrl: 'http://cs:8080', key: 'k', proxies: '10.0.0.2', machineId: 'garage', machinePass: 'pw', rateLimit: 2, banScanners: true };
+  const bans = [];
+  const request = async (u, o) => { if (u.pathname === '/v1/alerts') bans.push(JSON.parse(o.body)[0].decisions[0]); return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) }; };
+  const cs = crowdsec(() => c, request);
+  assert.deepEqual(Array.from({ length: 8 }, () => cs.limited('6.6.6.6')), [0, 0, 1, 1, 1, 1, 2, 1]);
+  assert.deepEqual(Array.from({ length: 8 }, () => cs.limited('127.0.0.1')), [0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(await cs.strike('6.6.6.6', 'flood'), { duration: '4h', reason: 'over 6 requests in a minute' });
+  assert.equal(await cs.strike('5.5.5.5', 'scan'), null); assert.equal(await cs.strike('5.5.5.5', 'scan'), null);
+  assert.equal((await cs.strike('5.5.5.5', 'scan')).duration, '24h');
+  c = { ...c, rateLimit: 0, banScanners: false };
+  assert.equal(cs.limited('7.7.7.7'), 0);
+  for (let i = 0; i < 4; i++) assert.equal(await cs.strike('4.4.4.4', 'scan'), null);
+  assert.deepEqual(bans.map(b => [b.value, b.duration]), [['6.6.6.6', '4h'], ['5.5.5.5', '24h']]);
 });

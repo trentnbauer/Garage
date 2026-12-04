@@ -87,6 +87,9 @@ test('sign-in, saving and PIN rules', async t => {
   assert.deepEqual([out.vehicles, out.smtp, out.log, JSON.stringify(out).includes('me@x.com'), out.users[0].hasPin], [undefined, undefined, undefined, false, true]);
   assert.equal((await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ userId: alexId, pin: '5555' }) })).status, 415);
   assert.equal((await fetch(base + '/%E0%A4%A')).status, 400);
+  // Scanner paths are a plain 404, never the app shell; app routes still get the shell.
+  for (const x of ['/.env', '/.git/config', '/wp-admin/', '/index.php', '/x/wp-login.php']) assert.equal((await fetch(base + x)).status, 404, x);
+  assert.notEqual(await (await fetch(base + '/admin')).text(), '{"error":"Not found"}'); // the shell, or "build the web app" without one
   // An admin resetting someone's PIN signs them out everywhere.
   const kim = await call('POST', '/api/users', { name: 'Kim', pin: '2468' });
   assert.equal((await call('GET', '/api/state', null, kim.cookie)).json.me, kim.json.me);
