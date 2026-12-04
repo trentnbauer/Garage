@@ -4,6 +4,7 @@ import { DEMO, useStore } from './lib/store.ts';
 import { fromPath, toPath } from './lib/route.ts';
 import { Onboarding, Welcome } from './screens/Onboarding.tsx';
 import { Login } from './screens/Login.tsx';
+import { Challenge } from './ui/Challenge.tsx';
 import { Home } from './screens/Home.tsx';
 import { Car } from './screens/Car.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -60,6 +61,7 @@ export function App() {
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
       {meU && !DEMO && !ui.welcome && <Releases admin={meU.role === 'admin'} />}
+      {store.challenge && !DEMO && <Challenge store={store} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {photo && <Lightbox src={photo} onClose={() => setPhoto('')} />}
       {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: '0 16px 40px rgba(0,0,0,.5)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}

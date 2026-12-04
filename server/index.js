@@ -27,6 +27,7 @@ import { createReleases } from './releases.js';
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
 //   GET  /api/admin/env?secrets=1 → { text, count }   (settings as a .env file; variables set in the environment lock their fields)
 //   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, banAfter? (0|5|10|20), rateLimit? (0|300|600|1200), banScanners?, machineId?, key?, machinePass?: string|null}; POST /api/admin/crowdsec/test
+//   POST /api/challenge { token } → {} once Turnstile passes (when an IP is held for a captcha, other API calls get 403 { challenge: siteKey })
 //   GET|POST /api/admin/crowdsec/decisions {ip, duration, reason?}; DELETE /api/admin/crowdsec/decisions/:id {ip?}
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
@@ -96,7 +97,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
   // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
-  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '' };
+  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '', turnstileSite: '' };
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
@@ -130,7 +131,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.tunnel = tunView();
-    g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', '') };
+    g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
     g.envLocked = lockedVars(env);
     return g;
   };
@@ -173,7 +174,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null }); }
+    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+
+    // Turnstile: a held IP sends its token here; passing clears its strikes.
+    if (path === '/api/challenge' && req.method === 'POST') { const err = await security.solve(req.clientIp, (await body(req)).token); return err ? send(res, 400, { error: err, challenge: req.challenge }) : send(res, 200, {}); }
 
     if (path === '/api/state' && req.method === 'PUT') {
       const b = await body(req), empty = db.read('users', null) == null;
@@ -463,7 +467,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
       if (path === '/api/admin/crowdsec' && req.method === 'PUT') {
-        { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']) || lockedIn('crowdsec', 'machinePass' in b ? { machinePass: 1 } : {}, ['machinePass', 'secret:crowdsecMachinePass']); if (lk) return send(res, 400, { error: lk }); }
+        { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']) || lockedIn('crowdsec', 'machinePass' in b ? { machinePass: 1 } : {}, ['machinePass', 'secret:crowdsecMachinePass']) || lockedIn('crowdsec', 'turnstileSecret' in b ? { turnstileSecret: 1 } : {}, ['turnstileSecret', 'secret:turnstileSecret']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...csCfg(), ...pick(b, CS0) };
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
         if (!['pass', 'ban'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
@@ -472,15 +476,17 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
         if (bad.length) return send(res, 400, { error: `${bad[0]} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.` });
         nx.proxies = proxyList(nx.proxies).join(', ');
-        nx.machineId = nx.machineId.trim();
+        nx.machineId = nx.machineId.trim(); nx.turnstileSite = nx.turnstileSite.trim();
+        if (!/^[\w-]{0,100}$/.test(nx.turnstileSite)) return send(res, 400, { error: 'That Turnstile site key doesn’t look right. Copy it from Cloudflare → Turnstile.' });
         const sec = (f, k) => (typeof b[f] === 'string' ? { [k]: b[f].trim() } : b[f] === null ? { [k]: '' } : {});
-        db.write({ crowdsec: nx, ...sec('key', 'secret:crowdsecKey'), ...sec('machinePass', 'secret:crowdsecMachinePass') });
+        db.write({ crowdsec: nx, ...sec('key', 'secret:crowdsecKey'), ...sec('machinePass', 'secret:crowdsecMachinePass'), ...sec('turnstileSecret', 'secret:turnstileSecret') });
         if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} CrowdSec`);
         if ('rateLimit' in b) log(me.id, nx.rateLimit ? `limited each IP to ${nx.rateLimit} requests a minute` : 'turned off the request limit');
         if ('banScanners' in b) log(me.id, `turned ${nx.banScanners ? 'on' : 'off'} CrowdSec blocks for scanners`);
         if ('banAfter' in b) log(me.id, nx.banAfter ? `set CrowdSec to block an IP after ${nx.banAfter} failed sign-ins` : 'turned off CrowdSec blocks for failed sign-ins');
         if ('failure' in b) log(me.id, `set CrowdSec to ${nx.failure === 'ban' ? 'block everyone' : 'let traffic through'} when it can’t be reached`);
         if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
+        if ('turnstileSecret' in b) log(me.id, b.turnstileSecret ? 'saved the Turnstile secret key' : 'removed the Turnstile secret key');
         if ('machinePass' in b) log(me.id, b.machinePass ? 'saved the CrowdSec machine password' : 'removed the CrowdSec machine password');
         return send(res, 200, {});
       }
@@ -650,17 +656,25 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
-  const security = crowdsec(() => ({ ...csCfg(), key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', '') }), csFetch);
+  const security = crowdsec(() => ({ ...csCfg(), key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
   return createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);
-    if (await security.banned(ip)) return send(res, 403, { error: 'Access denied.' });
-    const ban = kind => security.strike(ip, kind).then(b => b && log('crowdsec', `blocked ${ip} for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`)).catch(e => console.warn('Garage CrowdSec:', e.message));
+    const decision = await security.banned(ip);
+    if (decision === 'ban') return send(res, 403, { error: 'Access denied.' });
+    const logBan = b => b && !b.challenge && log('crowdsec', `blocked ${ip} for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`);
+    const ban = kind => security.strike(ip, kind).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
     const lim = security.limited(ip);
     if (lim === 2) ban('flood');
     if (lim) { security.event(ip, 'garage_rate_limited'); return send(res, 429, { error: 'Too many requests. Wait a minute.' }, { 'retry-after': '60' }); }
     // Bots looking for other apps' secrets and admin pages: never a Garage address, so a few of them earn a ban.
     if (SCAN.test(path)) { security.event(ip, 'garage_scan'); ban('scan'); return send(res, 404, { error: 'Not found' }); }
+    // Held for a captcha: the page, its state and the answer go through; everything else waits (and too many tries is a ban).
+    req.clientIp = ip; req.challenge = security.challenged(ip, decision);
+    if (req.challenge && path.startsWith('/api/') && path !== '/api/challenge' && !(path === '/api/state' && req.method === 'GET')) {
+      security.stuck(ip).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
+      return send(res, 403, { error: 'Confirm you’re a person first.', challenge: req.challenge });
+    }
     res.once('finish', () => {
       const status = res.statusCode;
       const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
