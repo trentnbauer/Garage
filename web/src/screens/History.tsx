@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { csv, download, econSeries, fdate, RTYPES, TCOL, tint } from '../lib/model.ts';
+import { csv, download, econSeries, fdate, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -52,7 +52,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
       {!narrow && <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Type</span><span>Description</span><span>Odometer</span><span style={{ textAlign: 'right' }}>Cost</span><span />{/* wraps to a second row, as in the design */}</div>}
       {rows.map(r => {
-        const extra = [r.type === 'Fuel' && r.gallons ? `${r.gallons} ${vol}` + (econ[r.id] ? ` · ${econ[r.id]} ${eu}` : '') : '', r.where === 'shop' ? 'Workshop' : '', r.checks ? `${r.checks.filter(x => x.done).length}/${r.checks.length} checks` : '', r.notes, multi && r.by ? 'by ' + (r.by === me.id ? 'You' : by(r.by)) : ''].filter(Boolean).join(' · ');
+        const extra = [r.type === 'Fuel' && r.gallons ? `${r.gallons} ${vol}` + (econ[r.id] ? ` · ${econ[r.id]} ${eu}` : '') : '', r.where === 'shop' ? 'Workshop' : '', r.checks ? `${r.checks.filter(x => x.done).length}/${r.checks.length} checks` : '', (rem => (rem ? 'Ticked off ' + rem : ''))(recRems(r).map(id => g.reminders.find(x => x.id === id)?.title).filter(Boolean).join(', ')), r.notes, multi && r.by ? 'by ' + (r.by === me.id ? 'You' : by(r.by)) : ''].filter(Boolean).join(' · ');
         const open = () => nav.open({ kind: 'entry', vid: car.id, id: r.id });
         if (narrow) return (
           <div key={r.id} className="trow" role="button" tabIndex={0} onClick={open} onKeyDown={e => e.key === 'Enter' && open()} title="Open entry" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '14px 16px', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
