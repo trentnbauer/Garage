@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
 
@@ -223,4 +223,25 @@ test('To-do drops schedule cards whose reminder is deleted, done or no longer du
   const started = { ...g1, boards: { ...g1.boards, v1: { ...g1.boards.v1, backlog: g1.boards.v1.backlog.filter(x => x.id !== a.id), progress: [a, ...g1.boards.v1.progress] } } };
   g = raiseDue({ ...started, reminders: started.reminders.filter(r => r.id !== a.scheduleId) }, T);
   assert.ok(g.boards.v1.progress.some(x => x.id === a.id));
+});
+
+test('a service reminder\'s parts go onto its To-do card as Needed, and leave with an unused card', () => {
+  const r: Reminder = { id: 'rp', vid: 'v1', title: 'Oil', dueDate: '2000-01-01', dueOdo: '', repeatDays: 182, repeatDist: '', done: false, repeatFrom: 'done', parts: [{ name: 'Oil filter', partNo: 'W610', qty: 1 }, { name: '5W-30', partNo: '', qty: 4 }] };
+  const g = raiseDue({ ...g0, reminders: [...g0.reminders, r] }, T);
+  const card = g.boards.v1.backlog.find(c => c.scheduleId === 'rp')!;
+  const ps = g.parts.filter(p => p.cardId === card.id);
+  assert.deepEqual(ps.map(p => [p.name, p.qty, p.status]), [['Oil filter', 1, 'Needed'], ['5W-30', 4, 'Needed']]);
+  assert.equal(raiseDue(g, T), g); // not raised twice
+  // one part was bought; then the reminder is deleted: the unbought part goes, the bought one stays, unlinked
+  const g2 = raiseDue({ ...g, parts: g.parts.map(p => (p.id === ps[1].id ? { ...p, status: 'Ordered' as const } : p)), reminders: g.reminders.filter(x => x.id !== 'rp') }, T);
+  assert.ok(!g2.parts.some(p => p.id === ps[0].id));
+  assert.equal(g2.parts.find(p => p.id === ps[1].id)!.cardId, null);
+  assert.equal(schedParts({ ...r, parts: [] }, 'x').length, 0);
+});
+
+test('saving a service drops its checklist; a check keeps it', () => {
+  const f = { ...newRemForm(), title: 'S', checklist: ['a'], parts: [{ name: ' Filter ', partNo: '', qty: 0 }, { name: '', partNo: '', qty: 1 }] };
+  const s = saveReminder(g0, 'v1', f, null, T).reminders.find(r => r.title === 'S')!;
+  assert.deepEqual([s.checklist, s.parts], [[], [{ name: 'Filter', partNo: '', qty: 1 }]]);
+  assert.deepEqual(saveReminder(g0, 'v1', { ...f, title: 'C', isCheck: true }, null, T).reminders.find(r => r.title === 'C')!.checklist, ['a']);
 });
