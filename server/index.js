@@ -5,7 +5,7 @@ import { createReleases } from './releases.js';
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
 //   POST /api/logout
-//   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent } } first admin (only while nobody is set up)
+//   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent, fuelCents }, partUnits? } first admin (only while nobody is set up)
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
 //   GET  /api/files/:id      the file; needs a session
@@ -61,6 +61,7 @@ const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
 const COOKIE = 'garage_session';
 // Collections the browser may save. Users and auth change only through their own routes.
 const DATA_KEYS = ['vehicles', 'records', 'reminders', 'parts', 'boards', 'notes', 'shelf', 'settings', 'log'];
+const cleanUnits = a => [...new Set(a.filter(u => typeof u === 'string' && u && u.length <= 8))].slice(0, 30);
 
 export function hashPin(pin) { const salt = randomBytes(16); return salt.toString('hex') + ':' + scryptSync(pin, salt, 32).toString('hex'); }
 export function checkPin(pin, stored) {
@@ -186,8 +187,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!name) return send(res, 400, { error: 'Enter your name.' });
       if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits for the PIN.' });
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
-      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: 'admin', ...(email ? { email } : {}) };
-      const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', ...envSet.settings };
+      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: 'admin', ...(email ? { email } : {}), ...(Array.isArray(b.partUnits) ? { partUnits: cleanUnits(b.partUnits) } : {}) };
+      const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', fuelCents: st.fuelCents === true, ...envSet.settings };
       const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
       db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
       db.setPin(u.id, hashPin(b.pin)); log(u.id, 'set up the garage');
@@ -292,7 +293,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           patch.notify = { app: flags(n.app), email: flags(n.email), ...(['off', 'daily', 'weekly'].includes(n.digest) ? { digest: n.digest } : {}), quiet: [time(n.quiet?.[0]), time(n.quiet?.[1])] };
         }
         // Units offered for parts: short unit names only; absent or null means the default set.
-        if (Array.isArray(b.partUnits)) patch.partUnits = [...new Set(b.partUnits.filter(u => typeof u === 'string' && u && u.length <= 8))].slice(0, 30);
+        if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); db.setPin(me.id, hashPin(b.pin)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }

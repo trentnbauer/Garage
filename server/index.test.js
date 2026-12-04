@@ -28,10 +28,11 @@ test('sign-in, saving and PIN rules', async t => {
     await new Promise(r => app2.listen(0, r));
     const b2 = `http://localhost:${app2.address().port}`, post = (p, body, cookie) => fetch(b2 + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
     assert.equal((await post('/api/setup', { name: 'Trent', pin: '12' })).status, 400);
-    const ok = await post('/api/setup', { name: 'Trent', pin: '123456', color: '#3fcf8e', settings: { units: 'mi', currency: '£', accent: '#e8b04b' } });
+    const ok = await post('/api/setup', { name: 'Trent', pin: '123456', color: '#3fcf8e', settings: { units: 'mi', currency: '£', accent: '#e8b04b', fuelCents: true }, partUnits: ['qt', 'qt', 7] });
     assert.equal(ok.status, 200);
     const s2 = await (await fetch(b2 + '/api/state', { headers: { cookie: ok.headers.get('set-cookie').split(';')[0] } })).json();
     assert.deepEqual([s2.me, s2.garage.users.length, s2.garage.users[0].role, s2.garage.settings.units, s2.garage.settings.currency, s2.garage.vehicles.length, s2.empty], [s2.garage.users[0].id, 1, 'admin', 'mi', '£', 0, false]);
+    assert.deepEqual([s2.garage.settings.fuelCents, s2.garage.users[0].partUnits], [true, ['qt']]);
     assert.equal((await post('/api/setup', { name: 'Eve', pin: '123456' })).status, 403);
     app2.close(); db2.close(); rmSync(dir2, { recursive: true, force: true });
   }

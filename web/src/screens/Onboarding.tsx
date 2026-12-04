@@ -1,19 +1,22 @@
 // First-run setup (#16): shown while the garage has no people. Steps 1–2 sit in the sign-in frame; step 3 hands off.
 import { type CSSProperties, type FormEvent, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { accentTheme, type Calc, UCOLORS, type User } from '../lib/model.ts';
+import { accentTheme, type Calc, UCOLORS, UNITS, type User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Migrate } from '../ui/Migrate.tsx';
 import { vehicleForm } from '../ui/Dialogs.tsx';
 import { ACC, Seg } from './Settings.tsx';
 
-const STEPS: [string, string][] = [['Admin account', 'You, with a PIN. Admins manage people and settings.'], ['Your garage', 'Units, currency and accent colour.'], ['First car', 'Add one now, or import from LubeLogger.']];
+// Part units for the chosen system, plus the count units (each, pair, set, kit).
+const partUnits = (sys: string) => UNITS.filter(x => x.u && (x.sys === 'count' || sys === 'both' || x.sys === sys)).map(x => x.u);
+
+const STEPS: [string, string][] = [['Admin account', 'You, with a PIN. Admins manage people and settings.'], ['Your garage', 'Units, currency, fuel price and accent colour.'], ['First car', 'Add one now, or import from LubeLogger.']];
 const vars = (hex: string) => { const t = accentTheme(hex); return { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg } as CSSProperties; };
 
 export function Onboarding({ store, onDone }: { store: Store; onDone: () => void }) {
   const [step, setStep] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const [f, setF] = useState({ name: '', pin: '', pin2: '', color: UCOLORS[0], email: '', units: 'km', currency: '$', accent: '' });
+  const [f, setF] = useState({ name: '', pin: '', pin2: '', color: UCOLORS[0], email: '', units: 'km', currency: '$', accent: '', fuelCents: false, parts: '' });
   const up = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setErr(''); };
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 8);
   const match = f.pin.length >= 4 && f.pin === f.pin2;
@@ -27,7 +30,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
   };
   const finish = async () => {
     setBusy(true); onDone();
-    const r = await store.setup({ name: f.name.trim(), pin: f.pin, color: f.color, email: f.email.trim(), settings: { units: f.units, currency: f.currency, accent: f.accent } });
+    const r = await store.setup({ name: f.name.trim(), pin: f.pin, color: f.color, email: f.email.trim(), settings: { units: f.units, currency: f.currency, accent: f.accent, fuelCents: f.fuelCents }, partUnits: partUnits(f.parts || (f.units === 'mi' ? 'imperial' : 'metric')) });
     setBusy(false); if (r) setErr(r);
   };
   const lab = { display: 'flex', flexDirection: 'column' as const, gap: 6 };
@@ -90,6 +93,8 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {([['Distance', 'Odometer, intervals and economy', <Seg mono value={f.units} opts={[['mi', 'mi'], ['km', 'km']]} onPick={v => up({ units: v })} />],
                 ['Currency', 'Costs and totals', <Seg mono value={f.currency} opts={[['$', '$'], ['€', '€'], ['£', '£']]} onPick={v => up({ currency: v })} />],
+                ['Fuel price', `Per ${f.units === 'mi' ? 'gallon' : 'litre'}, in dollars or cents`, <Seg mono value={f.fuelCents ? 'c' : 'd'} opts={[['d', f.currency + '1.899'], ['c', '189.9¢']]} onPick={v => up({ fuelCents: v === 'c' })} />],
+                ['Part units', 'For quantities on parts lists. Change per person in Settings', <Seg value={f.parts || (f.units === 'mi' ? 'imperial' : 'metric')} opts={[['metric', 'Metric'], ['imperial', 'Imperial'], ['both', 'Both']]} onPick={v => up({ parts: v })} />],
                 ['Accent colour', 'Previewed on this page', <div role="radiogroup" aria-label="Accent colour" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{ACC.map(([n, c]) => <button key={n} type="button" role="radio" aria-checked={f.accent === c} aria-label={n} title={n} className="plain" onClick={() => up({ accent: c })} style={{ width: 26, height: 26, borderRadius: '50%', background: c || '#ececec', boxShadow: f.accent === c ? '0 0 0 2px var(--card), 0 0 0 4px var(--fg)' : 'none' }} />)}</div>]] as [string, string, JSX.Element][]).map(([t, h, ctl]) => (
                 <div key={t} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div><div style={{ fontSize: 14 }}>{t}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{h}</div></div>{ctl}</div>
               ))}

@@ -134,3 +134,9 @@ test('part quantities: units, decimals and the default unit set', () => {
   assert.ok(unitsOn(undefined, 'mi').includes('qt') && !unitsOn(undefined, 'mi').includes('L'));
   assert.deepEqual(unitsOn({ partUnits: ['gal'] }, 'km'), ['gal']);
 });
+
+test('fuel price in dollars or cents', () => {
+  const c = (fuelCents: boolean) => new Calc({ settings: { currency: '$', fuelCents } } as unknown as Garage);
+  assert.equal(c(false).ppu(1.899), '$1.899');
+  assert.equal(c(true).ppu(1.899), '189.9¢');
+});

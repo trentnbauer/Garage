@@ -96,7 +96,7 @@ export interface User {
 
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
-  showTotals: boolean; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
+  showTotals: boolean; fuelCents?: boolean; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
 }
 
 export interface Garage {
@@ -265,6 +265,8 @@ export class Calc {
   get cur() { return this.g.settings.currency || '$'; }
   money = (n: number | null | '' | undefined, dec?: boolean) => money(n, this.cur, dec);
   dist = (n: number | '' | null | undefined) => dist(n, this.u);
+  /** Fuel price per litre/gallon: 189.9¢ when the garage counts fuel in cents, else $1.899. */
+  ppu = (n: number) => (this.g.settings.fuelCents ? (n * 100).toFixed(1) + '¢' : this.cur + n.toFixed(3));
 
   stats(v: Vehicle) {
     const recs = this.g.records.filter(r => r.vid === v.id);

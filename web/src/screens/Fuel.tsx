@@ -22,7 +22,7 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
   const rowsAsc = fl.map((r, i) => ({ r, d: i ? +r.odo - +fl[i - 1].odo : null, e: eOf[r.id] ?? null }));
   const avg = calc.stats(car).econ;
   const spend = fl.reduce((a, r) => a + +(r.cost || 0), 0), gal = fl.reduce((a, r) => a + +(r.gallons || 0), 0);
-  const stats = [{ k: `Average ${eu}`, v: show(avg) }, { k: `Avg price / ${vol}`, v: gal ? calc.money(spend / gal, true) : '—' }, g.settings.showTotals !== false ? { k: 'Fuel spend', v: calc.money(spend) } : { k: 'Fill-ups', v: String(fl.length) }];
+  const stats = [{ k: `Average ${eu}`, v: show(avg) }, { k: `Avg price / ${vol}`, v: gal ? calc.ppu(spend / gal) : '—' }, g.settings.showTotals !== false ? { k: 'Fuel spend', v: calc.money(spend) } : { k: 'Fill-ups', v: String(fl.length) }];
 
   const pts = rowsAsc.filter(x => x.e);
   const dv = (e: number) => (u === 'km' ? 100 / e : e);
@@ -70,7 +70,7 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
         <div key={r.id} className="frow" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
             <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ fontSize: 14 }}>{fdate(r.date)}</span><span className="mono" style={{ color: e && avg ? (e >= avg ? 'var(--up)' : 'var(--down)') : 'var(--fg)', fontWeight: 700 }}>{show(e)}</span></span>
-            <span className="mono" style={{ fontSize: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}><b>{Number(r.odo).toLocaleString()}</b><span className="mut">{d != null ? `+${d.toLocaleString()}` : '—'}</span><b>{r.gallons ? `${r.gallons} ${vol}` : '—'}</b><b>{calc.money(r.cost, true)}</b><span className="mut">{r.gallons ? calc.money(+(r.cost || 0) / r.gallons, true) : ''}</span></span>
+            <span className="mono" style={{ fontSize: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}><b>{Number(r.odo).toLocaleString()}</b><span className="mut">{d != null ? `+${d.toLocaleString()}` : '—'}</span><b>{r.gallons ? `${r.gallons} ${vol}` : '—'}</b><b>{calc.money(r.cost, true)}</b><span className="mut">{r.gallons ? calc.ppu(+(r.cost || 0) / r.gallons) : ''}</span></span>
             <span className="mut" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[r.title !== 'Fill-up' ? r.title : '', r.partial ? 'Partial fill' : '', r.missed ? 'Missed fill-up before' : '', r.notes].filter(Boolean).join(' · ')}</span>
           </div>
           <button className="plain ghost-del" onClick={() => del(r.id, r.title, r.date)} title="Delete" aria-label="Delete fill-up" style={{ flex: 'none', width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>
@@ -79,7 +79,7 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
         <div key={r.id} className="frow mono" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 900, gap: 12, padding: '12px 18px', alignItems: 'center', borderBottom: '1px solid var(--line)', fontSize: 12 }}>
           <span style={{ fontFamily: 'Geist, sans-serif', fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
           <span>{Number(r.odo).toLocaleString()}</span><span className="mut">{d != null ? `+${d.toLocaleString()}` : '—'}</span><span>{r.gallons ? `${r.gallons} ${vol}` : '—'}</span>
-          <span>{calc.money(r.cost, true)}</span><span className="mut">{r.gallons ? calc.money(+(r.cost || 0) / r.gallons, true) : '—'}</span>
+          <span>{calc.money(r.cost, true)}</span><span className="mut">{r.gallons ? calc.ppu(+(r.cost || 0) / r.gallons) : '—'}</span>
           <span style={{ color: e && avg ? (e >= avg ? 'var(--up)' : 'var(--down)') : 'var(--fg)', fontWeight: 700 }}>{show(e)}</span>
           <span style={{ fontFamily: 'Geist, sans-serif', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[r.title !== 'Fill-up' ? r.title : '', r.partial ? 'Partial fill' : '', r.missed ? 'Missed fill-up before' : '', r.notes].filter(Boolean).join(' · ')}</span>
           <button className="plain ghost-del" onClick={() => del(r.id, r.title, r.date)} title="Delete" aria-label="Delete fill-up" style={{ width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>
