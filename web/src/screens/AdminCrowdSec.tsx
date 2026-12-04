@@ -6,7 +6,7 @@ import type { Store } from '../lib/store.ts';
 import { card, Field, Head, lab, Line, Locked, mono, Secret } from './AdminMail.tsx';
 import { Seg } from './Settings.tsx';
 
-const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, hasKey: false, machineId: '', hasMachinePass: false };
+const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, hasKey: false, machineId: '', hasMachinePass: false };
 export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, ...g.crowdsec }; return !c.enabled || (!c.lapiUrl && !c.hasKey) ? ['Off', '#8d9099'] : c.lapiUrl && c.hasKey ? ['On', '#3fcf8e'] : ['Needs setup', '#e8b04b']; };
 
 export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
@@ -33,6 +33,10 @@ export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: N
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 260px' }}><div style={{ fontSize: 14 }}>If CrowdSec can't be reached</div><div style={{ fontSize: 12, color: c.failure === 'ban' ? 'var(--warn)' : 'var(--mut)' }}>{c.failure === 'ban' ? 'Everyone is blocked, you included, until it answers again.' : 'Requests are let through. Safer for staying signed in.'}</div></div>
         <Seg value={c.failure} opts={[['pass', 'Let through'], ['ban', 'Block']]} onPick={v => put({ failure: v })} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 0, flex: '1 1 260px' }}><div style={{ fontSize: 14 }}>Block an IP after failed sign-ins</div><div style={{ fontSize: 12, color: c.banAfter && !(c.machineId && c.hasMachinePass) ? 'var(--warn)' : 'var(--mut)' }}>{!c.banAfter ? 'Off. Wrong PINs only lock the profile for a while.' : c.machineId && c.hasMachinePass ? `Wrong PINs, codes or passkeys from one IP, ${c.banAfter} with no 15-minute break: CrowdSec blocks it for a day. Trusted proxies and this machine are never blocked.` : 'Needs the machine ID and password below.'}</div></div>
+        <Seg value={String(c.banAfter)} opts={[['0', 'Off'], ['5', '5'], ['10', '10'], ['20', '20']]} onPick={v => put({ banAfter: +v })} />
       </div>
       <Line label="Log failed sign-ins" hint="JSON lines on stdout for CrowdSec's garage parser: only the IP, the event and the time" on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>

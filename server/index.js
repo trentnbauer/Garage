@@ -25,7 +25,7 @@ import { createReleases } from './releases.js';
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
 //   GET  /api/admin/env?secrets=1 → { text, count }   (settings as a .env file; variables set in the environment lock their fields)
-//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, machineId?, key?, machinePass?: string|null}; POST /api/admin/crowdsec/test
+//   PUT  /api/admin/crowdsec {enabled?, lapiUrl?, proxies?, failure?, logAuth?, banAfter? (0|5|10|20), machineId?, key?, machinePass?: string|null}; POST /api/admin/crowdsec/test
 //   GET|POST /api/admin/crowdsec/decisions {ip, duration, reason?}; DELETE /api/admin/crowdsec/decisions/:id {ip?}
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
@@ -94,7 +94,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
   // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
-  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, machineId: '' };
+  const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, machineId: '' };
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
@@ -448,6 +448,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const nx = { ...csCfg(), ...pick(b, CS0) };
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
         if (!['pass', 'ban'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
+        if (![0, 5, 10, 20].includes(nx.banAfter)) return send(res, 400, { error: 'Pick off, 5, 10 or 20 failed sign-ins.' });
         const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
         if (bad.length) return send(res, 400, { error: `${bad[0]} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.` });
         nx.proxies = proxyList(nx.proxies).join(', ');
@@ -455,6 +456,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const sec = (f, k) => (typeof b[f] === 'string' ? { [k]: b[f].trim() } : b[f] === null ? { [k]: '' } : {});
         db.write({ crowdsec: nx, ...sec('key', 'secret:crowdsecKey'), ...sec('machinePass', 'secret:crowdsecMachinePass') });
         if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} CrowdSec`);
+        if ('banAfter' in b) log(me.id, nx.banAfter ? `set CrowdSec to block an IP after ${nx.banAfter} failed sign-ins` : 'turned off CrowdSec blocks for failed sign-ins');
         if ('failure' in b) log(me.id, `set CrowdSec to ${nx.failure === 'ban' ? 'block everyone' : 'let traffic through'} when it can’t be reached`);
         if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
         if ('machinePass' in b) log(me.id, b.machinePass ? 'saved the CrowdSec machine password' : 'removed the CrowdSec machine password');
@@ -634,7 +636,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     res.once('finish', () => {
       const status = res.statusCode;
       const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
-      if (authRoute && [400, 401, 403, 404, 429].includes(status)) security.event(ip, 'garage_auth_failed');
+      if (authRoute && [400, 401, 403, 404, 429].includes(status)) {
+        security.event(ip, 'garage_auth_failed');
+        security.strike(ip).then(n => n && log('crowdsec', `blocked ${ip} for a day after ${n} failed sign-ins`)).catch(e => console.warn('Garage CrowdSec:', e.message));
+      }
       else if (status === 429) security.event(ip, 'garage_rate_limited');
       else if (status === 401 || status === 403) security.event(ip, 'garage_access_denied');
       else if (status === 404) security.event(ip, 'garage_not_found');

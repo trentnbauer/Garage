@@ -42,3 +42,16 @@ test('blocklist: lists local decisions with the bouncer key, adds and removes wi
   assert.deepEqual(calls[1][3], { machine_id: 'garage', password: 'pw', scenarios: [] });
   assert.deepEqual(calls[2][3][0].decisions, [{ duration: '4h', origin: 'cscli', scenario: 'Blocked in Garage', scope: 'Ip', type: 'ban', value: '1.2.3.4' }]);
 });
+
+test('failed sign-ins: banAfter strikes from one IP ban it for a day; never a trusted proxy or this machine', async () => {
+  let c = { enabled: true, lapiUrl: 'http://cs:8080', key: 'k', proxies: '10.0.0.2', machineId: 'garage', machinePass: 'pw', banAfter: 3 };
+  const bans = [];
+  const request = async (u, o) => { if (u.pathname === '/v1/alerts') bans.push(JSON.parse(o.body)[0].decisions[0]); return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) }; };
+  const cs = crowdsec(() => c, request);
+  assert.deepEqual([await cs.strike('6.6.6.6'), await cs.strike('6.6.6.6'), await cs.strike('6.6.6.6')], [0, 0, 3]);
+  assert.deepEqual(bans, [{ duration: '24h', origin: 'cscli', scenario: 'Garage: 3 failed sign-ins', scope: 'Ip', type: 'ban', value: '6.6.6.6' }]);
+  for (const ip of ['10.0.0.2', '127.0.0.1', '::1', '']) for (let i = 0; i < 3; i++) await cs.strike(ip);
+  c = { ...c, banAfter: 0 }; for (let i = 0; i < 3; i++) await cs.strike('5.5.5.5');
+  c = { ...c, banAfter: 3, machinePass: '' }; for (let i = 0; i < 3; i++) await cs.strike('4.4.4.4');
+  assert.equal(bans.length, 1);
+});

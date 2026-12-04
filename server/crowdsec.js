@@ -6,7 +6,7 @@ export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.
 
 /**
  * CrowdSec bouncer and auth-event logger. cfg() is read on every request, so Admin changes apply at once:
- * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, machineId, machinePass }.
+ * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, banAfter, machineId, machinePass }.
  * The bouncer key can only read decisions; adding and removing them needs a machine login (cscli machines add).
  */
 export function crowdsec(cfg, request = fetch) {
@@ -90,10 +90,24 @@ export function crowdsec(cfg, request = fetch) {
     if (!r.ok) throw fail(r, 'machine login');
     cache.delete(ip);
   }
+  // Failed sign-ins per IP; banAfter of them, with no 15-minute gap, and Garage bans the IP for a day itself.
+  // Never a trusted proxy or this machine: through those, everyone would be locked out.
+  const strikes = new Map();
+  async function strike(ip) {
+    const c = cfg();
+    if (!c.enabled || !(c.banAfter > 0) || !c.lapiUrl || !c.machineId || !c.machinePass || !isIP(ip) || trusted().has(ip) || /^127\.|^::1$/.test(ip)) return 0;
+    const s = strikes.get(ip), n = s && Date.now() - s.at < 900_000 ? s.n + 1 : 1;
+    if (!s && strikes.size >= 10000) strikes.delete(strikes.keys().next().value);
+    strikes.set(ip, { n, at: Date.now() });
+    if (n < c.banAfter) return 0;
+    strikes.delete(ip);
+    await add(ip, '24h', `Garage: ${n} failed sign-ins`);
+    return n;
+  }
   async function remove(id) {
     const r = await call(`/v1/decisions/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + (await token()) } });
     if (!r.ok) throw fail(r, 'machine login');
     cache.clear();
   }
-  return { ipOf, banned, event, check, list, add, remove };
+  return { ipOf, banned, event, strike, check, list, add, remove };
 }
