@@ -87,41 +87,32 @@ function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, val
   );
 }
 const Cancel = ({ onClick }: { onClick: () => void }) => <button type="button" className="btn" onClick={onClick} style={{ height: 40, padding: '0 18px', fontSize: 14 }}>Cancel</button>;
+/** Reveals a dialog's rarely used fields; sub says what's behind it. */
+const MoreLink = ({ onClick, children, sub }: { onClick: () => void; children: ReactNode; sub?: string }) => <button type="button" className="plain" onClick={onClick} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 14, lineHeight: 1.45, color: 'var(--acc)' }}>+ {children}{sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}> · {sub}</span>}</button>;
+/** ⋯ in a dialog footer, holding its rarely used actions. Items: [label, action, destructive]. */
+function Dots({ items }: { items: [string, () => void, boolean?][] }) {
+  const [open, setOpen] = useState(false);
+  return <span style={{ position: 'relative', marginLeft: 'auto' }}>
+    <button type="button" className="btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} style={{ height: 40, width: 40, padding: 0, justifyContent: 'center', fontSize: 18, lineHeight: 1 }}>⋯</button>
+    {open && <div role="menu" style={{ position: 'absolute', right: 0, bottom: 48, minWidth: 180, padding: '6px 0', borderRadius: 12, background: 'var(--card2)', border: '1px solid var(--line2)', boxShadow: '0 12px 30px rgba(0,0,0,.5)' }}>
+      {items.map(([l, fn, del]) => <button key={l} type="button" role="menuitem" className="plain hov" onClick={() => { setOpen(false); fn(); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', fontSize: 14, color: del ? 'var(--down)' : 'var(--fg)' }}>{l}</button>)}
+    </div>}
+  </span>;
+}
 const DelLink = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" className="plain" onClick={onClick} style={{ marginLeft: 'auto', color: 'var(--down)', fontSize: 13 }}>{children}</button>;
 
 // close = cancel (undoes parts added to an unsaved task); done = saved.
 type P<D> = { d: D; set: (d: D) => void; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void; done: () => void; dirty: boolean };
 
 // ---------- Log service / Add fill-up / mark done ----------
-const STOPW = new Set(['and', 'the', 'with', 'check', 'service', 'every', 'new', 'for']);
-const words = (t: string) => (t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(w => w.length > 2 && !STOPW.has(w));
 
 function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<Extract<Dlg, { kind: 'record' }>>) {
   const g = calc.g, u = calc.u, f = d.form, vid = d.vid, vol = u === 'km' ? 'L' : 'gal', cur = calc.cur, pu = g.settings.fuelCents ? '¢' : cur;
   // Opened by marking a task done: the task and its reminder are known, so start with just date, odometer and cost.
   const [fromTask] = useState(!!f.linkTask && !f.fuelMode && !f.isCheck), [more, setMore] = useState(!fromTask), quick = !more;
-  const [match, setMatch] = useState({ auto: false, touched: fromTask });
   const v = g.vehicles.find(x => x.id === vid)!, odo = calc.stats(v).odo;
-  const active = calc.activeRems(v, odo);
   const fail = !!f.isCheck && f.result === 'fail';
   const up = (p: Partial<RecForm>) => set({ ...d, form: { ...f, ...p } });
-  // Suggest the reminder this entry completes from its description.
-  const auto = (p: Partial<RecForm>) => {
-    const f2 = { ...f, ...p };
-    if (match.touched || f2.type === 'Fuel' || f2.isCheck) return set({ ...d, form: f2 });
-    const tw = new Set(words(f2.title)); let best: string | undefined, bs = 0;
-    active.forEach(x => {
-      const rw = words(x.r.title);
-      let sc = rw.filter(w => tw.has(w) || [...tw].some(t => t.startsWith(w.slice(0, 4)))).length / Math.max(1, rw.length);
-      if (f2.type === 'Registration' && (x.r.auto === 'rego' || /rego|regist/i.test(x.r.title))) sc += 1;
-      if (f2.type === 'Insurance' && /insur/i.test(x.r.title)) sc += 1;
-      if (f2.type === 'Inspection' && /inspection/i.test(x.r.title)) sc += 0.5;
-      if (sc > bs) { bs = sc; best = x.r.id; }
-    });
-    setMatch({ ...match, auto: bs >= 0.5 });
-    set({ ...d, form: { ...f2, fromReminder: bs >= 0.5 ? best : '' } });
-  };
-
   const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0, lb = +(f.labour || 0);
   const costShown = autoCost > 0 ? String(autoCost) : f.cost;
   const rem = f.fromReminder ? g.reminders.find(r => r.id === f.fromReminder) : undefined;
@@ -130,7 +121,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
     if (rem.auto === 'rego') banner = v.regoExpiry ? `Renews rego. New expiry ${fdate(addMonths(v.regoExpiry, +(v.regoTerm || 12)))} — the reminder moves with it.` : '';
     else {
       const bits = [rem.repeatDays && f.date ? fdate(nextDue(f.date, +rem.repeatDays)) : '', rem.repeatDist && f.odo ? `${(+f.odo + +rem.repeatDist).toLocaleString()} ${u}` : ''].filter(Boolean);
-      banner = (bits.length ? `Completes “${rem.title}”${match.auto ? ' (matched from the description)' : ''}. Next due ${bits.join(' or ')}${rem.repeatFrom === 'fixed' ? ' (fixed schedule)' : ''}.` : `Completes “${rem.title}”. It's a one-off, so it moves to Completed.`) + (rem.notes ? ' Note: ' + rem.notes : '');
+      banner = (bits.length ? `Completes “${rem.title}”. Next due ${bits.join(' or ')}${rem.repeatFrom === 'fixed' ? ' (fixed schedule)' : ''}.` : `Completes “${rem.title}”. It's a one-off, so it moves to Completed.`) + (rem.notes ? ' Note: ' + rem.notes : '');
     }
   }
   const tpl = f.tpl || TPL0;
@@ -200,22 +191,10 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       </div>}
       {banner && <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}><Icon n="check" s={16} style={{ flex: 'none', marginTop: 1 }} /><span>{banner}</span></div>}
 
-      {!f.fuelMode && !f.isCheck && !fromTask && active.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="label">Due on this car — tap the one you're doing</span>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {active.slice(0, 6).map(({ r, i }) => { const on = f.fromReminder === r.id; return (
-              <button key={r.id} type="button" className="plain chip" aria-pressed={on} onClick={() => { setMatch({ auto: false, touched: true }); up({ fromReminder: on ? '' : r.id, title: on ? f.title : f.title || r.title }); }}
-                style={{ boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ width: 7, height: 7, borderRadius: '50%', background: i.color }} />{r.title}<span className="mut">{i.short}</span></button>); })}
-          </div>
-        </div>
-      )}
-
       <Grid end>
-        {!f.fuelMode && !quick && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => auto({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
+        {!f.fuelMode && !quick && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => up({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
         <L label="Date"><input className="field" type="date" value={f.date} onChange={e => up({ date: e.target.value })} /></L>
-        {!f.fuelMode && !quick && <L label="Description" full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => auto({ title: e.target.value })} /></L>}
+        {!f.fuelMode && !quick && <L label="Description" full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => up({ title: e.target.value })} /></L>}
         {tpl.odo !== false && <L label={`Odometer (${u})`}>
           <input className="field" aria-label={`Odometer (${u})`} type="number" style={mono} placeholder={f.fuelMode ? 'Last: ' + calc.dist(odo) : ''} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
           {odoErr && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{odoErr}</span>}
@@ -265,8 +244,6 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </>}
         {showLinks && !quick && <>
           <L label="Done by"><select className="field" style={sel} value={f.where || 'diy'} onChange={e => up({ where: e.target.value as 'diy' | 'shop' })}><option value="diy">Me / DIY</option><option value="shop">A workshop</option></select></L>
-          {!fromTask && <L label="Completes reminder"><select className="field" style={sel} value={f.fromReminder || ''} onChange={e => { setMatch({ auto: false, touched: true }); up({ fromReminder: e.target.value }); }}><option value="">None</option>{active.map(x => <option key={x.r.id} value={x.r.id}>{x.r.title} · {x.i.short}</option>)}</select></L>}
-          {!fromTask && <L label="Link to task"><select className="field" style={sel} value={f.linkTask || ''} onChange={e => up({ linkTask: e.target.value })}><option value="">None</option>{(['progress', 'next', 'parts', 'backlog'] as const).flatMap(k => (g.boards[vid]?.[k] || []).map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>}
         </>}
         {tpl.notes !== false && !quick && <L label="Notes" full><input className="field" placeholder={f.fuelMode ? 'Station, or anything unusual' : 'Anything worth remembering'} value={f.notes} onChange={e => up({ notes: e.target.value })} /></L>}
       </Grid>
@@ -299,7 +276,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </div>;
       })()}
 
-      {quick && <button type="button" className="plain" onClick={() => setMore(true)} style={{ alignSelf: 'flex-start', color: 'var(--acc)', fontSize: 14 }}>+ Notes, parts, labour, who did it</button>}
+      {quick && <MoreLink onClick={() => setMore(true)}>Notes, parts, labour, who did it</MoreLink>}
       {showUsed && !quick && <Actions list={f.actions || []} set={actions => up({ actions })} />}
       {showUsed && !quick && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -370,6 +347,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const g = calc.g, r = g.records.find(x => x.id === d.id);
   // Edit in place: changes the entry's own fields only, without the side effects of logging a new one.
   const [ed, setEd] = useState<{ type: RecType; title: string; date: string; odo: string; cost: string; where: string; notes: string; actions: string[]; usedParts: string[]; newParts: NonNullable<RecForm['newParts']> } | null>(null);
+  const [opened, setOpened] = useState<Record<string, boolean>>({}); // the edit form's folded sections that have been opened
   if (!r) return null;
   const linked = g.boards[r.vid]?.done.find(c => c.id === r.cardId || c.autoRec === r.id);
   const reopen = () => nav.ask({ title: 'Move back to To-do?', body: 'The original task will return to Backlog and this completion record will be removed from History. Task details and attachments are retained.', label: 'Move back to To-do', fn: () => {
@@ -383,7 +361,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     });
     close();
   } });
-  const startEdit = () => setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '', actions: r.actions || [], usedParts: g.parts.filter(p => p.recId === r.id).map(p => p.id), newParts: [] });
+  const startEdit = () => { setOpened({}); setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '', actions: r.actions || [], usedParts: g.parts.filter(p => p.recId === r.id).map(p => p.id), newParts: [] }); };
   const saveEdit = () => {
     if (!ed || !ed.title.trim() || !ed.date) return;
     const patch = { type: ed.type, title: ed.title.trim(), date: ed.date, odo: +ed.odo || 0, cost: ed.cost === '' ? 0 : +ed.cost, where: (ed.where || undefined) as Rec['where'], notes: ed.notes };
@@ -391,23 +369,31 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     store.update(g2 => track({ ...g2, parts: relinkParts(g2, r, ed.usedParts, ed.newParts, me.id), records: g2.records.map(x => (x.id === r.id ? { ...x, ...patch, actions: actions.length ? actions : undefined } : x)) }, me.id, r.vid, `edited "${patch.title}" in service history`));
     setEd(null);
   };
-  if (ed) return (
-    <Shell title="Edit entry" byLine={r.title} narrow={narrow} onClose={() => setEd(null)} onSave={saveEdit} dirty valid={!!ed.title.trim() && !!ed.date} cta="Save entry" footer={<Cancel onClick={() => setEd(null)} />}>
+  if (ed) {
+    // Notes, actions and parts show as one line each until tapped.
+    const fold = (k: string, label: string, sum: string, body: ReactNode) => opened[k] ? body
+      : <button type="button" className="plain" onClick={() => setOpened({ ...opened, [k]: true })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px', borderRadius: 12, background: 'var(--card2)', fontSize: 14 }}><span style={{ flex: 1, textAlign: 'left' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '60%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sum} ›</span></button>;
+    const pn = ed.usedParts.length + ed.newParts.length, pt = ed.usedParts.reduce((a, id) => { const p = g.parts.find(x => x.id === id); return a + (p ? +(p.cost || 0) * (p.qty || 1) : 0); }, 0) + ed.newParts.reduce((a, p) => a + (+p.cost || 0), 0);
+    return (
+    <Shell title="Edit entry" narrow={narrow} onClose={() => setEd(null)} onSave={saveEdit} dirty valid={!!ed.title.trim() && !!ed.date} cta="Save entry" footer={<Cancel onClick={() => setEd(null)} />}>
       <L label="Title"><input className="field" required value={ed.title} onChange={e => setEd({ ...ed, title: e.target.value })} /></L>
-      <Grid>
-        <L label="Type"><select className="field" style={sel} value={ed.type} onChange={e => setEd({ ...ed, type: e.target.value as RecType })}>{RTYPES.map(t => <option key={t} value={t}>{t === 'Upgrade' ? 'Update / Modification' : t}</option>)}</select></L>
-        <L label="Date"><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} /></L>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <Pill label="Type" value={ed.type} onPick={v => setEd({ ...ed, type: v as RecType })} opts={RTYPES.map(t => [t, t === 'Upgrade' ? 'Update / Modification' : t])}>{ed.type === 'Upgrade' ? 'Update / Modification' : ed.type}</Pill>
+        <Pill label="Done by" value={ed.where} onPick={v => setEd({ ...ed, where: v })} opts={[['', 'Done by: not set'], ['diy', 'DIY'], ['shop', 'Workshop']]}>{ed.where === 'diy' ? 'DIY' : ed.where === 'shop' ? 'Workshop' : 'Done by: not set'}</Pill>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
+        <L label="Date"><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} style={{ padding: '0 8px', fontSize: 13 }} /></L>
         <L label={`Odometer (${calc.u})`}><input className="field" type="number" min="0" placeholder="Unknown" style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
         <L label={`Cost (${calc.cur})`}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
-        <L label="Done by"><select className="field" style={sel} value={ed.where} onChange={e => setEd({ ...ed, where: e.target.value })}><option value="">Not set</option><option value="diy">DIY</option><option value="shop">Workshop</option></select></L>
-      </Grid>
-      <L label="Notes"><GrowArea className="field" value={ed.notes} onChange={e => setEd({ ...ed, notes: e.target.value })} style={{ height: 'auto', minHeight: 72, padding: '10px 12px', lineHeight: 1.5 }} /></L>
+      </div>
       {r.type !== 'Fuel' && <>
-        <Actions list={ed.actions} set={actions => setEd({ ...ed, actions })} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><UsedParts g={g} vid={r.vid} calc={calc} ids={ed.usedParts} nps={ed.newParts} up={p => setEd({ ...ed, ...p })} recId={r.id} /></div>
+        {fold('parts', 'Parts used', pn ? `${pn} · ${calc.money(pt, true)}` : 'None · Add', <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><UsedParts g={g} vid={r.vid} calc={calc} ids={ed.usedParts} nps={ed.newParts} up={p => setEd({ ...ed, ...p })} recId={r.id} /></div>)}
+        {fold('actions', 'Actions taken', ed.actions.length ? String(ed.actions.length) : 'None · Add', <Actions list={ed.actions} set={actions => setEd({ ...ed, actions })} />)}
       </>}
+      {fold('notes', 'Notes', ed.notes.trim() || 'Add', <L label="Notes"><GrowArea className="field" value={ed.notes} onChange={e => setEd({ ...ed, notes: e.target.value })} style={{ height: 'auto', minHeight: 72, padding: '10px 12px', lineHeight: 1.5 }} /></L>)}
     </Shell>
-  );
+    );
+  }
   const card = Object.values(g.boards[r.vid] || {}).flat().find(c => c.autoRec === r.id || (r.cardId && c.id === r.cardId));
   const own = g.parts.filter(p => p.recId === r.id && (!card || p.cardId !== card.id));
   const cardParts = card ? g.parts.filter(p => p.cardId === card.id) : [];
@@ -776,6 +762,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // Phone: the task is full screen with Details / Parts / Diagnosis tabs and its two likely next moves at the bottom.
   const [mtab, setMtab] = useState<'details' | 'parts' | 'diag'>('details'), showT = (k: typeof mtab) => !narrow || insp || k === mtab;
   const full = narrow && !!f.id && f.origCol !== 'done' && !insp;
+  const [meta, setMeta] = useState(false), fold = narrow && !meta;
+  const delTask = () => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } });
   const nextCol: Col | null = f.origCol === 'backlog' || f.origCol === 'next' ? 'progress' : f.origCol === 'progress' ? 'parts' : f.origCol === 'parts' ? 'progress' : null;
   const moveTo = (col: Col) => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col }, me.id, T)); done(); };
   const closeX = () => (dirty && f.title.trim() ? save() : close());
@@ -823,7 +811,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </div>
         {!narrow && <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>}
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      {fold ? <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Pill label="Column" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
+          {!insp && <Pill label="Priority" value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{f.priority}</Pill>}
+        </div>
+        <button type="button" className="plain" onClick={() => setMeta(true)} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 13, lineHeight: 1.45, color: 'var(--acc)' }}>{[f.type === 'Inspection' || f.type === 'Registration' ? f.type : areaOf(f.type), !insp && !rem ? (drive === 'N/A' ? 'No limits' : `${DRIVE[drive].label || drive} until fixed`) : '', !rem ? (f.due ? 'Target ' + short(f.due) : 'No target date') : '', asg ? asg.name : 'Unassigned'].filter(Boolean).join(' · ')} ›</button>
+      </div> : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <Pill label="Column" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
         <Pill label="Lane" value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>
         {f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{f.type}</span>
@@ -839,7 +833,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <Pill label="Assigned to" value={f.assignee} onPick={v => up({ assignee: v })} opts={[['', 'Nobody'], ...users.map(x => [x.id, x.name] as [string, string])]} line
             icon={<span style={{ width: 22, height: 22, borderRadius: '50%', background: asg?.color || 'var(--line2)', color: '#fff', fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{asg ? asg.name[0].toUpperCase() : '?'}</span>}>{asg ? asg.name : 'Unassigned'}</Pill>
         </span>
-      </div>
+      </div>}
       {rem && !insp && <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(91,132,255,.12)', color: '#8fa9ff', fontSize: 13, lineHeight: 1.45 }}>
         <Icon n="bell" s={16} style={{ flex: 'none' }} />
         <span style={{ flex: 1 }}>From the <b>{rem.title}</b> schedule.{ri && (rem.dueDate || rem.dueOdo !== '') ? ` ${ri.rank === 0 ? 'Was due' : 'Due'} ${[rem.dueDate ? short(rem.dueDate) : '', rem.dueOdo !== '' && rem.dueOdo != null ? `${(+rem.dueOdo).toLocaleString()} ${calc.u}` : ''].filter(Boolean).join(' or ')}.` : ''} Moving this to Done logs it to History and sets the next due date.</span>
@@ -867,10 +861,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }} title="The schedule moves on to its next date. Nothing is logged." style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button>
         </span>}
-        <span style={{ marginRight: 'auto' }}>{f.id && !sched && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } })} style={{ color: 'var(--down)', fontSize: 14 }}>Delete task</button>}</span>
+        <span style={{ marginRight: 'auto' }}>{f.id && !sched && insp ? <Dots items={[['Delete task', delTask, true]]} /> : f.id && !sched && <button type="button" className="plain" onClick={delTask} style={{ color: 'var(--down)', fontSize: 14 }}>Delete task</button>}</span>
         {!insp && g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" style={{ ...btn, borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />Ask AI</button>}
         {!insp && <button type="button" className="btn" onClick={close} style={btn}>Cancel</button>}
-        {f.id && f.origCol !== 'done' && !sched && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Done · log it</button>}
+        {f.id && f.origCol !== 'done' && !sched && !insp && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Done · log it</button>}
       </>}>
       {insp ? <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: narrow ? '18px 16px' : '20px 22px' }}>
         <Head label="Checklist" count={steps ? `${cl.filter(x => x.result === 'pass').length} of ${cl.length} done` : [['pass', 'pass'], ['fail', 'fail']].map(([k, l]) => { const n = cl.filter(x => x.result === k).length; return n ? `${n} ${l}` : ''; }).concat(cl.some(x => !x.result) ? [`${cl.filter(x => !x.result).length} to check`] : []).filter(Boolean).join(' · ')} />
@@ -1052,37 +1046,44 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   const [unit, setUnit] = useState<keyof typeof PER>(() => { const n = +f.repeatDays; return !n ? 'days' : n % 365 === 0 ? 'years' : n === Math.round(Math.round(n / 30.42) * 30.42) ? 'months' : 'days'; });
   const [every, setEvery] = useState(() => (+f.repeatDays ? String(+(+f.repeatDays / PER[unit]).toFixed(2)) : ''));
   const putEvery = (n: string, un = unit) => { setEvery(n); setUnit(un); up({ repeatDays: +n > 0 ? String(Math.round(+n * PER[un])) : '' }); };
-  const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, typ = saved && +f.repeatDist ? remGaps(remHistory(calc.g, saved)).km : null;
+  const saved = f.id ? calc.g.reminders.find(x => x.id === f.id) : undefined, hs = saved ? remHistory(calc.g, saved) : [], typ = saved && +f.repeatDist ? remGaps(hs).km : null;
+  // Set once and rarely changed, so kept behind More options.
+  const [more, setMore] = useState(false), [hist, setHist] = useState(false);
+  const asks = ([['cost', 'cost'], ['odo', 'odometer'], ['notes', 'notes']] as const).filter(([k]) => f.tpl[k]).map(([, l]) => l);
+  const moreSub = [f.isCheck ? 'Check' : 'Service', rep ? (f.repeatFrom === 'fixed' ? 'fixed schedule' : 'counts from when done') : '', f.isCheck ? '' : `${f.parts.length} part${f.parts.length === 1 ? '' : 's'}`, asks.length ? 'asks for ' + asks.join(', ') : 'asks for nothing'].filter(Boolean).join(' · ');
+  const del = () => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } });
   return (
     <Shell title={f.id ? 'Edit reminder' : 'New reminder'} width={720} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
-      footer={<><Cancel onClick={close} />{f.id && <button type="button" className="plain" onClick={() => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } })} style={{ color: 'var(--down)', fontSize: 13, padding: '0 6px' }}>Delete</button>}{f.id && <button type="button" className="plain" onClick={reset} style={{ fontSize: 13, padding: '0 6px' }}>Reset</button>}{f.id && <button type="button" className="plain" onClick={todo} title="Open this job's card on To-do" style={{ marginLeft: 'auto', height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--acc)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>Open task<Icon n="arrow" s={15} /></button>}</>}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Kind</span><div className="seg-full seg-card"><Seg value={f.isCheck ? 'check' : 'service'} opts={[['service', 'Service'], ['check', 'Check']]} onPick={v => up({ isCheck: v === 'check' })} /></div><span style={{ fontSize: 12, color: 'var(--mut)' }}>{f.isCheck ? 'Pass / fail: each failed item adds a fix-it task to To-do.' : 'A job to do, like an oil change.'}</span></div>
+      footer={<><Cancel onClick={close} />{f.id && <Dots items={[['Open task →', todo], ['Reset', reset], ['Delete', del, true]]} />}</>}>
+      {more && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Kind</span><div className="seg-full seg-card"><Seg value={f.isCheck ? 'check' : 'service'} opts={[['service', 'Service'], ['check', 'Check']]} onPick={v => up({ isCheck: v === 'check' })} /></div><span style={{ fontSize: 12, color: 'var(--mut)' }}>{f.isCheck ? 'Pass / fail: each failed item adds a fix-it task to To-do.' : 'A job to do, like an oil change.'}</span></div>}
       <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
-      {saved && <RemHistory r={saved} calc={calc} />}
-      {!f.id || !editDue
+      {!f.id ? null : !editDue
         ? <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
-            <div style={{ flex: 1, minWidth: 0 }}><span className="label">Next due</span><div className="mono" style={{ fontSize: 14, marginTop: 2 }}>{f.id ? [f.dueDate ? fdate(f.dueDate) : '', f.dueOdo ? calc.dist(+f.dueOdo) : ''].filter(Boolean).join(' or ') || 'Not set' : f.recId ? 'From the entry and the repeat' : 'Now, until it’s first done'}</div></div>
-            {f.id && <button type="button" className="plain" onClick={() => setEditDue(true)} style={{ fontWeight: 600, flex: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="pencil" s={13} />Edit</button>}
+            <div style={{ flex: 1, minWidth: 0 }}><span className="label">Next due</span><div className="mono" style={{ fontSize: 14, marginTop: 2 }}>{[f.dueDate ? fdate(f.dueDate) : '', f.dueOdo ? calc.dist(+f.dueOdo) : ''].filter(Boolean).join(' or ') || 'Not set'}</div>
+              {hs.length > 0 && <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 4 }}>Last done {fdate(hs[0].date)}{+hs[0].odo ? ' at ' + calc.dist(hs[0].odo) : ''} · <button type="button" className="plain" aria-expanded={hist} onClick={() => setHist(!hist)} style={{ fontSize: 12, color: 'var(--acc)' }}>{hist ? 'Hide history' : `History (${hs.length})`}</button></div>}</div>
+            {<button type="button" className="plain" onClick={() => setEditDue(true)} style={{ fontWeight: 600, flex: 'none', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="pencil" s={13} />Edit</button>}
           </div>
         : <Grid>
         <L label="Due date"><input className="field" type="date" value={f.dueDate} onChange={e => up({ dueDate: e.target.value })} /></L>
         <L label={`Or at (${u})`}><input className="field" type="number" style={mono} value={f.dueOdo} onChange={e => up({ dueOdo: e.target.value })} /></L>
       </Grid>}
+      {saved && hist && <RemHistory r={saved} calc={calc} />}
       <Grid>
         <L label="Repeat every"><div style={{ display: 'flex', gap: 6 }}><input className="field" type="number" min="0" step="any" placeholder={unit === 'years' ? 'e.g. 2' : unit === 'months' ? 'e.g. 6' : 'e.g. 182'} aria-label="Repeat every" style={{ ...mono, flex: 1, minWidth: 0 }} value={every} onChange={e => putEvery(e.target.value)} /><select className="field" aria-label="Repeat unit" style={{ ...sel, width: 'auto', flex: 'none' }} value={unit} onChange={e => putEvery(every, e.target.value as keyof typeof PER)}><option value="days">days</option><option value="months">months</option><option value="years">years</option></select></div></L>
         <L label={`Repeat every (${u})`}><input className="field" type="number" min="0" placeholder="e.g. 5000" style={mono} value={f.repeatDist} onChange={e => up({ repeatDist: e.target.value })} /></L>
       </Grid>
+      <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -8 }}>{!f.id && !f.recId ? 'Due now until it’s first done. ' : ''}Whichever comes first. Leave blank for a one-off.</span>
       {typ && Math.abs(typ - +f.repeatDist) > 0.1 * +f.repeatDist && <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--accs)', fontSize: 12, lineHeight: 1.45 }}>
         <span style={{ flex: 1 }}>You usually do this every ~{fmtDist(Math.round(typ), u)}. Match the repeat to it?</span>
         <button type="button" className="plain dim" onClick={() => up({ repeatDist: String(Math.round(typ / 100) * 100) })} style={{ fontWeight: 600 }}>Use {(Math.round(typ / 100) * 100).toLocaleString('en-US')}</button>
       </div>}
-      {rep && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      {more && rep && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Next due counts from</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{f.repeatFrom === 'fixed' ? 'Keeps the original schedule, even if you do it early or late' : 'Counts from the date and odometer when you log it'}</div></div>
         <div role="radiogroup" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12 }}>
           {([['done', 'When it’s done'], ['fixed', 'Fixed schedule']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={f.repeatFrom === k} className="plain" onClick={() => up({ repeatFrom: k })} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: f.repeatFrom === k ? 'var(--acc)' : 'transparent', color: f.repeatFrom === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
         </div>
       </div>}
-      {!f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {more && !f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Parts" count={f.parts.length ? `${f.parts.length} part${f.parts.length > 1 ? 's' : ''}` : ''} />
         <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4 }}>Added to the To-do card as Needed each time this comes due.</span>
         {!narrow && <>
@@ -1105,12 +1106,12 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
           onSave={q => { up({ parts: pe.i < 0 ? [...f.parts, q] : f.parts.map((x, j) => (j === pe.i ? q : x)) }); setPe(null); }}
           onRemove={() => { up({ parts: f.parts.filter((_, j) => j !== pe.i) }); setPe(null); }} />}
       </div>}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {more && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span className="label">When marking done, ask for</span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {([['cost', 'Cost'], ['odo', 'Odometer'], ['notes', 'Notes']] as const).map(([k, l]) => { const on = f.tpl[k]; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => up({ tpl: { ...f.tpl, [k]: !on } })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{on && <Icon n="check" s={13} w={2.4} />}{l}</button>; })}
         </div>
-      </div>
+      </div>}
       {f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Checklist" count={f.checklist.length ? `${f.checklist.length} item${f.checklist.length > 1 ? 's' : ''}` : ''} />
         {f.checklist.map((t, i) => (
@@ -1127,8 +1128,8 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         </div>
       </div>}
       <L label="Notes"><textarea className="field" placeholder="Anything to remember, e.g. use the Motul oil, check the rear diff too" value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
+      {!more && <MoreLink onClick={() => setMore(true)} sub={f.id ? moreSub : 'check instead of service, parts, what to ask when done'}>More options</MoreLink>}
       {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: the repeat counts from that entry.</span>}
-      <span style={{ fontSize: 12, color: 'var(--mut)' }}>Whichever comes first. Leave repeat blank for a one-off. When you mark it done, the next due date and reading are set from the service you log.</span>
     </Shell>
   );
 }
@@ -1138,25 +1139,18 @@ const remGaps = (hs: { date: string; odo: number | '' }[]) => {
   const o = hs.filter(h => +h.odo > 0), n = hs.length;
   return { km: o.length > 1 ? (+o[0].odo - +o[o.length - 1].odo) / (o.length - 1) : null, days: n > 1 ? days(hs[n - 1].date, hs[0].date) / (n - 1) : null };
 };
-const agoTxt = (n: number) => (n < 1 ? 'today' : n < 45 ? `${n} day${n === 1 ? '' : 's'} ago` : n < 640 ? `${Math.round(n / 30.42)} months ago` : `${+(n / 365).toFixed(1)} years ago`);
 
-// #39: stat tiles and the timeline of services matched to a reminder (Next, then the newest; the rest behind Show all).
+// #39: the timeline of services matched to a reminder (Next, then the newest; the rest behind Show all).
 function RemHistory({ r, calc }: { r: Reminder; calc: Calc }) {
   const [all, setAll] = useState(false);
   const g = calc.g, hs = remHistory(g, r), v = g.vehicles.find(x => x.id === r.vid);
   if (!hs.length || !v) return null;
-  const odo = calc.stats(v).odo, last = hs[0], gp = remGaps(hs), info = calc.remInfo(r, odo);
+  const odo = calc.stats(v).odo, info = calc.remInfo(r, odo);
   const mo = (d: number) => Math.round(d / 30.42), next = r.dueDate || (r.repeatDays && r.lastDone ? nextDue(r.lastDone, +r.repeatDays) : '');
-  const tile = (label: string, val: string, sub: string, m?: boolean) => <div style={{ padding: 12, borderRadius: 12, background: 'var(--card2)', display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}><span className="label">{label}</span><span style={{ fontSize: 15, fontWeight: m ? 700 : 600, fontFamily: m ? 'var(--mono)' : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{val}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{sub}</span></div>;
   const gapLine = (k: string, txt: string, late?: boolean) => <div key={k} className="mono" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 11, color: 'var(--mut)', padding: '2px 0' }}>{txt}{late && <span style={{ color: 'var(--down)' }}>over interval</span>}</div>;
   const dot = (bg: string, extra = {}) => <span style={{ position: 'absolute', left: -21, top: 9, width: 10, height: 10, borderRadius: '50%', background: bg, ...extra }} />;
   const shown = all ? hs : hs.slice(0, 1);
   return <>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
-      {tile('Last done', fdate(last.date), agoTxt(days(last.date, calc.TODAY)))}
-      {tile('At', +last.odo ? calc.dist(last.odo) : '—', +last.odo ? `${calc.dist(odo - +last.odo)} since` : 'No reading', true)}
-      {tile('Typical gap', gp.km ? calc.dist(Math.round(gp.km)) : gp.days ? `${mo(gp.days)} months` : '—', [gp.days ? `≈ ${+(gp.days / 30.42).toFixed(1)} months` : '', `${hs.length} time${hs.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '), true)}
-    </div>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <Head label="History" count={`${hs.length} service${hs.length === 1 ? '' : 's'}`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1194,9 +1188,9 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
   return (
     <Shell title="Update odometer" narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta="Save reading" footer={<Cancel onClick={close} />}>
       <L label={`Odometer reading (${u})`}><input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} style={mono} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
-      <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)' }}>
+      {f.reading.trim() !== '' && <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)' }}>
         <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString()} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{Number.isFinite(nx) ? nx.toLocaleString() : '—'} {u}</span>{valid && <span className="mut" style={{ fontSize: 12 }}>+{(nx-f.cur).toLocaleString()} {u}</span>}
-      </div>
+      </div>}
       {bad && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>Enter a valid whole-number reading at or above the current odometer. Correct an incorrect historical reading in Service history.</span>}
       {rows.length > 0 && <div style={{ display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 6 }}><span className="label">Recent readings</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>≈ {Math.round(calc.kmPerDay(v.id) * 7)} {u}/week</span></div>
@@ -1209,7 +1203,7 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
 // ---------- Add vehicle ----------
 function VehicleDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
   const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
-  const valid = !!(f.year && f.make.trim() && f.model.trim());
+  const valid = !!(f.year && f.make.trim() && f.model.trim()), [more, setMore] = useState(false);
   const save = () => {
     if (!valid) return;
     const r = addVehicle(calc.g, f, me.id);
@@ -1218,17 +1212,22 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P
   };
   return (
     <Shell title="Add a vehicle" narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta="Add to garage" footer={<Cancel onClick={close} />}>
+      <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+        <L label="Year"><input className="field" type="number" required placeholder="1991" value={f.year} onChange={e => up({ year: e.target.value })} /></L>
+        <L label="Make"><input className="field" required placeholder="Mazda" value={f.make} onChange={e => up({ make: e.target.value })} /></L>
+        <L label="Model"><input className="field" required placeholder="MX-5" value={f.model} onChange={e => up({ model: e.target.value })} /></L>
+      </div>
       <Grid>
-        <L label="Year"><input className="field" type="number" required value={f.year} onChange={e => up({ year: e.target.value })} /></L>
-        <L label="Make"><input className="field" required value={f.make} onChange={e => up({ make: e.target.value })} /></L>
-        <L label="Model"><input className="field" required value={f.model} onChange={e => up({ model: e.target.value })} /></L>
-        <L label="Nickname"><input className="field" value={f.nickname} onChange={e => up({ nickname: e.target.value })} /></L>
-        <L label="Use" full><select className="field" style={sel} value={f.usage} onChange={e => up({ usage: e.target.value as VehForm['usage'] })}><option value="daily">Daily — reminders rank higher</option><option value="weekend">Weekend</option><option value="track">Track</option><option value="storage">In storage</option></select></L>
+        <L label={`Odometer (${u})`} full><input className="field" type="number" value={f.odometer} onChange={e => up({ odometer: e.target.value })} /></L>
         <L label="Rego number"><input className="field" placeholder="ABC-123" style={mono} value={f.plate} onChange={e => up({ plate: e.target.value })} /></L>
         <L label="Rego expiry"><input className="field" type="date" value={f.regoExpiry} onChange={e => up({ regoExpiry: e.target.value })} /></L>
-        <L label={`Odometer (${u})`}><input className="field" type="number" value={f.odometer} onChange={e => up({ odometer: e.target.value })} /></L>
+        {more && <>
+        <L label="Nickname"><input className="field" value={f.nickname} onChange={e => up({ nickname: e.target.value })} /></L>
         <L label="Purchase price"><input className="field" type="number" value={f.purchasePrice} onChange={e => up({ purchasePrice: e.target.value })} /></L>
+        <L label="Use" full><select className="field" style={sel} value={f.usage} onChange={e => up({ usage: e.target.value as VehForm['usage'] })}><option value="daily">Daily — reminders rank higher</option><option value="weekend">Weekend</option><option value="track">Track</option><option value="storage">In storage</option></select></L>
+        </>}
       </Grid>
+      {!more && <MoreLink onClick={() => setMore(true)}>Nickname, use, purchase price</MoreLink>}
     </Shell>
   );
 }
@@ -1237,6 +1236,7 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P
 function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'part' }>>) {
   const f = d.form, up = (p: Partial<PartForm>) => set({ ...d, form: { ...f, ...p } });
   const board = calc.g.boards[d.vid] || emptyBoard();
+  const [more, setMore] = useState(() => !!(f.partNo || f.vendor || f.url));
   const save = () => {
     if (!f.name.trim()) return;
     const data = { name: f.name.trim(), partNo: f.partNo, vendor: f.vendor, qty: toQty(f.qty), unit: f.unit || undefined, cost: +f.cost || 0, status: f.status, cardId: f.cardId || null, url: f.url.trim() };
@@ -1246,14 +1246,19 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
   return (
     <Shell title={f.id ? 'Edit part' : 'Add part'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.name.trim()} cta={f.id ? 'Save part' : 'Add part'} footer={<Cancel onClick={close} />}>
       <Grid>
-        <L label="Part" full><input className="field" required value={f.name} onChange={e => up({ name: e.target.value })} /></L>
-        <L label="Part no."><input className="field" style={mono} value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></L>
-        <L label="Vendor"><input className="field" value={f.vendor} onChange={e => up({ vendor: e.target.value })} /></L>
+        <L label="Part" full><input className="field" required placeholder="e.g. Front brake pads" value={f.name} onChange={e => up({ name: e.target.value })} /></L>
         <L label="Qty"><div style={{ display: 'flex', gap: 6 }}><input className="field" type="number" min="0" step="any" aria-label="Quantity" style={{ ...mono, flex: 1, minWidth: 0 }} value={f.qty} onChange={e => up({ qty: e.target.value })} /><UnitSel value={f.unit} onChange={v => up({ unit: v })} me={me} u={calc.u} style={{ width: 'auto', flex: 'none' }} /></div></L>
         <L label={f.unit ? `Cost (per ${f.unit})` : 'Cost (each)'}><input className="field" type="number" step="0.01" style={mono} value={f.cost} onChange={e => up({ cost: e.target.value })} /></L>
-        <L label="Status"><select className="field" style={sel} value={f.status} onChange={e => up({ status: e.target.value as Part['status'] })}>{PSTAT.map(x => <option key={x}>{x}</option>)}</select></L>
-        <L label="Link"><input className="field" placeholder="https://…" value={f.url} onChange={e => up({ url: e.target.value })} /></L>
+        <div role="radiogroup" aria-label="Status" style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Status</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {PSTAT.map(x => { const on = f.status === x; return <button key={x} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ status: x })} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{x}</button>; })}
+        </div></div>
+        {!more && <span style={{ gridColumn: '1/-1' }}><MoreLink onClick={() => setMore(true)}>Part no., vendor, link, task</MoreLink></span>}
+        {more && <>
+        <L label="Part no."><input className="field" style={mono} value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></L>
+        <L label="Vendor"><input className="field" value={f.vendor} onChange={e => up({ vendor: e.target.value })} /></L>
+        <L label="Link" full><input className="field" placeholder="https://…" value={f.url} onChange={e => up({ url: e.target.value })} /></L>
         <L label="For task" full><select className="field" style={sel} value={f.cardId} onChange={e => up({ cardId: e.target.value })}><option value="">Not linked to a task</option>{(['backlog', 'next', 'parts', 'progress', 'done'] as Col[]).flatMap(k => board[k].map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
+        </>}
       </Grid>
     </Shell>
   );
@@ -1292,7 +1297,7 @@ function SellDialog({ d, set, calc, store, me, close, done }: P<Extract<Dlg, { k
           <L label="Sale price"><input type="number" min="0" placeholder="Optional" style={{ ...inp, ...mono }} value={f.price} onChange={e => up({ price: e.target.value })} /></L>
           <L label="Sold to"><input placeholder="Optional" style={inp} value={f.to} onChange={e => up({ to: e.target.value })} /></L>
         </div>
-        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>The car moves to Sold &amp; archived on the garage screen. Its history, documents and photos stay, reminders stop, and you can undo this any time. Export the paperwork pack first if the buyer needs it.</span>
+        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>Archives the car and stops its reminders. History stays, and you can undo it. Export the paperwork first if the buyer needs it.</span>
         <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ padding: '0 18px' }}>Mark as sold</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
       </form>
     </Panel>
@@ -1353,7 +1358,7 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   const mark = (ids: string[]) => store.update(g2 => track(ids.reduce((acc, id) => setPartStatus(acc, id, 'Ordered', me.id).g, g2), me.id, null, `marked ${ids.length} part${ids.length === 1 ? '' : 's'} as ordered`));
   const txt = keys.map(k => [k, ...by[k].map(p => '- [ ] ' + p.name + (p.partNo ? ' · ' + p.partNo : '') + (fmtQty(p) ? ' ' + fmtQty(p) : '') + ' · ' + vName(p.vid) + (+p.cost ? ' · ' + calc.money(+p.cost * (p.qty || 1), true) : '') + (p.url ? ' · ' + p.url : ''))].join('\n')).join('\n\n');
   return (
-    <Panel title="Shopping list" sub={need.length ? `${need.length} part${need.length === 1 ? '' : 's'} to order from ${keys.length} supplier${keys.length === 1 ? '' : 's'} — one order per shop` : 'Parts marked Needed show up here'} onClose={close}
+    <Panel title="Shopping list" sub={need.length ? `${need.length} part${need.length === 1 ? '' : 's'} · ${keys.length} shop${keys.length === 1 ? '' : 's'}` : 'Parts marked Needed show up here'} onClose={close}
       foot={<div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 22px', borderTop: '1px solid var(--line)' }}>
         <span style={{ fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{calc.money(sum(need), true)}</b></span>
         <button className="btn-p" style={{ marginLeft: 'auto' }} onClick={() => navigator.clipboard?.writeText(txt).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy as checklist'}</button>
@@ -1363,9 +1368,9 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
         {keys.map(k => (
           <div key={k} style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 0 6px' }}>
-              <div style={{ minWidth: 0 }}><div className="card-t">{k}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{by[k].length} part{by[k].length === 1 ? '' : 's'} · {calc.money(sum(by[k]), true)}</div></div>
+              <div style={{ minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}><span className="card-t">{k}</span><span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{calc.money(sum(by[k]), true)}</span></div>
               {k === NS && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set a supplier on each part to group it</span>}
-              <button type="button" className="btn-p" onClick={() => mark(by[k].map(p => p.id))} style={{ flex: 'none', height: 30, padding: '0 12px', fontSize: 12 }}>Mark all ordered</button>
+              {by[k].length > 1 && <button type="button" className="plain" onClick={() => mark(by[k].map(p => p.id))} style={{ flex: 'none', fontSize: 13, color: 'var(--acc)', marginLeft: 'auto' }}>Mark all ordered</button>}
             </div>
             {by[k].map(p => (
               <div key={p.id} className="row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0' }}>
