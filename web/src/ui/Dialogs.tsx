@@ -498,7 +498,7 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
 }
 
 // #47: diagnosis timeline. Typed entries (observation, test, result, repair) plus notes and plain events, newest first.
-const DT: [DType | 'note', string, string, string, string][] = [['observation', 'Observation', 'Observations', '#4fc3d9', 'What did you notice? e.g. Smells rich at idle once warm'], ['test', 'Test', 'Tests', '#5b84ff', 'What did you check? e.g. Vacuum at idle = 17 inHg (17–21)'], ['result', 'Result', 'Results', '#b48cff', 'What did the tests show?'], ['repair', 'Repair', 'Repairs', '#3fcf8e', 'What will fix it? e.g. Replace the regulator, then re-test'], ['note', 'Note', 'Notes', '', 'Add an update — what you did, found, or what’s next. @ to mention'], ['inspection', 'Inspection', 'Inspection', '#c9d65b', '']];
+const DT: [DType | 'note', string, string, string, string][] = [['observation', 'Observation', 'Observations', '#4fc3d9', 'What did you notice? e.g. Smells rich at idle once warm'], ['test', 'Test', 'Tests', '#5b84ff', 'What did you check? e.g. Vacuum at idle = 17 inHg (17–21)'], ['result', 'Result', 'Results', '#b48cff', 'What did the tests show?'], ['repair', 'Repair', 'Repairs', '#3fcf8e', 'What will fix it? e.g. Replace the regulator, then re-test'], ['note', 'Note', 'Notes', '', 'Add an update — what you did, found, or what’s next. @ to mention'], ['inspection', 'Inspection', 'Inspection', '#c9d65b', ''], ['ai', 'AI', 'AI', '#8fa9ff', '']];
 const VERD = { low: ['Low', 'var(--down)', '#f2685f22'], high: ['High', 'var(--down)', '#f2685f22'], ok: ['OK', 'var(--up)', '#3fcf8e22'] } as const;
 function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardForm; g: Calc['g']; me: User; nav: Nav; narrow: boolean; done: boolean; waiting: boolean; patchActivity: (a: CardForm['activity']) => void }) {
   const [filter, setFilter] = useState<DType | 'note' | 'all'>('all');
@@ -565,7 +565,7 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
     <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
       <label style={{ position: 'relative', height: 34, padding: '0 10px', borderRadius: 999, background: 'rgba(255,255,255,.06)', display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 500, flex: 'none' }}>
         <span style={{ width: 7, height: 7, borderRadius: '50%', background: cur[3] || 'var(--mut)' }} />{cur[1]}<Icon n="chevron" s={13} style={{ opacity: 0.6 }} />
-        <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.filter(x => x[0] !== 'inspection').map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
+        <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
       </label>
       <GrowArea rows={3} taRef={noteRef} aria-label="Add an entry" placeholder={cur[4]} value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } }} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.5, minHeight: 64, padding: '7px 4px', background: 'transparent', border: 0, color: 'var(--fg)' }} />
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 'none' }}>
@@ -995,7 +995,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </form>
       </div>
     )}
-    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} onClose={() => setAskAI(false)} onSave={text => patchActivity([...f.activity, ev(text, me.id, 'note')])} />}
+    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} onClose={() => setAskAI(false)} onSave={(q, a) => patchActivity([...f.activity, { ...ev(`Asked: ${q}\n\n${a}`, me.id, 'note'), dtype: 'ai' }])} />}
   </>;
 }
 
