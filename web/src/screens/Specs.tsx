@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { track } from '../lib/actions.ts';
-import { excerpts, mergeSpecs, SPEC_QUERY, specPrompt } from '../lib/manual.ts';
+import { askSpecs, byAi, mergeSpecs } from '../lib/manual.ts';
 import { fluidRows, SPEC_DEF, type SpecRow, type Specs as SpecsT, uid } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
@@ -20,7 +20,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
     if (!core && !rows.length && !shown.includes(k)) return;
     groups.push({ key: k, title, hint, cols, rows, addLabel: '+ Add ' + noun, custom: false, canHide: !core,
       add: () => setSp(o => ({ ...o, [k]: [...at(o), {}] })),
-      setCell: (i, f, v) => setSp(o => { const r = [...at(o)]; r[i] = { ...(r[i] || {}), [f]: v }; return { ...o, [k]: r }; }),
+      setCell: (i, f, v) => setSp(o => { const r = [...at(o)], was = r[i] || {}; r[i] = { ...was, [f]: v, ...(was._ai ? { _ai: was._ai.split(' ').filter((x: string) => x !== f).join(' ') } : {}) }; return { ...o, [k]: r }; }), // a value you change is yours, not AI's
       removeRow: i => setSp(o => ({ ...o, [k]: at(o).filter((_: SpecRow, j: number) => j !== i) })),
       hide: () => { const go = () => setSp(o => ({ ...o, [k]: [], _shown: (o._shown || []).filter((x: string) => x !== k) })); if (filled(rows)) nav.ask({ title: `Remove ${title}?`, body: 'Its rows will be deleted from this car.', label: 'Remove', fn: go }); else go(); } });
   });
@@ -34,7 +34,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
   const avail = Object.entries(SPEC_DEF).filter(([k, d]) => !d[3] && !(sp[k] || []).length && !shown.includes(k))
     .map(([k, d]) => ({ label: '+ ' + d[0], add: () => setSp(o => ({ ...o, _shown: [...(o._shown || []), k], [k]: o[k]?.length ? o[k] : (d[5] || ['']).map(t => ({ [d[2][0][0]]: t })) })) }));
   avail.push({ label: '+ Custom section', add: () => setSp(o => ({ ...o, custom: [...(o.custom || []), { id: uid(), title: '', rows: [{}] }] })) });
-  const hasManual = !!car.manuals?.length, aiOn = !!calc.g.ai?.enabled;
+  const anyAi = Object.values(sp).some(v => Array.isArray(v) && v.some(r => r?._ai)), hasManual = !!car.manuals?.length, aiOn = !!calc.g.ai?.enabled;
   // Read mode by default so a stray tap or keystroke can't change or delete a spec.
   const [edit, setEdit] = useState(false);
   const [ai, setAi] = useState<{ busy?: boolean; ok?: boolean; msg?: string; undo?: SpecsT | null }>({});
@@ -43,11 +43,8 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
     if (!can) { if (!hasManual) nav.go({ sec: 'details' }); return; }
     setAi({ busy: true });
     try {
-      const ex = await excerpts(car, SPEC_QUERY);
-      if (!ex.length) throw new Error('Couldn’t find spec pages in the manual. Check its text is searchable on the Manual tab.');
-      const r = await store.ai(specPrompt([car.year, car.make, car.model, car.engine].filter(Boolean).join(' '), SPEC_DEF, ex));
-      if (r.error) throw new Error(r.error);
-      const before = structuredClone(car.specs || {}), m = mergeSpecs(before, r.text || '', SPEC_DEF), n = m.added + m.filled;
+      const reply = await askSpecs(car, store.ai);
+      const before = structuredClone(car.specs || {}), m = mergeSpecs(before, reply, SPEC_DEF), n = m.added + m.filled;
       if (n) store.update(g => track({ ...g, vehicles: g.vehicles.map(x => (x.id === car.id ? { ...x, specs: m.specs } : x)) }, me.id, car.id, `filled ${n} specs from the manual with AI`));
       setAi({ ok: true, undo: n ? before : null, msg: n ? `Added ${m.added} spec${m.added === 1 ? '' : 's'}${m.filled ? ` and filled ${m.filled} blank value${m.filled === 1 ? '' : 's'}` : ''} from the manual${m.pages.length ? ' (p. ' + m.pages.slice(0, 8).join(', ') + (m.pages.length > 8 ? '…' : '') + ')' : ''}. Check them against the page before relying on them.` : 'Nothing new found — everything the manual covers is already filled in.' });
     } catch (e) { setAi({ ok: false, msg: (e as Error).message || 'The AI request failed.' }); }
@@ -62,7 +59,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
         style={{ cursor: can ? 'pointer' : 'not-allowed', height: 36, padding: '0 16px', borderRadius: 999, background: can ? 'var(--acc)' : 'var(--card2)', color: can ? 'var(--accfg)' : 'var(--mut)', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" s={15} />{ai.busy ? 'Reading the manual…' : 'Fill with AI'}</button>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type.' : 'AI help reads these specs, and they’re included in the paperwork pack.'}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type. A value you change is no longer marked as AI’s.' : <>AI help reads these specs, and they’re included in the paperwork pack.{anyAi && <> <Icon n="sparkle" s={12} style={{ color: 'var(--acc)', verticalAlign: -2 }} /> marks values AI read from the manual.</>}</>}</span>
       <button type="button" className={edit ? 'btn-p' : 'btn'} onClick={() => setEdit(!edit)}>{edit ? 'Done' : <><Icon n="pencil" s={14} />Edit specs</>}</button>
     </div>
     <div style={{ columns: '2 420px', columnGap: 12 }}>
@@ -77,7 +74,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
             <div style={{ display: 'flex', gap: 6, paddingRight: 34 }}>{gr.cols.map(c => <span key={c[0]} className="label" style={{ flex: c[3], minWidth: 0 }}>{c[1]}</span>)}</div>
             {!edit && gr.rows.filter(r => Object.values(r || {}).some(Boolean)).map((row, i) => (
               <div key={i} style={{ display: 'flex', gap: 6, paddingRight: 34, fontSize: 13, padding: '6px 34px 6px 0', borderTop: i ? '1px solid var(--line)' : undefined }}>
-                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}</span>)}
+                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}{row[f] && byAi(row, f) && <span title="Filled by AI from the workshop manual. Check it against the page." aria-label="Filled by AI" role="img" style={{ color: 'var(--acc)', marginLeft: 5, verticalAlign: -2 }}><Icon n="sparkle" s={12} /></span>}</span>)}
               </div>
             ))}
             {edit && gr.rows.map((row, i) => {
@@ -89,7 +86,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
                     : <input key={f} aria-label={`${tank ? 'Fuel tank ' + label.toLowerCase() : label + ' ' + (i + 1)}`} placeholder={tank && f === 'type' ? 'e.g. Diesel' : tank && f === 'capacity' ? 'e.g. 60 L' : ph} value={row[f] || ''} title={row[f] || undefined} onChange={e => gr.setCell(i, f, e.target.value)}
                       style={{ ...cell, flex, width: 0, fontFamily: ci === 0 ? 'inherit' : 'var(--mono)', ...(tank && f === 'capacity' ? { borderColor: 'var(--warn)' } : {}) }} />)}
                   {tank ? <span style={{ width: 28, flex: 'none' }} />
-                    : <button type="button" className="plain ghost-del" onClick={() => (Object.values(row || {}).some(Boolean) ? nav.ask({ title: 'Remove this row?', body: `“${Object.values(row).filter(Boolean).join(' · ')}” will be deleted.`, label: 'Remove', fn: () => gr.removeRow(i) }) : gr.removeRow(i))} title="Remove row" aria-label="Remove row" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
+                    : <button type="button" className="plain ghost-del" onClick={() => (Object.values(row || {}).some(Boolean) ? nav.ask({ title: 'Remove this row?', body: `“${gr.cols.map(([f]) => row[f]).filter(Boolean).join(' · ')}” will be deleted.`, label: 'Remove', fn: () => gr.removeRow(i) }) : gr.removeRow(i))} title="Remove row" aria-label="Remove row" style={{ width: 28, height: 28, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
                 </div>
               );
               return tank ? (

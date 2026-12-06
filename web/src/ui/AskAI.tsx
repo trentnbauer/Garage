@@ -1,13 +1,14 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
-import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt } from '../lib/ai.ts';
+import { AI0, AI_PROV, AI_QUICK, aiContext, aiData, type AiFetch, aiMenu, type AiMsg, aiPrompt, parseFetch } from '../lib/ai.ts';
 import { type Calc, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
-import { excerpts, refsLine } from '../lib/manual.ts';
+import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
 import { Icon } from './icons.tsx';
 
 const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>;
+const LOOK: Record<Exclude<AiFetch, 'manual'>, string> = { specs: 'Reading the car’s specs', history: 'Reading the service history', notes: 'Reading your notes on the car' };
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
 export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void }) {
@@ -17,23 +18,40 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
   const [prompt, setPrompt] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [showCtx, setShowCtx] = useState(false);
   // Esc closes this panel only, not the task under it.
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
+  // What the AI fetched stays for the rest of the chat, so follow-ups don't fetch it again.
+  const [data, setData] = useState<[string, string][]>([]), [pages, setPages] = useState<Excerpt[]>([]), [stage, setStage] = useState('');
   const ask = async (q0?: string) => {
     const q = (q0 ?? prompt).trim(); if (!q || busy) return;
     const before = thread;
-    setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr('');
-    const ex = cfg.shareManual ? await excerpts(v, [form.title, form.note, ...form.activity.filter(a => a.kind === 'note' && a.dtype !== 'ai').slice(-8).map(a => a.text)].filter(Boolean).join(' ')).catch(() => []) : [];
-    const r = await store.ai(aiPrompt(ctx, before, q, ex));
-    setBusy(false);
-    if (r.error) { setErr(r.error); return; }
-    const text = (r.text || '').replace(/\*\*/g, '').trim();
-    if (!text) return;
-    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, refs: refsLine(ex) }];
+    setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr(''); setStage('');
+    const d = [...data], seen = (e: Excerpt) => pages.concat(ex).some(x => x.name === e.name && x.page === e.page);
+    // The two best manual pages for the question and task go up front; the AI can search for more.
+    let ex: Excerpt[] = [];
+    if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form.title, form.note].filter(Boolean).join(' ')).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
+    let text = '';
+    for (let round = 0; ; round++) {
+      const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)).map(([, l]) => l) : [];
+      setStage('Thinking');
+      const r = await store.ai(aiPrompt(ctx, before, q, [...pages, ...ex], { menu, data: d }));
+      if (r.error) { setBusy(false); setErr(r.error); return; }
+      text = (r.text || '').replace(/\*\*/g, '').trim();
+      const want = menu.length ? parseFetch(text) : [];
+      if (!want.length) break;
+      for (const w of want) {
+        if (w.k === 'manual') { setStage(`Searching the workshop manual for “${w.q}”`); ex.push(...(await excerpts(v, w.q).catch(() => [])).filter(e => !seen(e)).slice(0, 3)); }
+        else if (!d.some(([k]) => k === w.k)) { setStage(LOOK[w.k]); d.push([w.k, aiData(calc, vid, w.k)]); }
+      }
+    }
+    setBusy(false); setStage(''); setData(d); setPages([...pages, ...ex]);
+    if (!text || parseFetch(text).length) { setErr('The AI didn’t give an answer. Try asking again.'); return; }
+    const got = [...new Set(d.map(([k]) => k))].filter(k => !data.some(([dk]) => dk === k));
+    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, refs: [refsLine(ex), got.length ? 'Looked up: ' + got.join(', ') : ''].filter(Boolean).join(' · ') }];
     setThread(chat);
     // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.
     onSave(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
   };
   const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(manualName).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
-  const can = !!prompt.trim() && !busy;
+  const can = !!prompt.trim() && !busy, menuNow = aiMenu(calc, vid).filter(([k]) => k === 'manual' || !data.some(([dk]) => dk === k));
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -51,7 +69,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button type="button" className="plain to-fg" aria-expanded={showCtx} onClick={() => setShowCtx(x => !x)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}>{info}{showCtx ? 'Hide what gets sent' : 'What gets sent'} <span className="mono" style={{ fontSize: 11 }}>{ctx.split('\n').filter(Boolean).length} lines</span></button>
-          {showCtx && <pre style={{ margin: 0, fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.55, background: 'var(--card2)', borderRadius: 12, padding: '12px 14px', maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--mut)' }}>{ctx}</pre>}
+          {showCtx && <pre style={{ margin: 0, fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.55, background: 'var(--card2)', borderRadius: 12, padding: '12px 14px', maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--mut)' }}>{[ctx, ...data.map(([k, t]) => `\n${k.toUpperCase()} (fetched by the AI)\n${t}`), pages.length ? '\n' + refsLine(pages).replace('From the manual', 'Manual pages sent') : '', menuNow.length ? '\nThe AI can also ask for:\n' + menuNow.map(([k]) => '- ' + k).join('\n') : ''].filter(Boolean).join('\n')}</pre>}
         </div>
         {thread.map((m, i) => m.role === 'user'
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--accs)', borderRadius: '14px 14px 4px 14px', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{m.text}</div>
@@ -59,7 +77,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
               {m.refs && <span className="mono mut" style={{ fontSize: 11 }}>{m.refs}</span>}
             </div>)}
-        {busy && <div role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>Thinking…</div>}
+        {busy && <Thinking stage={stage} />}
         {thread.length > 0 && !busy && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Saved to the task notes · summarised after an hour without questions</span>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AI_QUICK.map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>
@@ -71,6 +89,19 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
         </div>
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>AI can be wrong. Check torque specs and anything safety-critical against a workshop manual. Ctrl / ⌘ + Enter sends.</span>
       </div>
+    </div>
+  );
+}
+
+/** The AI's turn while it works: pulsing dots, what it's doing, and a clock after a few seconds so a long answer doesn't look stuck. */
+function Thinking({ stage }: { stage: string }) {
+  const [t0] = useState(Date.now), [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(i); }, []);
+  const s = Math.floor((Date.now() - t0) / 1000);
+  return (
+    <div role="status" aria-live="polite" style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '10px 14px', fontSize: 13, color: 'var(--mut)' }}>
+      <span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>
+      <span>{stage || 'Thinking'}…{s >= 5 && <span className="mono" style={{ fontSize: 11, marginLeft: 8 }}>{s}s</span>}</span>
     </div>
   );
 }
