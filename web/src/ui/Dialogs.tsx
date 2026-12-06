@@ -98,7 +98,9 @@ const words = (t: string) => (t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' '
 
 function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<Extract<Dlg, { kind: 'record' }>>) {
   const g = calc.g, u = calc.u, f = d.form, vid = d.vid, vol = u === 'km' ? 'L' : 'gal', cur = calc.cur, pu = g.settings.fuelCents ? '¢' : cur;
-  const [match, setMatch] = useState({ auto: false, touched: false });
+  // Opened by marking a task done: the task and its reminder are known, so start with just date, odometer and cost.
+  const [fromTask] = useState(!!f.linkTask && !f.fuelMode && !f.isCheck), [more, setMore] = useState(!fromTask), quick = !more;
+  const [match, setMatch] = useState({ auto: false, touched: fromTask });
   const v = g.vehicles.find(x => x.id === vid)!, odo = calc.stats(v).odo;
   const active = calc.activeRems(v, odo);
   const fail = !!f.isCheck && f.result === 'fail';
@@ -167,12 +169,12 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const ids = f.usedParts || [], nps = f.newParts || [], usedN = ids.length + nps.length, usedTotal = logCost(g, { ...f, labour: '' });
   const showUsed = !f.fuelMode;
 
-  const title = f.fuelMode ? 'Add fill-up' : f.isCheck ? f.passTitle || 'Check' : 'Log service';
-  const cta = f.fuelMode ? 'Save fill-up' : f.isCheck ? (fail ? 'Log check' : 'Log pass') : 'Save entry';
+  const title = f.fuelMode ? 'Add fill-up' : f.isCheck ? f.passTitle || 'Check' : quick ? f.title || 'Mark done' : 'Log service';
+  const cta = f.fuelMode ? 'Save fill-up' : f.isCheck ? (fail ? 'Log check' : 'Log pass') : fromTask ? 'Mark done' : 'Save entry';
   const valid = f.fuelMode ? !!(+f.cost || gal || ppu) : !!f.title.trim();
 
   return (
-    <Shell title={title} byLine={f.fuelMode && !d.pick ? [v.nickname || v.model, v.plate].filter(Boolean).join(' · ') : undefined} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={cta}
+    <Shell title={title} byLine={f.fuelMode && !d.pick ? [v.nickname || v.model, v.plate].filter(Boolean).join(' · ') : quick ? 'Mark done' : undefined} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={cta}
       footer={<><Cancel onClick={close} />{f.type === 'Fuel' && <span className="mono" style={{ marginLeft: 'auto', textAlign: 'right', fontSize: 13, fontWeight: 600, color: (byPpu ? ppu && c : gal && c) ? 'var(--warn)' : 'var(--mut)' }}>{calcTxt}</span>}</>}>
       {f.isCheck && !f.checks?.length && <>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -198,7 +200,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       </div>}
       {banner && <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}><Icon n="check" s={16} style={{ flex: 'none', marginTop: 1 }} /><span>{banner}</span></div>}
 
-      {!f.fuelMode && !f.isCheck && active.length > 0 && (
+      {!f.fuelMode && !f.isCheck && !fromTask && active.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="label">Due on this car — tap the one you're doing</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -211,9 +213,9 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       )}
 
       <Grid end>
-        {!f.fuelMode && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => auto({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
+        {!f.fuelMode && !quick && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => auto({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
         <L label="Date"><input className="field" type="date" value={f.date} onChange={e => up({ date: e.target.value })} /></L>
-        {!f.fuelMode && <L label="Description" full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => auto({ title: e.target.value })} /></L>}
+        {!f.fuelMode && !quick && <L label="Description" full><input className="field" required placeholder="Oil and filter change" value={f.title} onChange={e => auto({ title: e.target.value })} /></L>}
         {tpl.odo !== false && <L label={`Odometer (${u})`}>
           <input className="field" aria-label={`Odometer (${u})`} type="number" style={mono} placeholder={f.fuelMode ? 'Last: ' + calc.dist(odo) : ''} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
           {odoErr && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{odoErr}</span>}
@@ -261,12 +263,12 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
             </div>;
           })()}
         </>}
-        {showLinks && <>
+        {showLinks && !quick && <>
           <L label="Done by"><select className="field" style={sel} value={f.where || 'diy'} onChange={e => up({ where: e.target.value as 'diy' | 'shop' })}><option value="diy">Me / DIY</option><option value="shop">A workshop</option></select></L>
-          <L label="Completes reminder"><select className="field" style={sel} value={f.fromReminder || ''} onChange={e => { setMatch({ auto: false, touched: true }); up({ fromReminder: e.target.value }); }}><option value="">None</option>{active.map(x => <option key={x.r.id} value={x.r.id}>{x.r.title} · {x.i.short}</option>)}</select></L>
-          <L label="Link to task"><select className="field" style={sel} value={f.linkTask || ''} onChange={e => up({ linkTask: e.target.value })}><option value="">None</option>{(['progress', 'next', 'parts', 'backlog'] as const).flatMap(k => (g.boards[vid]?.[k] || []).map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
+          {!fromTask && <L label="Completes reminder"><select className="field" style={sel} value={f.fromReminder || ''} onChange={e => { setMatch({ auto: false, touched: true }); up({ fromReminder: e.target.value }); }}><option value="">None</option>{active.map(x => <option key={x.r.id} value={x.r.id}>{x.r.title} · {x.i.short}</option>)}</select></L>}
+          {!fromTask && <L label="Link to task"><select className="field" style={sel} value={f.linkTask || ''} onChange={e => up({ linkTask: e.target.value })}><option value="">None</option>{(['progress', 'next', 'parts', 'backlog'] as const).flatMap(k => (g.boards[vid]?.[k] || []).map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>}
         </>}
-        {tpl.notes !== false && <L label="Notes" full><input className="field" placeholder={f.fuelMode ? 'Station, or anything unusual' : 'Anything worth remembering'} value={f.notes} onChange={e => up({ notes: e.target.value })} /></L>}
+        {tpl.notes !== false && !quick && <L label="Notes" full><input className="field" placeholder={f.fuelMode ? 'Station, or anything unusual' : 'Anything worth remembering'} value={f.notes} onChange={e => up({ notes: e.target.value })} /></L>}
       </Grid>
       {f.fuelMode && !d.pick && <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--mut)', marginTop: -4 }}><Icon n="fuel" s={13} style={{ flex: 'none' }} />
         {tankCap ? <>Checks use the {tankCap} tank from Specs · <button type="button" className="plain to-fg" onClick={() => { close(); nav.go({ view: 'car', activeId: vid, sec: 'specs' }); }} style={{ color: 'var(--acc)' }}>Edit</button></>
@@ -297,8 +299,9 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         </div>;
       })()}
 
-      {showUsed && <Actions list={f.actions || []} set={actions => up({ actions })} />}
-      {showUsed && (
+      {quick && <button type="button" className="plain" onClick={() => setMore(true)} style={{ alignSelf: 'flex-start', color: 'var(--acc)', fontSize: 14 }}>+ Notes, parts, labour, who did it</button>}
+      {showUsed && !quick && <Actions list={f.actions || []} set={actions => up({ actions })} />}
+      {showUsed && !quick && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <UsedParts g={g} vid={vid} calc={calc} ids={ids} nps={nps} up={up} />
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -729,12 +732,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const addEvent = (text: string) => patchActivity([...f.activity, ev(text, me.id)]);
   const onBoard = f.id ? Object.values(g.boards[vid] || {}).flat().find(x => x.id === f.id) : undefined, sched = !!onBoard?.scheduleId;
   // Done goes through Log service: save the card where it was, then log it (saving the log moves it to Done).
-  const logIt = () => nav.ask({ title: 'Do you want to mark this as completed?', body: 'You can review the service record before saving it to History.', label: 'Mark complete', fn: () => {
+  const logIt = () => {
     const g2 = saveCard(g, vid, { ...f, checklist: cl.length ? cl : f.checklist, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
     store.update(() => g2);
     const v = g2.vehicles.find(x => x.id === vid)!;
     nav.open({ kind: 'record', vid, form: logForm(g2, vid, t, calc.stats(v).odo, calc.TODAY) });
-  } });
+  };
   const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
   const savePm = (e: FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
