@@ -1,5 +1,5 @@
 // Workshop manuals: text page by page for search and AI help, and the PDF for reading. pdf.js loads only when needed.
-import { type Manual, manualName, type Vehicle } from './model.ts';
+import { type Manual, manualName, SPEC_DEF, type Vehicle } from './model.ts';
 
 const STOP = new Set('the and for with from this that what how should does into your have has are was not but can will its out off any all fix check replace install help need needs about when then than them they there their which would could just only also more most some very'.split(' '));
 export type Excerpt = { name: string; page: number; score: number; text: string };
@@ -115,7 +115,7 @@ export function specPrompt(car: string, def: Record<string, [string, string, [st
   return `You extract specifications for a ${car} from its workshop manual. Use ONLY values stated in the excerpts below — never guess or use general knowledge. Keep units exactly as written. Reply with JSON only, no prose, in this shape (omit groups with nothing found, keep each value short):\n{\n${shape}\n}\n\n--- WORKSHOP MANUAL EXCERPTS ---\n` + ex.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n') + '\n--- END ---';
 }
 
-/** Merge the AI's specs in: new rows are added, blank values in matching rows are filled, nothing entered is changed. */
+/** Merge the AI's specs in: new rows are added, blank values in matching rows are filled, nothing entered is changed. A row's _ai lists the fields AI filled. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function mergeSpecs(specs: Record<string, any>, reply: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>) {
   const m = String(reply || '').match(/\{[\s\S]*\}/);
@@ -129,11 +129,24 @@ export function mergeSpecs(specs: Record<string, any>, reply: string, def: Recor
       if (!r || !r[f0]) continue;
       const pg = parseInt(String(r.page ?? '').replace(/\D/g, ''), 10); if (pg) pages.add(pg);
       const same = sp[k].find((x: Record<string, string>) => (x[f0] || '').trim().toLowerCase() === String(r[f0]).trim().toLowerCase());
-      if (same) { for (const f of fields.slice(1)) if (!same[f] && r[f]) { same[f] = String(r[f]); filled++; } continue; }
-      const row = Object.fromEntries(fields.map(f => [f, r[f] ? String(r[f]) : ''])), blank = sp[k].findIndex((x: Record<string, string>) => !Object.values(x || {}).some(Boolean));
+      if (same) { for (const f of fields.slice(1)) if (!same[f] && r[f]) { same[f] = String(r[f]); same._ai = [same._ai, f].filter(Boolean).join(' '); filled++; } continue; }
+      const row: Record<string, string> = Object.fromEntries(fields.map(f => [f, r[f] ? String(r[f]) : '']));
+      row._ai = fields.filter(f => row[f]).join(' ');
+      const blank = sp[k].findIndex((x: Record<string, string>) => !Object.values(x || {}).some(Boolean));
       if (blank > -1) sp[k][blank] = row; else sp[k].push(row); added++;
     }
     if (!d[3]) sp._shown = [...new Set([...(sp._shown || []), k])];
   }
   return { specs: sp, added, filled, pages: [...pages].sort((a, b) => a - b) };
 }
+
+/** Asks the AI for the specs on the manual's spec pages; the reply goes to mergeSpecs. books: pages already in hand, e.g. a manual just read. */
+export async function askSpecs(car: Vehicle, ai: (p: string) => Promise<{ text?: string; error?: string }>, books?: { name: string; pages: string[] }[]) {
+  const ex = books ? bestPages(books, SPEC_QUERY) : await excerpts(car, SPEC_QUERY);
+  if (!ex.length) throw new Error('Couldn’t find spec pages in the manual. Check its text is searchable on the Manual tab.');
+  const r = await ai(specPrompt([car.year, car.make, car.model, car.engine].filter(Boolean).join(' '), SPEC_DEF, ex));
+  if (r.error) throw new Error(r.error);
+  return r.text || '';
+}
+/** Whether AI filled this cell, for its marker. */
+export const byAi = (row: Record<string, string> | undefined, f: string) => !!row?._ai?.split(' ').includes(f);

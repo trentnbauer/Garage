@@ -17,7 +17,7 @@ test('Fill with AI: adds new rows, fills blanks only, keeps what was typed, and 
   const before = { torque: [{ item: 'Wheel nuts', value: '' }, { item: 'Sump plug', value: '30 Nm (mine)' }] };
   const reply = 'Here you go:\n{"torque":[{"item":"wheel nuts","value":"88-118 Nm","page":"12"},{"item":"Sump plug","value":"29-41 Nm","page":"40"},{"item":"Head bolts","value":"76-81 Nm","page":"p.55"}],"tune":[{"item":"Spark plug gap","value":"1.0-1.1 mm","page":"60"}]}';
   const r = mergeSpecs(before, reply, SPEC_DEF);
-  assert.deepEqual(r.specs.torque, [{ item: 'Wheel nuts', value: '88-118 Nm' }, { item: 'Sump plug', value: '30 Nm (mine)' }, { item: 'Head bolts', value: '76-81 Nm' }]);
+  assert.deepEqual(r.specs.torque, [{ item: 'Wheel nuts', value: '88-118 Nm', _ai: 'value' }, { item: 'Sump plug', value: '30 Nm (mine)' }, { item: 'Head bolts', value: '76-81 Nm', _ai: 'item value' }]); // _ai marks what AI filled
   assert.deepEqual([r.added, r.filled, r.pages], [2, 1, [12, 40, 55, 60]]);
   assert.ok(r.specs._shown.includes('tune')); // optional groups appear once filled
   assert.deepEqual(before.torque[0].value, ''); // the original isn't changed

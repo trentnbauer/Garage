@@ -1,22 +1,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newCardForm } from './actions.ts';
-import { aiContext, aiPrompt, aiSummaryPrompt, idleChats, putSummary } from './ai.ts';
+import { aiContext, aiData, aiMenu, aiPrompt, aiSummaryPrompt, idleChats, parseFetch, putSummary } from './ai.ts';
 import { Calc } from './model.ts';
 import { seed } from './seed.ts';
 
-test('AI context: car, task and specs always; history and notes follow the admin switches', () => {
+test('AI context sends only the car and task; specs, history, notes and the manual are on request, per the admin switches', () => {
   const g = seed('u1', '2026-11-27');
   const f = { ...newCardForm('backlog'), title: 'Squeaky brakes', note: 'Front left squeals' };
-  const on = aiContext(new Calc({ ...g, ai: { enabled: true, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, hasKey: true } }, '2026-11-27'), 'v1', f);
-  assert.match(on, /^Car: \d{4} /);
-  assert.match(on, /Task: Squeaky brakes\nArea: .* · Status: Backlog/);
-  assert.match(on, /Description: Front left squeals/);
-  assert.match(on, /Recent service history:/);
-  assert.match(on, /Torque specs · /);
-  const off = aiContext(new Calc({ ...g, ai: { enabled: true, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: false, shareHistory: false, shareNotes: false, shareManual: true, hasKey: true } }, '2026-11-27'), 'v1', f);
-  assert.doesNotMatch(off, /Recent service history|Torque specs/);
-  assert.equal(aiPrompt('ctx', [{ role: 'user', text: 'a' }, { role: 'ai', text: 'b' }], 'c'), '--- CAR AND TASK ---\nctx\n--- END ---\n\nOwner: a\n\nYou: b\n\nOwner: c\n\nYou:');
+  const cfg = { enabled: true, provider: 'anthropic' as const, model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: true, shareManual: true, hasKey: true };
+  g.notes.v1 = 'Pads are cheap ones';
+  g.vehicles[0].manuals = [{ id: 'm', name: 'haynes.pdf', pages: 300, size: 1, at: '', src: '', text: '' }];
+  const calc = new Calc({ ...g, ai: cfg }, '2026-11-27'), ctx = aiContext(calc, 'v1', f);
+  assert.match(ctx, /^Car: \d{4} /);
+  assert.match(ctx, /Task: Squeaky brakes\nArea: .* · Status: Backlog/);
+  assert.match(ctx, /Description: Front left squeals/);
+  assert.doesNotMatch(ctx, /Torque specs|service history|Pads are cheap/i);
+  assert.deepEqual(aiMenu(calc, 'v1').map(([k]) => k), ['specs', 'history', 'notes', 'manual']);
+  assert.match(aiMenu(calc, 'v1')[3][1], /^FETCH: manual <search words> .*haynes, 300 pages/);
+  assert.match(aiData(calc, 'v1', 'specs'), /^Torque specs · Wheel nuts, Torque 65–80 ft-lb$/m);
+  assert.match(aiData(calc, 'v1', 'history'), /^- \d{4}-\d\d-\d\d · /);
+  assert.equal(aiData(calc, 'v1', 'notes'), 'Pads are cheap ones');
+  const off = new Calc({ ...g, ai: { ...cfg, shareSpecs: false, shareHistory: false, shareNotes: false, shareManual: false } }, '2026-11-27');
+  assert.deepEqual(aiMenu(off, 'v1'), []);
+  const p = aiPrompt('Task: x', [{ role: 'user', text: 'a' }, { role: 'ai', text: 'b' }], 'c', [], { menu: ['FETCH: specs — s'], data: [['history', '- h']] });
+  assert.match(p, /--- MORE FROM GARAGE ---[\s\S]*FETCH: specs — s[\s\S]*--- HISTORY ---\n- h\n--- END ---[\s\S]*Owner: a\n\nYou: b\n\nACTIVE TASK: x[\s\S]*Owner: c\n\nYou:$/);
+  assert.doesNotMatch(aiPrompt('Task: x', [], 'c'), /MORE FROM GARAGE/);
+});
+
+test('A reply made only of FETCH lines asks for data; anything else is an answer', () => {
+  assert.deepEqual(parseFetch('FETCH: specs\n`FETCH: manual timing belt tension`'), [{ k: 'specs', q: '' }, { k: 'manual', q: 'timing belt tension' }]);
+  assert.deepEqual(parseFetch('Check the pads first.\nFETCH: specs'), []);
+  assert.deepEqual(parseFetch('FETCH: wiring'), []);
 });
 
 test('AI context leaves out saved AI answers, so the AI does not treat its own guesses as evidence', () => {

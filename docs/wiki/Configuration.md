@@ -7,3 +7,9 @@ Optional settings are listed in .env.example, matching server/env.js. Uncomment 
 Use Admin settings for sign-in, OAuth/OIDC, AI providers, SMTP and Cloudflare. Admin settings → Export .env can export application settings; merge them into your deployment file rather than replacing it blindly. Keep PORT=3000 for this Compose configuration. Protect .env and database backups because they may contain credentials. Never commit real secrets.
 
 Passkeys require HTTPS or localhost. OAuth requires the redirect URI displayed by Garage and provider credentials. Cloudflare Access with a blank allowlist can expose the application publicly; review access policy before enabling a tunnel.
+
+## AI help
+
+When AI help is on, Ask AI on a task first sends only the car (make, model, engine, odometer) and the task (description, updates and parts), plus the two workshop manual pages that best match the question. If the AI needs more, it asks Garage for it before answering: the car's specs, the service history, the owner's notes, or a search of the workshop manual. It can only ask for what the switches under Admin settings → AI help allow; "What gets sent" in the panel shows everything it was given. Ask AI chats are saved to the task's notes and summarised by the server after an hour without new questions.
+
+Uploading a workshop manual while AI help is on also reads its spec pages and fills blank specs. Values AI filled are marked with a sparkle on the Specs tab until you change them.

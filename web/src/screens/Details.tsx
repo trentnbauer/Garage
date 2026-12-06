@@ -1,10 +1,10 @@
 import { type ChangeEvent, useState } from 'react';
-import { download, fdate, FUELS, manualName, fuelSys, syncRego, today, type Vehicle } from '../lib/model.ts';
+import { download, fdate, FUELS, manualName, fuelSys, SPEC_DEF, syncRego, today, type Vehicle } from '../lib/model.ts';
 import { fmtSize, upload } from '../lib/files.ts';
 import { track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Paperwork } from '../ui/Paperwork.tsx';
-import { readPages } from '../lib/manual.ts';
+import { askSpecs, mergeSpecs, readPages } from '../lib/manual.ts';
 import type { Tab } from './Car.tsx';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
@@ -27,6 +27,15 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src };
       store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, `uploaded workshop manual "${fl.name}"`));
       setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. AI will check it first.` });
+      // With AI on, read the new manual's spec pages straight away. Like Fill with AI on Specs, it only fills blanks.
+      if (!g.ai?.enabled) return;
+      setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Reading its specs with AI…` });
+      try {
+        const reply = await askSpecs(car, store.ai, [{ name: manualName(m), pages }]);
+        const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
+        if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, `filled ${n} specs from the manual with AI`) : g2; });
+        setManMsg({ ok: true, t: n ? `Added ${fl.name}, and AI filled ${n} spec${n === 1 ? '' : 's'} from it. Check them on the Specs tab.` : `Added ${fl.name} · ${pages.length} pages. AI found no new specs in it.` });
+      } catch (e) { setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Couldn’t read specs from it: ${(e as Error).message}` }); }
     } catch (err) { setManMsg({ ok: false, t: (err as Error).message || 'Couldn’t read that file.' }); }
   };
   const setCar = (p: Partial<Vehicle>, rego = false) => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, ...p } : x)); return rego ? { ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) } : { ...g2, vehicles }; });
