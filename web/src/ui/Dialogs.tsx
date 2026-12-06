@@ -501,7 +501,7 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
 const DT: [DType | 'note', string, string, string, string][] = [['observation', 'Observation', 'Observations', '#4fc3d9', 'What did you notice? e.g. Smells rich at idle once warm'], ['test', 'Test', 'Tests', '#5b84ff', 'What did you check? e.g. Vacuum at idle = 17 inHg (17–21)'], ['result', 'Result', 'Results', '#b48cff', 'What did the tests show?'], ['repair', 'Repair', 'Repairs', '#3fcf8e', 'What will fix it? e.g. Replace the regulator, then re-test'], ['note', 'Note', 'Notes', '', 'Add an update — what you did, found, or what’s next. @ to mention'], ['inspection', 'Inspection', 'Inspection', '#c9d65b', ''], ['ai', 'AI', 'AI', '#8fa9ff', '']];
 const VERD = { low: ['Low', 'var(--down)', '#f2685f22'], high: ['High', 'var(--down)', '#f2685f22'], ok: ['OK', 'var(--up)', '#3fcf8e22'] } as const;
 function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardForm; g: Calc['g']; me: User; nav: Nav; narrow: boolean; done: boolean; waiting: boolean; patchActivity: (a: CardForm['activity']) => void }) {
-  const [filter, setFilter] = useState<DType | 'note' | 'all'>('all');
+  const [filter, setFilter] = useState<DType | 'note' | 'all'>('all'), [chatOpen, setChatOpen] = useState('');
   const [dtype, setDtype] = useState<DType | 'note'>('note');
   const [newNote, setNewNote] = useState('');
   const [pics, setPics] = useState<{ id: string; src: string }[]>([]), [picBusy, setPicBusy] = useState(false);
@@ -610,6 +610,12 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
           <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 }}>
             {node(color, rep && !done)}{head(t![1], k === 'note' ? 'var(--mut)' : color, rep ? (done ? 'Done' : 'Planned' + (waiting ? ' · waiting on part' : '')) : `${w.name} · ${ftime(a.at)}`, a)}
             <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !done ? 'var(--mut)' : undefined }}>{body(a)}</div>
+            {!!a.chat?.length && <>
+              <button type="button" className="plain" aria-expanded={chatOpen === a.id} onClick={() => setChatOpen(chatOpen === a.id ? '' : a.id)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--acc)' }}>{chatOpen === a.id ? 'Hide chat' : `View chat · ${a.chat.length} message${a.chat.length === 1 ? '' : 's'}`}</button>
+              {chatOpen === a.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
+                {a.chat.map((m, i) => <div key={i} style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><span className="mono" style={{ fontSize: 10, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: m.role === 'ai' ? color : 'var(--mut)' }}>{m.role === 'ai' ? 'AI' : w.name}</span><div>{m.text}</div></div>)}
+              </div>}
+            </>}
             {!!a.photos?.length && thumbs(a.photos)}
           </div>
         );
@@ -677,6 +683,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
   };
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
+  // An Ask AI chat's entry is saved when its summary arrives, which can be after the panel or this task closed: work from the latest form.
+  const live = useRef(d), open = useRef(true); live.current = d;
+  useEffect(() => () => { open.current = false; }, []);
+  const saveAi = (id: string, summary: string, chat: NonNullable<Activity['chat']>) => {
+    const put = (l: Activity[]) => { const old = l.find(x => x.id === id), a: Activity = { ...(old || ev('', me.id, 'note')), id, dtype: 'ai', text: summary, chat }; return old ? l.map(x => (x.id === id ? a : x)) : [...l, a]; };
+    if (open.current) set({ ...live.current, form: { ...live.current.form, activity: put(live.current.form.activity) } });
+    if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, activity: put(x.activity || []) } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
+  };
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
   const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -995,7 +1009,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </form>
       </div>
     )}
-    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} onClose={() => setAskAI(false)} onSave={(q, a) => patchActivity([...f.activity, { ...ev(`Asked: ${q}\n\n${a}`, me.id, 'note'), dtype: 'ai' }])} />}
+    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} onClose={() => setAskAI(false)} onSave={saveAi} />}
   </>;
 }
 

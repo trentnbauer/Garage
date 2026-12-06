@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newCardForm } from './actions.ts';
-import { aiContext, aiPrompt } from './ai.ts';
+import { aiContext, aiPrompt, aiSummaryPrompt } from './ai.ts';
 import { Calc } from './model.ts';
 import { seed } from './seed.ts';
 
@@ -29,4 +29,10 @@ test('AI context leaves out saved AI answers, so the AI does not treat its own g
   const ctx = aiContext(new Calc({ ...g, ai: { enabled: true, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: false, shareHistory: false, shareNotes: false, shareManual: false, hasKey: true } }, '2026-11-27'), 'v1', f);
   assert.match(ctx, /Idles at 600 rpm when warm/);
   assert.doesNotMatch(ctx, /vacuum leak/);
+});
+
+test('Summary prompt carries the task and the whole chat', () => {
+  const p = aiSummaryPrompt('Rough idle', [{ role: 'user', text: 'Why does it idle low?' }, { role: 'ai', text: 'Check for a vacuum leak.' }]);
+  assert.match(p, /"Rough idle"/);
+  assert.match(p, /Owner: Why does it idle low\?\n\nAssistant: Check for a vacuum leak\.\n\nSummary:$/);
 });
