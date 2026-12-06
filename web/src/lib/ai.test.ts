@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newCardForm } from './actions.ts';
-import { aiContext, aiPrompt, aiSummaryPrompt } from './ai.ts';
+import { aiContext, aiPrompt, aiSummaryPrompt, idleChats, putSummary } from './ai.ts';
 import { Calc } from './model.ts';
 import { seed } from './seed.ts';
 
@@ -35,4 +35,20 @@ test('Summary prompt carries the task and the whole chat', () => {
   const p = aiSummaryPrompt('Rough idle', [{ role: 'user', text: 'Why does it idle low?' }, { role: 'ai', text: 'Check for a vacuum leak.' }]);
   assert.match(p, /"Rough idle"/);
   assert.match(p, /Owner: Why does it idle low\?\n\nAssistant: Check for a vacuum leak\.\n\nSummary:$/);
+});
+
+test('Ask AI chats are summarised once idle an hour, and not if the chat moved on', () => {
+  const g = structuredClone(seed());
+  const [vid, b] = Object.entries(g.boards)[0], t = Object.values(b).flat()[0];
+  const at = '2026-01-01T10:00:00.000Z', chat = [{ role: 'user' as const, text: 'Why the misfire?' }, { role: 'ai' as const, text: 'Check the coils.' }];
+  t.activity = [...(t.activity || []), { id: 'c1', at, kind: 'note', text: 'Why the misfire?', by: null, dtype: 'ai', chat, chatAt: at, summed: false }];
+  assert.equal(idleChats(g, Date.parse(at) + 59 * 60_000).length, 0);
+  const [c] = idleChats(g, Date.parse(at) + 60 * 60_000);
+  assert.deepEqual([c.vid, c.id, c.title, c.chat], [vid, 'c1', t.title, chat]);
+  const out = putSummary(g, c, 'Misfire; check coils.'), a = Object.values(out.boards[vid]).flat().find(x => x.id === t.id)!.activity!.find(x => x.id === 'c1')!;
+  assert.deepEqual([a.text, a.summed], ['Misfire; check coils.', true]);
+  assert.equal(idleChats(out, Date.now()).length, 0);
+  const moved = structuredClone(g);
+  Object.values(moved.boards[vid]).flat().find(x => x.id === t.id)!.activity!.find(x => x.id === 'c1')!.chatAt = '2026-01-01T10:30:00.000Z';
+  assert.equal(putSummary(moved, c, 'stale'), moved);
 });

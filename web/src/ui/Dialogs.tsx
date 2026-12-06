@@ -683,11 +683,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
   };
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
-  // An Ask AI chat's entry is saved when its summary arrives, which can be after the panel or this task closed: work from the latest form.
+  // An Ask AI chat's entry is saved when an answer arrives, which can be after the panel or this task closed: work from the latest form.
   const live = useRef(d), open = useRef(true); live.current = d;
   useEffect(() => () => { open.current = false; }, []);
   const saveAi = (id: string, summary: string, chat: NonNullable<Activity['chat']>) => {
-    const put = (l: Activity[]) => { const old = l.find(x => x.id === id), a: Activity = { ...(old || ev('', me.id, 'note')), id, dtype: 'ai', text: summary, chat }; return old ? l.map(x => (x.id === id ? a : x)) : [...l, a]; };
+    const put = (l: Activity[]) => { const old = l.find(x => x.id === id), a: Activity = { ...(old || ev('', me.id, 'note')), id, dtype: 'ai', text: summary, chat, chatAt: new Date().toISOString(), summed: false }; return old ? l.map(x => (x.id === id ? a : x)) : [...l, a]; };
     if (open.current) set({ ...live.current, form: { ...live.current.form, activity: put(live.current.form.activity) } });
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, activity: put(x.activity || []) } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
   };

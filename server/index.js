@@ -49,6 +49,7 @@ import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
 import { raiseDue } from '../web/src/lib/actions.ts';
+import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
 
@@ -643,6 +644,18 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
   const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, version: version() + 1 }); };
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
+  // Ask AI chats idle for an hour get their short summary for the task notes, one at a time.
+  const summarise = async () => {
+    const c = aiCfg();
+    if (!c.enabled) return;
+    for (const ch of idleChats(state())) {
+      const text = await askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat)).then(t => String(t || '').replace(/\*\*/g, '').trim(), e => (console.warn('Garage AI summary:', e.message), ''));
+      if (!text) return; // provider trouble: try again next round
+      const g = state(), out = putSummary(g, ch, text);
+      if (out !== g) db.write({ boards: out.boards, version: version() + 1 });
+    }
+  };
+  if (mail) { setTimeout(() => summarise().catch(e => console.error(e)), 90_000).unref(); setInterval(() => summarise().catch(e => console.error(e)), 15 * 60_000).unref(); }
   if (mail) { setTimeout(() => mailer.tick().catch(e => console.error(e)), 60_000).unref(); setInterval(() => mailer.tick().catch(e => console.error(e)), 15 * 60_000).unref(); }
   // Docker: the CLOUDFLARE_* variables set up and run the tunnel on every start; TUNNEL_TOKEN runs a hand-made one.
   // On start the environment wins over what's saved.

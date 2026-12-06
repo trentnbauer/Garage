@@ -1,7 +1,7 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
-import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt, aiSummaryPrompt } from '../lib/ai.ts';
+import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt } from '../lib/ai.ts';
 import { type Calc, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { excerpts, refsLine } from '../lib/manual.ts';
@@ -13,7 +13,7 @@ const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 
 export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
-  const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid), [saving, setSaving] = useState(false);
+  const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid);
   const [prompt, setPrompt] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [showCtx, setShowCtx] = useState(false);
   // Esc closes this panel only, not the task under it.
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
@@ -29,11 +29,8 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     if (!text) return;
     const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, refs: refsLine(ex) }];
     setThread(chat);
-    // One entry per chat: re-summarised after each answer. If the summary fails, the first question stands in for it.
-    setSaving(true);
-    const s = await store.ai(aiSummaryPrompt(form.title, chat)).catch(() => ({ text: '' }));
-    setSaving(false);
-    onSave(sid, (s.text || '').replace(/\*\*/g, '').trim() || chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
+    // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.
+    onSave(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
   };
   const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(manualName).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
   const can = !!prompt.trim() && !busy;
@@ -63,7 +60,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
               {m.refs && <span className="mono mut" style={{ fontSize: 11 }}>{m.refs}</span>}
             </div>)}
         {busy && <div role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>Thinking…</div>}
-        {thread.length > 0 && !busy && <span role="status" style={{ fontSize: 12, color: saving ? 'var(--mut)' : 'var(--up)' }}>{saving ? 'Summarising for the task notes…' : 'Summary saved to the task notes'}</span>}
+        {thread.length > 0 && !busy && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Saved to the task notes · summarised after an hour without questions</span>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AI_QUICK.map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
