@@ -1,8 +1,8 @@
-// The "Ask AI" panel over a task. It sits above the task dialog; every answer is saved to the task's notes.
+// The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
-import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt } from '../lib/ai.ts';
-import { type Calc, manualName } from '../lib/model.ts';
+import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt, aiSummaryPrompt } from '../lib/ai.ts';
+import { type Calc, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { excerpts, refsLine } from '../lib/manual.ts';
 import { Icon } from './icons.tsx';
@@ -10,10 +10,10 @@ import { Icon } from './icons.tsx';
 const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>;
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
-export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (question: string, answer: string) => void; onClose: () => void }) {
+export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
-  const [thread, setThread] = useState<AiMsg[]>([]);
+  const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid), [saving, setSaving] = useState(false);
   const [prompt, setPrompt] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [showCtx, setShowCtx] = useState(false);
   // Esc closes this panel only, not the task under it.
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
@@ -26,8 +26,14 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     setBusy(false);
     if (r.error) { setErr(r.error); return; }
     const text = (r.text || '').replace(/\*\*/g, '').trim();
-    setThread(t => [...t, { role: 'ai', text, refs: refsLine(ex) }]);
-    if (text) onSave(q, text);
+    if (!text) return;
+    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, refs: refsLine(ex) }];
+    setThread(chat);
+    // One entry per chat: re-summarised after each answer. If the summary fails, the first question stands in for it.
+    setSaving(true);
+    const s = await store.ai(aiSummaryPrompt(form.title, chat)).catch(() => ({ text: '' }));
+    setSaving(false);
+    onSave(sid, (s.text || '').replace(/\*\*/g, '').trim() || chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
   };
   const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(manualName).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
   const can = !!prompt.trim() && !busy;
@@ -55,9 +61,9 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
           : <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
               {m.refs && <span className="mono mut" style={{ fontSize: 11 }}>{m.refs}</span>}
-              {m.text && <span style={{ fontSize: 12, color: 'var(--up)' }}>Saved to task notes</span>}
             </div>)}
         {busy && <div role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>Thinking…</div>}
+        {thread.length > 0 && !busy && <span role="status" style={{ fontSize: 12, color: saving ? 'var(--mut)' : 'var(--up)' }}>{saving ? 'Summarising for the task notes…' : 'Summary saved to the task notes'}</span>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AI_QUICK.map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>

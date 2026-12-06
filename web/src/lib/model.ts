@@ -50,6 +50,7 @@ export interface Activity {
   id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null;
   dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
   photos?: { id: string; src: string }[]; // pictures added with a diagnosis entry
+  chat?: { role: 'user' | 'ai'; text: string }[]; // an AI entry's whole Ask AI conversation; its text is the summary
 }
 export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'once'; suspect?: string }
 export interface Task {
