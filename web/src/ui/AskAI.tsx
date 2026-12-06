@@ -1,4 +1,4 @@
-// The "Ask AI" panel over a task. It sits above the task dialog; replies can be kept as task notes.
+// The "Ask AI" panel over a task. It sits above the task dialog; every answer is saved to the task's notes.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
 import { AI0, AI_PROV, AI_QUICK, aiContext, type AiMsg, aiPrompt } from '../lib/ai.ts';
@@ -10,7 +10,7 @@ import { Icon } from './icons.tsx';
 const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>;
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
-export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (text: string) => void; onClose: () => void }) {
+export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (question: string, answer: string) => void; onClose: () => void }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
   const [thread, setThread] = useState<AiMsg[]>([]);
@@ -21,12 +21,14 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     const q = (q0 ?? prompt).trim(); if (!q || busy) return;
     const before = thread;
     setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr('');
-    const ex = cfg.shareManual ? await excerpts(v, [form.title, form.note, ...form.activity.filter(a => a.kind === 'note').slice(-8).map(a => a.text)].filter(Boolean).join(' ')).catch(() => []) : [];
+    const ex = cfg.shareManual ? await excerpts(v, [form.title, form.note, ...form.activity.filter(a => a.kind === 'note' && a.dtype !== 'ai').slice(-8).map(a => a.text)].filter(Boolean).join(' ')).catch(() => []) : [];
     const r = await store.ai(aiPrompt(ctx, before, q, ex));
     setBusy(false);
-    if (r.error) setErr(r.error); else setThread(t => [...t, { role: 'ai', text: (r.text || '').replace(/\*\*/g, '').trim(), refs: refsLine(ex) }]);
+    if (r.error) { setErr(r.error); return; }
+    const text = (r.text || '').replace(/\*\*/g, '').trim();
+    setThread(t => [...t, { role: 'ai', text, refs: refsLine(ex) }]);
+    if (text) onSave(q, text);
   };
-  const save = (i: number) => { const m = thread[i]; if (m.saved) return; onSave('AI suggestion\n' + m.text); setThread(t => t.map((x, j) => (j === i ? { ...x, saved: true } : x))); };
   const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(manualName).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
   const can = !!prompt.trim() && !busy;
 
@@ -53,7 +55,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
           : <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
               {m.refs && <span className="mono mut" style={{ fontSize: 11 }}>{m.refs}</span>}
-              <button type="button" className="plain" onClick={() => save(i)} style={{ alignSelf: 'flex-start', fontSize: 12, fontWeight: 500, color: m.saved ? 'var(--up)' : 'var(--acc)' }}>{m.saved ? 'Saved to task notes' : 'Save to task notes'}</button>
+              {m.text && <span style={{ fontSize: 12, color: 'var(--up)' }}>Saved to task notes</span>}
             </div>)}
         {busy && <div role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>Thinking…</div>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}

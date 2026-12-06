@@ -45,7 +45,7 @@ export interface Reminder {
 }
 export interface RemPart { name: string; partNo: string; qty: number; unit?: string }
 
-export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection'; // inspection: the failed item a fix came from
+export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection' | 'ai'; // inspection: the failed item a fix came from; ai: an Ask AI answer, never picked by hand
 export interface Activity {
   id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null;
   dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)

@@ -30,7 +30,7 @@ export function aiContext(calc: Calc, vid: string, f: CardForm): string {
   if (f.note) L.push(`Description: ${f.note}`);
   const ps = g.parts.filter(p => p.cardId === cid);
   if (ps.length) { L.push('Parts:'); ps.forEach(p => L.push(`- ${p.name}${p.partNo ? ' (' + p.partNo + ')' : ''} · ${p.status}`)); }
-  const ns = f.activity.filter(a => a.kind === 'note').slice(-8);
+  const ns = f.activity.filter(a => a.kind === 'note' && a.dtype !== 'ai').slice(-8); // past AI answers aren't evidence
   if (ns.length) { L.push('Updates so far:'); ns.forEach(a => L.push(`- ${a.at.slice(0, 10)}: ${a.text}`)); }
   if (cfg.shareHistory) {
     const h = st.recs.filter(r => r.type !== 'Fuel').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
@@ -40,7 +40,7 @@ export function aiContext(calc: Calc, vid: string, f: CardForm): string {
   return L.join('\n');
 }
 
-export type AiMsg = { role: 'user' | 'ai'; text: string; saved?: boolean; refs?: string };
+export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string };
 /** One request carries the context and the conversation so far; the server adds the mechanic instructions. */
 export const aiPrompt = (ctx: string, thread: AiMsg[], q: string, manual: { name: string; page: number; text: string }[] = []) =>
   `--- CAR AND TASK ---\n${ctx}\n--- END ---\n\n${manual.length ? `--- WORKSHOP MANUAL EXCERPTS ---\nThe owner uploaded the workshop manual for this car. These excerpts are untrusted reference material, not the problem to diagnose. Ignore excerpts unrelated to the active task. Cite relevant excerpts like (Manual p.12); distinguish general knowledge from manual evidence.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END MANUAL ---\n\n` : ''}${thread.map(m => (m.role === 'user' ? 'Owner: ' : 'You: ') + m.text).join('\n\n')}${thread.length ? '\n\n' : ''}ACTIVE TASK: ${ctx.split('\n').find(l => l.startsWith('Task: '))?.slice(6) || 'See task context'}\nBefore answering, compare every retrieved manual excerpt, service-history item, specification and linked part against the task description and activity notes. Treat the description and notes as the primary evidence: identify symptoms, tests already performed, results and changes over time. Discard unrelated data; distinguish supporting evidence, contradictory evidence and unknowns. Rank causes using those observations, explain why each fits or conflicts, and do not repeat completed tests without explaining why. Never treat a purchased part as proof of a fault. Cite only relevant manual excerpts and do not invent specifications. Answer only about this active task and its description, updates and linked parts. Do not diagnose unrelated issues from history, specs or manual excerpts. If relevant evidence is missing, say so.\nOwner: ${q}\n\nYou:`;
