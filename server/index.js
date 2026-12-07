@@ -113,7 +113,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const fail2banDir = env.GARAGE_FAIL2BAN_DIR;
   const localBans = fail2ban(fail2banDir);
   const csGuards = () => { const c = csCfg(); return !!(!fail2banDir && c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter); };
-  const pinAuto = () => !!auth().pinAuto && csGuards();
+  const oauthMode = a => a.signins && a.google;
+  const pinAutoMode = a => !a.signins && !a.google;
+  const pinAuto = () => { const a = auth(); return !!a.pinAuto && pinAutoMode(a) && csGuards(); };
   const savePin = (id, pin) => { db.setPin(id, hashPin(pin)); db.write({ ['pinLen:' + id]: pin.length }); };
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
@@ -255,10 +257,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
 
     if (path === '/api/login' && req.method === 'POST') {
-      const b = await body(req), users = db.read('users', []), a = auth();
+      const a = auth();
+      if (oauthMode(a)) return send(res, 403, { error: `Sign in with ${a.oName || 'OAuth2'} instead.` });
+      const b = await body(req), users = db.read('users', []);
       const u = users.find(x => x.id === b.userId && !x.removed);
       if (!u) return send(res, 404, { error: 'No such person.' });
-      if (a.signins && a.google && u.role !== 'admin') return send(res, 403, { error: `Sign in with ${a.oName || 'OAuth2'} instead.` });
       if (locked(u.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
       const stored = db.pinHash(u.id), secret = auth().tfaTotp ? totpOf(u.id) : '';
       // An authenticator code can stand in for the PIN, unless two-factor is required: then it's PIN and code.
@@ -325,11 +328,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!auth().tfaPasskey) return send(res, 400, { error: 'Passkeys are off. Ask an admin.' });
       const b = await body(req), t = b.ticket ? tickets.get(String(b.ticket)) : null;
       if (b.ticket && (!t || Date.now() - t.at > 300_000)) return send(res, 401, { error: 'That took too long. Sign in again.' });
+      if (oauthMode(auth()) && !t) return send(res, 403, { error: 'Sign in with your provider first.' });
       return send(res, 200, await pk.loginOptions(req, t?.id));
     }
     if (path === '/api/passkey/login' && req.method === 'POST') {
       if (!auth().tfaPasskey) return send(res, 400, { error: 'Passkeys are off. Ask an admin.' });
       const b = await body(req);
+      if (oauthMode(auth()) && !tickets.has(b.ticket)) return send(res, 403, { error: 'Sign in with your provider first.' });
       let uid; try { uid = await pk.login(b.response, req); } catch (e) { return send(res, 401, { error: e.message }); }
       if (b.ticket) { const t = tickets.get(String(b.ticket)); if (!t || t.id !== uid) return send(res, 401, { error: 'That passkey is for someone else.' }); tickets.delete(String(b.ticket)); }
       fails.delete(uid);
@@ -366,6 +371,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
         setMe(patch); return send(res, 200, {});
       }
+      if (path === '/api/pin' && oauthMode(a)) return send(res, 403, { error: 'PINs are unavailable while OAuth2 sign-in is enabled.' });
       if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
       if (path === '/api/pin' && req.method === 'DELETE') {
         if (me.role === 'admin' || a.signins) return send(res, 400, { error: me.role === 'admin' ? 'Admins always need a PIN.' : 'Everyone needs a PIN while sign-ins are on.' });
@@ -421,10 +427,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.signins === false) nx.google = false;
         if (typeof b.tfaTotp === 'boolean') nx.tfaTotp = b.tfaTotp;
         if (typeof b.tfaPasskey === 'boolean') nx.tfaPasskey = b.tfaPasskey;
-        if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first.' }); nx.pinAuto = b.pinAuto; }
+        if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !pinAutoMode(nx)) return send(res, 400, { error: 'Turn off Sign-ins enabled to sign in without Enter.' }); if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first.' }); nx.pinAuto = b.pinAuto; }
         if (!nx.tfaTotp && !nx.tfaPasskey) nx.tfaRequire = 'off';
         if (['off', 'admins', 'all'].includes(b.tfaRequire)) { if (b.tfaRequire !== 'off' && !nx.tfaTotp && !nx.tfaPasskey) return send(res, 400, { error: 'Turn on authenticator apps or passkeys first.' }); nx.tfaRequire = b.tfaRequire; }
         db.write({ auth: nx });
+        if (oauthMode(a) !== oauthMode(nx)) tickets.clear();
         const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} ${nx.oName || 'OAuth2'} sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone' })[nx.tfaRequire]}`).join(', ');
         if (what) log(me.id, what);
         return send(res, 200, { auth: nx });
@@ -449,7 +456,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: b.role === 'admin' ? 'admin' : 'member', ...(email ? { email } : {}) };
         db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${u.role === 'admin' ? 'an admin' : 'a member'}`);
         if (email) await allowSync(email);
-        return send(res, 200, { id: u.id, code: newSetupCode(u.id) });
+        return send(res, 200, { id: u.id, ...(!oauthMode(a) ? { code: newSetupCode(u.id) } : {}) });
       }
       const um = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
       if (um && req.method === 'PATCH') {
@@ -469,14 +476,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           if (!email && u.id === me.id && a.google) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
           patch.email = email;
         }
+        if (b.setupCode && oauthMode(a)) return send(res, 403, { error: 'PIN setup codes are unavailable while OAuth2 sign-in is enabled.' });
         if (b.resetPin || b.removed) db.dropSessions(u.id);
-        if (b.resetPin) { db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
+        if (b.resetPin) { if (!oauthMode(a)) db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
         if (b.removed) await allowSync('', u.email);
         else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
         if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: `${u.name} already has a PIN. Reset their sign-in first.` });
-        const code = !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
-        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s PIN and two-factor` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
+        const code = !oauthMode(a) && !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
+        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s ${oauthMode(a) ? 'two-factor' : 'PIN and two-factor'}` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
         return send(res, 200, code ? { code } : {});
       }
       if (path === '/api/admin/ai' && req.method === 'PUT') {
