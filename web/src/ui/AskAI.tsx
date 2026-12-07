@@ -2,7 +2,7 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
 import { AI0, AI_PROV, AI_QUICK, aiContext, aiData, type AiFetch, aiGuess, aiMenu, aiMessages, type AiMsg, isSmall, parseFetch } from '../lib/ai.ts';
-import { type Calc, manualName, uid } from '../lib/model.ts';
+import { type Calc, type Manual, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
 import { Icon } from './icons.tsx';
@@ -49,7 +49,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     setBusy(false); setStage(''); setData(d); setPages([...pages, ...ex]);
     if (!text || parseFetch(text).length) { setErr('The AI didn’t give an answer. Try asking again.'); return; }
     const got = [...new Set(d.map(([k]) => k))].filter(k => !data.some(([dk]) => dk === k));
-    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, refs: [refsLine(ex), got.length ? 'Looked up: ' + got.join(', ') : ''].filter(Boolean).join(' · ') }];
+    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? 'Looked up: ' + got.join(', ') : '' }];
     setThread(chat);
     // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.
     onSave(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
@@ -79,7 +79,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--accs)', borderRadius: '14px 14px 4px 14px', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{m.text}</div>
           : <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
-              {m.refs && <span className="mono mut" style={{ fontSize: 11 }}>{m.refs}</span>}
+              {(!!m.pages?.length || m.refs) && <span className="mono mut" style={{ fontSize: 11, lineHeight: 1.6 }}>{m.pages?.length ? <PageLinks pages={m.pages} manuals={v.manuals || []} /> : null}{m.pages?.length && m.refs ? ' · ' : ''}{m.refs}</span>}
             </div>)}
         {busy && (live && !/^\s*`?FETCH/i.test(live)
           ? <div aria-live="off" style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
@@ -113,4 +113,14 @@ function Thinking({ stage }: { stage: string }) {
       <span>{stage || 'Thinking'}…{s >= 5 && <span className="mono" style={{ fontSize: 11, marginLeft: 8 }}>{s}s</span>}</span>
     </div>
   );
+}
+
+/** "From the manual: Haynes p.4, 11" with each page opening the PDF at that page in a new tab, so the chat stays open. */
+function PageLinks({ pages, manuals }: { pages: { name: string; page: number }[]; manuals: Manual[] }) {
+  const names = [...new Set(pages.map(x => x.name))];
+  return <>From the manual: {names.map((n, i) => {
+    const m = manuals.find(x => manualName(x).replace(/\.[a-z0-9]+$/i, '') === n), pdf = !!m && /\.pdf$/i.test(m.name);
+    const ps = [...new Set(pages.filter(x => x.name === n).map(x => x.page))].sort((a, b) => a - b);
+    return <span key={n}>{i ? ' · ' : ''}{n} p.{ps.map((p, j) => <span key={p}>{j ? ', ' : ''}{pdf ? <a href={`${m!.src}#page=${p}`} target="_blank" rel="noopener noreferrer" title={`Open ${n} at page ${p}`} style={{ color: 'var(--acc)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{p}</a> : p}</span>)}</span>;
+  })}</>;
 }

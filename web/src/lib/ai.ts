@@ -71,7 +71,7 @@ export function aiGuess(q: string): AiFetch[] {
 
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
 export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[] };
-export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string };
+export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[] }; // pages: the manual pages an answer was given
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[]) =>
   `Summarise this conversation about the car task "${title}" in at most three short sentences for the task's notes: what was asked, the main advice or likely causes, and any next step. Plain text, no lists, no headings.\n\n${thread.map(m => (m.role === 'user' ? 'Owner: ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
