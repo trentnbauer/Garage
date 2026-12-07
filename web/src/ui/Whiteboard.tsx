@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { convertToExcalidrawElements, Excalidraw, serializeAsJSON } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import type { Store } from '../lib/store.ts';
+import { Icon } from './icons.tsx';
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 type Init = React.ComponentProps<typeof Excalidraw>['initialData'];
@@ -10,8 +11,8 @@ type Scene = { elements: Parameters<typeof serializeAsJSON>[0]; appState: Parame
 const dataUrl = (b: Blob) => new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(r.error); r.readAsDataURL(b); });
 const size = (src: string) => new Promise<[number, number]>(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok([800, 600]); i.src = src; });
 
-/** A task's Excalidraw whiteboard, saved on the server a moment after each change. `add` puts photos on it to draw over. */
-export default function Whiteboard({ store, vid, taskId, add, onAdded }: { store: Store; vid: string; taskId: string; add: string[]; onAdded: () => void }) {
+/** A task's Excalidraw whiteboard, full screen over the task, saved on the server a moment after each change. `add` puts photos on it to draw over. */
+export default function Whiteboard({ store, vid, taskId, title, add, onAdded, onClose }: { store: Store; vid: string; taskId: string; title: string; add: string[]; onAdded: () => void; onClose: () => void }) {
   const url = `/api/vehicles/${encodeURIComponent(vid)}/tasks/${encodeURIComponent(taskId)}/whiteboard`;
   const [init, setInit] = useState<Init | null>(null), [err, setErr] = useState(''), [api, setApi] = useState<Api | null>(null);
   const last = useRef(''), pending = useRef(''), timer = useRef(0);
@@ -49,9 +50,20 @@ export default function Whiteboard({ store, vid, taskId, add, onAdded }: { store
     })();
   }, [api, add]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!init) return <div style={{ padding: 20, fontSize: 13, color: err ? 'var(--down)' : 'var(--mut)' }}>{err || 'Loading the whiteboard…'}</div>;
-  return <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minHeight: 420 }}>
-    <div style={{ flex: 1, minHeight: 420, borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line2)' }}>
+  // Esc belongs to Excalidraw here (deselect), not to the task dialog underneath, which would close.
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') e.stopPropagation(); }; document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h); }, []);
+
+  return <div role="dialog" aria-modal="true" aria-label={'Whiteboard: ' + title} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ padding: '12px 12px 8px', display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+      <button type="button" className="plain" onClick={onClose} style={{ height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line2)', background: 'var(--card)', display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, maxWidth: '100%', fontSize: 14 }}>
+        <Icon n="arrow" s={16} style={{ transform: 'rotate(180deg)', flex: 'none' }} /><b style={{ fontWeight: 600, flex: 'none' }}>Back to task</b>
+        <span style={{ width: 1, alignSelf: 'stretch', margin: '10px 0', background: 'var(--line2)', flex: 'none' }} />
+        <span style={{ color: 'var(--mut)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
+      </button>
+      {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
+    </div>
+    {!init ? <div style={{ padding: 20, fontSize: 13, color: 'var(--mut)' }}>{err ? '' : 'Loading the whiteboard…'}</div> :
+    <div style={{ flex: 1, minHeight: 0 }}>
       <Excalidraw theme="dark" initialData={init} excalidrawAPI={setApi} UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false } }}
         onChange={(els, st, files) => {
           const json = serializeAsJSON(els, st, files, 'database');
@@ -60,7 +72,6 @@ export default function Whiteboard({ store, vid, taskId, add, onAdded }: { store
           clearTimeout(timer.current);
           timer.current = window.setTimeout(() => { timer.current = 0; save(json); }, 1200);
         }} />
-    </div>
-    {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
+    </div>}
   </div>;
 }
