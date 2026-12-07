@@ -4,6 +4,7 @@ import type { Nav } from '../App.tsx';
 import { buildIcs, type Calc, download, fdate, type Garage, has2fa, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
 import type { Store } from '../lib/store.ts';
+import qrcode from 'qrcode-generator';
 import { Icon } from '../ui/icons.tsx';
 
 export const ACC: [string, string][] = [['Graphite', ''], ['Blue', '#5b84ff'], ['Teal', '#4fc3d9'], ['Green', '#3fcf8e'], ['Amber', '#e8b04b'], ['Orange', '#e8935b'], ['Red', '#f2685f'], ['Violet', '#b48cff']];
@@ -183,6 +184,9 @@ function PartUnitsCard({ store, me, calc }: { store: Store; me: User; calc: Calc
 }
 
 /** Two-factor sign-in: authenticator app and passkeys. gate: shown in the sign-in prompt when an admin requires it, without the card's frame. */
+const btnW = { width: 104, justifyContent: 'center', flexShrink: 0 } as const;
+const qrUrl = (text: string) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(5, 4); };
+
 export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User; a: Garage['auth']; nav: Nav; gate?: boolean }) {
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [tfaMsg, setTfaMsg] = useState<{ t: string; ok: boolean } | null>(null), [copied, setCopied] = useState(false);
   const required = a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && me.role === 'admin');
@@ -199,14 +203,15 @@ export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User;
         {(() => { const [t, c] = has2 ? ['On', '#3fcf8e'] : required ? ['Required', '#e8b04b'] : ['Off', '#8d9099']; return <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: c + '22', color: c }}>{t}</span>; })()}</div>}
       {required && !has2 && !gate && <div style={{ fontSize: 13, lineHeight: 1.5, padding: '10px 12px', borderRadius: 12, background: 'rgba(232,176,75,.12)', color: '#e8b04b' }}>An admin requires two-factor for your account. Set up an authenticator app or a passkey below to carry on.</div>}
       {a.tfaTotp !== false && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Authenticator app</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.hasTotp ? 'On — you’ll be asked for a 6-digit code after signing in.' : 'A 6-digit code from an app on your phone.'}</div></div>
-          {me.hasTotp && !setup && <button type="button" className="btn" onClick={totpOff}>Turn off</button>}
-          {!me.hasTotp && !setup && <button type="button" className="btn-p" onClick={totpStart}>Set up</button>}
+          {me.hasTotp && !setup && <button type="button" className="btn" style={btnW} onClick={totpOff}>Turn off</button>}
+          {!me.hasTotp && !setup && <button type="button" className="btn-p" style={btnW} onClick={totpStart}>Set up</button>}
         </div>
         {setup && (
           <form onSubmit={totpVerify} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
-            <span style={{ fontSize: 13, lineHeight: 1.5 }}>1. In Google Authenticator, 1Password, Authy or similar, add an account and enter this key — or open the link on your phone.</span>
+            <span style={{ fontSize: 13, lineHeight: 1.5 }}>1. In Google Authenticator, 1Password, Authy or similar, scan this code — or enter the key, or open the link on your phone.</span>
+            <img src={qrUrl(setup.uri)} alt="QR code for your authenticator app" width={180} height={180} style={{ borderRadius: 10, imageRendering: 'pixelated' }} />
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="mono" style={{ fontSize: 15, letterSpacing: '.08em', padding: '8px 12px', borderRadius: 10, background: 'var(--card)', userSelect: 'all' }}>{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</span>
               <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(setup.secret).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy key'}</button>
@@ -214,7 +219,7 @@ export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User;
             </div>
             <span style={{ fontSize: 13 }}>2. Enter the 6-digit code it shows.</span>
             <div style={{ display: 'flex', gap: 8 }}>
-              <input className="field" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" aria-label="6-digit code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ width: 150, background: 'var(--card2)', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
+              <input className="field" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" aria-label="6-digit code" value={code} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6) { const f = e.target.form; setTimeout(() => f?.requestSubmit()); } }} style={{ width: 150, background: 'var(--card2)', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
               <button type="submit" className="btn-p" style={{ height: 40 }}>Verify &amp; turn on</button>
               <button type="button" className="btn" style={{ height: 40, boxSizing: 'border-box' }} onClick={() => setSetup(null)}>Cancel</button>
             </div>
@@ -222,9 +227,9 @@ export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User;
         )}
       </div>}
       {a.tfaPasskey !== false && <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingBottom: pks.length ? 8 : 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingBottom: pks.length ? 8 : 0 }}>
           <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Passkeys</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Face ID, Touch ID, Windows Hello or a security key. Signs you in without a password.</div></div>
-          <button type="button" className="btn-p" onClick={pkAdd}><Icon n="lock" s={15} />{pks.length ? 'Add another' : 'Add a passkey'}</button>
+          <button type="button" className="btn-p" style={btnW} onClick={pkAdd}>{pks.length ? 'Add' : 'Set up'}</button>
         </div>
         {pks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· added {fdate(k.at.slice(0, 10))}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => pkRemove(k)}>Remove</button></div>)}
       </div>}
