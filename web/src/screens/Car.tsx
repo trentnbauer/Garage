@@ -22,13 +22,12 @@ import { Costs } from './Costs.tsx';
 
 export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User; narrow?: boolean };
 
-// Sections in groups: six on the side nav, four on a phone (Costs joins Logbook, Manual joins Car there).
+// Manual has its own desktop destination and joins Car on phones.
 type Group = { k: string; label: string; ic: IconName; secs: Sec[] };
 const groupsFor = (phone: boolean, manual: boolean, totals: boolean): Group[] => [
   { k: 'overview', label: 'Overview', ic: 'grid', secs: ['overview'] },
   { k: 'jobs', label: 'Jobs', ic: 'board', secs: ['board', 'reminders', 'parts'] },
-  { k: 'logbook', label: 'Logbook', ic: 'wrench', secs: ['history', 'fuel', ...(phone && totals ? ['costs' as Sec] : [])] },
-  ...(!phone && totals ? [{ k: 'costs', label: 'Costs', ic: 'file' as IconName, secs: ['costs' as Sec] }] : []),
+  { k: 'logbook', label: 'Logbook', ic: 'wrench', secs: ['history', 'fuel', ...(totals ? ['costs' as Sec] : [])] },
   { k: 'car', label: 'Car', ic: 'car', secs: ['details', 'specs', 'photos', 'notes', ...(phone && manual ? ['manual' as Sec] : [])] },
   ...(!phone && manual ? [{ k: 'manual', label: 'Manual', ic: 'book' as IconName, secs: ['manual' as Sec] }] : []),
 ];
