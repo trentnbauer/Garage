@@ -6,7 +6,7 @@ Optional settings are listed in .env.example, matching server/env.js. Uncomment 
 
 Use Admin settings for sign-in, OAuth/OIDC, AI providers, SMTP and Cloudflare. Admin settings → Export .env can export application settings; merge them into your deployment file rather than replacing it blindly. Keep PORT=3000 for this Compose configuration. Protect .env and database backups because they may contain credentials. Never commit real secrets.
 
-Passkeys require HTTPS or localhost. OAuth requires the redirect URI displayed by Garage and provider credentials. Cloudflare Access with a blank allowlist can expose the application publicly; review access policy before enabling a tunnel.
+Passkeys require HTTPS or localhost. OAuth requires the redirect URI displayed by Garage and provider credentials. Cloudflare Access with a blank allowlist can expose the application publicly; review access policy before enabling a tunnel. Once the tunnel runs with an allowlist, people an admin adds in People & roles with an email are added to it, a changed email is swapped, and removing someone takes them off; entries like @family.com already cover their domain and are never removed. When ACCESS_EMAILS is set, the list comes from the environment only.
 
 ## AI help
 

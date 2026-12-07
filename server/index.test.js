@@ -203,6 +203,19 @@ test('sign-in, saving and PIN rules', async t => {
   assert.deepEqual([st4.garage.tunnel.appUrl, st4.garage.tunnel.hasToken, st4.garage.tunnel.status, !!st4.garage.tunnel.appliedAt], ['https://garage.example.com', true, 'connected', true]);
   assert.equal(/cf-secret-token|RUNTOK/.test(JSON.stringify(st4)), false);
   assert.deepEqual((await call('GET', T, null, alexAdmin.cookie)).json.logs, ['INF hi']);
+  // People follow the allowed list once there is one: added with an email, swapped when it changes, dropped when removed.
+  const allow = () => db.read('tunnel').allow;
+  const kit = (await call('POST', '/api/admin/users', { name: 'Kit', email: 'kit@x.com' }, alexAdmin.cookie)).json.id;
+  assert.equal(allow(), ''); // no list yet: the App URL stays open
+  assert.equal((await call('PUT', T, { allow: 'alex@x.com @fam.com' }, alexAdmin.cookie)).status, 200);
+  const lee = (await call('POST', '/api/admin/users', { name: 'Lee', email: 'Lee@X.com' }, alexAdmin.cookie)).json.id;
+  await call('POST', '/api/admin/users', { name: 'Fam', email: 'jo@fam.com' }, alexAdmin.cookie); // the @fam.com entry covers it
+  assert.equal(allow(), 'alex@x.com\n@fam.com\nlee@x.com');
+  await call('PATCH', '/api/admin/users/' + lee, { email: 'lee@y.com' }, alexAdmin.cookie);
+  assert.equal(allow(), 'alex@x.com\n@fam.com\nlee@y.com');
+  await call('PATCH', '/api/admin/users/' + lee, { removed: true }, alexAdmin.cookie);
+  await call('PATCH', '/api/admin/users/' + kit, { removed: true }, alexAdmin.cookie);
+  assert.equal(allow(), 'alex@x.com\n@fam.com');
   assert.equal((await call('PUT', T, { token: null }, alexAdmin.cookie)).status, 200);
   assert.equal(started.at(-1), 'stop');
   assert.equal((await call('GET', '/api/state', null, alexAdmin.cookie)).json.garage.tunnel.enabled, false);

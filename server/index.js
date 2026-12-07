@@ -111,6 +111,18 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return '';
     } catch (e) { db.write({ tunnel: { ...c, error: e.message } }); return e.message; }
   };
+  // People follow the App URL's allowed list: added when an admin adds them or sets their email, taken off when removed.
+  // Only while the tunnel runs with a list: a blank list means the App URL is open, and one address would lock everyone else out.
+  // An address an @domain entry already covers isn't added, and the domain entry stays when someone leaves. ACCESS_EMAILS wins on restart, so it's left alone.
+  const allowSync = async (add, drop) => {
+    const c = tunCfg(); if (!c.enabled || !c.allow.trim() || env.ACCESS_EMAILS !== undefined) return;
+    let l = c.allow.split('\n').filter(Boolean);
+    if (drop) l = l.filter(x => x.toLowerCase() !== drop);
+    if (add && !allowedBy(l.join('\n'), add)) l.push(add);
+    if (l.join('\n') === c.allow) return;
+    db.write({ tunnel: { ...c, allow: l.join('\n') } });
+    await tunSetup(c.appUrl); // a failure shows on the Cloudflare tunnel tab, as for any change there
+  };
   const tunSync = () => { const c = tunCfg(), run = db.read('secret:tunnelRun', ''); if (c.enabled && run) tunnel.start(run); else tunnel.stop(); };
   // A field set by an environment variable can only change there; edits would quietly revert on restart.
   const envSet = fromEnv(env, w => console.warn('Garage:', w));
@@ -411,6 +423,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (email && users.some(x => !x.removed && x.email === email)) return send(res, 400, { error: 'Someone already has that email.' });
         const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: b.role === 'admin' ? 'admin' : 'member', ...(email ? { email } : {}) };
         db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${u.role === 'admin' ? 'an admin' : 'a member'}`);
+        if (email) await allowSync(email);
         return send(res, 200, { id: u.id, code: newSetupCode(u.id) });
       }
       const um = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
@@ -434,6 +447,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.resetPin || b.removed) db.dropSessions(u.id);
         if (b.resetPin) { db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
+        if (b.removed) await allowSync('', u.email);
+        else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
         if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: `${u.name} already has a PIN. Reset their sign-in first.` });
         const code = !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
         log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s PIN and two-factor` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
