@@ -1,7 +1,7 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
-import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, aiMenu, aiMessages, type AiMsg, isSmall, parseFetch, unchecked } from '../lib/ai.ts';
+import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, aiMenu, aiMessages, type AiMsg, parseActions, isSmall, parseFetch, unchecked } from '../lib/ai.ts';
 import { type Calc, type Manual, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
@@ -38,7 +38,8 @@ async function taskImages(sources: string[]) {
 }
 
 /** form: the task asked about; none when asked from the Manual tab, about the car. onSave keeps the chat on the task. */
-export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void; me?: string }) {
+/** onApply: adds the changes the owner approved from an answer to the task. */
+export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onApply?: (acts: AiAction[]) => void; onClose: () => void; me?: string }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
   const [photoSources] = useState(() => [...new Set([
@@ -86,10 +87,12 @@ export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: C
     }
     setBusy(false); setStage(''); setData(d); setPages([...pages, ...ex]);
     if (!text || parseFetch(text).length) { setErr('The AI didn’t give an answer. Try asking again.'); return; }
+    const pa = parseActions(text), acts = onApply ? pa.acts : [];
+    text = pa.text || text;
     const got = [...new Set(d.map(([k]) => k))].filter(k => !data.some(([dk]) => dk === k));
     // Figures not in anything sent are from the model's memory: marked in the answer to check.
     const flags = unchecked(text, [ctx, ...d.map(([, t]) => t), ...[...pages, ...ex].map(x => x.text)].join('\n'));
-    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? 'Looked up: ' + got.join(', ') : '', flags }];
+    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? 'Looked up: ' + got.join(', ') : '', flags, ...(acts.length ? { acts } : {}) }];
     setThread(chat);
     // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.
     onSave?.(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
@@ -125,6 +128,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: C
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Flagged text={m.text} flags={m.flags || []} /></div>
               {!!m.flags?.length && <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><span style={flagStyle}>Underlined</span> figures aren't in your manual pages or data: AI gave them from memory, so check them.</span>}
               {(!!m.pages?.length || m.refs) && <span className="mono mut" style={{ fontSize: 11, lineHeight: 1.6 }}>{m.pages?.length ? <PageLinks pages={m.pages} manuals={v.manuals || []} /> : null}{m.pages?.length && m.refs ? ' · ' : ''}{m.refs}</span>}
+              {!!m.acts?.length && onApply && <Proposals acts={m.acts} onApply={onApply} />}
               <Wrong store={store} vid={vid} me={me} q={thread[i - 1]?.text || ''} />
             </div>)}
         {busy && (live && !/^\s*`?FETCH/i.test(live)
@@ -194,6 +198,25 @@ function Wrong({ store, vid, me, q }: { store: Store; vid: string; me?: string; 
       <input className="field" autoFocus aria-label="What was wrong" placeholder="What was wrong? e.g. The oil capacity is 4.5 L, not 5 L" value={t} onChange={e => setT(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} style={{ flex: 1, minWidth: 0, height: 34, fontSize: 13 }} />
       <button type="button" className="btn-p" onClick={save} disabled={!t.trim()} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Save</button>
       <button type="button" className="plain to-fg" onClick={() => setOpen(false)} style={{ fontSize: 13, color: 'var(--mut)' }}>Cancel</button>
+    </div>
+  );
+}
+
+const ACT_LABEL: Record<AiAction['k'], string> = { note: 'Diagnosis note', step: 'Checklist step', part: 'Part (Needed)' };
+/** What the AI proposes to add to the task. Nothing changes until the owner ticks and applies (#153). */
+function Proposals({ acts, onApply }: { acts: AiAction[]; onApply: (acts: AiAction[]) => void }) {
+  const [on, setOn] = useState(() => acts.map(() => true)), [done, setDone] = useState(0), n = on.filter(Boolean).length;
+  if (done) return <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Added {done} to the task.</span>;
+  return (
+    <div role="group" aria-label="Changes AI suggests" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>AI suggests adding to this task. Nothing is added until you choose:</span>
+      {acts.map((a, i) => <label key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
+        <input type="checkbox" checked={on[i]} onChange={e => setOn(on.map((x, j) => (j === i ? e.target.checked : x)))} style={{ marginTop: 3 }} />
+        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{a.text}</span>
+      </label>)}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="btn-p" disabled={!n} onClick={() => { onApply(acts.filter((_, i) => on[i])); setDone(n); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Add {n} to task</button>
+      </div>
     </div>
   );
 }

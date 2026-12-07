@@ -10,7 +10,7 @@ import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
-import { AI0, aiData, isSmall } from '../lib/ai.ts';
+import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
@@ -793,6 +793,17 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     if (open.current) set({ ...live.current, form: { ...live.current.form, activity: put(live.current.form.activity) } });
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, activity: put(x.activity || []) } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
   };
+  // Changes the owner approved in Ask AI: notes and steps go on the task (saved now if it exists), parts on its list as Needed (#153).
+  const applyAi = (acts: AiAction[]) => {
+    const notes = acts.filter(a => a.k === 'note').map(a => ev(a.text, me.id, 'note')), steps = acts.filter(a => a.k === 'step').map(a => ({ id: uid(), label: a.text, result: null })), parts = acts.filter(a => a.k === 'part');
+    const put = <T extends { activity?: Activity[]; checklist?: CardForm['checklist'] }>(x: T): T => ({ ...x, activity: [...(x.activity || []), ...notes, ...(acts.length ? [ev(`Added ${acts.length} change${acts.length === 1 ? '' : 's'} suggested by AI`, me.id)] : [])], ...(steps.length ? { checklist: [...(x.checklist?.length ? x.checklist : cl), ...steps] } : {}) });
+    if (open.current) set({ ...live.current, form: put(live.current.form) });
+    store.update(g2 => {
+      const b = structuredClone(g2.boards[vid]);
+      if (f.id) (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? put(x) : x)); });
+      return { ...g2, boards: { ...g2.boards, [vid]: b }, parts: [...g2.parts, ...parts.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.text, url: '', cost: '' as const, qty: x.qty || 1, status: 'Needed' as const }))] };
+    });
+  };
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
   const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -1183,7 +1194,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </form>
       </div>
     )}
-    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} me={me.id} onClose={() => setAskAI(false)} onSave={saveAi} />}
+    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} me={me.id} onClose={() => setAskAI(false)} onSave={saveAi} onApply={applyAi} />}
   </>;
 }
 

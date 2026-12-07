@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newCardForm } from './actions.ts';
-import { aiContext, aiData, aiGuess, aiMenu, aiMessages, aiSummaryPrompt, idleChats, isSmall, parseFetch, putSummary } from './ai.ts';
+import { aiContext, aiData, aiGuess, aiMenu, aiMessages, aiSummaryPrompt, idleChats, isSmall, parseActions, parseFetch, putSummary } from './ai.ts';
 import { Calc } from './model.ts';
 import { seed } from './seed.ts';
 
@@ -93,4 +93,11 @@ test('Ask AI flags figures with units that are not in anything it was sent', asy
   const src = 'Wheel nuts 88-118 Nm. Sump plug 30 Nm. Oil 4,5 litres.';
   assert.deepEqual(unchecked('Torque the wheel nuts to 88–118 Nm, the sump plug to 35 Nm and the drain bolt to 25 ft-lb. Fill with 4.5 L. Step 2: wait 5 minutes.', src), ['35 Nm', '25 ft-lb']);
   assert.deepEqual(unchecked('Camber -1.5° front, 32 psi.', 'camber -1.5'), ['32 psi']);
+});
+
+test('parseActions takes proposed changes out of an answer', () => {
+  const r = parseActions('Check the hoses first.\n\nADD note: Pressure-test the cooling system\n- ADD step: Drain coolant\n**ADD part:** 2 x Hose clamp\nADD part: Thermostat');
+  assert.equal(r.text, 'Check the hoses first.');
+  assert.deepEqual(r.acts, [{ k: 'note', text: 'Pressure-test the cooling system' }, { k: 'step', text: 'Drain coolant' }, { k: 'part', text: 'Hose clamp', qty: 2 }, { k: 'part', text: 'Thermostat' }]);
+  assert.deepEqual(parseActions('No changes here.').acts, []);
 });
