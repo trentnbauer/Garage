@@ -1257,7 +1257,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   // Set once and rarely changed, so kept behind More options.
   const [more, setMore] = useState(false), [hist, setHist] = useState(false);
   const asks = ([['cost', 'cost'], ['odo', 'odometer'], ['notes', 'notes']] as const).filter(([k]) => f.tpl[k]).map(([, l]) => l);
-  const moreSub = [f.isCheck ? 'Check' : 'Service', rep ? (f.repeatFrom === 'fixed' ? 'fixed schedule' : 'counts from when done') : '', f.isCheck ? '' : `${f.parts.length} part${f.parts.length === 1 ? '' : 's'}`, asks.length ? 'asks for ' + asks.join(', ') : 'asks for nothing'].filter(Boolean).join(' · ');
+  const moreSub = [f.isCheck ? 'Check' : 'Service', rep ? (f.repeatFrom === 'fixed' ? 'fixed schedule' : 'counts from when done') : '', asks.length ? 'asks for ' + asks.join(', ') : 'asks for nothing'].filter(Boolean).join(' · ');
   const del = () => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } });
   return (
     <Shell title={f.id ? 'Edit reminder' : 'New reminder'} width={720} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
@@ -1290,7 +1290,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
           {([['done', 'When it’s done'], ['fixed', 'Fixed schedule']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={f.repeatFrom === k} className="plain" onClick={() => up({ repeatFrom: k })} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: f.repeatFrom === k ? 'var(--acc)' : 'transparent', color: f.repeatFrom === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
         </div>
       </div>}
-      {more && !f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {!f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Parts" count={f.parts.length ? `${f.parts.length} part${f.parts.length > 1 ? 's' : ''}` : ''} />
         <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4 }}>Added to the To-do card as Needed each time this comes due.</span>
         {!narrow && <>
@@ -1335,7 +1335,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         </div>
       </div>}
       <L label="Notes"><textarea className="field" placeholder="Anything to remember, e.g. use the Motul oil, check the rear diff too" value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
-      {!more && <MoreLink onClick={() => setMore(true)} sub={f.id ? moreSub : 'check instead of service, parts, what to ask when done'}>More options</MoreLink>}
+      {!more && <MoreLink onClick={() => setMore(true)} sub={f.id ? moreSub : 'check instead of service, what to ask when done'}>More options</MoreLink>}
       {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: the repeat counts from that entry.</span>}
     </Shell>
   );
