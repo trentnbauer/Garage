@@ -28,9 +28,12 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
   const [all, setAll] = useState(false);
   const setAuth = async (p: Record<string, unknown>) => { const r = await store.api('PUT', '/api/admin/auth', p); setMsg(r.ok ? '' : r.json.error || ''); };
-  const [setup, setSetup] = useState<{ name: string; code: string } | null>(null); // a one-time code, shown once
-  const patch = async (id: string, p: Record<string, unknown>) => { const r = await store.api('PATCH', `/api/admin/users/${id}`, p); setPMsg(r.ok ? '' : r.json.error || ''); if (typeof r.json.code === 'string') setSetup({ name: users.find(u => u.id === id)?.name || '', code: r.json.code }); };
-  const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen.`); if (typeof r.json.code === 'string') setSetup({ name: inv.name.trim(), code: r.json.code }); } else setInvMsg(r.json.error || ''); };
+  const [setup, setSetup] = useState<{ id: string; name: string; code: string } | null>(null), [copied, setCopied] = useState(false); // a one-time code, shown once
+  // The invite link opens the sign-in screen on their profile with the code filled in.
+  const inviteLink = (x: { id: string; code: string }) => `${location.origin}/?user=${encodeURIComponent(x.id)}&setup=${encodeURIComponent(x.code)}`;
+  const copyLink = async () => { if (!setup) return; try { await navigator.clipboard.writeText(inviteLink(setup)); setCopied(true); } catch { setPMsg('Couldn’t copy. Select the link and copy it instead.'); } };
+  const patch = async (id: string, p: Record<string, unknown>) => { const r = await store.api('PATCH', `/api/admin/users/${id}`, p); setPMsg(r.ok ? '' : r.json.error || ''); if (typeof r.json.code === 'string') { setSetup({ id, name: users.find(u => u.id === id)?.name || '', code: r.json.code }); setCopied(false); } };
+  const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen.`); if (typeof r.json.code === 'string' && typeof r.json.id === 'string') { setSetup({ id: r.json.id, name: inv.name.trim(), code: r.json.code }); setCopied(false); } } else setInvMsg(r.json.error || ''); };
   const cs = { ...CS0, ...g.crowdsec }, csOk = !!(!cs.fail2ban && cs.enabled && cs.lapiUrl && cs.hasKey && cs.banAfter);
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
@@ -115,7 +118,9 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 {pMsg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{pMsg}</span>}
                 {!a.google && setup && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--acc)', fontSize: 13 }}>
                   <span>Setup code for <b>{setup.name}</b>:</span><b className="mono" style={{ fontSize: 16, letterSpacing: '.1em' }}>{setup.code}</b>
-                  <span className="mut" style={{ fontSize: 12, flex: '1 1 200px' }}>Give it to them in person or by message. It works once, for 7 days, to create their PIN. It isn’t shown again.</span>
+                  <span className="mut" style={{ fontSize: 12, flex: '1 1 200px' }}>Give it to them in person or by message, or send the invite link, which fills it in. It works once, for 7 days, to create their PIN. It isn’t shown again.</span>
+                  <input className="field mono" readOnly aria-label={`Invite link for ${setup.name}`} value={inviteLink(setup)} onFocus={e => e.currentTarget.select()} style={{ flex: '1 1 100%', height: 34, fontSize: 12 }} />
+                  <button className="btn" style={{ height: 34, padding: '0 14px', fontSize: 13 }} onClick={copyLink}>{copied ? 'Copied' : 'Copy invite link'}</button>
                   <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => setSetup(null)}>Done</button></div>}
                 <form onSubmit={invite} style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, marginTop: 6, borderTop: '1px solid var(--line)' }}>
                   <span className="label">Add someone</span>

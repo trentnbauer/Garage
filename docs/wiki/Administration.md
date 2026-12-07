@@ -8,6 +8,10 @@ docker compose logs --tail=100 app
 docker compose restart app
 ```
 
+## Inviting people
+
+In **Admin settings → People**, add a person by name (and optionally an email address). Unless OAuth2 sign-in is on, Garage shows a one-time setup code that they use to create their PIN. The code works once and expires after 7 days. **Copy invite link** copies a link that opens the sign-in screen on their profile with the code already filled in, so they only choose a PIN. Send it to them privately: anyone who has the link can set that profile's PIN. **Setup code** and **Reset sign-in** on a person show a new code and link the same way.
+
 ## Sign-in activity
 
 **Admin settings → Activity log** records successful sign-ins with their authentication method, client IP and browser-supplied device details. Garage keeps the latest 500 sign-in and CrowdSec events together. The log includes CrowdSec actions issued or first observed by Garage, and recent bans and unbans from the bundled Fail2Ban sidecar. Security activity is visible only to admins. Rebuild the Fail2Ban sidecar when upgrading to enable its activity feed. IP addresses use Garage’s trusted proxy configuration.
