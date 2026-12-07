@@ -8,7 +8,20 @@ docker compose logs --tail=100 app
 docker compose restart app
 ```
 
-## Backup
+## Nightly backups
+
+Every Compose variant mounts the `garage-backups` named volume at `/backups`. Garage writes a compressed SQLite snapshot and its uploaded files to `/backups/garage-YYYY-MM-DD.tar.gz` at midnight while the container is running. Set `TZ` in the Compose `.env` to choose the timezone. The default is UTC. Backups are kept until you remove them.
+
+To list backups or copy one out, use the same Compose file and project as your deployment. Substitute the date in the copy command with an available backup.
+
+```sh
+docker compose exec app ls -lh /backups
+docker compose cp app:/backups/garage-2026-12-07.tar.gz ./garage-data.tar.gz
+```
+
+The archives contain account data and integration secrets. Back up your environment files separately.
+
+## Manual backup
 
 Stop Garage before copying its SQLite database and uploaded files. From the repository directory:
 

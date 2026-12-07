@@ -14,7 +14,7 @@ docker compose ps
 
 Open http://localhost:4000 on the Docker host. Set the initial admin PIN. The example .env binds to loopback; set GARAGE_BIND_ADDRESS=0.0.0.0 for LAN access, with appropriate firewall and authentication controls. Use HTTPS for remote access and passkeys.
 
-The image supports linux/amd64 and linux/arm64. Data persists in the garage-data named volume at /data. The image supplies its own health check.
+The image supports linux/amd64 and linux/arm64. Data persists in the garage-data named volume at /data. Nightly backups persist in the separate `garage-backups` named volume at `/backups`. The image supplies its own health check.
 
 Choose one Compose file per Garage installation.
 
