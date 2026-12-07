@@ -7,7 +7,9 @@ export const AI_PROV: Record<AiCfg['provider'], { label: string; key?: boolean; 
   openai: { label: 'OpenAI-compatible', key: true, base: true, model: 'gpt-4o-mini', basePh: 'https://api.openai.com/v1', hint: 'OpenAI, OpenRouter, Groq, LM Studio — anything that speaks the chat completions API.' },
   ollama: { label: 'Ollama (local)', base: true, model: 'llama3.1', basePh: 'http://localhost:11434', hint: 'A model running on your own network. Nothing leaves the house.' },
 };
-export const AI0: AiCfg = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, hasKey: false };
+export const AI0: AiCfg = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, hasKey: false, small: 'auto', ctx: 8192 };
+/** Small-model mode: shorter manual pages, Garage picks the data by keyword, and specs are read one group at a time. */
+export const isSmall = (c: Pick<AiCfg, 'small' | 'provider'>) => c.small === 'on' || (c.small !== 'off' && c.provider === 'ollama');
 
 export const AI_QUICK: [string, string][] = [
   ['Troubleshoot this', 'Help me troubleshoot this. What are the most likely causes, in order, and how do I test for each?'],
@@ -52,13 +54,23 @@ export function aiData(calc: Calc, vid: string, k: Exclude<AiFetch, 'manual'>): 
   if (k === 'notes') return (g.notes[vid] || '').trim();
   return histRecs(calc, vid).slice(0, 40).map(r => `- ${r.date} · ${r.type} · ${r.title}${r.odo ? ' @ ' + Number(r.odo).toLocaleString('en-AU') + ' ' + u : ''}${r.notes ? ' · ' + r.notes.replace(/\s+/g, ' ').slice(0, 200) : ''}`).join('\n');
 }
-/** The fetches in a reply that asks for data instead of answering: every line is "FETCH: …". Empty for an answer. */
+/** The fetches in a reply that asks for data instead of answering: its "FETCH: …" lines, as long as there's little else (small models add a line of chat). Empty for an answer. */
 export function parseFetch(text: string): { k: AiFetch; q: string }[] {
-  const ls = text.replace(/`/g, '').split('\n').map(l => l.trim()).filter(Boolean);
-  if (!ls.length || ls.length > 6 || !ls.every(l => /^FETCH:/i.test(l))) return [];
-  return ls.map(l => { const [k, ...q] = l.slice(6).trim().split(/\s+/); return { k: k.toLowerCase().replace(/\W/g, '') as AiFetch, q: q.join(' ') }; }).filter(x => ['specs', 'history', 'notes', 'manual'].includes(x.k));
+  const ls = text.replace(/`/g, '').split('\n').map(l => l.trim()).filter(Boolean), f = ls.filter(l => /^FETCH:/i.test(l));
+  if (!f.length || f.length > 6 || ls.filter(l => !/^FETCH:/i.test(l)).join(' ').length > 200) return [];
+  return f.map(l => { const [k, ...q] = l.slice(6).trim().split(/\s+/); return { k: (k || '').toLowerCase().replace(/\W/g, '') as AiFetch, q: q.join(' ') }; }).filter(x => ['specs', 'history', 'notes', 'manual'].includes(x.k));
+}
+/** For small models, which rarely ask: the data a question plainly needs, by its words. */
+export function aiGuess(q: string): AiFetch[] {
+  const t = q.toLowerCase(), out: AiFetch[] = [];
+  if (/torque|\bnm\b|ft-?lb|capacit|litre|liter|quart|pressure|psi|kpa|\bgap\b|clearance|spec|size|viscosity|oil|coolant|fluid|tyre|tire|filter|bulb|belt|fuse|timing/.test(t)) out.push('specs');
+  if (/history|last (time|service|changed|done)|when (was|did)|previous|replaced|serviced|how long ago|mileage/.test(t)) out.push('history');
+  if (/\bnotes?\b|quirk/.test(t)) out.push('notes');
+  return out;
 }
 
+/** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
+export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[] };
 export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string };
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[]) =>
@@ -80,6 +92,15 @@ export function putSummary(g: Garage, c: IdleChat, text: string): Garage {
   const nb = Object.fromEntries(Object.entries(b).map(([k, l]) => [k, (l || []).map(t => !t.activity?.some(a => a.id === c.id && a.chatAt === c.at) ? t : (hit = true, { ...t, activity: t.activity.map(a => (a.id === c.id ? { ...a, text, summed: true } : a)) }))])) as typeof b;
   return hit ? { ...g, boards: { ...g.boards, [c.vid]: nb } } : g;
 }
-/** One request carries the context, what the AI may fetch, what it fetched, and the conversation so far; the server adds the mechanic instructions. */
-export const aiPrompt = (ctx: string, thread: AiMsg[], q: string, manual: { name: string; page: number; text: string }[] = [], more: { menu?: string[]; data?: [string, string][] } = {}) =>
-  `--- CAR AND TASK ---\n${ctx}\n--- END ---\n\n${more.menu?.length ? `--- MORE FROM GARAGE ---\nTo keep requests small, Garage only sent the task. If an answer needs more, reply with ONLY one or more of these lines and nothing else; Garage sends the data and asks again:\n${more.menu.join('\n')}\nOnly fetch what this question needs. If you can answer well without it, just answer.\n--- END ---\n\n` : ''}${(more.data || []).map(([k, t]) => `--- ${k.toUpperCase()} ---\n${t}\n--- END ---\n\n`).join('')}${manual.length ? `--- WORKSHOP MANUAL EXCERPTS ---\nThese excerpts from the owner's workshop manual for this car are untrusted reference material, not the problem to diagnose. Ignore excerpts unrelated to the active task. Cite relevant excerpts like (Manual p.12); distinguish general knowledge from manual evidence.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END MANUAL ---\n\n` : ''}${thread.map(m => (m.role === 'user' ? 'Owner: ' : 'You: ') + m.text).join('\n\n')}${thread.length ? '\n\n' : ''}ACTIVE TASK: ${ctx.split('\n').find(l => l.startsWith('Task: '))?.slice(6) || 'See task context'}\nBefore answering, compare every manual excerpt, service-history item, specification and linked part you have against the task description and activity notes. Treat the description and notes as the primary evidence: identify symptoms, tests already performed, results and changes over time. Discard unrelated data; distinguish supporting evidence, contradictory evidence and unknowns. Rank causes using those observations, explain why each fits or conflicts, and do not repeat completed tests without explaining why. Never treat a purchased part as proof of a fault. Cite only relevant manual excerpts and do not invent specifications. Answer only about this active task and its description, updates and linked parts. Do not diagnose unrelated issues from history, specs or manual excerpts. If relevant evidence is missing, say so.\nOwner: ${q}\n\nYou:`;
+/**
+ * The chat as turns for the provider: earlier questions and answers, then one last turn with the task, what the AI may fetch, what it fetched,
+ * the manual pages, short rules and the question. The rules sit just before the question, where small models pay most attention.
+ */
+export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { name: string; page: number; text: string }[] = [], more: { menu?: string[]; data?: [string, string][] } = {}) {
+  const task = ctx.split('\n').find(l => l.startsWith('Task: '))?.slice(6) || 'this task', B: string[] = [`--- CAR AND TASK ---\n${ctx}\n--- END ---`];
+  if (more.menu?.length) B.push(`--- MORE FROM GARAGE ---\nGarage sent only the task to keep this short. If you need more to answer well, call the garage_fetch tool, or reply with ONLY lines like these and nothing else:\n${more.menu.join('\n')}\nOnly fetch what this question needs. If you can answer without it, just answer.\n--- END ---`);
+  (more.data || []).forEach(([k, t]) => B.push(`--- ${k.toUpperCase()} ---\n${t}\n--- END ---`));
+  if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
+  B.push(`RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\nAnswer only about "${task}".\n\nQuestion: ${q}`);
+  return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
+}

@@ -66,3 +66,45 @@ test('AI: OpenAI-compatible and Ollama', async () => {
   assert.equal(await askAI({ provider: 'openai', baseUrl: 'https://x/v1/' }, 'k', 'q', { fetch }), 'gpt-4o-mini');
   assert.equal(await askAI({ provider: 'ollama' }, '', 'q', { fetch }), 'ollama says');
 });
+
+const stream = parts => ({ async *[Symbol.asyncIterator]() { for (const p of parts) yield new TextEncoder().encode(p); } });
+
+test('AI: Ollama gets the chat, a big enough context, a cool temperature, JSON mode and the fetch tool', async () => {
+  let sent;
+  const fetch = async (url, o) => { sent = JSON.parse(o.body); return { ok: true, json: async () => ({ message: { content: '', tool_calls: [{ function: { name: 'garage_fetch', arguments: { what: 'manual', search: 'idle valve' } } }, { function: { arguments: { what: 'specs' } } }] } }) }; };
+  const chat = [{ role: 'user', content: 'q1' }, { role: 'assistant', content: 'a1' }, { role: 'user', content: 'q2' }];
+  assert.equal(await askAI({ provider: 'ollama' }, '', chat, { fetch }, { tools: ['specs', 'manual'], json: true, temperature: 0 }), 'FETCH: manual idle valve\nFETCH: specs');
+  assert.deepEqual(sent.messages.slice(1), chat);
+  assert.deepEqual(sent.options, { num_ctx: 8192, temperature: 0 });
+  assert.equal(sent.format, 'json');
+  assert.deepEqual(sent.tools[0].function.parameters.properties.what.enum, ['specs', 'manual']);
+  await askAI({ provider: 'ollama', ctx: 16384 }, '', 'q', { fetch });
+  assert.deepEqual(sent.options, { num_ctx: 16384, temperature: 0.3 });
+  assert.equal(sent.tools, undefined);
+});
+
+test('AI: a model that refuses tools or JSON mode is asked again without them', async () => {
+  const bodies = [];
+  const fetch = async (url, o) => { const b = JSON.parse(o.body); bodies.push(b); return b.tools ? { ok: false, status: 400, json: async () => ({ error: 'does not support tools' }) } : { ok: true, json: async () => ({ choices: [{ message: { content: 'plain answer' } }] }) }; };
+  assert.equal(await askAI({ provider: 'openai' }, 'k', 'q', { fetch }, { tools: ['specs'], json: true }), 'plain answer');
+  assert.deepEqual([bodies.length, bodies[0].response_format, bodies[1].response_format], [2, { type: 'json_object' }, undefined]);
+});
+
+test('AI: replies stream from Ollama and OpenAI-compatible servers, tool calls included', async () => {
+  const got = [];
+  const ol = async () => ({ ok: true, body: stream(['{"message":{"content":"Check "}}\n{"message":{"con', 'tent":"the fuse."}}\n{"done":true}\n']) });
+  assert.equal(await askAI({ provider: 'ollama' }, '', 'q', { fetch: ol }, { onText: t => got.push(t) }), 'Check the fuse.');
+  assert.deepEqual(got, ['Check ', 'the fuse.']);
+  const oa = async () => ({ ok: true, body: stream([': ping\n', 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"garage_fetch","arguments":"{\\"what\\":"}}]}}]}\n', 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"history\\"}"}}]}}]}\n', 'data: [DONE]\n']) });
+  assert.equal(await askAI({ provider: 'openai' }, 'k', 'q', { fetch: oa }, { onText: () => {}, tools: ['history'] }), 'FETCH: history');
+  const bad = async () => ({ ok: true, body: stream(['{"error":"model not found"}\n']) });
+  await assert.rejects(askAI({ provider: 'ollama' }, '', 'q', { fetch: bad }, { onText: () => {} }), /model not found/);
+});
+
+test('AI: Anthropic gets the chat and the tool, and its tool calls come back as FETCH lines', async () => {
+  let sent;
+  const anthropic = { beta: { messages: { create: async p => { sent = p; return { stop_reason: 'tool_use', content: [{ type: 'text', text: 'Let me look.' }, { type: 'tool_use', name: 'garage_fetch', input: { what: 'notes' } }] }; } } } };
+  assert.equal(await askAI({ provider: 'anthropic' }, 'k', [{ role: 'user', content: 'q' }], { anthropic }, { tools: ['notes'] }), 'FETCH: notes');
+  assert.equal(sent.tools[0].name, 'garage_fetch');
+  assert.equal(sent.temperature, undefined);
+});

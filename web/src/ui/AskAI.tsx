@@ -1,7 +1,7 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
-import { AI0, AI_PROV, AI_QUICK, aiContext, aiData, type AiFetch, aiMenu, type AiMsg, aiPrompt, parseFetch } from '../lib/ai.ts';
+import { AI0, AI_PROV, AI_QUICK, aiContext, aiData, type AiFetch, aiGuess, aiMenu, aiMessages, type AiMsg, isSmall, parseFetch } from '../lib/ai.ts';
 import { type Calc, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
@@ -19,26 +19,30 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
   // Esc closes this panel only, not the task under it.
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
   // What the AI fetched stays for the rest of the chat, so follow-ups don't fetch it again.
-  const [data, setData] = useState<[string, string][]>([]), [pages, setPages] = useState<Excerpt[]>([]), [stage, setStage] = useState('');
+  const [data, setData] = useState<[string, string][]>([]), [pages, setPages] = useState<Excerpt[]>([]), [stage, setStage] = useState(''), [live, setLive] = useState('');
   const ask = async (q0?: string) => {
     const q = (q0 ?? prompt).trim(); if (!q || busy) return;
     const before = thread;
     setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr(''); setStage('');
-    const d = [...data], seen = (e: Excerpt) => pages.concat(ex).some(x => x.name === e.name && x.page === e.page);
+    const small = isSmall(cfg), size = small ? 1200 : undefined, d = [...data], seen = (e: Excerpt) => pages.concat(ex).some(x => x.name === e.name && x.page === e.page);
     // The two best manual pages for the question and task go up front; the AI can search for more.
     let ex: Excerpt[] = [];
-    if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form.title, form.note].filter(Boolean).join(' ')).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
+    if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form.title, form.note].filter(Boolean).join(' '), size).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
+    // Small models rarely ask for data, so Garage adds what the question plainly needs.
+    if (small) for (const k of aiGuess(q)) if (k !== 'manual' && !d.some(([dk]) => dk === k) && aiMenu(calc, vid).some(([mk]) => mk === k)) { setStage(LOOK[k]); d.push([k, aiData(calc, vid, k)]); }
     let text = '';
     for (let round = 0; ; round++) {
-      const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)).map(([, l]) => l) : [];
-      setStage('Thinking');
-      const r = await store.ai(aiPrompt(ctx, before, q, [...pages, ...ex], { menu, data: d }));
+      const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)) : [];
+      setStage('Thinking'); setLive('');
+      let got = '';
+      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d }), tools: menu.map(([k]) => k) }, t => { got += t; setLive(got); });
+      setLive('');
       if (r.error) { setBusy(false); setErr(r.error); return; }
       text = (r.text || '').replace(/\*\*/g, '').trim();
       const want = menu.length ? parseFetch(text) : [];
       if (!want.length) break;
       for (const w of want) {
-        if (w.k === 'manual') { setStage(`Searching the workshop manual for “${w.q}”`); ex.push(...(await excerpts(v, w.q).catch(() => [])).filter(e => !seen(e)).slice(0, 3)); }
+        if (w.k === 'manual') { setStage(`Searching the workshop manual for “${w.q}”`); ex.push(...(await excerpts(v, w.q, size).catch(() => [])).filter(e => !seen(e)).slice(0, 3)); }
         else if (!d.some(([k]) => k === w.k)) { setStage(LOOK[w.k]); d.push([w.k, aiData(calc, vid, w.k)]); }
       }
     }
@@ -77,7 +81,12 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
               {m.refs && <span className="mono mut" style={{ fontSize: 11 }}>{m.refs}</span>}
             </div>)}
-        {busy && <Thinking stage={stage} />}
+        {busy && (live && !/^\s*`?FETCH/i.test(live)
+          ? <div aria-live="off" style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
+              <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{live.replace(/\*\*/g, '')}</div>
+              <span className="ai-dots" role="status" aria-label="Still writing"><i /><i /><i /></span>
+            </div>
+          : <Thinking stage={stage} />)}
         {thread.length > 0 && !busy && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Saved to the task notes · summarised after an hour without questions</span>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AI_QUICK.map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>

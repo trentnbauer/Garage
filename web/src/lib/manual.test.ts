@@ -29,3 +29,20 @@ test("spec templates: Belts and extended Dimensions starter rows exist", async (
   assert.deepEqual(SPEC_DEF.belts[5], ["Fan & alternator", "Power steering", "Air conditioning", "Timing"]);
   assert.ok(SPEC_DEF.dims[5]?.includes("Trailer (braked)") && SPEC_DEF.brakes[5]?.includes("Rear rotors"));
 });
+
+test('Manual pages can be cut shorter, around the first match, for small models', () => {
+  const page = 'x'.repeat(5000) + ' alternator belt tension 8 mm ' + 'y'.repeat(5000);
+  const [ex] = bestPages([{ name: 'm', pages: [page + ' alternator belt'] }], 'alternator belt tension', 1200);
+  assert.ok(ex.text.length <= 1202 && ex.text.includes('alternator belt tension 8 mm'));
+});
+
+test('Small models read specs one group at a time, as JSON, cold; a garbled group is skipped', async () => {
+  const { askSpecs } = await import('./manual.ts');
+  const car = { year: 1991, make: 'Mazda', model: 'MX-5', engine: 'B6' } as never, asks: { prompt: string; json?: boolean; temperature?: number }[] = [];
+  const books = [{ name: 'Haynes', pages: ['Wheel nut torque 88-118 Nm. Fastener tightening torque.', 'Tyre size 185/60R14, tyre pressure 180 kPa front.'] }];
+  const ai = async (r: { prompt: string; json?: boolean; temperature?: number }) => { asks.push(r); return { text: r.prompt.includes('"torque"') ? '{"torque":[{"item":"Wheel nuts","value":"88-118 Nm","page":"1"}]}' : 'not json' }; };
+  const out = JSON.parse(await askSpecs(car, ai, books, true));
+  assert.deepEqual(Object.keys(out), ['torque']);
+  assert.ok(asks.length > 1 && asks.every(a => a.json && a.temperature === 0));
+  assert.ok(asks.every(a => (a.prompt.match(/^ {0}"\w+": \[/gm) || []).length === 1)); // one group per request
+});

@@ -4,6 +4,7 @@ import { emptyBoard, type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
 import { raiseDue } from './actions.ts';
 import { merge } from './merge.ts';
+import type { AiReq } from './ai.ts';
 
 export const DEMO = !!import.meta.env.VITE_DEMO;
 
@@ -20,7 +21,7 @@ export type Store = {
   /** First run: create the first admin and the garage's basics, and sign in. '' on success, else the reason. */
   setup: (d: { name: string; pin: string; color: string; email: string; settings: { units: string; currency: string; accent: string; fuelCents: boolean }; partUnits: string[] }) => Promise<string>;
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
-  ai: (prompt: string) => Promise<{ text?: string; error?: string }>;
+  ai: (req: string | AiReq, onText?: (t: string) => void) => Promise<{ text?: string; error?: string }>;
   logout: () => void;
   /** The Turnstile site key while the server holds this IP for a captcha, else ''. */
   challenge: string;
@@ -141,10 +142,34 @@ export function useStore(): Store {
     return '';
   }, [load]);
 
-  const ai = useCallback(async (prompt: string) => {
+  // A prompt, or a chat with options. With onText the reply streams in as it's written.
+  const ai = useCallback(async (req: string | AiReq, onText?: (t: string) => void): Promise<{ text?: string; error?: string }> => {
     if (DEMO) return { error: 'The demo can’t reach an AI provider. On your own server an admin sets one up in Admin settings → AI help.' };
-    const r = await call('POST', '/api/ai', { prompt }).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
-    return r.ok ? { text: String(r.json.text || '') } : { error: r.json.error || 'The AI request failed.' };
+    const b = typeof req === 'string' ? { prompt: req } : req;
+    if (!onText) {
+      const r = await call('POST', '/api/ai', b).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
+      return r.ok ? { text: String(r.json.text || '') } : { error: r.json.error || 'The AI request failed.' };
+    }
+    try {
+      const r = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, stream: true }), credentials: 'same-origin' });
+      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); return { error: j.error || 'The AI request failed.' }; }
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await rd.read();
+        buf += dec.decode(value, { stream: !done });
+        const ls = buf.split('\n'); buf = done ? '' : ls.pop()!;
+        for (const l of ls) {
+          if (!l.trim()) continue;
+          const j = JSON.parse(l);
+          if (typeof j.t === 'string') onText(j.t);
+          else if ('error' in j) return { error: String(j.error) };
+          else if ('text' in j) return { text: String(j.text) };
+        }
+        if (done) break;
+      }
+    } catch { return { error: 'Can’t reach the Garage server.' }; }
+    return { error: 'The AI reply was cut off. Try again.' };
   }, []);
 
   const logout = useCallback(() => {

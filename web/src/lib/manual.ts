@@ -4,15 +4,15 @@ import { type Manual, manualName, SPEC_DEF, type Vehicle } from './model.ts';
 const STOP = new Set('the and for with from this that what how should does into your have has are was not but can will its out off any all fix check replace install help need needs about when then than them they there their which would could just only also more most some very'.split(' '));
 export type Excerpt = { name: string; page: number; score: number; text: string };
 
-/** The pages that best match a question: each term counts, repeats a little more, top 5, about 2,600 characters each. */
-export function bestPages(books: { name: string; pages: string[] }[], query: string): Excerpt[] {
+/** The pages that best match a question: each term counts, repeats a little more, top 5, about `size` characters each from just before the first match. */
+export function bestPages(books: { name: string; pages: string[] }[], query: string, size = 2600): Excerpt[] {
   const terms = [...new Set(query.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g) || [])].filter(t => !STOP.has(t));
   if (!terms.length) return [];
   return books.flatMap(b => b.pages.map((txt, i) => {
     const low = txt.toLowerCase(); let sc = 0, first = -1;
     for (const t of terms) { let n = 0, at = low.indexOf(t); if (at > -1 && (first < 0 || at < first)) first = at; while (at > -1 && n < 6) { n++; at = low.indexOf(t, at + t.length); } sc += n ? 2 + n : 0; }
-    const st = Math.max(0, first - 600);
-    return { name: b.name.replace(/\.[a-z0-9]+$/i, ''), page: i + 1, score: sc, text: (st ? '…' : '') + txt.slice(st, st + 2600) + (txt.length > st + 2600 ? '…' : '') };
+    const st = Math.max(0, first - Math.round(size / 4));
+    return { name: b.name.replace(/\.[a-z0-9]+$/i, ''), page: i + 1, score: sc, text: (st ? '…' : '') + txt.slice(st, st + size) + (txt.length > st + size ? '…' : '') };
   })).filter(x => x.score > 3).sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
@@ -22,7 +22,8 @@ export const refsLine = (ex: Excerpt[]) => (ex.length ? 'From the manual: ' + [.
 const cache = new Map<string, Promise<string[]>>();
 /** A manual's text, page by page (fetched once). */
 export const pagesOf = (m: Manual) => { if (!cache.has(m.id)) cache.set(m.id, fetch(m.text, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : [])).catch(() => [])); return cache.get(m.id)!; };
-export async function excerpts(v: Vehicle, query: string) { const ms = v.manuals || []; return bestPages(await Promise.all(ms.map(async m => ({ name: manualName(m), pages: await pagesOf(m) }))), query); }
+const booksOf = (v: Vehicle) => Promise.all((v.manuals || []).map(async m => ({ name: manualName(m), pages: await pagesOf(m) })));
+export async function excerpts(v: Vehicle, query: string, size?: number) { return bestPages(await booksOf(v), query, size); }
 
 const pdfjs = async () => {
   const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
@@ -140,13 +141,29 @@ export function mergeSpecs(specs: Record<string, any>, reply: string, def: Recor
   return { specs: sp, added, filled, pages: [...pages].sort((a, b) => a - b) };
 }
 
-/** Asks the AI for the specs on the manual's spec pages; the reply goes to mergeSpecs. books: pages already in hand, e.g. a manual just read. */
-export async function askSpecs(car: Vehicle, ai: (p: string) => Promise<{ text?: string; error?: string }>, books?: { name: string; pages: string[] }[]) {
-  const ex = books ? bestPages(books, SPEC_QUERY) : await excerpts(car, SPEC_QUERY);
-  if (!ex.length) throw new Error('Couldn’t find spec pages in the manual. Check its text is searchable on the Manual tab.');
-  const r = await ai(specPrompt([car.year, car.make, car.model, car.engine].filter(Boolean).join(' '), SPEC_DEF, ex));
-  if (r.error) throw new Error(r.error);
-  return r.text || '';
+type Ask = (req: { prompt: string; json?: boolean; temperature?: number }) => Promise<{ text?: string; error?: string }>;
+/**
+ * Asks the AI for the specs on the manual's spec pages; the reply goes to mergeSpecs. books: pages already in hand, e.g. a manual just read.
+ * small: one spec group per request, from that group's own pages, which small models get right far more often than the whole lot at once.
+ */
+export async function askSpecs(car: Vehicle, ai: Ask, books?: { name: string; pages: string[] }[], small = false, step?: (title: string) => void) {
+  const bk = books || await booksOf(car), name = [car.year, car.make, car.model, car.engine].filter(Boolean).join(' ');
+  const ask = async (def: typeof SPEC_DEF, ex: Excerpt[]) => { const r = await ai({ prompt: specPrompt(name, def, ex), json: true, temperature: 0 }); if (r.error) throw new Error(r.error); return r.text || ''; };
+  if (!small) {
+    const ex = bestPages(bk, SPEC_QUERY);
+    if (!ex.length) throw new Error('Couldn’t find spec pages in the manual. Check its text is searchable on the Manual tab.');
+    return ask(SPEC_DEF, ex);
+  }
+  const all: Record<string, unknown> = {};
+  for (const [k, d] of Object.entries(SPEC_DEF)) {
+    const ex = bestPages(bk, [d[0], d[4], ...d[2].map(c => c[1]), ...(d[5] || [])].join(' '), 1200).slice(0, 3);
+    if (!ex.length) continue;
+    step?.(d[0]);
+    const m = (await ask({ [k]: d }, ex)).match(/\{[\s\S]*\}/);
+    try { const o = JSON.parse(m ? m[0] : ''); if (Array.isArray(o?.[k])) all[k] = o[k]; } catch { /* a group the model garbled is skipped; the rest still count */ }
+  }
+  if (!Object.keys(all).length) throw new Error('Couldn’t find specs in the manual. Check its text is searchable on the Manual tab.');
+  return JSON.stringify(all);
 }
 /** Whether AI filled this cell, for its marker. */
 export const byAi = (row: Record<string, string> | undefined, f: string) => !!row?._ai?.split(' ').includes(f);
