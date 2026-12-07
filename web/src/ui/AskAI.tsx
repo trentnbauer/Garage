@@ -1,7 +1,7 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
-import { AI0, AI_PROV, AI_QUICK, aiContext, aiData, type AiFetch, aiGuess, aiMenu, aiMessages, type AiMsg, isSmall, parseFetch } from '../lib/ai.ts';
+import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, aiMenu, aiMessages, type AiMsg, isSmall, parseFetch, unchecked } from '../lib/ai.ts';
 import { type Calc, type Manual, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
@@ -11,7 +11,8 @@ const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-
 const LOOK: Record<Exclude<AiFetch, 'manual'>, string> = { specs: 'Reading the car’s specs', history: 'Reading the service history', notes: 'Reading your notes on the car' };
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
-export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc; store: Store; vid: string; form: CardForm; onSave: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void }) {
+/** form: the task asked about; none when asked from the Manual tab, about the car. onSave keeps the chat on the task. */
+export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void; me?: string }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
   const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid);
@@ -27,7 +28,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     const small = isSmall(cfg), size = small ? 1200 : undefined, d = [...data], seen = (e: Excerpt) => pages.concat(ex).some(x => x.name === e.name && x.page === e.page);
     // The two best manual pages for the question and task go up front; the AI can search for more.
     let ex: Excerpt[] = [];
-    if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form.title, form.note].filter(Boolean).join(' '), size).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
+    if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form?.title, form?.note].filter(Boolean).join(' '), size).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
     // Small models rarely ask for data, so Garage adds what the question plainly needs.
     if (small) for (const k of aiGuess(q)) if (k !== 'manual' && !d.some(([dk]) => dk === k) && aiMenu(calc, vid).some(([mk]) => mk === k)) { setStage(LOOK[k]); d.push([k, aiData(calc, vid, k)]); }
     let text = '';
@@ -49,22 +50,24 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
     setBusy(false); setStage(''); setData(d); setPages([...pages, ...ex]);
     if (!text || parseFetch(text).length) { setErr('The AI didn’t give an answer. Try asking again.'); return; }
     const got = [...new Set(d.map(([k]) => k))].filter(k => !data.some(([dk]) => dk === k));
-    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? 'Looked up: ' + got.join(', ') : '' }];
+    // Figures not in anything sent are from the model's memory: marked in the answer to check.
+    const flags = unchecked(text, [ctx, ...d.map(([, t]) => t), ...[...pages, ...ex].map(x => x.text)].join('\n'));
+    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? 'Looked up: ' + got.join(', ') : '', flags }];
     setThread(chat);
     // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.
-    onSave(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
+    onSave?.(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
   };
   const ms = v.manuals || [], manual = !cfg.shareManual ? 'Workshop manual lookup is off in Admin settings' : ms.length ? `Checks ${ms.map(manualName).join(', ')} first` : 'No workshop manual for this car yet — add one in Car details and AI will use it first';
   const can = !!prompt.trim() && !busy, menuNow = aiMenu(calc, vid).filter(([k]) => k === 'manual' || !data.some(([dk]) => dk === k));
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label={'Ask AI: ' + form.title} onClick={e => e.stopPropagation()} style={{ width: 'min(660px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div role="dialog" aria-modal="true" aria-label={'Ask AI: ' + (form?.title || 'about this car')} onClick={e => e.stopPropagation()} style={{ width: 'min(660px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', minWidth: 0 }}>
             <span style={{ width: 36, height: 36, flex: 'none', borderRadius: 10, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="sparkle" s={18} /></span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-              <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, lineHeight: 1.15 }}>{form.title}</span>
+              <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, lineHeight: 1.15 }}>{form?.title || 'Ask about this car'}</span>
               <span style={{ fontSize: 12, color: 'var(--mut)' }}>{v.nickname || v.model} · {pv.label}{cfg.model ? ' · ' + cfg.model : ''}</span>
               <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}><Icon n="book" s={13} style={{ flex: 'none' }} />{manual}</span>
             </div>
@@ -78,8 +81,10 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
         {thread.map((m, i) => m.role === 'user'
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--accs)', borderRadius: '14px 14px 4px 14px', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{m.text}</div>
           : <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
-              <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.text}</div>
+              <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Flagged text={m.text} flags={m.flags || []} /></div>
+              {!!m.flags?.length && <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><span style={flagStyle}>Underlined</span> figures aren't in your manual pages or data: AI gave them from memory, so check them.</span>}
               {(!!m.pages?.length || m.refs) && <span className="mono mut" style={{ fontSize: 11, lineHeight: 1.6 }}>{m.pages?.length ? <PageLinks pages={m.pages} manuals={v.manuals || []} /> : null}{m.pages?.length && m.refs ? ' · ' : ''}{m.refs}</span>}
+              <Wrong store={store} vid={vid} me={me} q={thread[i - 1]?.text || ''} />
             </div>)}
         {busy && (live && !/^\s*`?FETCH/i.test(live)
           ? <div aria-live="off" style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
@@ -87,11 +92,11 @@ export function AskAI({ calc, store, vid, form, onSave, onClose }: { calc: Calc;
               <span className="ai-dots" role="status" aria-label="Still writing"><i /><i /><i /></span>
             </div>
           : <Thinking stage={stage} />)}
-        {thread.length > 0 && !busy && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Saved to the task notes · summarised after an hour without questions</span>}
+        {thread.length > 0 && !busy && onSave && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Saved to the task notes · summarised after an hour without questions</span>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AI_QUICK.map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{(form ? AI_QUICK : AI_QUICK_CAR).map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <textarea aria-label="Your question" placeholder="Describe the symptoms, what you've tried, or what you're unsure about" value={prompt} onChange={e => setPrompt(e.target.value)}
+          <textarea aria-label="Your question" placeholder={form ? "Describe the symptoms, what you've tried, or what you're unsure about" : 'Ask anything about this car: a spec, a procedure, where something is'} value={prompt} onChange={e => setPrompt(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask(); } }}
             style={{ flex: 1, minWidth: 0, minHeight: 64, borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '10px 12px', fontSize: 14, resize: 'vertical', fontFamily: 'inherit' }} />
           <button type="button" className="plain" onClick={() => ask()} style={{ height: 40, padding: '0 18px', borderRadius: 999, background: can ? 'var(--acc)' : 'var(--card2)', color: can ? 'var(--accfg)' : 'var(--mut)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center' }}>Ask</button>
@@ -123,4 +128,31 @@ function PageLinks({ pages, manuals }: { pages: { name: string; page: number }[]
     const ps = [...new Set(pages.filter(x => x.name === n).map(x => x.page))].sort((a, b) => a - b);
     return <span key={n}>{i ? ' · ' : ''}{n} p.{ps.map((p, j) => <span key={p}>{j ? ', ' : ''}{pdf ? <a href={`${m!.src}#page=${p}`} target="_blank" rel="noopener noreferrer" title={`Open ${n} at page ${p}`} style={{ color: 'var(--acc)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{p}</a> : p}</span>)}</span>;
   })}</>;
+}
+
+const flagStyle: CSSProperties = { textDecoration: 'underline dotted var(--down)', textUnderlineOffset: 3, textDecorationThickness: 2 };
+/** The answer with its unchecked figures underlined. */
+function Flagged({ text, flags }: { text: string; flags: string[] }) {
+  if (!flags.length) return <>{text}</>;
+  const re = new RegExp('(' + [...flags].sort((a, b) => b.length - a.length).map(f => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
+  return <>{text.split(re).map((p, i) => (flags.includes(p) ? <span key={i} style={flagStyle} title="Not in your manual pages or data: check it">{p}</span> : p))}</>;
+}
+
+/** "This was wrong": the owner says what was wrong; it's kept on the car and sent with later questions so the AI doesn't repeat it. */
+function Wrong({ store, vid, me, q }: { store: Store; vid: string; me?: string; q: string }) {
+  const [open, setOpen] = useState(false), [t, setT] = useState(''), [done, setDone] = useState(false);
+  if (done) return <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Thanks. AI will be told this with later questions about this car (see Manual tab to remove it).</span>;
+  if (!open) return <button type="button" className="plain to-fg" onClick={() => setOpen(true)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>This was wrong</button>;
+  const save = () => {
+    const text = t.trim(); if (!text) return;
+    store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === vid ? { ...v, aiFixes: [...(v.aiFixes || []), { id: uid(), text: (q ? `Asked "${q.slice(0, 80)}": ` : '') + text.slice(0, 300), at: new Date().toISOString(), by: me }].slice(-20) } : v)) }));
+    setDone(true);
+  };
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <input className="field" autoFocus aria-label="What was wrong" placeholder="What was wrong? e.g. The oil capacity is 4.5 L, not 5 L" value={t} onChange={e => setT(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} style={{ flex: 1, minWidth: 0, height: 34, fontSize: 13 }} />
+      <button type="button" className="btn-p" onClick={save} disabled={!t.trim()} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Save</button>
+      <button type="button" className="plain to-fg" onClick={() => setOpen(false)} style={{ fontSize: 13, color: 'var(--mut)' }}>Cancel</button>
+    </div>
+  );
 }

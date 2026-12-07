@@ -87,3 +87,42 @@ test('Fill with AI: junk is skipped — placeholders, bare numbers, fluid kinds 
   assert.equal(junk('Wix 51358', SPEC_DEF.parts[2][1]), ''); // not an amount
   assert.equal(junk('x'.repeat(61), cap), 'too long');
 });
+
+test('Schedule from the manual: intervals as written, checked against the pages, converted to days and km', async () => {
+  const { parseSchedule } = await import('./manual.ts');
+  const source = 'Engine oil and filter: every 10,000 km or 12 months. Brake fluid: every 2 years. Timing belt: 60,000 miles. Spark plugs 30 000 km.';
+  const reply = JSON.stringify({ jobs: [
+    { job: 'engine oil and filter change', time: '12 months', distance: '10,000 km', src: 'm102 p.7' },
+    { job: 'Brake fluid', time: '2 years', distance: '' },
+    { job: 'Timing belt', distance: '60,000 miles' },
+    { job: 'Coolant', time: '3 years' }, // not in the pages
+    { job: 'Engine oil and filter change', time: '6 months' }, // a repeat
+    { job: 'Unknown', time: '12 months' },
+    { job: 'Wipers' }, // no interval
+  ] });
+  const r = parseSchedule(reply, source);
+  assert.deepEqual(r.jobs.map(j => [j.title, j.days, j.km, j.src]), [['Engine oil and filter change', 365, 10000, 'm102 p.7'], ['Brake fluid', 730, 0, ''], ['Timing belt', 0, 96561, '']]);
+  assert.equal(r.skipped, 2); // Coolant, Wipers
+  assert.throws(() => parseSchedule('nope', source), /format Garage could read/);
+});
+
+test('Suggest parts: part numbers only when they are in the manual or specs; junk and repeats dropped', async () => {
+  const { parseParts } = await import('./manual.ts');
+  const out = parseParts({ parts: [
+    { name: 'Oil filter', partNo: 'Wix 51358', qty: 1, unit: '', src: 'p.4' },
+    { name: 'Sump plug washer', partNo: 'MB-12345', qty: 1 }, // number not in what was sent
+    { name: 'Engine oil', partNo: '', qty: 4.5, unit: 'L' },
+    { name: 'oil filter', partNo: '' },
+    { name: 'N/A' },
+    { name: 'Gasket', qty: -2, unit: 'boxes' },
+  ] }, 'Filters & bulbs · Oil filter, Part number WIX-51358');
+  assert.deepEqual(out.map(p => [p.name, p.partNo, p.qty, p.unit, p.src]), [['Oil filter', 'Wix 51358', 1, '', 'p.4'], ['Sump plug washer', '', 1, '', ''], ['Engine oil', '', 4.5, 'L', ''], ['Gasket', '', 1, '', '']]);
+});
+
+test('Fill with AI: a value marked wrong on a row is not put back', async () => {
+  const { mergeSpecs } = await import('./manual.ts');
+  const { SPEC_DEF } = await import('./model.ts');
+  const have = { fluids: [{ system: 'Engine oil', type: '', capacity: '', _no: 'capacity=5.0 L' }] };
+  const r = mergeSpecs(have, '{"fluids":[{"system":"Engine oil","type":"15W-40","capacity":"5.0 L"}]}', SPEC_DEF, '15W-40 5.0 L');
+  assert.deepEqual([r.specs.fluids[0].type, r.specs.fluids[0].capacity, r.filled, r.skipped], ['15W-40', '', 1, 1]);
+});

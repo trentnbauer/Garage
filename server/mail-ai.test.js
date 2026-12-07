@@ -108,3 +108,15 @@ test('AI: Anthropic gets the chat and the tool, and its tool calls come back as 
   assert.equal(sent.tools[0].name, 'garage_fetch');
   assert.equal(sent.temperature, undefined);
 });
+
+test('AI: token usage is reported where the provider gives it', async () => {
+  const seen = [], on = { onUsage: u => seen.push(u) };
+  const anthropic = { beta: { messages: { create: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 120, output_tokens: 8 } }) } } };
+  await askAI({ provider: 'anthropic' }, 'k', 'q', { anthropic }, on);
+  const fetch = async url => ({ ok: true, json: async () => (url.endsWith('/api/chat') ? { message: { content: 'x' }, prompt_eval_count: 50, eval_count: 5 } : { choices: [{ message: { content: 'y' } }], usage: { prompt_tokens: 30, completion_tokens: 3 } }) });
+  await askAI({ provider: 'ollama' }, '', 'q', { fetch }, on);
+  await askAI({ provider: 'openai' }, 'k', 'q', { fetch }, on);
+  const ol = async () => ({ ok: true, body: stream(['{"message":{"content":"a"}}\n{"done":true,"prompt_eval_count":40,"eval_count":2}\n']) });
+  await askAI({ provider: 'ollama' }, '', 'q', { fetch: ol }, { ...on, onText: () => {} });
+  assert.deepEqual(seen, [{ in: 120, out: 8 }, { in: 50, out: 5 }, { in: 30, out: 3 }, { in: 40, out: 2 }]);
+});

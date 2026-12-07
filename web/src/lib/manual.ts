@@ -124,12 +124,13 @@ export function specPrompt(car: string, def: Record<string, [string, string, [st
 }
 
 // Placeholders models write when the manual doesn't say: never worth a cell.
-const JUNK = /^(unknown|n\/?a|none|nil|tb[ac]|varies|-+|\?+|…|\.+|see (the )?manual.*|refer to.*|check .*|not (specified|stated|given|listed|available|found|applicable).*)$/i;
+export const JUNK = /^(unknown|n\/?a|none|nil|tb[ac]|varies|-+|\?+|…|\.+|see (the )?manual.*|refer to.*|check .*|not (specified|stated|given|listed|available|found|applicable).*)$/i;
 // A type that only names the kind of fluid ("Oil"), not its grade.
 const GENERIC = /^(engine |gear(box)? |transmission |brake |hydraulic )?(oil|fluid|coolant|antifreeze|grease|lubricant|liquid|water)$/i;
-const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(n => String(+n.replace(',', '.')));
+/** The numbers in a text, normalised ("4,5" → "4.5", "1.0" → "1"), to check an AI's figures against what it was given. */
+export const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(n => String(+n.replace(',', '.')));
 // Names match whatever their case, spacing or bracketed note: "Engine oil" is the row "Engine Oil (-15c to 30c+)".
-const key = (s: unknown) => String(s ?? '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]/g, '');
+export const key = (s: unknown) => String(s ?? '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]/g, '');
 /**
  * Why an AI value isn't kept, or '' to keep it. col: the column's [field, label, example]. source: the manual text the AI was given, when known.
  * Amount columns (their example is a number and unit) need a unit; every number must be in the manual, so nothing is made up or converted.
@@ -163,7 +164,8 @@ export function mergeSpecs(specs: Record<string, any>, reply: string, def: Recor
       const sm = String(r.src ?? r.page ?? '').trim().match(/^(.*?)\s*(?:p(?:age)?\.?\s*)?(\d+)$/i), pg = sm ? +sm[2] : 0, src = pg ? (sm![1] ? sm![1] + ' p.' : 'p.') + pg : '';
       if (pg) pages.add(pg);
       const same = sp[k].find((x: Record<string, string>) => key(x[f0]) && key(x[f0]) === key(r[f0]));
-      if (same) { for (const f of fields.slice(1)) { if (same[f]) continue; const v = ok(f); if (!v) continue; same[f] = v; same._ai = [same._ai, f].filter(Boolean).join(' '); if (src) same._src = src; filled++; } continue; }
+      // _no: values the owner marked wrong on this row; they aren't put back.
+      if (same) { for (const f of fields.slice(1)) { if (same[f]) continue; const v = ok(f); if (!v) continue; if (String(same._no || '').split('\n').includes(`${f}=${v}`)) { skipped++; continue; } same[f] = v; same._ai = [same._ai, f].filter(Boolean).join(' '); if (src) same._src = src; filled++; } continue; }
       const row: Record<string, string> = Object.fromEntries(fields.map((f, i) => [f, i ? ok(f) : String(r[f]).trim()]));
       if (!fields.slice(1).some(f => row[f])) continue;
       row._ai = fields.filter(f => row[f]).join(' ');
@@ -176,7 +178,7 @@ export function mergeSpecs(specs: Record<string, any>, reply: string, def: Recor
   return { specs: sp, added, filled, skipped, pages: [...pages].sort((a, b) => a - b) };
 }
 
-type Ask = (req: { prompt: string; json?: boolean; temperature?: number }) => Promise<{ text?: string; error?: string }>;
+export type Ask = (req: { prompt: string; json?: boolean; temperature?: number }) => Promise<{ text?: string; error?: string }>;
 /**
  * Asks the AI for the specs on the manual's spec pages; the reply goes to mergeSpecs. books: pages already in hand, e.g. a manual just read.
  * Returns the reply and the manual text it was read from, for mergeSpecs to check values against.
@@ -212,4 +214,59 @@ export function srcLink(src: string | undefined, manuals: Manual[]) {
   const man = m ? names.find(([, n]) => n === m[1])?.[0] : names.length === 1 && /^p\.\d+$/.test(String(src)) ? names[0][0] : undefined;
   const pg = String(src || '').match(/(\d+)$/)?.[1];
   return man && pg && /\.pdf$/i.test(man.name) ? `${man.src}#page=${pg}` : '';
+}
+
+/** The JSON object in an AI reply, or null. */
+export const jsonOf = (reply: string) => { const m = String(reply || '').match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } };
+/** Numbers in an AI value that aren't in what it was given: made up, or converted. */
+export const unseen = (v: string, source: string) => { const have = new Set(nums(source)); return nums(v).filter(n => !have.has(n)); };
+const exText = (ex: Excerpt[]) => ex.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n');
+const srcOf = (r: { src?: unknown; page?: unknown }) => { const m = String(r.src ?? r.page ?? '').trim().match(/^(.*?)\s*(?:p(?:age)?\.?\s*)?(\d+)$/i); return m ? (m[1] ? m[1] + ' p.' : 'p.') + m[2] : ''; };
+
+export const SCHED_QUERY = 'maintenance schedule service interval every km miles months years change replace inspect routine servicing lubrication';
+export type SchedJob = { title: string; days: number; km: number; src: string };
+/** The manual's maintenance intervals, for the owner to pick reminders from. Every number must be in the pages read; jobs with neither a time nor a distance are dropped. */
+export async function askSchedule(car: Vehicle, ai: Ask, small = false): Promise<{ jobs: SchedJob[]; skipped: number }> {
+  const ex = bestPages(await booksOf(car), SCHED_QUERY, small ? 1800 : 2600).slice(0, small ? 3 : 5);
+  if (!ex.length) throw new Error('Couldn’t find a maintenance schedule in the manual. Check its text is searchable on the Manual tab.');
+  const name = [car.year, car.make, car.model, car.engine].filter(Boolean).join(' ');
+  const r = await ai({ json: true, temperature: 0, prompt: `You read the routine maintenance schedule for a ${name} from its workshop manual. Use ONLY intervals stated in the excerpts below. List each job once with its normal-use interval, writing the time and distance exactly as the manual does. Omit time or distance if the manual doesn't give it. Reply with JSON only:\n{"jobs": [{"job": "Engine oil and filter change", "time": "12 months", "distance": "10,000 km", "src": "${ex[0].name} p.${ex[0].page}"}]}\n\n--- WORKSHOP MANUAL EXCERPTS ---\n${exText(ex)}\n--- END ---` });
+  if (r.error) throw new Error(r.error);
+  return parseSchedule(r.text || '', ex.map(x => x.text).join('\n'));
+}
+export function parseSchedule(reply: string, source: string): { jobs: SchedJob[]; skipped: number } {
+  const data = jsonOf(reply); if (!data) throw new Error('The AI reply wasn’t in a format Garage could read. Try again.');
+  const jobs: SchedJob[] = []; let skipped = 0;
+  for (const j of Array.isArray(data.jobs) ? data.jobs : []) {
+    const title = String(j?.job ?? '').trim(), time = String(j?.time ?? '').trim(), dist = String(j?.distance ?? '').trim();
+    if (!title || title.length > 60 || JUNK.test(title) || jobs.some(x => key(x.title) === key(title))) continue;
+    if (unseen(time + ' ' + dist, source).length) { skipped++; continue; }
+    const t = time.match(/(\d+(?:\.\d+)?)\s*(year|yr|month|mo|week|wk|day)/i), d = dist.match(/(\d[\d,. ]*)\s*(km|kilomet|mi|mile)/i);
+    const days = t ? Math.round(+t[1] * { y: 365, m: 365 / 12, w: 7, d: 1 }[t[2][0].toLowerCase() as 'y' | 'm' | 'w' | 'd']) : 0;
+    const n = d ? +d[1].replace(/[ ,]/g, '') : 0, km = d ? Math.round(/^mi/i.test(d[2]) ? n / 0.621371 : n) : 0;
+    if (!days && !km) { skipped++; continue; }
+    jobs.push({ title: title[0].toUpperCase() + title.slice(1), days, km, src: srcOf(j) });
+  }
+  return { jobs, skipped };
+}
+
+export type PartIdea = { name: string; partNo: string; qty: number; unit: string; src: string };
+/** Parts for a job, from the manual pages that match it and the car's part numbers. A part number has to be in what was sent, or it's left blank. */
+export async function askParts(car: Vehicle, ai: Ask, job: string, specs: string, small = false): Promise<PartIdea[]> {
+  const ex = (await booksOf(car).then(b => bestPages(b, job + ' parts replace new', small ? 1200 : 2600)).catch(() => [])).slice(0, small ? 2 : 4);
+  const name = [car.year, car.make, car.model, car.engine].filter(Boolean).join(' ');
+  const r = await ai({ json: true, temperature: 0, prompt: `List the parts and consumables needed for this job on a ${name}: "${job}". Include gaskets, seals, bolts that must be replaced, and fluids. Give a part number only if it appears below, never from memory. Reply with JSON only:\n{"parts": [{"name": "Oil filter", "partNo": "", "qty": 1, "unit": "", "src": "${ex[0] ? ex[0].name + ' p.' + ex[0].page : ''}"}]}\nunit is "" for a count, or L, ml, kg, g, m. src is the excerpt it came from, or "" if general knowledge.\n` +
+    (specs ? `\n--- THE CAR'S RECORDED PARTS AND FLUIDS ---\n${specs}\n--- END ---\n` : '') + (ex.length ? `\n--- WORKSHOP MANUAL EXCERPTS ---\n${exText(ex)}\n--- END ---` : '') });
+  if (r.error) throw new Error(r.error);
+  const data = jsonOf(r.text || ''); if (!data) throw new Error('The AI reply wasn’t in a format Garage could read. Try again.');
+  return parseParts(data, specs + '\n' + ex.map(x => x.text).join('\n'));
+}
+export function parseParts(data: { parts?: unknown }, source: string): PartIdea[] {
+  const out: PartIdea[] = [], low = source.toLowerCase().replace(/[\s-]/g, '');
+  for (const p of (Array.isArray(data?.parts) ? data.parts : []) as Record<string, unknown>[]) {
+    const name = String(p?.name ?? '').trim(); if (!name || name.length > 60 || JUNK.test(name) || out.some(x => key(x.name) === key(name))) continue;
+    const no = String(p?.partNo ?? '').trim(), unit = String(p?.unit ?? '').trim();
+    out.push({ name, partNo: no && !JUNK.test(no) && low.includes(no.toLowerCase().replace(/[\s-]/g, '')) ? no : '', qty: +(p?.qty as number) > 0 && +(p?.qty as number) < 1000 ? +(p.qty as number) : 1, unit: ['L', 'ml', 'kg', 'g', 'm'].includes(unit) ? unit : '', src: srcOf(p) });
+  }
+  return out;
 }

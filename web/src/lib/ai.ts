@@ -17,14 +17,26 @@ export const AI_QUICK: [string, string][] = [
   ['Step-by-step', 'Give me a step-by-step guide for this job, with torque specs where they matter.'],
   ['Time & difficulty', 'How long will this take a competent home mechanic, how hard is it, and what usually goes wrong?'],
 ];
+/** Quick questions when asking about the car from the Manual tab, with no task. */
+export const AI_QUICK_CAR: [string, string][] = [
+  ['Service intervals', 'What are the service intervals for this car, from the manual?'],
+  ['Fluids & capacities', 'What fluids does this car take, with grades and capacities?'],
+  ['Torque settings', 'What are the main torque settings I am likely to need?'],
+  ['Common problems', 'What problems does the manual warn about, and what should I check regularly?'],
+];
 
 /** The car and task as plain lines: the car, the task, its updates and parts. Specs rows, history, notes and the manual are fetched on request (aiMenu). */
-export function aiContext(calc: Calc, vid: string, f: CardForm): string {
+export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, v = g.vehicles.find(x => x.id === vid)!, u = calc.u, L: string[] = [];
-  const st = calc.stats(v), cid = f.id || f.pid;
+  const st = calc.stats(v);
   L.push(`Car: ${v.year} ${v.make} ${v.model}${v.chassisCode ? ' (' + v.chassisCode + ')' : ''}`);
   if (cfg.shareSpecs) ([['Engine', v.engine], ['Transmission', v.transmission], ['Fuel', v.fuelType]] as const).forEach(([k, x]) => x && L.push(`${k}: ${x}`));
-  L.push(`Odometer: ${st.odo.toLocaleString('en-AU')} ${u}`, `Use: ${v.usage || 'weekend'}`, '', `Task: ${f.title}`, `Area: ${f.type} · Priority: ${f.priority} · Status: ${COLNAME[f.col]}`);
+  L.push(`Odometer: ${st.odo.toLocaleString('en-AU')} ${u}`, `Use: ${v.usage || 'weekend'}`);
+  // The owner's "this was wrong" notes on earlier answers, so the same mistake isn't made again.
+  if (v.aiFixes?.length) { L.push('Owner corrections to earlier AI answers (trust these):'); v.aiFixes.forEach(x => L.push(`- ${x.text}`)); }
+  if (!f) return L.join('\n'); // asked from the Manual tab: the car alone
+  const cid = f.id || f.pid;
+  L.push('', `Task: ${f.title}`, `Area: ${f.type} · Priority: ${f.priority} · Status: ${COLNAME[f.col]}`);
   if (f.drive && f.drive !== 'N/A') L.push(`Drivability until fixed: ${f.drive}`);
   if (f.note) L.push(`Description: ${f.note}`);
   const ps = g.parts.filter(p => p.cardId === cid);
@@ -71,7 +83,7 @@ export function aiGuess(q: string): AiFetch[] {
 
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
 export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[] };
-export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[] }; // pages: the manual pages an answer was given
+export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[]) =>
   `Summarise this conversation about the car task "${title}" in at most three short sentences for the task's notes: what was asked, the main advice or likely causes, and any next step. Plain text, no lists, no headings.\n\n${thread.map(m => (m.role === 'user' ? 'Owner: ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
@@ -97,10 +109,20 @@ export function putSummary(g: Garage, c: IdleChat, text: string): Garage {
  * the manual pages, short rules and the question. The rules sit just before the question, where small models pay most attention.
  */
 export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { name: string; page: number; text: string }[] = [], more: { menu?: string[]; data?: [string, string][] } = {}) {
-  const task = ctx.split('\n').find(l => l.startsWith('Task: '))?.slice(6) || 'this task', B: string[] = [`--- CAR AND TASK ---\n${ctx}\n--- END ---`];
+  const task = ctx.split('\n').find(l => l.startsWith('Task: '))?.slice(6), B: string[] = [`--- ${task ? 'CAR AND TASK' : 'CAR'} ---\n${ctx}\n--- END ---`];
   if (more.menu?.length) B.push(`--- MORE FROM GARAGE ---\nGarage sent only the task to keep this short. If you need more to answer well, call the garage_fetch tool, or reply with ONLY lines like these and nothing else:\n${more.menu.join('\n')}\nOnly fetch what this question needs. If you can answer without it, just answer.\n--- END ---`);
   (more.data || []).forEach(([k, t]) => B.push(`--- ${k.toUpperCase()} ---\n${t}\n--- END ---`));
   if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
-  B.push(`RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\nAnswer only about "${task}".\n\nQuestion: ${q}`);
+  B.push(task
+    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\nAnswer only about "${task}".\n\nQuestion: ${q}`
+    : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
+}
+
+const AMOUNT = /-?\d+(?:[.,]\d+)?(?:\s*(?:–|-|to)\s*\d+(?:[.,]\d+)?)?\s*(?:nm|ft[ -]?lbs?|in[ -]?lbs?|lb[ -]?ft|mm|cm|psi|kpa|bar|litres?|liters?|l|ml|qts?|quarts?|pints?|°\s*[cf]?|deg(?:rees)?|v|volts?|amps?|ah|kg|lbs?|rpm)(?![a-z])/gi;
+const numsOf = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(n => String(+n.replace(',', '.')));
+/** Figures with units in an answer (torque, capacity, pressure…) whose numbers aren't in anything the AI was given: from its own memory, so worth checking. */
+export function unchecked(answer: string, source: string): string[] {
+  const have = new Set(numsOf(source));
+  return [...new Set((answer.match(AMOUNT) || []).map(x => x.trim()).filter(x => numsOf(x).some(n => !have.has(n))))];
 }

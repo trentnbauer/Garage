@@ -78,7 +78,7 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
   const share: [keyof AiCfg, string, boolean?][] = [['shareManual', g.vehicles.some(v => (v.manuals || []).length) ? 'Workshop manual' : 'Workshop manual · none uploaded', !g.vehicles.some(v => (v.manuals || []).length)], ['shareSpecs', 'Car specs'], ['shareHistory', 'Service history'], ['shareNotes', 'Owner notes']];
   return (
     <div style={card}>
-      <Head title="AI help" hint="Powers the AI button on To-do cards: troubleshooting, parts lists, step-by-step guides." st={aiStatus(g)} />
+      <Head title="AI help" hint="Powers Ask AI on tasks and the Manual tab, Fill with AI on Specs, the schedule on Reminders, Suggest parts, receipts and the paperwork summary." st={aiStatus(g)} />
       <Locked g={g} re={/^AI_/} />
       <Line label="Turn on AI help" hint="Shows an AI button on every task card, for everyone in the garage" on={a.enabled} flip={() => put({ enabled: !a.enabled })} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,340px),1fr))', gap: '16px 24px', alignItems: 'start' }}>
@@ -107,8 +107,26 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
             <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>The task, its updates, linked parts and the car's make, model and odometer are always sent. Nothing else leaves Garage.</span>
           </div>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="plain hov" onClick={test} style={{ ...outline, height: 36 }}>{busy ? 'Testing…' : 'Test connection'}</button><Msg r={res} /></div>
+          <Usage u={g.aiUsage || {}} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Requests and tokens per month, newest first. Tokens show only where the provider reports them. */
+function Usage({ u }: { u: NonNullable<Garage['aiUsage']> }) {
+  const ms = Object.entries(u).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 6);
+  if (!ms.length) return null;
+  const n = (x: number) => x.toLocaleString('en-AU'), mon = (k: string) => new Date(k + '-01T00:00:00').toLocaleDateString('en-AU', { month: 'short', year: 'numeric' });
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span className="label">Usage</span>
+      <table style={{ fontSize: 13, borderCollapse: 'collapse' }}>
+        <thead><tr style={{ color: 'var(--mut)', fontSize: 12, textAlign: 'right' }}><th style={{ textAlign: 'left', fontWeight: 400 }}>Month</th><th style={{ fontWeight: 400 }}>Requests</th><th style={{ fontWeight: 400 }}>Failed</th><th style={{ fontWeight: 400 }}>Tokens in</th><th style={{ fontWeight: 400 }}>Tokens out</th></tr></thead>
+        <tbody className="mono">{ms.map(([k, x]) => <tr key={k} style={{ textAlign: 'right', borderTop: '1px solid var(--line)' }}><td style={{ textAlign: 'left', padding: '5px 0' }}>{mon(k)}</td><td>{n(x.req)}</td><td>{x.fail ? n(x.fail) : '—'}</td><td>{x.inTok ? n(x.inTok) : '—'}</td><td>{x.outTok ? n(x.outTok) : '—'}</td></tr>)}</tbody>
+      </table>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>Every AI request from Garage, including chat summaries. Some OpenAI-compatible servers don't report tokens for streamed answers.</span>
     </div>
   );
 }

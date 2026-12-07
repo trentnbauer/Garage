@@ -7,7 +7,7 @@ import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
 type Group = { key: string; title: string; hint: string; cols: [string, string, string, number][]; rows: SpecRow[]; addLabel: string; custom: boolean; canHide: boolean;
-  add: () => void; setCell: (i: number, f: string, v: string) => void; removeRow: (i: number) => void; hide: () => void; onTitle?: (t: string) => void; titleV?: string };
+  add: () => void; setCell: (i: number, f: string, v: string) => void; removeRow: (i: number) => void; hide: () => void; wrong?: (i: number, f: string) => void; onTitle?: (t: string) => void; titleV?: string };
 
 export function Specs({ calc, car, nav, store, me }: Tab) {
   const sp: SpecsT = car.specs || {}, shown: string[] = sp._shown || [];
@@ -23,6 +23,8 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
       add: () => setSp(o => ({ ...o, [k]: [...at(o), {}] })),
       setCell: (i, f, v) => setSp(o => { const r = [...at(o)], was = r[i] || {}; r[i] = { ...was, [f]: v, ...(was._ai ? { _ai: was._ai.split(' ').filter((x: string) => x !== f).join(' ') } : {}) }; return { ...o, [k]: r }; }), // a value you change is yours, not AI's
       removeRow: i => setSp(o => ({ ...o, [k]: at(o).filter((_: SpecRow, j: number) => j !== i) })),
+      // Wrong: clears an AI value and remembers it on the row (_no), so Fill with AI doesn't put it back.
+      wrong: (i, f) => setSp(o => { const r = [...at(o)], was = r[i] || {}; r[i] = { ...was, [f]: '', _ai: (was._ai || '').split(' ').filter((x: string) => x !== f).join(' '), _no: [was._no, `${f}=${was[f]}`].filter(Boolean).join('\n') }; return { ...o, [k]: r }; }),
       hide: () => { const go = () => setSp(o => ({ ...o, [k]: [], _shown: (o._shown || []).filter((x: string) => x !== k) })); if (filled(rows)) nav.ask({ title: `Remove ${title}?`, body: 'Its rows will be deleted from this car.', label: 'Remove', fn: go }); else go(); } });
   });
   (sp.custom || []).forEach((c: { id: string; title: string; rows: SpecRow[] }) => {
@@ -60,7 +62,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
         style={{ cursor: can ? 'pointer' : 'not-allowed', height: 36, padding: '0 16px', borderRadius: 999, background: can ? 'var(--acc)' : 'var(--card2)', color: can ? 'var(--accfg)' : 'var(--mut)', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" s={15} />{ai.busy ? 'Reading the manual…' : 'Fill with AI'}</button>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type. A value you change is no longer marked as AI’s.' : <>AI help reads these specs, and they’re included in the paperwork pack.{anyAi && <> <Icon n="sparkle" s={12} style={{ color: 'var(--acc)', verticalAlign: -2 }} /> marks values AI read from the manual. Click one to open its page.</>}</>}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type. A value you change is no longer marked as AI’s.' : <>AI help reads these specs, and they’re included in the paperwork pack.{anyAi && <> <Icon n="sparkle" s={12} style={{ color: 'var(--acc)', verticalAlign: -2 }} /> marks values AI read from the manual. Click one to open its page, or × if it's wrong.</>}</>}</span>
       <button type="button" className={edit ? 'btn-p' : 'btn'} onClick={() => setEdit(!edit)}>{edit ? 'Done' : <><Icon n="pencil" s={14} />Edit specs</>}</button>
     </div>
     <div style={{ columns: '2 420px', columnGap: 12 }}>
@@ -75,7 +77,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
             <div style={{ display: 'flex', gap: 6, paddingRight: 34 }}>{gr.cols.map(c => <span key={c[0]} className="label" style={{ flex: c[3], minWidth: 0 }}>{c[1]}</span>)}</div>
             {!edit && gr.rows.filter(r => Object.values(r || {}).some(Boolean)).map((row, i) => (
               <div key={i} style={{ display: 'flex', gap: 6, paddingRight: 34, fontSize: 13, padding: '6px 34px 6px 0', borderTop: i ? '1px solid var(--line)' : undefined }}>
-                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] && byAi(row, f) ? <AiVal v={row[f]} src={row._src} manuals={car.manuals || []} /> : row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}</span>)}
+                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] && byAi(row, f) ? <AiVal v={row[f]} src={row._src} manuals={car.manuals || []} onWrong={gr.wrong && (() => gr.wrong!(gr.rows.indexOf(row), f))} /> : row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}</span>)}
               </div>
             ))}
             {edit && gr.rows.map((row, i) => {
@@ -114,10 +116,11 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
 }
 
 /** A value AI read from the manual: the sparkle, and a link to its page when the manual is a PDF that's still here. */
-function AiVal({ v, src, manuals }: { v: string; src?: string; manuals: NonNullable<Parameters<typeof srcLink>[1]> }) {
+function AiVal({ v, src, manuals, onWrong }: { v: string; src?: string; manuals: NonNullable<Parameters<typeof srcLink>[1]>; onWrong?: () => void }) {
   const href = srcLink(src, manuals), tip = `Filled by AI from ${src ? 'the manual, ' + src : 'the workshop manual'}. Check it against the page.`;
   const mark = <span aria-hidden="true" style={{ color: 'var(--acc)', marginLeft: 5, verticalAlign: -2 }}><Icon n="sparkle" s={12} /></span>;
+  const no = onWrong && <button type="button" className="plain ghost-del" onClick={onWrong} title="Wrong: remove this AI value, and don't fill it again" aria-label={`${v} is wrong: remove it`} style={{ marginLeft: 4, padding: 1, verticalAlign: -2, color: 'var(--mut)' }}><Icon n="x" s={11} /></button>;
   return href
-    ? <a href={href} target="_blank" rel="noopener noreferrer" title={tip} aria-label={`${v}, filled by AI from ${src}. Opens the manual page.`} style={{ color: 'inherit', textDecoration: 'underline dotted', textUnderlineOffset: 3 }}>{v}{mark}</a>
-    : <span title={tip} aria-label={`${v}, filled by AI`}>{v}{mark}</span>;
+    ? <><a href={href} target="_blank" rel="noopener noreferrer" title={tip} aria-label={`${v}, filled by AI from ${src}. Opens the manual page.`} style={{ color: 'inherit', textDecoration: 'underline dotted', textUnderlineOffset: 3 }}>{v}{mark}</a>{no}</>
+    : <><span title={tip} aria-label={`${v}, filled by AI`}>{v}{mark}</span>{no}</>;
 }
