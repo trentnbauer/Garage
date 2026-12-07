@@ -56,11 +56,20 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
   if (grp) lastSub[grp.k] = sec;
   const goGroup = (x: Group) => nav.go({ sec: lastSub[x.k] && x.secs.includes(lastSub[x.k]) ? lastSub[x.k] : x.secs[0] });
   const [logMenu, setLogMenu] = useState(false);
+  // A driving limit colours the whole header, with the warning in the middle; it opens the task.
+  const limBg = lim ? DRIVE[lim.drive!].color : undefined;
+  const limBar = lim && (
+    <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = OPEN.find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} title="View task"
+      style={{ flex: narrow ? undefined : '1 1 220px', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1, padding: narrow ? '0 14px 12px' : 0 }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: narrow ? 15 : 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}><Icon n="alert" s={narrow ? 16 : 18} w={2.2} />{DRIVE[lim.drive!].label || lim.drive} only</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Until “{lim.title}” is fixed{limN > 1 ? ` · ${limN - 1} more task${limN > 2 ? 's' : ''} also limit driving` : ''}</span>
+    </button>
+  );
   const subTabs = grp && grp.secs.length > 1 && (
     <nav ref={strip} aria-label={`${grp.label} sections`} className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', ...(narrow ? { padding: '0 14px 12px' } : {}) }}>
       {grp.secs.map(k => { const on = sec === k; return (
         <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={SECS[k]}
-          style={{ flex: 'none', height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : '#a8a8a8', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>
+          style={{ flex: 'none', height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>
       ); })}
     </nav>
   );
@@ -81,7 +90,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
 
         <div ref={pane} className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 100px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
           {narrow ? (
-          <header style={{ position: 'sticky', top: 0, zIndex: 30, margin: '0 -14px', padding: '14px 0 0', background: 'var(--bg)', borderBottom: '1px solid var(--line)' }}>
+          <header className={lim ? 'lim' : undefined} style={{ position: 'sticky', top: 0, zIndex: 30, margin: '0 -14px', padding: '14px 0 0', background: limBg || 'var(--bg)', borderBottom: '1px solid var(--line)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px 12px' }}>
               <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                 <button className="plain" onClick={() => setCarMenu(!carMenu)} title="Switch car" aria-expanded={carMenu} style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
@@ -95,16 +104,17 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
               <Bell calc={calc} me={me} nav={nav} narrow />
               <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
+            {limBar}
             <nav aria-label="Car sections" style={{ display: 'grid', gridTemplateColumns: `repeat(${groups.length},minmax(0,1fr))`, gap: 6, padding: '0 14px 12px' }}>
               {groups.map(x => { const on = grp === x; return (
                 <button key={x.k} className="plain" onClick={() => goGroup(x)} aria-current={on ? 'page' : undefined}
-                  style={{ height: 36, padding: '0 4px', borderRadius: 999, textAlign: 'center', justifyContent: 'center', fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : '#a8a8a8', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.label}</button>
+                  style={{ height: 36, padding: '0 4px', borderRadius: 999, textAlign: 'center', justifyContent: 'center', fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.label}</button>
               ); })}
             </nav>
             {subTabs}
           </header>
           ) : (
-          <header style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: narrow ? '0 -14px' : '0 -28px', padding: narrow ? '14px 14px 12px' : '20px 28px 14px', background: full ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
+          <header className={lim ? 'lim' : undefined} style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: narrow ? '0 -14px' : '0 -28px', padding: narrow ? '14px 14px 12px' : '20px 28px 14px', background: limBg || (full ? 'var(--bg)' : 'var(--frame)'), borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
             {/* Kicker above the name; the VIN lives in Details. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
               <span className="mono" style={{ fontSize: 11, letterSpacing: '.04em', color: 'var(--mut)' }}>{kicker}</span>
@@ -117,6 +127,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
                 {carMenu && <CarMenu calc={calc} car={car} nav={nav} close={() => setCarMenu(false)} />}
               </div>
             </div>
+            {limBar}
             {/* One group, so the actions wrap together instead of leaving one button alone on a row. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
             <div style={{ position: 'relative' }}>
@@ -137,16 +148,6 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             </div>
           )}
           {!narrow && subTabs}
-          {lim && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px', borderRadius: 16, background: DRIVE[lim.drive!].color, color: '#140f05', flexWrap: 'wrap' }}>
-              <Icon n="alert" s={22} w={2.2} style={{ flex: 'none' }} />
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}>{DRIVE[lim.drive!].label || lim.drive} only</div>
-                <div style={{ fontSize: 13, opacity: 0.8 }}>Until “{lim.title}” is fixed{limN > 1 ? ` · ${limN - 1} more task${limN > 2 ? 's' : ''} also limit driving` : ''}</div>
-              </div>
-              <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = OPEN.find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'rgba(0,0,0,.82)', color: '#fff', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>View task<Icon n="arrow" s={14} /></button>
-            </div>
-          )}
 
           {sec === 'overview' ? <Overview calc={calc} car={car} nav={nav} narrow={narrow} />
             : sec === 'costs' ? <Costs calc={calc} car={car} nav={nav} />
