@@ -92,7 +92,7 @@ export interface ShelfItem { id: string; name: string; partNo: string; qty: numb
 
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member'; removed?: boolean;
-  mfa?: boolean; must2?: boolean; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
+  mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
@@ -106,7 +106,7 @@ export interface Settings {
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
-  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oProvider?: string; oName?: string; issuer?: string; clientId?: string; scopes?: string; allowed?: string; googleRole?: 'admin' | 'member'; hasSecret?: boolean };
+  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oProvider?: string; oName?: string; issuer?: string; clientId?: string; scopes?: string; allowed?: string; googleRole?: 'admin' | 'member'; hasSecret?: boolean };
   log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];
   /** Admin-set integrations, sent by the server. Their secrets stay there: only whether one is saved. */
   ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment

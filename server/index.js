@@ -107,6 +107,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
   const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '', turnstileSite: '' };
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
+  // Signing in without Enter tells the sign-in screen each PIN's length, so it's only allowed while CrowdSec blocks IPs after failed sign-ins.
+  const csGuards = () => { const c = csCfg(); return !!(c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter); };
+  const pinAuto = () => !!auth().pinAuto && csGuards();
+  const savePin = (id, pin) => { db.setPin(id, hashPin(pin)); db.write({ ['pinLen:' + id]: pin.length }); };
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
   const tunSetup = async prevUrl => { // returns '' or the reason it failed
     const c = tunCfg(), tok = db.read('secret:cfToken', '');
@@ -162,7 +166,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
   // Signed out: only what the sign-in screen needs. The garage, emails and admin settings wait for a session.
   const signInView = () => ({
-    users: db.read('users', []).map(u => ({ id: u.id, name: u.name, color: u.color, role: u.role, removed: u.removed, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), must2: must2(u), passkeys: keysOf(u.id).map(k => ({ id: k.id })) })),
+    users: db.read('users', []).map(u => ({ id: u.id, name: u.name, color: u.color, role: u.role, removed: u.removed, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), must2: must2(u), ...(pinAuto() ? { pinLen: db.read('pinLen:' + u.id, 0) || undefined } : {}), passkeys: keysOf(u.id).map(k => ({ id: k.id })) })),
     auth: (({ signins, google, oName, tfaTotp, tfaPasskey }) => ({ signins, google, oName, tfaTotp, tfaPasskey }))(auth()),
     settings: (({ accent = '', fullWidth }) => ({ accent, fullWidth }))(db.read('settings', null) || {}),
   });
@@ -242,7 +246,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', fuelCents: st.fuelCents === true, ...envSet.settings };
       const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
       db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
-      db.setPin(u.id, hashPin(b.pin)); log(u.id, 'set up the garage');
+      savePin(u.id, b.pin); log(u.id, 'set up the garage');
       return send(res, 200, { me: u.id }, startSession(res, u.id, req));
     }
 
@@ -265,6 +269,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           if (secret && !must2(u) && /^\d{6}$/.test(b.pin || '') && totpOk(secret, b.pin)) { fails.delete(u.id); return send(res, 200, { me: u.id }, startSession(res, u.id, req)); }
           failed(u.id); return send(res, 401, { error: secret && !must2(u) ? 'Wrong PIN or code' : 'Wrong PIN' });
         }
+        if (!db.read('pinLen:' + u.id, 0)) db.write({ ['pinLen:' + u.id]: b.pin.length }); // PINs set before lengths were kept
       } else if (u.role === 'admin' || a.signins) {
         // A profile that needs a PIN and has none sets it with an admin's one-time setup code, so nobody else can claim it.
         // The one exception: while no profile has a PIN at all, the first admin sets theirs.
@@ -273,7 +278,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           if (!b.setupCode) return send(res, 400, { error: 'Enter the setup code an admin gave you.', needCode: true });
           if (!setupOk(u.id, b.setupCode)) { failed(u.id); return send(res, 401, { error: 'That setup code didn’t match or has expired. Ask an admin for a new one.', needCode: true }); }
         }
-        db.setPin(u.id, hashPin(b.newPin)); db.write({ ['setup:' + u.id]: null });
+        savePin(u.id, b.newPin); db.write({ ['setup:' + u.id]: null });
       }
       fails.delete(u.id);
       if (step2(u)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
@@ -357,7 +362,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
         setMe(patch); return send(res, 200, {});
       }
-      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); db.setPin(me.id, hashPin(b.pin)); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
+      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
       if (path === '/api/pin' && req.method === 'DELETE') {
         if (me.role === 'admin' || a.signins) return send(res, 400, { error: me.role === 'admin' ? 'Admins always need a PIN.' : 'Everyone needs a PIN while sign-ins are on.' });
         db.clearPin(me.id); return send(res, 200, {});
@@ -412,10 +417,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.signins === false) nx.google = false;
         if (typeof b.tfaTotp === 'boolean') nx.tfaTotp = b.tfaTotp;
         if (typeof b.tfaPasskey === 'boolean') nx.tfaPasskey = b.tfaPasskey;
+        if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first.' }); nx.pinAuto = b.pinAuto; }
         if (!nx.tfaTotp && !nx.tfaPasskey) nx.tfaRequire = 'off';
         if (['off', 'admins', 'all'].includes(b.tfaRequire)) { if (b.tfaRequire !== 'off' && !nx.tfaTotp && !nx.tfaPasskey) return send(res, 400, { error: 'Turn on authenticator apps or passkeys first.' }); nx.tfaRequire = b.tfaRequire; }
         db.write({ auth: nx });
-        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} ${nx.oName || 'OAuth2'} sign-in` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone' })[nx.tfaRequire]}`).join(', ');
+        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} ${nx.oName || 'OAuth2'} sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone' })[nx.tfaRequire]}`).join(', ');
         if (what) log(me.id, what);
         return send(res, 200, { auth: nx });
       }
@@ -664,7 +670,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: users.some(x => x.role === 'admin' && !x.removed) ? 'member' : 'admin' };
       if (u.role === 'admin' && !validPin(b.pin)) return send(res, 400, { error: 'Admins need a PIN.' });
       db.write({ users: [...users, u], version: version() + 1 });
-      if (b.pin) db.setPin(u.id, hashPin(b.pin));
+      if (b.pin) savePin(u.id, b.pin);
       return send(res, 200, { me: u.id, version: version() }, startSession(res, u.id, req));
     }
 

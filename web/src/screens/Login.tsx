@@ -111,7 +111,9 @@ export function Login({ store }: { store: Store }) {
               <span style={{ fontSize: 14 }}>{setting ? 'Create a PIN for' : canCode ? 'PIN or authenticator code for' : 'PIN for'} <b>{px.name}</b></span>
               {needSetup && <input className="field" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="Setup code from an admin, e.g. K7MQ-2XPA" aria-label="Setup code" value={setupCode} onChange={e => { setSetupCode(e.target.value.toUpperCase().slice(0, 12)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.1em' }} />}
               <div style={{ display: 'flex', gap: 8 }}>
-                <input className="field" type="password" inputMode="numeric" autoFocus autoComplete={setting ? 'new-password' : 'current-password'} placeholder={canCode ? 'PIN or code' : 'PIN'} aria-label={canCode ? 'PIN or authenticator code' : 'PIN'} value={pin} onChange={e => { setPin(digits(e.target.value).slice(0, 8)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.3em' }} />
+                <input className="field" type="password" inputMode="numeric" autoFocus autoComplete={setting ? 'new-password' : 'current-password'} placeholder={canCode ? 'PIN or code' : 'PIN'} aria-label={canCode ? 'PIN or authenticator code' : 'PIN'} value={pin} onChange={e => { const v = digits(e.target.value).slice(0, 8); setPin(v); setErr('');
+                  // pinLen is only sent when an admin turned on signing in without Enter. A shorter PIN would cut off a 6-digit code, so then Enter it is.
+                  if (!setting && px.pinLen && v.length === px.pinLen && (!canCode || px.pinLen >= 6)) { const f = e.target.form; setTimeout(() => f?.requestSubmit()); } }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.3em' }} />
                 <button type="submit" className="btn-p" style={{ height: 40, padding: '0 18px' }}>Sign in</button>
               </div>
               {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
