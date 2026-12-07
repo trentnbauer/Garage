@@ -49,14 +49,14 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
   const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>('app');
   const tabs = ([['app', 'App settings', 'App', 'gear'], ['profile', 'Profile', 'Profile', 'users'], ['security', 'Security', 'Security', 'shield'], ['notify', 'Notifications', 'Alerts', 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
   const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>Saved automatically</span>;
-  const lock = (k: 'units' | 'currency') => (g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env` : '');
+  const lock = (k: 'units' | 'currency') => (g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env: a restart puts that value back` : '');
   const accStyle = (on: boolean) => ({ width: 30, height: 30, borderRadius: '50%', boxShadow: `0 0 0 2px var(--card), 0 0 0 ${on ? 4 : 0}px var(--fg)` });
 
   const app = <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 14, alignItems: 'start' }}>
     <div style={card}>
       {head('Units')}
       {(['units', 'currency'] as const).map((k, i) => <Row key={k} first={!i} narrow={narrow && k === 'currency'} label={k === 'units' ? 'Distance' : 'Currency'} hint={lock(k) || (k === 'units' ? 'Odometer, intervals and economy' : 'Costs and totals')}>
-        <Seg mono value={String(set[k])} opts={(k === 'units' ? [['mi', 'mi'], ['km', 'km']] : [['$', '$'], ['€', '€'], ['£', '£']]) as [string, string][]} onPick={v => { if (!lock(k)) setS({ [k]: v } as Partial<S>); }} />
+        <Seg mono value={String(set[k])} opts={(k === 'units' ? [['mi', 'mi'], ['km', 'km']] : [['$', '$'], ['€', '€'], ['£', '£']]) as [string, string][]} onPick={v => setS({ [k]: v } as Partial<S>)} />
       </Row>)}
       <Row narrow={narrow} label="Fuel price" hint={`Per ${set.units === 'mi' ? 'gallon' : 'litre'}, in dollars or cents`}><Seg mono value={set.fuelCents ? 'c' : 'd'} opts={[['d', set.currency + '1.899'], ['c', '189.9¢']]} onPick={v => setS({ fuelCents: v === 'c' } as Partial<S>)} /></Row>
     </div>

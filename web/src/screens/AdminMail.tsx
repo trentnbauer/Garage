@@ -34,10 +34,10 @@ export const Head = ({ title, hint, st, max }: { title: string; hint: string; st
     <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap', background: st[1] + '22', color: st[1] }}>{st[0]}</span>
   </div>
 );
-/** Says which of a card's settings come from the server's .env, where they have to be changed. */
+/** Says which of a card's settings come from the server's .env, which wins again on the next restart. */
 export const Locked = ({ g, re }: { g: Garage; re: RegExp }) => {
   const vars = (g.envLocked || []).filter(v => re.test(v));
-  return vars.length ? <div role="note" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 12, fontSize: 12, lineHeight: 1.45, background: 'rgba(232,176,75,.12)', color: 'var(--warn)' }}><Icon n="lock" s={14} style={{ flex: 'none', marginTop: 1 }} /><span>Set in .env, so only changeable there: <span className="mono">{vars.join(', ')}</span></span></div> : null;
+  return vars.length ? <div role="note" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 12, fontSize: 12, lineHeight: 1.45, background: 'rgba(232,176,75,.12)', color: 'var(--warn)' }}><Icon n="lock" s={14} style={{ flex: 'none', marginTop: 1 }} /><span>Set in .env: <span className="mono">{vars.join(', ')}</span>. You can change these here, but restarting Garage puts the .env values back.</span></div> : null;
 };
 export const Line = ({ label, hint, on, flip }: { label: string; hint: string; on: boolean; flip: () => void }) => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
@@ -49,17 +49,17 @@ export const Field = ({ value, onSave, style, ...p }: { value: string; onSave: (
   <input key={value} className="field" autoComplete="off" defaultValue={value} style={style} {...p} onBlur={e => { if (!p.disabled && e.target.value !== value) onSave(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
 );
 /** A write-only secret: type, Save, and it's never shown again. */
-export function Secret({ label, saved, ph, keep, onSave, onRemove, disabled = false }: { label: string; saved: boolean; ph: string; keep: string; onSave: (v: string) => Promise<boolean>; onRemove: () => void; disabled?: boolean }) {
+export function Secret({ label, saved, ph, keep, onSave, onRemove }: { label: string; saved: boolean; ph: string; keep: string; onSave: (v: string) => Promise<boolean>; onRemove: () => void }) {
   const [d, setD] = useState('');
-  const save = async () => { if (!disabled && d.trim() && (await onSave(d))) setD(''); };
+  const save = async () => { if (d.trim() && (await onSave(d))) setD(''); };
   return (
     <div style={lab}>
       <span className="label">{label}</span>
       <div style={{ display: 'flex', gap: 8 }}>
-        <input type="password" aria-label={label} disabled={disabled} className="field" autoComplete="off" placeholder={saved ? 'Saved. Type to replace' : ph} value={d} onChange={e => setD(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(); }} style={{ ...mono, flex: 1 }} />
-        <button type="button" className="plain" disabled={disabled} onClick={save} style={solid(!disabled && !!d.trim())}>Save</button>
+        <input type="password" aria-label={label} className="field" autoComplete="off" placeholder={saved ? 'Saved. Type to replace' : ph} value={d} onChange={e => setD(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(); }} style={{ ...mono, flex: 1 }} />
+        <button type="button" className="plain" onClick={save} style={solid(!!d.trim())}>Save</button>
       </div>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{keep}</span>{saved && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} disabled={disabled} onClick={onRemove}>{label === 'API key' ? 'Remove key' : 'Remove'}</button>}</div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{keep}</span>{saved && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={onRemove}>{label === 'API key' ? 'Remove key' : 'Remove'}</button>}</div>
     </div>
   );
 }

@@ -24,24 +24,21 @@ export function SecurityTab(props: SecurityProps) {
   </>;
 }
 
-function TrustedProxies({ g, c, put }: { g: Garage; c: CsCfg; put: SaveSecurity }) {
-  const locked = g.envLocked?.includes('CROWDSEC_TRUSTED_PROXIES');
+function TrustedProxies({ c, put }: { c: CsCfg; put: SaveSecurity }) {
   return (
-      <label style={{ ...lab, opacity: locked ? 0.55 : 1 }}><span className="label">Trusted proxies</span><Field disabled={locked} value={c.proxies} placeholder="Only if Garage sits behind a reverse proxy, e.g. 172.18.0.2" style={mono} onSave={v => put({ proxies: v })} />
-        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Exact proxy IPs, comma separated. Garage reads X-Forwarded-For only from these, so never list an address anyone else can connect from.</span></label>
+      <label style={lab}><span className="label">Trusted proxies</span><Field value={c.proxies} placeholder="Only if Garage sits behind a reverse proxy, e.g. 172.18.0.2" style={mono} onSave={v => put({ proxies: v })} />
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Exact proxy IPs, comma separated. Garage reads X-Forwarded-For only from these, so never list an address anyone else can connect from. Garage’s built-in Cloudflare tunnel needs nothing here.</span></label>
   );
 }
 
 function CaptchaSettings({ g, c, nav, put, fail2ban = false }: SecurityPropsForFields) {
-  const siteLocked = g.envLocked?.includes('TURNSTILE_SITE_KEY');
-  const secretLocked = g.envLocked?.includes('TURNSTILE_SECRET_KEY');
   return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <div><div style={{ fontSize: 14 }}>Captcha before a ban (Cloudflare Turnstile)</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{c.turnstileSite && c.hasTurnstileSecret ? fail2ban ? 'On for Fail2Ban. After a captcha, the client can retry sign-in. Another failed sign-in restores the block.' : 'On. The first time an IP would be blocked in a day, it gets a Turnstile check instead; passing clears its count. A second time, or no answer, is the block. CrowdSec captcha decisions use it too.' : 'Optional. Add a widget in Cloudflare → Turnstile for your Garage address and paste its keys here, so a person who mistypes their PIN gets a captcha instead of a block.'}</div></div>
         <Locked g={g} re={/^TURNSTILE_(SITE|SECRET)_KEY$/} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
-          <label style={{ ...lab, opacity: siteLocked ? 0.55 : 1 }}><span className="label">Site key</span><Field disabled={siteLocked} value={c.turnstileSite} placeholder="0x4AAAAAAA…" style={mono} onSave={v => put({ turnstileSite: v.trim() })} /></label>
-          <div style={{ opacity: secretLocked ? 0.55 : 1 }}><Secret disabled={secretLocked} label="Secret key" saved={c.hasTurnstileSecret} ph="0x4AAAAAAA…" keep="Kept on this server only, never shown again." onSave={v => put({ turnstileSecret: v.trim() })}
+          <label style={lab}><span className="label">Site key</span><Field value={c.turnstileSite} placeholder="0x4AAAAAAA…" style={mono} onSave={v => put({ turnstileSite: v.trim() })} /></label>
+          <div><Secret label="Secret key" saved={c.hasTurnstileSecret} ph="0x4AAAAAAA…" keep="Kept on this server only, never shown again." onSave={v => put({ turnstileSecret: v.trim() })}
             onRemove={() => nav.ask({ title: 'Remove the Turnstile secret key?', body: 'IPs go straight to a block again, without a captcha first.', label: 'Remove key', fn: () => { put({ turnstileSecret: null }); } })} /></div>
         </div>
       </div>
@@ -58,17 +55,16 @@ function Fail2BanTab({ store, g, nav }: SecurityProps) {
     setError(result.ok ? '' : result.json.error || 'Couldn’t save.');
     return result.ok;
   };
-  const rateLocked = g.envLocked?.includes('CROWDSEC_RATE_LIMIT');
   return (
     <div style={card}>
       <Head title="Fail2Ban" st={c.fail2ban ? ['Configured', '#3fcf8e'] : ['Off', '#8d9099']}
         hint={c.fail2ban ? 'The Fail2Ban stack is selected for this deployment.' : 'Deploy Garage with compose-fail2ban.yaml to activate Fail2Ban.'} />
       <div style={{ fontSize: 13 }}>Bundled jail defaults to 10 failed sign-ins within 15 minutes and a 24-hour ban. The sidecar’s jail configuration controls these values.</div>
       <Locked g={g} re={/^CROWDSEC_(TRUSTED_PROXIES|RATE_LIMIT)$/} />
-      <TrustedProxies g={g} c={c} put={put} />
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', opacity: rateLocked ? 0.55 : 1 }}>
+      <TrustedProxies c={c} put={put} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div><div style={{ fontSize: 14 }}>Requests per IP, each minute</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Garage applies this limit independently of Fail2Ban.</div></div>
-        {rateLocked ? <span>{c.rateLimit || 'Off'}</span> : <Seg value={String(c.rateLimit)} opts={[['0', 'Off'], ['300', '300'], ['600', '600'], ['1200', '1200']]} onPick={v => put({ rateLimit: +v })} />}
+        <Seg value={String(c.rateLimit)} opts={[['0', 'Off'], ['300', '300'], ['600', '600'], ['1200', '1200']]} onPick={v => put({ rateLimit: +v })} />
       </div>
       <CaptchaSettings g={g} c={c} nav={nav} put={put} fail2ban />
       {error && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{error}</span>}
@@ -93,14 +89,14 @@ export function CrowdSecTab({ store, g, nav }: SecurityProps) {
   return (
     <div style={card}>
       <Head title="CrowdSec" hint={c.fail2ban ? "This deployment uses the Fail2Ban stack. CrowdSec settings apply when Garage runs with CrowdSec." : "Blocks IP addresses your CrowdSec Security Engine has banned and logs failed sign-ins for it to act on."} st={csStatus(g)} />
-      <Locked g={g} re={/^CROWDSEC_/} />
+      <Locked g={g} re={/^(CROWDSEC_|BOUNCER_KEY_)/} />
       <Line label="Block banned IPs" hint="Every request is checked against CrowdSec's live decisions (cached for a second)" on={c.enabled} flip={() => put({ enabled: !c.enabled })} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
         <label style={lab}><span className="label">LAPI URL</span><Field value={c.lapiUrl} placeholder="http://crowdsec:8080" style={mono} onSave={v => put({ lapiUrl: v.trim() })} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>Use TLS or a trusted private network.</span></label>
         <Secret label="Bouncer key" saved={c.hasKey} ph="cscli bouncers add garage" keep="Kept on this server only, never shown again." onSave={v => put({ key: v.trim() })}
           onRemove={() => nav.ask({ title: 'Remove the bouncer key?', body: 'Garage stops checking CrowdSec until you add it again.', label: 'Remove key', fn: () => { put({ key: null }); } })} />
       </div>
-      <TrustedProxies g={g} c={c} put={put} />
+      <TrustedProxies c={c} put={put} />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 260px' }}><div style={{ fontSize: 14 }}>If CrowdSec can't be reached</div><div style={{ fontSize: 12, color: c.failure === 'pass' ? 'var(--mut)' : 'var(--warn)' }}>{outageHint[c.failure]}</div></div>
         <Seg value={c.failure} opts={[['pass', 'Let through'], ['captcha', 'Captcha all'], ['ban', 'Block']]} onPick={v => put({ failure: v })} />

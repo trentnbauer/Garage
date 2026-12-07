@@ -2,9 +2,9 @@
 
 Copy .env.example to .env. Compose uses GARAGE_IMAGE_TAG, GARAGE_BIND_ADDRESS and GARAGE_HOST_PORT for deployment. Garage listens on port 3000 inside the container. TZ controls the container timezone.
 
-Optional settings are listed in .env.example, matching server/env.js. Uncomment only those you intend to control through the environment. An empty variable still overrides the stored value and locks its Admin settings field. Restart with docker compose up -d after changes.
+Optional settings are listed in .env.example, matching server/env.js. Uncomment only those you intend to control through the environment. You can still change these in the app; Garage warns that restarting puts the environment's value back. An empty variable also overrides the stored value on start. Restart with docker compose up -d after changes.
 
-Use Admin settings for sign-in, OAuth/OIDC, AI providers, SMTP and Cloudflare. Admin settings → Export .env can export application settings; merge them into your deployment file rather than replacing it blindly. Keep PORT=3000 for this Compose configuration. Protect .env and database backups because they may contain credentials. Never commit real secrets.
+Use Admin settings for sign-in, OAuth/OIDC, AI providers, SMTP and Cloudflare. Admin settings → Export .env exports the running configuration, including changes made in the app; merge them into your deployment file rather than replacing it blindly. Keep PORT=3000 for this Compose configuration. Protect .env and database backups because they may contain credentials. Never commit real secrets.
 
 Passkeys require HTTPS or localhost. OAuth requires the redirect URI displayed by Garage and provider credentials. Cloudflare Access with a blank allowlist can expose the application publicly; review access policy before enabling a tunnel. Once the tunnel runs with an allowlist, people an admin adds in People & roles with an email are added to it, a changed email is swapped, and removing someone takes them off; entries like @family.com already cover their domain and are never removed. When ACCESS_EMAILS is set, the list comes from the environment only.
 

@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 
 const normal = ip => ip?.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
+const LOOPBACK = /^127\.|^::1$/;
 /** Exact proxy IPs from a comma or space separated list; anything that isn't an IP is dropped. */
 export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.trim())).filter(x => isIP(x));
 
@@ -18,6 +19,11 @@ export function crowdsec(cfg, request = fetch) {
   function ipOf(req) {
     const peer = normal(req.socket.remoteAddress), set = trusted();
     if (!isIP(peer || '')) return '';
+    // Garage's own tunnel: cloudflared connects from this machine, and Cloudflare sets CF-Connecting-IP to the visitor.
+    if (cfg().tunnel && LOOPBACK.test(peer)) {
+      const visitor = normal(String(req.headers['cf-connecting-ip'] || '').trim());
+      if (isIP(visitor)) return visitor;
+    }
     if (!set.has(peer)) return peer;
     const chain = String(req.headers['x-forwarded-for'] || '').split(',').map(x => normal(x.trim()));
     if (!chain.length || chain.some(x => !isIP(x))) return peer;
@@ -99,7 +105,7 @@ export function crowdsec(cfg, request = fetch) {
     cache.delete(ip);
   }
   // Never a trusted proxy or this machine: through those everyone shares one address, so all would be locked out.
-  const exempt = ip => !isIP(ip || '') || trusted().has(ip) || /^127\.|^::1$/.test(ip);
+  const exempt = ip => !isIP(ip || '') || trusted().has(ip) || LOOPBACK.test(ip);
   // What Garage bans by itself (through the machine login): [strikes, longest gap between them, duration, reason].
   const RULES = {
     auth: (c, n) => [c.banAfter, 900_000, '24h', `${n} failed sign-ins`],

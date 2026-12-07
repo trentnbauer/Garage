@@ -5,7 +5,7 @@ import { card, lab } from './AdminMail.tsx';
 
 type Backup = { name: string; size: number; createdAt: string };
 type BackupSettings = { cron: string; maxCount: number; maxBytes: number };
-type BackupList = { files: Backup[]; settings: BackupSettings; timezone: string; next: string };
+type BackupList = { files: Backup[]; settings: BackupSettings; timezone: string; next: string; shared?: number };
 const endpoint = '/api/admin/backups';
 const gb = 1_000_000_000;
 const formatSize = (bytes: number) => bytes >= gb ? `${(bytes / gb).toFixed(2)} GB`
@@ -13,7 +13,7 @@ const formatSize = (bytes: number) => bytes >= gb ? `${(bytes / gb).toFixed(2)} 
 
 export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
   const [list, setList] = useState<BackupList | null>(null);
-  const [form, setForm] = useState({ cron: '0 0 * * *', maxCount: '0', maxGb: '0' });
+  const [form, setForm] = useState({ cron: '0 0 * * *', maxCount: '14', maxGb: '0' });
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -95,7 +95,7 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
     });
   }
 
-  const total = list?.files.reduce((sum, file) => sum + file.size, 0) ?? 0;
+  const total = (list?.files.reduce((sum, file) => sum + file.size, 0) ?? 0) + (list?.shared ?? 0);
   return <section style={card}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
       <div className="card-t">Server backups</div>
@@ -108,7 +108,7 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
           <label style={lab}><span className="label">Maximum backup count</span><input className="field" type="number" min="0" step="1" required value={form.maxCount} onChange={e => setForm({ ...form, maxCount: e.target.value })} /></label>
           <label style={lab}><span className="label">Maximum total size (GB)</span><input className="field" type="number" min="0" step="any" required value={form.maxGb} onChange={e => setForm({ ...form, maxGb: e.target.value })} /></label>
         </div>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>Use five CRON fields. Next backup {new Date(list.next).toLocaleString(undefined, { timeZone: list.timezone })} ({list.timezone}). Set a limit to 0 to disable it. Saving removes the oldest backups if either limit is exceeded.</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>Use five CRON fields. Next backup {new Date(list.next).toLocaleString(undefined, { timeZone: list.timezone })} ({list.timezone}). Set a limit to 0 to disable it. Saving removes the oldest backups if either limit is exceeded. Attachments are stored once and shared between backups; Download gives you a complete archive.</span>
         <button type="submit" className="btn" disabled={busy} style={{ justifySelf: 'start' }}>Save backup settings</button>
       </form>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
