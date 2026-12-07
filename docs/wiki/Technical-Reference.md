@@ -21,6 +21,10 @@ Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and docum
 | `ACCESS_EMAILS` | | Comma-separated emails or `@domains` Cloudflare Access lets in. Blank means public |
 | `TUNNEL_TOKEN` | | Run a tunnel you made in the Cloudflare dashboard instead (routes and DNS are up to you) |
 
+### Workshop document loading
+
+Garage supports single HTTP byte ranges on authenticated file downloads, so PDF viewers can request part of a manual. The file endpoint advertises range support and keeps its private browser cache policy.
+
 ### Importing from LubeLogger
 
 Admins open Admin settings → Data → Migrate from another app. Garage shows what it found before anything is imported, and running it again only brings in what's new.
