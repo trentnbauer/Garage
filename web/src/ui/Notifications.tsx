@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Nav } from '../App.tsx';
 import { cardForm, remEditForm } from '../lib/actions.ts';
@@ -20,6 +20,32 @@ const ago = (iso: string) => {
 /** The bell, replacing the old floating Mentions button: a menu under it, or a full screen on phones. Read state stays on this device. */
 export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav: Nav; big?: boolean; narrow: boolean }) {
   const g = calc.g, [open, setOpen] = useState(false), [tab, setTab] = useState('all');
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const [panelPos, setPanelPos] = useState({ top: 0, right: 8, maxHeight: 320 });
+
+  // The app scrolls inside .frame, so position the desktop dropdown in viewport coordinates.
+  // Recalculate when the frame scrolls, the window resizes, or the bell opens.
+  useEffect(() => {
+    if (!open || narrow) return;
+    const update = () => {
+      const rect = bellRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const margin = 8;
+      const top = Math.min(rect.bottom + 8, window.innerHeight - margin);
+      setPanelPos({
+        top,
+        right: Math.max(margin, window.innerWidth - rect.right),
+        maxHeight: Math.max(0, Math.min(window.innerHeight * 0.7, window.innerHeight - top - margin)),
+      });
+    };
+    update();
+    window.addEventListener('resize', update);
+    document.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      document.removeEventListener('scroll', update, true);
+    };
+  }, [open, narrow]);
   const rk = 'garage-notif-read-' + me.id, sk = 'garage-notif-snooze-' + me.id;
   const [read, setRead] = useState<string[]>(() => load(rk) || (load('garage-mentions-read-' + me.id) || []).map((x: string) => 'm-' + x));
   const [snooze, setSnooze] = useState<Record<string, string>>(() => load(sk) || {});
@@ -58,7 +84,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   const empty = <div style={{ padding: '24px 10px', fontSize: 13, color: 'var(--mut)', textAlign: 'center' }}>{all.length ? 'Nothing here.' : 'You’re all caught up.'}</div>;
 
   const button = (
-    <button type="button" className="plain hov" onClick={() => setOpen(!open)} title="Notifications" aria-label={`Notifications${unread.length ? `, ${unread.length} unread` : ''}`} aria-expanded={open}
+    <button ref={bellRef} type="button" className="plain hov" onClick={() => setOpen(!open)} title="Notifications" aria-label={`Notifications${unread.length ? `, ${unread.length} unread` : ''}`} aria-expanded={open}
       style={{ position: 'relative', width: big ? 44 : 36, height: big ? 44 : 36, flex: 'none', borderRadius: '50%', border: '1px solid var(--line2)', background: open ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Icon n="bell" s={18} />
       {unread.length > 0 && <span className="mono" style={{ position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--down)', color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--frame)' }}>{unread.length > 99 ? '99+' : unread.length}</span>}
@@ -93,9 +119,9 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
         {!list.length && empty}
       </div>
     </div>, document.getElementById('root')?.firstElementChild || document.body); // inside the app root, which carries the accent
-  else if (open) panel = <>
+  else if (open) panel = createPortal(<>
     <div className="scrim" onClick={() => setOpen(false)} />
-    <div className="menu" style={{ right: 0, top: big ? 52 : 44, width: 420, maxHeight: '70vh', overflowY: 'auto' }}>
+    <div className="menu" style={{ position: 'fixed', right: panelPos.right, top: panelPos.top, width: 'min(420px, calc(100vw - 16px))', maxHeight: panelPos.maxHeight, overflowY: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px 10px', borderBottom: '1px solid var(--line)', marginBottom: 4 }}>
         <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>Notifications</span>
         <button type="button" className="link" onClick={() => mark(all.map(n => n.id))}>Mark all read</button>
@@ -116,6 +142,6 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
         <Icon n="gear" />Notification settings<span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Older than 30 days are cleared</span>
       </button>
     </div>
-  </>;
+  </>, document.getElementById('root')?.firstElementChild || document.body);
   return <div style={{ position: 'relative', flex: 'none' }}>{button}{panel}</div>;
 }
