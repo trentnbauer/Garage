@@ -35,20 +35,22 @@ export function crowdsec(cfg, request = fetch) {
     return d.some(x => x.type === 'ban') ? 'ban' : d.some(x => x.type === 'captcha') ? 'captcha' : false;
   };
   /** A CrowdSec decision, an outage challenge, or false. */
-  async function banned(ip) {
+  async function banned(ip, onDecision) {
     const c = cfg();
     if (!c.enabled || !c.lapiUrl || !c.key || !ip) return false;
     const hit = cache.get(ip);
     if (hit && hit.until > Date.now()) return hit.ban;
+    let ban;
     try {
-      const ban = await ask(c, ip);
-      if (cache.size >= 10000) cache.delete(cache.keys().next().value);
-      cache.set(ip, { ban, until: Date.now() + 1000 });
-      return ban;
+      ban = await ask(c, ip);
     } catch {
       if (c.failure === 'captcha') return turnstile() ? 'outage' : 'ban';
       return c.failure === 'ban' && 'ban';
     }
+    if (cache.size >= 10000) cache.delete(cache.keys().next().value);
+    cache.set(ip, { ban, until: Date.now() + 1000 });
+    if (ban && hit?.ban !== ban) onDecision?.(ban);
+    return ban;
   }
   /** For Admin → Test connection: '' if the LAPI answers with this key, else the reason. */
   async function check() {

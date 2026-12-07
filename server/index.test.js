@@ -433,3 +433,40 @@ test('setup issues one admin, cross-site changes are rejected, and old session t
   finally { raw.close(); }
   assert.equal((await state()).me, null);
 });
+
+test('admin sign-in history stores the trusted client IP, device and PIN method', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-sign-ins-')), db = openDb(dir);
+  const app = createApp(db, dir, {
+    env: { CROWDSEC_TRUSTED_PROXIES: '127.0.0.1', CROWDSEC_LAPI_URL: 'http://crowdsec:8080', BOUNCER_KEY_garage: 'local-test' },
+    csFetch: async url => ({ ok: true, json: async () => url.searchParams.get('ip') === '192.0.2.99' ? [{ type: 'ban' }] : [] }),
+    mail: false,
+  });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const setup = await fetch(base + '/api/setup', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Admin', pin: '1234' }),
+  });
+  const { me } = await setup.json();
+  const login = await fetch(base + '/api/login', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Garage test browser', 'x-forwarded-for': '192.0.2.13' },
+    body: JSON.stringify({ userId: me, pin: '1234' }),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(base + '/api/admin/security-activity')).status, 403);
+  const { entries } = await (await fetch(base + '/api/admin/security-activity', { headers: { cookie } })).json();
+  assert.equal(entries[0].by, me);
+  assert.equal(entries[0].method, 'PIN');
+  assert.equal(entries[0].ip, '192.0.2.13');
+  assert.equal(entries[0].device, 'Garage test browser');
+  assert.equal(entries[1].method, 'PIN setup');
+  for (let count = 0; count < 2; count++) {
+    assert.equal((await fetch(base + '/api/state', { headers: { 'x-forwarded-for': '192.0.2.99' } })).status, 403);
+  }
+  const activity = await (await fetch(base + '/api/admin/security-activity', { headers: { cookie } })).json();
+  const bans = activity.entries.filter(entry => entry.source === 'CrowdSec');
+  assert.equal(bans.length, 1);
+  assert.equal(bans[0].ip, '192.0.2.99');
+  assert.equal(bans[0].text, 'matched an active ban');
+});

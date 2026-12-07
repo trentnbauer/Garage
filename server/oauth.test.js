@@ -82,5 +82,12 @@ test('OAuth2 sign-in: discovery, PKCE, verified email, allow list, two-factor af
   assert.match(again.location, /^\/\?tfa=[0-9a-f]+&name=Fam%20kid&totp=1&passkey=0$/);
   assert.equal(again.cookie, undefined);
   const ticket = new URL(base + again.location).searchParams.get('tfa');
-  assert.equal((await call('POST', '/api/login/totp', { ticket, code: codeAt(s1.secret, Date.now() / 1000) })).status, 200);
+  const completed = await call('POST', '/api/login/totp', { ticket, code: codeAt(s1.secret, Date.now() / 1000) });
+  assert.equal(completed.status, 200);
+  assert.equal((await call('GET', '/api/admin/security-activity', null, completed.cookie)).status, 403);
+  const signIns = (await call('GET', '/api/admin/security-activity', null, admin.cookie)).json.entries;
+  assert.equal(signIns[0].method, 'OAuth2 (Home SSO) + authenticator code');
+  assert.equal(signIns[0].by, k.id);
+  assert.ok(signIns.some(entry => entry.method === 'OAuth2 (Home SSO)'));
+  assert.equal((await call('GET', '/api/state', null, admin.cookie)).json.garage.signInLog, undefined);
 });

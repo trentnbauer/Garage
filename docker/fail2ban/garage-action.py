@@ -1,6 +1,10 @@
+from datetime import datetime, timezone
+import json
+import logging
 from ipaddress import ip_address
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from uuid import uuid4
 from fail2ban.server.action import ActionBase
 
 
@@ -29,8 +33,29 @@ class GarageAction(ActionBase):
             finally:
                 temporary.unlink(missing_ok=True)
 
+        self._activity(path, "ban", source)
+
     def unban(self, aInfo):
-        self._path(aInfo).unlink(missing_ok=True)
+        path = self._path(aInfo)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return
+        self._activity(path, "unban")
+
+    @staticmethod
+    def _activity(path, action, reason=None):
+        log = path.parent / "activity.jsonl"
+        entry = {"id": uuid4().hex, "at": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                 "action": action, "ip": path.name, "reason": reason}
+        try:
+            if log.exists() and log.stat().st_size >= 256 * 1024:
+                log.replace(log.with_suffix(".jsonl.1"))
+            with log.open("a") as output:
+                log.chmod(0o644)
+                output.write(json.dumps(entry) + "\n")
+        except OSError:
+            logging.getLogger(__name__).warning("Could not record Garage Fail2Ban activity", exc_info=True)
 
     @staticmethod
     def _path(aInfo):
