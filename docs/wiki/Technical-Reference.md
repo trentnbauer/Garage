@@ -32,11 +32,7 @@ Admins open Admin settings → Data → Migrate from another app. Garage shows w
 
 Passkeys belong to the address you open Garage at, so register them there (for example the Cloudflare tunnel's App URL). They need HTTPS, or `localhost`.
 
-<<<<<<< HEAD
 A passkey signs you in on its own. Your PIN does too, unless two-factor is required for you: then the PIN is followed by your authenticator code or passkey, and the code no longer stands in for the PIN. Two-factor is required when an admin requires it (Admin settings → Sign-in, for admins or everyone) or when you turn on **Always use two steps** under Settings → Two-factor sign-in. An authenticator app, once set up, is always asked for after the PIN. When the code can stand in for the PIN, type it in the PIN box: the box takes either. To set up the app, scan the QR code under Settings → Two-factor sign-in (or enter the key). Six-digit code boxes sign you in as soon as the sixth digit is in; the PIN box still needs Enter, because PINs are 4–8 digits and every wrong try counts toward the lockout. Anyone required to set up two-factor who hasn't is shown a prompt over the app after signing in until they add an authenticator app or a passkey.
-=======
-A passkey signs you in on its own. Your PIN does too, unless two-factor is required for you: then the PIN is followed by your authenticator code or passkey, and the code no longer stands in for the PIN. Two-factor is required when an admin requires it (Admin settings → Sign-in, for admins or everyone) or when you turn on **Always use two steps** under Settings → Two-factor sign-in. An authenticator app, once set up, is always asked for after the PIN. Anyone required to set up two-factor who hasn't is shown a prompt over the app after signing in until they add an authenticator app or a passkey.
->>>>>>> origin/main
 
 For OAuth2, add the redirect URI shown in Admin settings (`<your address>/api/oauth/callback`) to your provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`. Admins keep their PIN as a way in if the provider is down.
 
