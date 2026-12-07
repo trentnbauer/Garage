@@ -110,7 +110,7 @@ export interface Garage {
   auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oProvider?: string; oName?: string; issuer?: string; clientId?: string; scopes?: string; allowed?: string; googleRole?: 'admin' | 'member'; hasSecret?: boolean };
   log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];
   /** Admin-set integrations, sent by the server. Their secrets stay there: only whether one is saved. */
-  ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment
+  ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment: they win again on restart
   aiUsage?: Record<string, { req: number; fail: number; inTok: number; outTok: number }>; // AI requests per month (YYYY-MM), counted by the server
   update?: { name: string; date: string; url: string; items: string[] }; // the newest Garage release, while this server runs an older one
 }
@@ -318,12 +318,22 @@ export class Calc {
     return OPEN.some(k => (b[k] || []).some(c => c.drive === 'Moving in garage')) ? 'it’s limited to moving in the garage' : '';
   }
 
+  /** A distance repeat with no due reading counts from the odometer of the entry it was last done in. '' if unknown. */
+  odoFromHistory(r: Reminder): number | '' {
+    if (!+(r.repeatDist || 0) || !r.lastDone) return '';
+    const that = this.g.records.filter(x => x.vid === r.vid && x.date === r.lastDone && +x.odo > 0);
+    const linked = that.filter(x => x.remId === r.id || x.remIds?.includes(r.id));
+    const odo = Math.max(0, ...(linked.length ? linked : that).map(x => +x.odo));
+    return odo ? odo + +r.repeatDist! : '';
+  }
+
   /** Status of a reminder: whichever of the date or distance limit comes first. */
   remInfo(r: Reminder, odo: number): RemInfo {
     const u = this.u, sw = +this.g.settings.soonDays || 14, sd = +this.g.settings.soonDist || 500;
     const dueDate = r.dueDate || (r.repeatDays && r.lastDone ? nextDue(r.lastDone, +r.repeatDays) : '');
     const dD = dueDate ? days(this.TODAY, dueDate) : null;
-    const hasOdo = r.dueOdo !== '' && r.dueOdo != null, left = hasOdo ? +r.dueOdo - odo : null;
+    const dueOdo = r.dueOdo !== '' && r.dueOdo != null ? r.dueOdo : this.odoFromHistory(r);
+    const hasOdo = dueOdo !== '', left = hasOdo ? +dueOdo - odo : null;
     const pause = hasOdo && left! > 0 ? this.kmPause(r.vid) : '', kpd = this.kmPerDay(r.vid);
     const estD = hasOdo ? (left! <= 0 ? 0 : pause ? null : Math.round(left! / kpd)) : null;
     const odoOver = hasOdo && left! <= 0, dateOver = dD != null && dD <= 0, overdue = odoOver || dateOver;
@@ -331,11 +341,13 @@ export class Calc {
     const kmTxt = (n: number) => Math.abs(n).toLocaleString() + ' ' + u;
     let due: string, short: string;
     if (dateOver) { due = fdate(dueDate) + ' · ' + -dD! + 'd overdue'; short = dD ? -dD! + ' days overdue' : 'due today'; }
-    else if (odoOver) { due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' over'; short = kmTxt(left!) + ' over'; }
+    else if (odoOver) { due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' over'; short = kmTxt(left!) + ' over'; }
     else if (dD != null && (estD == null || dD <= estD)) { due = fdate(dueDate) + ' · in ' + dD + 'd'; short = 'in ' + dD + ' days'; }
     // A dated forecast needs real driving data and a date within five years; otherwise just the distance left.
-    else if (estD != null && this.kpdOk[r.vid] && estD <= 1826) { const est = addDays(this.TODAY, estD); due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' to go · ≈ ' + fdate(est) + ' at ' + Math.round(kpd * 7) + ' ' + u + '/wk'; short = kmTxt(left!) + ' to go · ≈ ' + fdate(est).replace(/,? \d{4}$/, ''); }
-    else { due = 'at ' + this.dist(r.dueOdo) + ' · ' + kmTxt(left!) + ' to go' + (pause ? ' · date estimate paused while ' + pause : ''); short = kmTxt(left!) + ' to go'; }
+    else if (estD != null && this.kpdOk[r.vid] && estD <= 1826) { const est = addDays(this.TODAY, estD); due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' to go · ≈ ' + fdate(est) + ' at ' + Math.round(kpd * 7) + ' ' + u + '/wk'; short = kmTxt(left!) + ' to go · ≈ ' + fdate(est).replace(/,? \d{4}$/, ''); }
+    else if (!hasOdo) { due = 'No date or distance set'; short = 'not scheduled'; }
+    else { due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' to go' + (pause ? ' · date estimate paused while ' + pause : ''); short = kmTxt(left!) + ' to go'; }
+    if (!hasOdo && +(r.repeatDist || 0)) due += ' · distance not tracked';
     let pct = 0;
     if (dD != null) pct = Math.max(pct, Math.min(1, 1 - dD / (+(r.repeatDays || 0) || 180)));
     if (hasOdo) pct = Math.max(pct, Math.min(1, 1 - left! / (+(r.repeatDist || 0) || 3000)));

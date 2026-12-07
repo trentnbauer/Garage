@@ -152,3 +152,16 @@ test('A newer Garage release notifies admins only, and opens the update notice',
   assert.equal(notifications({ ...g, update: undefined }, 'u1', '2026-12-07').some(x => x.key === 'update'), false);
   assert.ok(NROWS.some(r => r[0] === 'update'));
 });
+
+test('a distance repeat with no due reading counts from the entry it was last done in, or says it is untracked', () => {
+  const g = seed('u1', '2026-12-07');
+  const v = g.vehicles[0];
+  g.records = [{ id: 'x', vid: v.id, type: 'Service', date: '2026-06-01', odo: 100000, title: 'Gearbox oil', cost: 0, notes: '' }];
+  const rem = { id: 'r', vid: v.id, title: 'Gearbox oil', dueDate: '', dueOdo: '' as const, repeatDist: 50000, lastDone: '2026-06-01', done: false };
+  const c = new Calc(g, '2026-12-07');
+  assert.equal(c.odoFromHistory(rem), 150000);
+  assert.equal(c.remInfo(rem, 150001).status, 'Overdue');
+  const unknown = { ...rem, lastDone: '2020-01-01' };
+  assert.equal(c.odoFromHistory(unknown), '');
+  assert.match(c.remInfo(unknown, 150001).due, /No date or distance set · distance not tracked/);
+});

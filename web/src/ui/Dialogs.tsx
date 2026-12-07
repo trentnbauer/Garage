@@ -1444,6 +1444,8 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
   const f = d.form, up = (p: Partial<PartForm>) => set({ ...d, form: { ...f, ...p } });
   const board = calc.g.boards[d.vid] || emptyBoard();
   const [more, setMore] = useState(() => !!(f.partNo || f.vendor || f.url));
+  // One suggestion per vendor, whatever its capitals.
+  const vendors = [...new Map(calc.g.parts.map(p => (p.vendor || '').trim()).filter(x => x && x !== 'From the shelf').map(x => [x.toLowerCase(), x])).values()].sort((a, b) => a.localeCompare(b));
   const save = () => {
     if (!f.name.trim()) return;
     const data = { name: f.name.trim(), partNo: f.partNo, vendor: f.vendor, qty: toQty(f.qty), unit: f.unit || undefined, cost: +f.cost || 0, status: f.status, cardId: f.cardId || null, url: f.url.trim() };
@@ -1462,7 +1464,7 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
         {!more && <span style={{ gridColumn: '1/-1' }}><MoreLink onClick={() => setMore(true)}>Part no., vendor, link, task</MoreLink></span>}
         {more && <>
         <L label="Part no."><input className="field" style={mono} value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></L>
-        <L label="Vendor"><input className="field" value={f.vendor} onChange={e => up({ vendor: e.target.value })} /></L>
+        <L label="Vendor"><input className="field" list="part-vendors" value={f.vendor} onChange={e => up({ vendor: e.target.value })} /><datalist id="part-vendors">{vendors.map(x => <option key={x} value={x} />)}</datalist></L>
         <L label="Link" full><input className="field" placeholder="https://…" value={f.url} onChange={e => up({ url: e.target.value })} /></L>
         <L label="For task" full><select className="field" style={sel} value={f.cardId} onChange={e => up({ cardId: e.target.value })}><option value="">Not linked to a task</option>{(['backlog', 'next', 'parts', 'progress', 'done'] as Col[]).flatMap(k => board[k].map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
         </>}

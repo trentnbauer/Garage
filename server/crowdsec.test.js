@@ -124,3 +124,15 @@ test('Captcha all verifies clients during a CrowdSec outage and respects decisio
   assert.equal(await cs.banned(other), false);
   assert.equal(cs.challenged(other, false), '');
 });
+
+test('the built-in tunnel gives the visitor’s address, and only from this machine', () => {
+  let c = { proxies: '', tunnel: true };
+  const cs = crowdsec(() => c);
+  const from = (peer, visitor) => ({ socket: { remoteAddress: peer }, headers: visitor ? { 'cf-connecting-ip': visitor } : {} });
+  assert.equal(cs.ipOf(from('127.0.0.1', '203.0.113.5')), '203.0.113.5');
+  assert.equal(cs.ipOf(from('::1', '2001:db8::1')), '2001:db8::1');
+  assert.equal(cs.ipOf(from('192.168.1.9', '203.0.113.5')), '192.168.1.9'); // anyone else can't claim an address
+  assert.equal(cs.ipOf(from('127.0.0.1', 'nonsense')), '127.0.0.1');
+  c = { proxies: '', tunnel: false };
+  assert.equal(cs.ipOf(from('127.0.0.1', '203.0.113.5')), '127.0.0.1');
+});

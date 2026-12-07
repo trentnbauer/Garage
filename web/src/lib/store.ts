@@ -52,10 +52,11 @@ export function useStore(): Store {
   const serial = useCallback(<T,>(f: () => Promise<T>) => { const p = queue.current.then(f, f); queue.current = p.catch(() => {}); return p; }, []);
   const [chan] = useState(() => (typeof BroadcastChannel === 'undefined' || DEMO ? null : new BroadcastChannel('garage')));
 
-  const fetchState = useCallback(async () => {
+  const fetchState = useCallback(async (ifChanged = false) => {
     if (DEMO) { setS({ garage: raiseDue(seed()), me: null }); return; }
     const r = await call('GET', '/api/state').catch(() => null);
-    if (!r?.ok) { setError('Can’t reach the Garage server.'); return; }
+    if (!r?.ok) { if (!ifChanged) setError('Can’t reach the Garage server.'); return; }
+    if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) return;
     setChallenge(typeof r.json.challenge === 'string' ? r.json.challenge : '');
     const fresh = fill(r.json.garage);
     // Edits this tab hasn't saved yet go on top of the fresh copy instead of being dropped.
@@ -65,7 +66,13 @@ export function useStore(): Store {
     chan?.postMessage({ version: version.current, me: meRef.current });
     if (dirty.current) { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 400); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- save is hoisted and stable
-  const load = useCallback(() => serial(fetchState), [serial, fetchState]);
+  const load = useCallback(() => serial(() => fetchState()), [serial, fetchState]);
+  useEffect(() => {
+    const wake = () => { if (!DEMO && meRef.current && document.visibilityState === 'visible') serial(() => fetchState(true)); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('focus', wake); };
+  }, [serial, fetchState]);
   useEffect(() => { load(); }, [load]);
 
   async function save() {

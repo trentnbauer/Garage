@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmod, link, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, link, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -16,15 +16,40 @@ function localDate(date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+// Attachments never change once written, so backups share one copy of each in <backupDir>/attachments.
+// An archive holds the database; "<archive>.json" lists the attachments it needs. Older archives hold their own.
+const POOL = 'attachments'; // never 'files': BACKUP_DIR could be the data folder
+const sizeOf = path => stat(path).then(info => info.size, error => {
+  if (error.code === 'ENOENT') return null;
+  throw error;
+});
+
+/** { id: size } for an archive that uses the pool, or null for a self-contained one. */
+async function manifestOf(dir, name) {
+  return readFile(join(dir, name + '.json'), 'utf8').then(JSON.parse, error => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+}
+
+async function keepAttachment(dataDir, backupDir, id, size) {
+  const source = join(dataDir, 'files', id), kept = join(backupDir, POOL, id);
+  await stat(source); // a missing attachment fails the backup, even if an earlier one has a copy
+  if (await sizeOf(kept) === size) return;
+  const partial = `${kept}.${randomUUID()}`;
+  try {
+    await copyFile(source, partial);
+    await chmod(partial, 0o600);
+    await rename(partial, kept);
+  } finally {
+    await rm(partial, { force: true });
+  }
+}
+
 export async function writeBackup(db, dataDir, backupDir, date = new Date(), name = `garage-${localDate(date)}.tar.gz`) {
   const destination = join(backupDir, name);
-  await mkdir(backupDir, { recursive: true, mode: 0o700 });
-  try {
-    await stat(destination);
-    return null;
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
+  await mkdir(join(backupDir, POOL), { recursive: true, mode: 0o700 });
+  if (await sizeOf(destination) !== null) return null;
 
   const stage = await mkdtemp(join(dataDir, '.backup-'));
   let output;
@@ -32,13 +57,12 @@ export async function writeBackup(db, dataDir, backupDir, date = new Date(), nam
     const snapshotPath = join(stage, 'garage.db');
     await db.backupTo(snapshotPath);
     const snapshot = new DatabaseSync(snapshotPath, { readOnly: true });
+    const needs = {};
     try {
-      await mkdir(join(stage, 'files'));
-      // Garage writes each attachment before recording its ID and serves it by that immutable ID.
-      // Stage hard links so the archive contains exactly the snapshot's attachments without copying them twice.
-      for (const { id } of snapshot.prepare('SELECT id FROM files').iterate()) {
-        if (!/^[a-f0-9]{24}$/.test(id)) throw Error(`Invalid attachment ID in backup: ${id}`);
-        await link(join(dataDir, 'files', id), join(stage, 'files', id));
+      for (const { id, size } of snapshot.prepare('SELECT id, size FROM files').all()) {
+        if (!ATTACHMENT.test(id)) throw Error(`Invalid attachment ID in backup: ${id}`);
+        await keepAttachment(dataDir, backupDir, id, size);
+        needs[id] = size;
       }
     } finally {
       snapshot.close();
@@ -46,8 +70,10 @@ export async function writeBackup(db, dataDir, backupDir, date = new Date(), nam
 
     output = await mkdtemp(join(backupDir, '.backup-'));
     const archive = join(output, 'backup.tar.gz');
-    await run('tar', ['-czf', archive, '-C', stage, 'garage.db', 'files']);
+    await run('tar', ['-czf', archive, '-C', stage, 'garage.db']);
     await chmod(archive, 0o600);
+    // The list goes first, so an archive is never without it.
+    await writeFile(destination + '.json', JSON.stringify(needs), { mode: 0o600 });
     // Publish only a complete archive and leave an existing backup for the day intact.
     try {
       await link(archive, destination);
@@ -64,7 +90,7 @@ export async function writeBackup(db, dataDir, backupDir, date = new Date(), nam
   }
 }
 
-const SETTINGS = { cron: '0 0 * * *', maxCount: 0, maxBytes: 0 };
+const SETTINGS = { cron: '0 0 * * *', maxCount: 14, maxBytes: 0 };
 const ARCHIVE = /^garage-(?:(?:pre-restore|manual)-)?\d{4}-\d{2}-\d{2}(?:T\d{2}-\d{2}(?:-\d{2}-[a-f0-9-]{36})?Z?)?\.tar\.gz$/;
 const ATTACHMENT = /^[a-f0-9]{24}$/;
 const BAD_REQUEST = message => Object.assign(Error(message), { code: 400 });
@@ -96,15 +122,36 @@ async function backupFiles(dir) {
   return files.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name));
 }
 
+/** Bytes of pooled attachments these archives need, each counted once. */
+const sharedBytes = manifests => Object.values(Object.assign({}, ...manifests)).reduce((sum, size) => sum + size, 0);
+
+/** Remove pooled attachments and lists that no archive uses any more. */
+async function sweep(dir) {
+  const files = await backupFiles(dir);
+  const used = Object.assign({}, ...await Promise.all(files.map(file => manifestOf(dir, file.name))));
+  const lists = new Set(files.map(file => file.name + '.json'));
+  const entries = async path => readdir(path).catch(error => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  for (const name of await entries(join(dir, POOL))) {
+    if (/^[a-f0-9]{24}(\.[a-f0-9-]{36})?$/.test(name) && !Object.hasOwn(used, name)) await rm(join(dir, POOL, name), { force: true });
+  }
+  for (const name of await entries(dir)) {
+    if (name.endsWith('.tar.gz.json') && !lists.has(name)) await rm(join(dir, name), { force: true });
+  }
+}
+
 export async function pruneBackups(dir, { maxCount, maxBytes }) {
   const files = await backupFiles(dir);
-  let count = files.length, bytes = files.reduce((sum, file) => sum + file.size, 0);
-  for (const file of files) {
-    if ((!maxCount || count <= maxCount) && (!maxBytes || bytes <= maxBytes)) break;
-    await rm(join(dir, file.name), { force: true });
-    count--;
-    bytes -= file.size;
+  const manifests = await Promise.all(files.map(file => manifestOf(dir, file.name)));
+  const bytes = () => files.reduce((sum, file) => sum + file.size, 0) + sharedBytes(manifests);
+  // The size limit never takes the newest backup: deleting it wouldn't leave anything to restore.
+  while ((maxCount && files.length > maxCount) || (maxBytes && files.length > 1 && bytes() > maxBytes)) {
+    await rm(join(dir, files.shift().name), { force: true });
+    manifests.shift();
   }
+  await sweep(dir);
 }
 
 function archiveName(date, kind = '') {
@@ -176,16 +223,17 @@ async function stageRestore(db, dataDir, backupDir, name) {
     try {
       if (snapshot.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw BAD_REQUEST('The backup database is damaged.');
       const files = snapshot.prepare('SELECT id, size FROM files').all();
+      await mkdir(join(incoming, 'files'), { recursive: true });
       for (const { id, size } of files) {
-        if (!ATTACHMENT.test(id) || (await stat(join(incoming, 'files', id))).size !== size) {
-          throw BAD_REQUEST('The backup contains an incomplete attachment.');
-        }
+        if (!ATTACHMENT.test(id)) throw BAD_REQUEST('The backup contains an incomplete attachment.');
+        const path = join(incoming, 'files', id);
+        if (await sizeOf(path) === null && await sizeOf(join(backupDir, POOL, id)) === size) await copyFile(join(backupDir, POOL, id), path);
+        if (await sizeOf(path) !== size) throw BAD_REQUEST('The backup contains an incomplete attachment.');
       }
       snapshot.exec('DELETE FROM sessions; PRAGMA journal_mode = DELETE;');
     } finally {
       snapshot.close();
     }
-    await mkdir(join(incoming, 'files'), { recursive: true });
     const safetyName = archiveName(new Date(), 'pre-restore');
     await writeBackup(db, dataDir, backupDir, new Date(), safetyName);
     await rename(stage, join(dataDir, '.restore-pending'));
@@ -208,12 +256,33 @@ async function openArchive(dir, name) {
   throw Object.assign(Error('Backup not found.'), { code: 404 });
 }
 
+async function downloadArchive(dir, name) {
+  const archive = await openArchive(dir, name);
+  const needs = await manifestOf(dir, name);
+  if (!needs) return archive;
+  await archive.close();
+  const stage = await mkdtemp(join(dir, '.backup-'));
+  try {
+    await extract({ file: join(dir, name), cwd: stage, strict: true, filter: path => path === 'garage.db' });
+    await mkdir(join(stage, 'files'));
+    for (const id of Object.keys(needs)) await link(join(dir, POOL, id), join(stage, 'files', id));
+    const full = join(stage, 'full.tar.gz');
+    await run('tar', ['-czf', full, '-C', stage, 'garage.db', 'files']);
+    return await open(full, 'r'); // stays readable after the folder is removed
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
 export async function backupManager(db, dataDir, dir, { start = true } = {}) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const config = join(dir, '.settings.json');
-  let settings = await readFile(config, 'utf8').then(JSON.parse, error => {
-    if (error.code === 'ENOENT') return SETTINGS;
-    throw error;
+  let settings = await readFile(config, 'utf8').then(JSON.parse, async error => {
+    if (error.code !== 'ENOENT') throw error;
+    // An install that already has backups kept them all; don't start deleting them on upgrade.
+    const first = (await backupFiles(dir)).length ? { ...SETTINGS, maxCount: 0 } : SETTINGS;
+    await writeFile(config, JSON.stringify(first), { mode: 0o600 });
+    return first;
   });
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let timer, queued = Promise.resolve(), restoring = false;
@@ -248,7 +317,9 @@ export async function backupManager(db, dataDir, dir, { start = true } = {}) {
   schedule();
   return {
     async list() {
-      return { settings, timezone, next: nextBackup(settings.cron, new Date(), timezone).toISOString(), files: (await backupFiles(dir)).reverse() };
+      const files = (await backupFiles(dir)).reverse();
+      const shared = sharedBytes(await Promise.all(files.map(file => manifestOf(dir, file.name))));
+      return { settings, timezone, next: nextBackup(settings.cron, new Date(), timezone).toISOString(), files, shared };
     },
     save(value) {
       return serialize(async () => {
@@ -274,8 +345,9 @@ export async function backupManager(db, dataDir, dir, { start = true } = {}) {
         const now = new Date(), name = archiveName(now, 'manual');
         const path = await writeBackup(db, dataDir, dir, now, name);
         if (!path) throw BAD_REQUEST('A backup with that name already exists.');
-        if (settings.maxBytes && (await stat(path)).size > settings.maxBytes) {
+        if (settings.maxBytes && (await stat(path)).size + sharedBytes([await manifestOf(dir, name)]) > settings.maxBytes) {
           await rm(path);
+          await sweep(dir);
           throw BAD_REQUEST('This backup exceeds the maximum total size. Increase the limit before backing up.');
         }
         await pruneBackups(dir, settings);
@@ -288,9 +360,10 @@ export async function backupManager(db, dataDir, dir, { start = true } = {}) {
         const handle = await openArchive(dir, name);
         await handle.close();
         await rm(join(dir, name));
+        await sweep(dir);
       });
     },
-    download: name => openArchive(dir, name),
+    download: name => serialize(() => downloadArchive(dir, name)),
     restore(name) {
       return serialize(async () => {
         if (restoring) throw BAD_REQUEST('A restore is already in progress.');

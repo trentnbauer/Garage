@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromEnv, lockedVars, lockOf, toEnv } from './env.js';
+import { fromEnv, lockedVars, toEnv } from './env.js';
 
 test('.env round trip: export, read back, same settings; secrets are placeholders unless asked', () => {
   const docs = {
@@ -25,10 +25,11 @@ test('.env round trip: export, read back, same settings; secrets are placeholder
   assert.deepEqual(back.tunnel, docs.tunnel);
   assert.deepEqual([back.crowdsec, back['secret:crowdsecKey']], [docs.crowdsec, 'bk-7']);
   assert.deepEqual([back['secret:aiKey'], back['secret:smtpPass'], back['secret:cfToken']], ['sk-1', 'p w"d', '']);
-  // Locks, and bad values are skipped with a warning.
+  // Variables that only live in the environment are exported too, with the token hidden unless asked.
+  const extra = { env: { TZ: 'Australia/Melbourne', TUNNEL_TOKEN: 'tt-1' } };
+  assert.match(toEnv(read, extra).text, /^TZ=Australia\/Melbourne\nTUNNEL_TOKEN=change-me-tunnel-token$/m);
+  assert.match(toEnv(read, { ...extra, secrets: true }).text, /^TUNNEL_TOKEN=tt-1$/m);
+  // Which variables are set, and bad values are skipped with a warning.
   const warns = []; assert.deepEqual(fromEnv({ SMTP_PORT: 'abc', AI_PROVIDER: 'x' }, w => warns.push(w)), {}); assert.equal(warns.length, 2);
   assert.deepEqual(lockedVars({ AI_MODEL: '', PATH: '/bin' }), ['AI_MODEL']);
-  assert.equal(lockOf({ AI_SHARE: 'specs' }, 'ai', 'shareNotes'), 'AI_SHARE');
-  assert.equal(lockOf({ AI_API_KEY: 'k' }, 'secret:aiKey', null), 'AI_API_KEY');
-  assert.equal(lockOf({ AI_MODEL: 'm' }, 'ai', 'provider'), undefined);
 });

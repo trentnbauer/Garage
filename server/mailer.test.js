@@ -59,3 +59,16 @@ test('monthly report on the 1st to admins, sign-in alerts for a new browser only
   assert.equal(quietNow(['22:00', '07:00'], at(T, 23)), true); assert.equal(quietNow(['22:00', '07:00'], at(T, 7)), false);
   assert.equal(quietNow(['', ''], at(T, 3)), false);
 });
+
+test('the digest asks for odometer readings older than 60 days, only where distance reminders need them', () => {
+  const g = seed('u1', '2026-12-07');
+  const car = (id, extra) => ({ id, year: 2000, make: 'Test', model: id, odometer: 1000, ...extra });
+  g.vehicles = [car('old', { odoAt: '2026-01-10' }), car('fresh', { odoAt: '2026-12-01' }), car('stored', { odoAt: '2026-01-10', usage: 'storage' }), car('dated', { odoAt: '2026-01-10' })];
+  g.records = []; g.boards = {};
+  const rem = (vid, extra) => ({ id: 'r' + vid, vid, title: 'Oil', dueDate: '2027-12-01', dueOdo: '', done: false, ...extra });
+  g.reminders = [rem('old', { repeatDist: 5000 }), rem('fresh', { repeatDist: 5000 }), rem('stored', { repeatDist: 5000 }), rem('dated', {})];
+  const text = digestText(g, '2026-12-07', true);
+  assert.match(text, /Update the odometer[^]*2000 Test old: last reading/);
+  assert.doesNotMatch(text, /Test (fresh|stored|dated)/);
+  assert.doesNotMatch(digestText(g, '2026-12-07'), /Update the odometer/);
+});

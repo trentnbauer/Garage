@@ -15,7 +15,7 @@ Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and docum
 | `PORT` | `3000` | |
 | `DATA_DIR` | `/data` | Where `garage.db` is kept |
 | `TZ` | `UTC` | Time zone for email: digests and the monthly report go out from 7am, e.g. `Australia/Melbourne` |
-| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `AUTH_*` (including `AUTH_PASSKEYS` and `AUTH_OAUTH`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from your current settings. A variable that's set wins on every start, and its field is locked in the app |
+| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `AUTH_*` (including `AUTH_PASSKEYS` and `AUTH_OAUTH`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | | Set up and run the Cloudflare tunnel on every start |
 | `APP_HOSTNAME` | | The address the tunnel serves, e.g. `garage.example.com` |
 | `ACCESS_EMAILS` | | Comma-separated emails or `@domains` Cloudflare Access lets in. Blank means public |
@@ -92,3 +92,9 @@ The public demo (`npx vite build --config vite.demo.config.ts`) runs the same ap
 ## Versions and releases
 
 Every pull request needs exactly one label: `release: fix`, `release: minor`, `release: major` or `release: none`. When it merges into `main`, that label sets the next version (see `.github/scripts/next-version.sh`). A tag and GitHub release are created, and the Docker image is published to `ghcr.io/trentnbauer/garage`. `release: none` publishes nothing.
+
+## Reminders and the digest
+
+A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
+
+Monday's email digest (weekly or daily) also lists cars with distance reminders whose newest odometer reading is more than 60 days old. Cars marked as in storage are left out.

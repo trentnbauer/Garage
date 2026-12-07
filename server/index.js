@@ -48,7 +48,7 @@ import { newSecret, verify as totpOk } from './totp.js';
 import { askAI } from './ai.js';
 import { sendMail } from './smtp.js';
 import { applyTunnel, hostOf, runner } from './tunnel.js';
-import { fromEnv, lockedVars, lockOf, toEnv } from './env.js';
+import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
 import { createPasskeys, site } from './passkeys.js';
@@ -146,9 +146,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     await tunSetup(c.appUrl); // a failure shows on the Cloudflare tunnel tab, as for any change there
   };
   const tunSync = () => { const c = tunCfg(), run = db.read('secret:tunnelRun', ''); if (c.enabled && run) tunnel.start(run); else tunnel.stop(); };
-  // A field set by an environment variable can only change there; edits would quietly revert on restart.
+  // Fields set by environment variables can be changed in the app, but the environment wins again on the next start.
   const envSet = fromEnv(env, w => console.warn('Garage:', w));
-  const lockedIn = (doc, b, secret) => { for (const f of Object.keys(b)) { const k = f === secret?.[0] ? lockOf(env, secret[1], null) : lockOf(env, doc, f); if (k) return `${k} is set in .env, so it can only be changed there.`; } return ''; };
   const pick = (b, base) => Object.fromEntries(Object.keys(base).filter(k => k in b && typeof b[k] === typeof base[k]).map(k => [k, typeof b[k] === 'string' ? b[k].slice(0, 500) : b[k]]));
   const auth = () => ({ ...AUTH0, ...db.read('auth', {}) });
   // TOTP secrets live under their own keys, never in the state sent to browsers.
@@ -270,7 +269,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const add = (Array.isArray(patch.log) ? patch.log : []).filter(e => e && typeof e.id === 'string' && e.id.length <= 40 && !seen.has(e.id)).slice(0, 50);
         patch.log = [...add.map(e => ({ id: e.id, at: new Date().toISOString(), by: e.by == null ? null : me.id, vid: typeof e.vid === 'string' ? e.vid.slice(0, 40) : null, text: String(e.text || '').slice(0, 300) })), ...old].slice(0, 500);
       }
-      if (patch.settings && envSet.settings) patch.settings = { ...patch.settings, ...envSet.settings };
       db.write(patch);
       return send(res, 200, { version: v });
     }
@@ -522,7 +520,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
       const b = await body(req), users = db.read('users', []), a = auth();
       if (path === '/api/admin/auth' && req.method === 'PUT') {
-        { const lk = lockedIn('auth', b); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...a };
         if (typeof b.signins === 'boolean') { if (b.signins && !db.hasPin(me.id)) return send(res, 400, { error: 'Set your own PIN first (Settings → Profile), or you’ll be locked out.' }); nx.signins = b.signins; }
         if (typeof b.google === 'boolean') {
@@ -544,7 +541,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         return send(res, 200, { auth: nx });
       }
       if (path === '/api/admin/oauth' && req.method === 'PUT') {
-        { const lk = lockedIn('auth', b, ['secret', 'secret:oauthSecret']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...a };
         for (const k of ['oProvider', 'oName', 'issuer', 'clientId', 'scopes', 'allowed']) if (typeof b[k] === 'string') nx[k] = b[k].trim().slice(0, k === 'allowed' ? 5000 : 300);
         if (['admin', 'member'].includes(b.googleRole)) nx.googleRole = b.googleRole;
@@ -595,7 +591,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         return send(res, 200, code ? { code } : {});
       }
       if (path === '/api/admin/ai' && req.method === 'PUT') {
-        { const lk = lockedIn('ai', b, ['apiKey', 'secret:aiKey']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...aiCfg(), ...pick(b, AI0) };
         if (!['anthropic', 'openai', 'ollama'].includes(nx.provider)) return send(res, 400, { error: 'Unknown provider.' });
         if ('small' in b && !['auto', 'on', 'off'].includes(nx.small)) return send(res, 400, { error: 'Small model mode is auto, on or off.' });
@@ -610,7 +605,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         catch (e) { return send(res, 400, { error: e.message }); }
       }
       if (path === '/api/admin/smtp' && req.method === 'PUT') {
-        { const lk = lockedIn('smtp', b, ['pass', 'secret:smtpPass']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...smtpCfg(), ...pick(b, SMTP0) };
         if (!['starttls', 'ssl', 'none'].includes(nx.security)) return send(res, 400, { error: 'Unknown security setting.' });
         if (!['app', 'urgent'].includes(nx.defaults)) return send(res, 400, { error: 'Unknown default.' });
@@ -627,7 +621,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
       if (path === '/api/admin/crowdsec' && req.method === 'PUT') {
-        { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']) || lockedIn('crowdsec', 'machinePass' in b ? { machinePass: 1 } : {}, ['machinePass', 'secret:crowdsecMachinePass']) || lockedIn('crowdsec', 'turnstileSecret' in b ? { turnstileSecret: 1 } : {}, ['turnstileSecret', 'secret:turnstileSecret']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...csCfg(), ...pick(b, CS0) };
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
         if (!['pass', 'ban', 'captcha'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
@@ -695,11 +688,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const secrets = new URL(req.url, 'http://x').searchParams.get('secrets') === '1';
         const docs = { settings: () => db.read('settings', null) || {}, auth, ai: aiCfg, smtp: smtpCfg, tunnel: tunCfg, crowdsec: csCfg };
         if (secrets) log(me.id, 'exported settings as .env (with secrets)');
-        return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT }));
+        return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT, env }));
       }
       if (path === '/api/admin/tunnel' && req.method === 'GET') return send(res, 200, { ...tunView(), logs: tunnel.state().logs });
       if (path === '/api/admin/tunnel' && req.method === 'PUT') {
-        { const lk = lockedIn('tunnel', b, ['token', 'secret:cfToken']); if (lk) return send(res, 400, { error: lk }); }
         const c = tunCfg(), nx = { ...c };
         if (typeof b.accountId === 'string') { if (!/^[0-9a-f]{32}$/i.test(b.accountId.trim())) return send(res, 400, { error: 'That account ID doesn’t look right: it is 32 letters and numbers, from the dashboard address after dash.cloudflare.com/.' }); nx.accountId = b.accountId.trim().toLowerCase(); }
         if (typeof b.token === 'string' && b.token.trim().length < 30) return send(res, 400, { error: 'That API token looks too short. Copy the whole token from Cloudflare.' });
@@ -873,7 +865,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
-  const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
+  const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, tunnel: tunnel.state().status !== 'stopped', key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
   return createServer(async (req, res) => {
     let path;
     try { path = new URL(req.url || '/', 'http://x').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }

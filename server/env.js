@@ -66,9 +66,6 @@ const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistor
 
 /** The variables set in env (an empty value counts: it says "blank"). */
 export const lockedVars = env => VARS.map(v => v[0]).filter(k => env[k] !== undefined);
-/** The variable that locks doc.field, if any. */
-export const lockOf = (env, doc, field) => VARS.find(([k, d, f]) => d === doc && (f === field || (f === 'share' && /^share/.test(field))) && env[k] !== undefined)?.[0];
-
 /** Doc patches for what env sets: { doc: { field: value } } and { 'secret:x': value }. Bad values are skipped with a warning. */
 export function fromEnv(env, warn = () => {}) {
   const out = {};
@@ -90,10 +87,12 @@ export function fromEnv(env, warn = () => {}) {
 }
 
 const q = v => { v = v == null ? '' : String(v); return /[\s#"'$=\\]/.test(v) ? '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"' : v; };
-/** The .env text for the saved settings. Secrets are placeholders unless asked for. */
-export function toEnv(read, { secrets = false, port = 3000 } = {}) {
+/** The .env text for the running config: saved settings, including changes made in the app. Secrets are placeholders unless asked for. */
+export function toEnv(read, { secrets = false, port = 3000, env = {} } = {}) {
   const lines = ['# Garage settings — exported ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC', '', '# General', `PORT=${port}`];
   let n = 1, group = 'General';
+  // Set only in the environment, never saved in the app.
+  for (const [k, secret] of [['TZ'], ['TUNNEL_TOKEN', true]]) if (env[k]) { lines.push(`${k}=${q(secret && !secrets ? 'change-me-' + k.toLowerCase().replace(/_/g, '-') : env[k])}`); n++; }
   for (const [k, doc, field, kind] of VARS) {
     if (GROUPS[doc] !== group) { group = GROUPS[doc]; lines.push('', '# ' + group); }
     let v;

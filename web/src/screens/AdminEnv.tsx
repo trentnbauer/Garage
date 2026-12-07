@@ -21,8 +21,8 @@ export function EnvTab({ g }: { g: Garage }) {
     <div style={card}>
       <div>
         <div className="card-t">Export as .env</div>
-        <div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Every admin setting as environment variables, ready for Docker Compose. On start, the environment wins over what's saved in the app.</div>
-        <div style={{ fontSize: 12, color: 'var(--warn)', lineHeight: 1.45, marginTop: 4 }}>Once Garage runs from this file, every setting it sets shows a lock in Admin settings and can only be changed in .env, so edits never quietly revert on restart.</div>
+        <div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Garage's running configuration as environment variables, including changes made here, ready for Docker Compose. On start, the environment wins over what's saved in the app.</div>
+        <div style={{ fontSize: 12, color: 'var(--warn)', lineHeight: 1.45, marginTop: 4 }}>Once Garage runs from this file, you can still change these settings in the app, but a restart puts the file's values back. Export again to keep your changes.</div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Include secrets</div><div style={{ fontSize: 12, color: secrets ? 'var(--warn)' : 'var(--mut)' }}>{secrets ? 'API keys and passwords are written out in full. Treat this file like a password.' : hasSecrets ? 'Off: secrets are replaced with change-me placeholders. Fill them in on the server.' : 'No secrets saved yet.'}</div></div>
