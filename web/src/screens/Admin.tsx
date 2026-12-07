@@ -35,7 +35,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
     ['access', 'Sign-in', null], ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email (SMTP)', badge(...smtpStatus(g))],
-    ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'Security', badge(...(cs.fail2ban ? ['Fail2Ban', '#3fcf8e'] as const : csStatus(g)))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
+    ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'Security', cs.fail2ban ? badge('Fail2Ban', '#3fcf8e') : badge(...csStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
   const log = (g.log || []).filter(l => !/^(signed in|signed out)$/.test(l.text)), shown = all ? log.slice(0, 100) : log.slice(0, 12);
   const who = (id: string | null) => g.users.find(u => u.id === id) || { name: id === 'crowdsec' ? 'CrowdSec' : 'Someone', color: '#8d9099' };
   const carName = (id: string | null) => { const v = g.vehicles.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
