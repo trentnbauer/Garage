@@ -7,5 +7,6 @@ test('paths round-trip', () => {
   for (const r of rs) assert.deepEqual(fromPath(toPath(r)), r);
   assert.equal(toPath({ view: 'car', activeId: 'v1', sec: 'board' }), '/car/v1/todo');
   assert.deepEqual(fromPath('/photos'), { view: 'car', activeId: '', sec: 'photos' });
+  assert.deepEqual(fromPath('/task/ab12cd3'), { view: 'car', activeId: '', sec: 'board', task: 'ab12cd3' });
   assert.deepEqual(fromPath('/nope'), { view: 'home' });
 });

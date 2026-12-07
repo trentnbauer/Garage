@@ -3,7 +3,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
+  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack,
 } from '../lib/actions.ts';
 import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -708,7 +708,7 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
         if (k === 'event') return (
           <div key={a.id} style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: 'var(--mut)' }}>
             <span style={{ position: 'absolute', left: -23, top: 4, width: 10, height: 10, boxSizing: 'border-box', borderRadius: '50%', border: `2px solid ${/Done/.test(a.text) || /installed/i.test(a.text) ? 'var(--up)' : /photo/i.test(a.text) ? 'var(--warn)' : /part/i.test(a.text) ? '#e8b04b' : 'var(--acc)'}` }} />
-            <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{w.name}</b> · {a.text}</span><span className="mono" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
+            <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{w.name}</b> · {body(a)}</span><span className="mono" style={{ fontSize: 10 }}>{ftime(a.at)}</span>
             {kept.length > 0 && <div style={{ flexBasis: '100%' }}>{thumbs(kept)}</div>}
           </div>
         );
@@ -787,7 +787,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // Changes to an existing task's activity are saved straight away, like parts.
   const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files' | 'fault'>) => {
     up(p);
-    if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); return { ...g2, boards: { ...g2.boards, [vid]: b } }; });
+    if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); const g3 = { ...g2, boards: { ...g2.boards, [vid]: b } }; return p.activity ? linkBack(g3, f.id!, p.activity.map(a => a.text).join('\n'), me.id) : g3; });
   };
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
   // An Ask AI chat's entry is saved when an answer arrives, which can be after the panel or this task closed: work from the latest form.
@@ -1009,7 +1009,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       footer={job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" aria-label="Ask AI" style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && 'Ask AI'}</button>}
-          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
+          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(f.id ? [['Copy link', () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say('Link copied'), () => nav.say('Couldn’t copy the link')); }] as [string, () => void]] : []), ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
         </span>
         <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={() => setConfirm(' ')} style={{ ...btn, background: 'var(--up)', color: '#0d0e10', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}><Icon n="check" s={16} w={2.2} />{narrow ? 'Complete' : 'Complete job'}</button>
         <button type="submit" className="btn" disabled={!f.title.trim()} style={{ ...btn, boxSizing: 'border-box', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}>{narrow ? 'Update' : 'Update job'}</button>
