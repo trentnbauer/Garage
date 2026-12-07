@@ -32,7 +32,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const [views, setViews] = usePersisted<Record<string, { view?: 'board' | 'list'; tab?: Lane | 'all' }>>('garage-todo-view', {});
   const vw = views[car.id] || {}, setVw = (p: typeof vw) => setViews(all => ({ ...all, [car.id]: { ...all[car.id], ...p } }));
   const lanes = LANES.map(l => l[0]).filter(l => !car.lanes?.[l]?.hidden), tab = vw.tab && (vw.tab === 'all' || lanes.includes(vw.tab)) ? vw.tab : 'all', list = vw.view === 'list';
-  const [editLanes, setEditLanes] = useState(false);
+  const [editLanes, setEditLanes] = useState(false), [viewMenu, setViewMenu] = useState(false);
 
   // Done keeps the three most recent cards plus anything finished within hideDoneDays.
   const hideDays = set.hideDoneDays ?? 7;
@@ -106,13 +106,19 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
         </span>
       ))}
       {pills.length > 1 && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
-      {!narrow && <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span>Remaining <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b></span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Done <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b>
-          <span aria-hidden="true" style={{ width: narrow ? 44 : 80, height: 5, borderRadius: 3, background: 'var(--card2)', overflow: 'hidden' }}><span style={{ display: 'block', height: '100%', width: `${total ? (board.done.length / total) * 100 : 0}%`, background: 'var(--up)' }} /></span></span>
-        {!narrow && <><span aria-hidden="true" style={{ width: 1, height: 22, background: 'var(--line2)' }} />
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{list ? 'Show done' : 'Done column'}<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></span>
-        {!list && <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Do next column<Toggle on={!!set.showNextCol} label="Show Do next column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showNextCol: !g2.settings.showNextCol } }))} /></span>}</>}
+      {!narrow && <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span><b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b> to go · <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b> done</span>
+        <span style={{ position: 'relative' }}>
+          <button type="button" className="plain" aria-label="View options" title="View options" aria-expanded={viewMenu} onClick={() => setViewMenu(!viewMenu)} style={{ width: 36, height: 36, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg)', fontSize: 16, letterSpacing: 1 }}>⋯</button>
+          {viewMenu && <>
+            <div className="scrim" onClick={() => setViewMenu(false)} />
+            <div className="menu" style={{ right: 0, top: 42, width: 250, color: 'var(--fg)' }}>
+              <label className="menu-i" style={{ justifyContent: 'space-between' }}>{list ? 'Show done' : 'Show Done column'}<Toggle on={set.showDoneCol !== false} label="Show Done column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showDoneCol: g2.settings.showDoneCol === false } }))} /></label>
+              {!list && <label className="menu-i" style={{ justifyContent: 'space-between' }}>Show Do next column<Toggle on={!!set.showNextCol} label="Show Do next column" onClick={() => store.update(g2 => ({ ...g2, settings: { ...g2.settings, showNextCol: !g2.settings.showNextCol } }))} /></label>}
+              <button type="button" className="menu-i" style={{ borderTop: '1px solid var(--line)', borderRadius: 0, marginTop: 4 }} onClick={() => { setViewMenu(false); setEditLanes(true); }}><Icon n="pencil" s={14} />Edit lanes</button>
+            </div>
+          </>}
+        </span>
       </span>}
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />
@@ -151,7 +157,6 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
             <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: due ? 'rgba(242,104,95,.18)' : 'var(--card2)', color: due ? 'var(--down)' : 'var(--mut)' }}>{n}</span>
           </button>;
         })}
-        <button type="button" className="plain to-fg" onClick={() => setEditLanes(true)} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="pencil" s={13} />Edit lanes</button>
       </div>
       {list ? <LaneList {...ctx} /> : <LaneBoard {...ctx} />}
       {editLanes && <EditLanes car={car} onClose={() => setEditLanes(false)} onSave={l => { store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(v => (v.id === car.id ? { ...v, lanes: l } : v)) })); setEditLanes(false); }} />}
