@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import type { Nav } from '../App.tsx';
+import type { Store } from '../lib/store.ts';
+import { card, lab } from './AdminMail.tsx';
+
+type Backup = { name: string; size: number; createdAt: string };
+type BackupSettings = { cron: string; maxCount: number; maxBytes: number };
+type BackupList = { files: Backup[]; settings: BackupSettings; timezone: string; next: string };
+const endpoint = '/api/admin/backups';
+const gb = 1_000_000_000;
+const formatSize = (bytes: number) => bytes >= gb ? `${(bytes / gb).toFixed(2)} GB`
+  : bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} KB`;
+
+export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
+  const [list, setList] = useState<BackupList | null>(null);
+  const [form, setForm] = useState({ cron: '0 0 * * *', maxCount: '0', maxGb: '0' });
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  function show(data: Record<string, unknown>) {
+    const result = data as unknown as BackupList;
+    setList(result);
+    setForm({ cron: result.settings.cron, maxCount: String(result.settings.maxCount), maxGb: String(result.settings.maxBytes / gb) });
+  }
+
+  async function load() {
+    try {
+      const response = await store.api('GET', endpoint);
+      if (response.ok) { show(response.json); setError(''); }
+      else setError(response.json.error || 'Backups are unavailable.');
+    } catch { setError('Backups are unavailable.'); }
+  }
+  useEffect(() => { void load(); }, []);
+
+  async function save() {
+    setBusy(true); setError(''); setStatus('');
+    try {
+      const response = await store.api('PUT', endpoint, {
+        cron: form.cron,
+        maxCount: Number(form.maxCount),
+        maxBytes: Math.round(Number(form.maxGb) * gb),
+      });
+      if (!response.ok) setError(response.json.error || 'Couldn’t save backup settings.');
+      else { show(response.json); setStatus('Backup settings saved.'); }
+    } catch { setError('Couldn’t save backup settings.'); }
+    finally { setBusy(false); }
+  }
+
+  function restore(backup: Backup) {
+    nav.ask({
+      title: 'Restore this backup?',
+      body: `Garage will first back up your current data, then replace it with “${backup.name}” and restart. This restores accounts and settings from the archive and signs everyone out.`,
+      label: 'Restore backup',
+      fn: async () => {
+        setBusy(true); setError(''); setStatus('Validating the archive and backing up current data…');
+        try {
+          const response = await fetch(`${endpoint}/${encodeURIComponent(backup.name)}/restore`, { method: 'POST' });
+          const result = await response.json();
+          if (!response.ok) throw Error(result.error || 'Couldn’t restore the backup.');
+          setStatus(`Current data backed up to ${result.safety}. Garage is restarting…`);
+          for (let n = 0; n < 60; n++) {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const state = await fetch('/api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+            if (state && state.me === null) { window.location.reload(); return; }
+          }
+          setStatus('Restore accepted. Reload Garage once it is back online.');
+        } catch (error) {
+          setError(error instanceof Error ? error.message : 'Couldn’t restore the backup.');
+          setStatus('');
+          setBusy(false);
+        }
+      },
+    });
+  }
+
+  const total = list?.files.reduce((sum, file) => sum + file.size, 0) ?? 0;
+  return <section style={card}>
+    <div className="card-t">Server backups</div>
+    {list && <>
+      <form onSubmit={e => { e.preventDefault(); void save(); }} style={{ display: 'grid', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+          <label style={lab}><span className="label">Backup schedule (CRON)</span><input className="field mono" value={form.cron} required onChange={e => setForm({ ...form, cron: e.target.value })} /></label>
+          <label style={lab}><span className="label">Maximum backup count</span><input className="field" type="number" min="0" step="1" required value={form.maxCount} onChange={e => setForm({ ...form, maxCount: e.target.value })} /></label>
+          <label style={lab}><span className="label">Maximum total size (GB)</span><input className="field" type="number" min="0" step="any" required value={form.maxGb} onChange={e => setForm({ ...form, maxGb: e.target.value })} /></label>
+        </div>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>Use five CRON fields. Next backup {new Date(list.next).toLocaleString(undefined, { timeZone: list.timezone })} ({list.timezone}). Set a limit to 0 to disable it. Saving removes the oldest backups if either limit is exceeded.</span>
+        <button type="submit" className="btn" disabled={busy} style={{ justifySelf: 'start' }}>Save backup settings</button>
+      </form>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+        <span>{list.files.length} {list.files.length === 1 ? 'backup' : 'backups'} · {formatSize(total)}</span>
+        <button type="button" className="btn" disabled={busy} onClick={() => void load()}>Refresh</button>
+      </div>
+      {list.files.length === 0 && <span style={{ fontSize: 13, color: 'var(--mut)' }}>No server backups yet.</span>}
+      {list.files.map(file => <div key={file.name} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+        <div style={{ minWidth: 0 }}><div style={{ overflowWrap: 'anywhere' }}>{file.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{new Date(file.createdAt).toLocaleString()} · {formatSize(file.size)}</div></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a className="btn" href={`${endpoint}/${encodeURIComponent(file.name)}`}>Download</a>
+          <button type="button" className="btn" disabled={busy} onClick={() => restore(file)}>Restore</button>
+        </div>
+      </div>)}
+    </>}
+    {status && <span role="status">{status}</span>}
+    {error && <span role="alert" style={{ color: 'var(--down)' }}>{error}</span>}
+  </section>;
+}

@@ -10,13 +10,17 @@ docker compose restart app
 
 ## Nightly backups
 
-Every Compose variant mounts the `garage-backups` named volume at `/backups`. Garage writes a compressed SQLite snapshot and its uploaded files to `/backups/garage-YYYY-MM-DD.tar.gz` at midnight while the container is running. Set `TZ` in the Compose `.env` to choose the timezone. The default is UTC. Backups are kept until you remove them.
+Every Compose variant mounts the `garage-backups` named volume at `/backups`. Garage writes compressed SQLite and attachment archives while the container is running. The default five-field CRON schedule is `0 0 * * *` (midnight). Set `TZ` in the Compose `.env` to choose the timezone. The default is UTC.
+
+Open **Admin settings → Data → Server backups** to list, download or restore archives and configure the schedule. Set either retention limit to zero to disable it. Garage prunes the oldest managed archives when saving settings and after scheduled backups, until both the count and total compressed size limits are met.
+
+Before a restore, Garage validates the selected archive and writes a separate pre-restore backup. Garage then restarts, restores accounts, data and attachments, and signs everyone out. The container's restart policy brings Garage back online. Backup schedule and retention settings live in the backup volume, so restoring an older database keeps the current backup policy. The pre-restore archive is kept through the restore and is subject to retention on the next scheduled backup or settings change. The previous database and attachments also remain on the data volume in the rollback directory reported in the container logs.
 
 To list backups or copy one out, use the same Compose file and project as your deployment. Substitute the date in the copy command with an available backup.
 
 ```sh
 docker compose exec app ls -lh /backups
-docker compose cp app:/backups/garage-2026-12-07.tar.gz ./garage-data.tar.gz
+docker compose cp app:/backups/garage-2026-12-07T00-00Z.tar.gz ./garage-data.tar.gz
 ```
 
 The archives contain account data and integration secrets. Back up your environment files separately.

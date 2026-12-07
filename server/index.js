@@ -39,7 +39,7 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scheduleBackups } from './backups.js';
+import { applyPendingRestore, backupManager } from './backups.js';
 import { openDb } from './db.js';
 import { newSecret, verify as totpOk } from './totp.js';
 import { askAI } from './ai.js';
@@ -80,7 +80,7 @@ export function checkPin(pin, stored) {
 const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, backups, restartForRestore } = {}) {
   const releases = createReleases(db, ghFetch);
   let latest = null; // the newest release, when newer than this server (checkUpdate)
   const filesDir = join(dataDir, 'files');
@@ -414,6 +414,31 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (path.startsWith('/api/admin/')) {
       const me = userOf(req);
       if (!me || me.role !== 'admin') return send(res, 403, { error: 'Admins only.' });
+      if (path === '/api/admin/backups' || path.startsWith('/api/admin/backups/')) {
+        if (!backups) return send(res, 503, { error: 'Garage backups are unavailable on this server.' });
+        if (path === '/api/admin/backups' && req.method === 'GET') return send(res, 200, await backups.list());
+        if (path === '/api/admin/backups' && req.method === 'PUT') {
+          await backups.save(await body(req));
+          return send(res, 200, await backups.list());
+        }
+        const bm = path.match(/^\/api\/admin\/backups\/([a-zA-Z0-9.-]+)(\/restore)?$/);
+        if (bm?.[2] && req.method === 'POST') {
+          if (!restartForRestore) return send(res, 503, { error: 'This server cannot restart to apply a restore.' });
+          const safety = await backups.restore(bm[1]);
+          send(res, 202, { safety });
+          setImmediate(restartForRestore);
+          return;
+        }
+        if (bm && !bm[2] && req.method === 'GET') {
+          const handle = await backups.download(bm[1]);
+          const info = await handle.stat().catch(async error => { await handle.close(); throw error; });
+          const stream = handle.createReadStream();
+          res.once('close', () => stream.destroy());
+          res.writeHead(200, { 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="${bm[1]}"`, 'content-length': info.size, 'cache-control': 'no-store' });
+          return stream.on('error', () => res.destroy()).pipe(res);
+        }
+        return send(res, 404, { error: 'Backup not found.' });
+      }
       const b = await body(req), users = db.read('users', []), a = auth();
       if (path === '/api/admin/auth' && req.method === 'PUT') {
         { const lk = lockedIn('auth', b); if (lk) return send(res, 400, { error: lk }); }
@@ -799,14 +824,23 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       else if (status === 404) security.event(ip, 'garage_not_found');
     });
     try { if (path.startsWith('/api/')) await api(req, res, path); else await file(req, res, path); }
-    catch (e) { if (!res.headersSent) send(res, [400, 413, 415].includes(e.code) ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
+    catch (e) { if (!res.headersSent) send(res, [400, 404, 413, 415].includes(e.code) ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
   });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await applyPendingRestore(DATA_DIR);
   const db = openDb(DATA_DIR);
-  createApp(db).listen(PORT, () => {
-    console.log(`Garage on http://localhost:${PORT} (data in ${DATA_DIR})`);
-    if (process.env.BACKUP_DIR) scheduleBackups(db, DATA_DIR, resolve(process.env.BACKUP_DIR));
-  });
+  const backups = process.env.BACKUP_DIR
+    ? await backupManager(db, DATA_DIR, resolve(process.env.BACKUP_DIR)).catch(error => {
+      console.error('Garage backups unavailable:', error.message);
+    })
+    : undefined;
+  function restartForRestore() {
+    const shutdown = () => { db.close(); process.exit(0); };
+    server.close(shutdown);
+    setTimeout(() => process.exit(0), 5000).unref();
+  }
+  const server = createApp(db, DATA_DIR, { backups, restartForRestore });
+  server.listen(PORT, () => console.log(`Garage on http://localhost:${PORT} (data in ${DATA_DIR})`));
 }
