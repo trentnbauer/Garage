@@ -5,7 +5,7 @@ import type { Store } from '../lib/store.ts';
 import { EnvTab } from './AdminEnv.tsx';
 import { AiTab, aiStatus, EmailTab, Locked, smtpStatus } from './AdminMail.tsx';
 import { TunnelTab, tunStatus } from './AdminTunnel.tsx';
-import { CrowdSecTab, csStatus } from './AdminCrowdSec.tsx';
+import { CS0, CrowdSecTab, csStatus } from './AdminCrowdSec.tsx';
 import { OAuthCard, oauthProblem } from './AdminOAuth.tsx';
 import { Field } from './AdminMail.tsx';
 import { Back, Seg, Toggle } from './Settings.tsx';
@@ -30,6 +30,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const [setup, setSetup] = useState<{ name: string; code: string } | null>(null); // a one-time code, shown once
   const patch = async (id: string, p: Record<string, unknown>) => { const r = await store.api('PATCH', `/api/admin/users/${id}`, p); setPMsg(r.ok ? '' : r.json.error || ''); if (typeof r.json.code === 'string') setSetup({ name: users.find(u => u.id === id)?.name || '', code: r.json.code }); };
   const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen.`); if (typeof r.json.code === 'string') setSetup({ name: inv.name.trim(), code: r.json.code }); } else setInvMsg(r.json.error || ''); };
+  const cs = { ...CS0, ...g.crowdsec }, csOk = !!(cs.enabled && cs.lapiUrl && cs.hasKey && cs.banAfter);
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
@@ -63,6 +64,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 <Row label="Sign-ins enabled" hint={a.signins ? 'Everyone must sign in with a PIN, authenticator code, passkey or OAuth2.' : 'Off: anyone at the sign-in screen can pick or make a profile. Admins still need a PIN. Home network only.'}><Toggle on={a.signins} label="Sign-ins enabled" onClick={() => setAuth({ signins: !a.signins })} /></Row>
                 {a.signins && <Row label="Profiles & PINs" hint={a.google ? `Off while OAuth2 is on — everyone signs in through ${a.oName || 'your provider'}. Admins can still use their PIN if the provider is down.` : 'Pick a profile, then enter its PIN or an authenticator code. Profiles without a PIN create one at first sign-in.'}><Toggle on={!a.google} label="Profiles & PINs" onClick={() => { if (!a.google) return; setAuth({ google: false }); }} /></Row>}
                 {a.signins && <Row label="OAuth2 / OpenID Connect" hint={`Sign in through ${a.oName || 'your provider'}. Turns profiles & PINs off.`}><Toggle on={!!a.google} label="OAuth2 / OpenID Connect" onClick={() => { const pb = oauthProblem(g, me.email); if (!a.google && pb) { setMsg(pb + ', then switch OAuth2 on.'); return; } setAuth({ google: !a.google }); }} /></Row>}
+                {a.signins && !a.google && <Row label="Sign in without Enter" hint={csOk ? 'The PIN box signs in as soon as the last digit is in. The sign-in screen learns each PIN’s length (after its next use, for PINs set before this), so CrowdSec’s blocks for failed sign-ins are what stop guessing.' : 'Needs CrowdSec on, with blocks after failed sign-ins (Admin settings → CrowdSec): the sign-in screen would learn each PIN’s length.'}><Toggle on={!!a.pinAuto && csOk} label="Sign in without Enter" onClick={() => csOk && setAuth({ pinAuto: !a.pinAuto })} /></Row>}
                 {msg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{msg}</span>}
               </div>
               <div style={card}>

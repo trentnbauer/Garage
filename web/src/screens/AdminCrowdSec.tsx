@@ -6,7 +6,7 @@ import type { Store } from '../lib/store.ts';
 import { card, Field, Head, lab, Line, Locked, mono, Secret } from './AdminMail.tsx';
 import { Seg } from './Settings.tsx';
 
-const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, turnstileSite: '', hasTurnstileSecret: false, hasKey: false, machineId: '', hasMachinePass: false };
+export const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, turnstileSite: '', hasTurnstileSecret: false, hasKey: false, machineId: '', hasMachinePass: false };
 export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, ...g.crowdsec }; return !c.enabled || (!c.lapiUrl && !c.hasKey) ? ['Off', '#8d9099'] : c.lapiUrl && c.hasKey ? ['On', '#3fcf8e'] : ['Needs setup', '#e8b04b']; };
 
 export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
