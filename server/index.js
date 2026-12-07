@@ -1,3 +1,4 @@
+import { fileRange } from './file-range.js';
 import { excalidrawScene, taskWhiteboardKey } from './whiteboards.js';
 import { crowdsec, proxyList } from './crowdsec.js';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
@@ -12,7 +13,7 @@ import { createReleases } from './releases.js';
 //   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent, fuelCents }, partUnits? } first admin (only while nobody is set up)
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
-//   GET  /api/files/:id      the file; needs a session
+//   GET|HEAD /api/files/:id      the file; needs a session
 //   POST /api/login/totp     { ticket, code } second step when the profile has an authenticator app
 //   POST /api/me             { name?, color?, email?, notify? }       POST|DELETE /api/pin { pin }
 //   POST /api/totp/start → { secret, uri }; POST /api/totp/verify { code }; DELETE /api/totp
@@ -36,8 +37,8 @@ import { createReleases } from './releases.js';
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -745,17 +746,39 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
 
     const fm = path.match(/^\/api\/files\/([0-9a-f]{24})$/);
-    if (fm && req.method === 'GET') {
+    if (fm && (req.method === 'GET' || req.method === 'HEAD')) {
       if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
-      const f = db.file(fm[1]), st = f && await stat(join(filesDir, f.id)).catch(() => null);
-      if (!st) return send(res, 404, { error: 'Not found' });
+      const f = db.file(fm[1]);
+      const handle = f && await open(join(filesDir, f.id), 'r').catch(() => null);
+      if (!handle) return send(res, 404, { error: 'Not found' });
+      const info = await handle.stat().catch(async error => { await handle.close(); throw error; });
+      if (!info.isFile()) { await handle.close(); return send(res, 404, { error: 'Not found' }); }
+      // This endpoint has no representation validators, so If-Range falls back to the complete file.
+      const range = req.method === 'GET' && !req.headers['if-range'] ? fileRange(req.headers.range, info.size) : null;
+      if (range?.unsatisfiable) {
+        await handle.close();
+        return send(res, 416, { error: 'Requested range is outside the file.' }, {
+          'accept-ranges': 'bytes', 'content-range': `bytes */${info.size}`,
+        });
+      }
       const inline = INLINE.test(f.type);
-      res.writeHead(200, {
-        'content-type': inline ? f.type : 'application/octet-stream', 'content-length': st.size,
+      const headers = {
+        'content-type': inline ? f.type : 'application/octet-stream',
+        'content-length': range ? range.end - range.start + 1 : info.size,
         'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        'accept-ranges': 'bytes',
         'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=31536000, immutable',
-      });
-      return createReadStream(join(filesDir, f.id)).on('error', () => res.destroy()).pipe(res);
+      };
+      if (range) headers['content-range'] = `bytes ${range.start}-${range.end}/${info.size}`;
+      if (req.method === 'HEAD') {
+        await handle.close();
+        res.writeHead(200, headers);
+        return res.end();
+      }
+      const stream = handle.createReadStream(range ?? {});
+      res.once('close', () => stream.destroy());
+      res.writeHead(range ? 206 : 200, headers);
+      return stream.on('error', () => res.destroy()).pipe(res);
     }
 
     if (path === '/api/users' && req.method === 'POST') {

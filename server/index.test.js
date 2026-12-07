@@ -150,6 +150,36 @@ test('sign-in, saving and PIN rules', async t => {
   const manual = await (await up(new Uint8Array(177 * 1024 * 1024), 'application/pdf', 'manual.pdf', login.cookie)).json(); // a 177 MB manual fits
   assert.equal(manual.size, 177 * 1024 * 1024);
   assert.equal(+(await fetch(base + manual.src, { headers: { cookie: login.cookie } })).headers.get('content-length'), 177 * 1024 * 1024);
+  const pdf = await (await up('0123456789', 'application/pdf', 'range.pdf', login.cookie)).json();
+  const readPdf = (range, options = {}) => fetch(base + pdf.src, { method: options.method || 'GET', headers: {
+    ...(options.anonymous ? {} : { cookie: login.cookie }), range,
+    ...(options.ifRange ? { 'if-range': options.ifRange } : {}),
+  } });
+  assert.equal((await readPdf('bytes=2-4', { anonymous: true })).status, 401);
+  const head = await readPdf('bytes=2-4', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
+  assert.equal(head.headers.get('content-length'), '10');
+  assert.equal(await head.text(), '');
+  for (const [header, contentRange, contents] of [
+    ['bytes=2-4', 'bytes 2-4/10', '234'], ['bytes=8-', 'bytes 8-9/10', '89'],
+    ['bytes=-3', 'bytes 7-9/10', '789'], ['bytes=8-999', 'bytes 8-9/10', '89'],
+  ]) {
+    const response = await readPdf(header);
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get('content-type'), 'application/pdf');
+    assert.equal(response.headers.get('content-range'), contentRange);
+    assert.equal(response.headers.get('content-length'), String(contents.length));
+    assert.match(response.headers.get('cache-control'), /^private/);
+    assert.equal(await response.text(), contents);
+  }
+  const outside = await readPdf('bytes=10-');
+  assert.equal(outside.status, 416);
+  assert.equal(outside.headers.get('content-range'), 'bytes */10');
+  for (const response of [await readPdf('bytes=1-2,6-7'), await readPdf('bytes=1-2', { ifRange: '"old"' })]) {
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), '0123456789');
+  }
   const big = await up(new Uint8Array(501 * 1024 * 1024), 'application/pdf', 'big.pdf', login.cookie); // a reply, not a cut-off connection
   assert.equal(big.status, 413);
   assert.match((await big.json()).error, /up to 500 MB\. This one is 501 MB/);
