@@ -909,10 +909,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [ww0, setWw0] = useState<{ note: string; fault?: Fault } | null>(null); // What's wrong as it was, while editing it
   const [io, setIo] = useState({ odo: String(odoNow), date: T }), [finishing, setFinishing] = useState(false);
   // Phone: the task is full screen with Details / Parts / Diagnosis tabs and its two likely next moves at the bottom.
-  const [mtab, setMtab] = useState<'details' | 'parts' | 'check' | 'diag' | 'board'>('details'), showT = (k: typeof mtab) => !narrow || pf || k === mtab;
+  const [mtab, setMtab] = useState<'details' | 'parts' | 'check' | 'diag'>('details'), showT = (k: typeof mtab) => !narrow || pf || k === mtab;
   // Desktop: the left side's tabs. Diagnosis is always open on the right.
-  const [ltab, setLtab] = useState<'parts' | 'check' | 'photos' | 'board'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
-  const [wbAdd, setWbAdd] = useState<string[]>([]), drawOn = (src: string) => { setWbAdd([src]); setLtab('board'); setMtab('board'); };
+  const [ltab, setLtab] = useState<'parts' | 'check' | 'photos'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
+  const [wbAdd, setWbAdd] = useState<string[]>([]), [wb, setWb] = useState(false), drawOn = (src: string) => { setWbAdd([src]); setWb(true); };
+  // The whiteboard opens full screen; a new task needs saving first, since the drawing is stored against it.
+  const wbBtn = <button type="button" className="plain to-fg" disabled={!f.id} title={f.id ? 'Open the whiteboard full screen' : 'Add the task first, then draw on its whiteboard'} onClick={() => setWb(true)} style={{ marginLeft: 'auto', flex: 'none', height: 32, alignSelf: 'center', padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--mut)', opacity: f.id ? 1 : 0.5 }}><Icon n="pencil" s={13} />Whiteboard</button>;
   const job = !!f.id && f.origCol !== 'done' && !pf; // an open task: Update and Complete in the footer
   const [confirm, setConfirm] = useState(''); // '' closed; ' ' open; otherwise the odometer problem
   const [meta, setMeta] = useState(false);
@@ -1043,7 +1045,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
         {narrow && <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
-          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length], ['board', 'Whiteboard', 0]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+          {wbBtn}
         </div>}
         {/* Desktop: each column scrolls on its own, without a scrollbar. */}
         <div className="noscroll" style={{ ...(narrow ? {} : { overflowY: 'auto' }), display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', [narrow ? 'borderBottom' : 'borderRight']: '1px solid var(--line)' }}>
@@ -1067,7 +1070,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button></div>}
           {!narrow && <div role="tablist" aria-label="Task sections" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--line)', margin: '-6px 0 -8px' }}>
-            {([['parts', 'Parts', ps.length ? `${ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length}/${ps.length}` : ''], ['check', 'Checklist', cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', 'Photos & files', String(photos.length + (f.files?.length || 0) || '')], ['board', 'Whiteboard', '']] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
+            {([['parts', 'Parts', ps.length ? `${ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length}/${ps.length}` : ''], ['check', 'Checklist', cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', 'Photos & files', String(photos.length + (f.files?.length || 0) || '')]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
+            {wbBtn}
           </div>}
           {(narrow ? mtab === 'check' : ltab === 'check') && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {cl.length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{cl.filter(x => x.result === 'pass').length} of {cl.length} done</span>}
@@ -1080,8 +1084,6 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             </span>)}
             <input className="field" aria-label="Add a step" placeholder="+ Add a step, then Enter" maxLength={80} onKeyDown={e => { const v = e.currentTarget.value.trim(); if (e.key === 'Enter') { e.preventDefault(); if (v) { up({ checklist: [...cl, { id: uid(), label: v, result: null }] }); e.currentTarget.value = ''; } } }} style={{ height: 40 }} />
           </div>}
-          {(narrow ? mtab === 'board' : ltab === 'board') && (f.id ? <Suspense fallback={<span style={{ fontSize: 13, color: 'var(--mut)' }}>Loading the whiteboard…</span>}><Whiteboard store={store} vid={vid} taskId={f.id} add={wbAdd} onAdded={() => setWbAdd([])} /></Suspense>
-            : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Add the task first, then draw on its whiteboard.</span>)}
           <div style={{ display: showT('parts') && onL('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Parts</span><span className="mono" style={{ fontSize: 11 }}>{ps.length || ''}</span>
               {needN > 0 && <button type="button" className="plain" onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); nav.open({ kind: 'shop', cardId: cid }); }} style={{ marginLeft: 'auto', color: 'var(--acc)', fontSize: 13, fontWeight: 500 }}>Order {needN} needed</button>}
@@ -1199,6 +1201,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </form>
       </div>
     )}
+    {wb && f.id && <Suspense fallback={null}><Whiteboard store={store} vid={vid} taskId={f.id} title={f.title} add={wbAdd} onAdded={() => setWbAdd([])} onClose={() => setWb(false)} /></Suspense>}
     {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} me={me.id} onClose={() => setAskAI(false)} onSave={saveAi} onApply={applyAi} />}
   </>;
 }
