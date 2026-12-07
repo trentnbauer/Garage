@@ -2,7 +2,7 @@
 
 Optional integration with a CrowdSec Security Engine. To run the bundled engine, use `docker compose -f compose-crowdsec.yaml up -d`. Set `BOUNCER_KEY_garage` in `stack.env` to the key registered in your engine. If you used the key previously bundled in Compose, replace it in the engine and use the new key in `stack.env`.
 
-Set it up in **Admin settings → CrowdSec**: the LAPI URL, the bouncer key, trusted proxies, what happens when CrowdSec can't be reached, and failed sign-in logging. Changes apply straight away, and **Test connection** checks the URL and key. Or set these environment variables; each one locks its field in Admin:
+Set it up in **Admin settings → Security → CrowdSec**: the LAPI URL, the bouncer key, trusted proxies, what happens when CrowdSec can't be reached, and failed sign-in logging. Changes apply straight away, and **Test connection** checks the URL and key. Or set these environment variables; each one locks its field in Admin:
 
 - CROWDSEC_LAPI_URL=http://crowdsec:8080
 - BOUNCER_KEY_garage: generate with cscli bouncers add garage

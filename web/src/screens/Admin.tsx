@@ -5,7 +5,7 @@ import type { Store } from '../lib/store.ts';
 import { EnvTab } from './AdminEnv.tsx';
 import { AiTab, aiStatus, EmailTab, Locked, smtpStatus } from './AdminMail.tsx';
 import { TunnelTab, tunStatus } from './AdminTunnel.tsx';
-import { CS0, CrowdSecTab, csStatus } from './AdminCrowdSec.tsx';
+import { CS0, SecurityTab, csStatus } from './AdminCrowdSec.tsx';
 import { OAuthCard, oauthProblem } from './AdminOAuth.tsx';
 import { Field } from './AdminMail.tsx';
 import { Back, Seg, Toggle } from './Settings.tsx';
@@ -35,7 +35,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
     ['access', 'Sign-in', null], ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email (SMTP)', badge(...smtpStatus(g))],
-    ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'CrowdSec', badge(...csStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
+    ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'Security', badge(...(cs.fail2ban ? ['Fail2Ban', '#3fcf8e'] as const : csStatus(g)))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
   const log = (g.log || []).filter(l => !/^(signed in|signed out)$/.test(l.text)), shown = all ? log.slice(0, 100) : log.slice(0, 12);
   const who = (id: string | null) => g.users.find(u => u.id === id) || { name: id === 'crowdsec' ? 'CrowdSec' : 'Someone', color: '#8d9099' };
   const carName = (id: string | null) => { const v = g.vehicles.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
@@ -64,7 +64,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 <Row label="Sign-ins enabled" hint={a.signins ? 'Everyone must sign in with a PIN, authenticator code, passkey or OAuth2.' : 'Off: anyone at the sign-in screen can pick or make a profile. Admins still need a PIN. Home network only.'}><Toggle on={a.signins} label="Sign-ins enabled" onClick={() => setAuth({ signins: !a.signins })} /></Row>
                 {a.signins && <Row label="Profiles & PINs" hint={a.google ? `Off while OAuth2 is on — everyone signs in through ${a.oName || 'your provider'}.` : 'Pick a profile, then enter its PIN or an authenticator code. Profiles without a PIN create one at first sign-in.'}><Toggle on={!a.google} label="Profiles & PINs" onClick={() => { if (!a.google) return; setAuth({ google: false }); }} /></Row>}
                 {a.signins && <Row label="OAuth2 / OpenID Connect" hint={`Sign in through ${a.oName || 'your provider'}. Turns profiles & PINs off.`}><Toggle on={!!a.google} label="OAuth2 / OpenID Connect" onClick={() => { const pb = oauthProblem(g, me.email); if (!a.google && pb) { setMsg(pb + ', then switch OAuth2 on.'); return; } setAuth({ google: !a.google }); }} /></Row>}
-                {!a.signins && !a.google && <Row label="Sign in without Enter" hint={csOk ? 'The PIN box signs in as soon as the last digit is in. The sign-in screen learns each PIN’s length (after its next use, for PINs set before this), so CrowdSec’s blocks for failed sign-ins are what stop guessing.' : 'Needs CrowdSec on, with blocks after failed sign-ins (Admin settings → CrowdSec): the sign-in screen would learn each PIN’s length.'}><Toggle on={!!a.pinAuto && csOk} label="Sign in without Enter" onClick={() => csOk && setAuth({ pinAuto: !a.pinAuto })} /></Row>}
+                {!a.signins && !a.google && <Row label="Sign in without Enter" hint={csOk ? 'The PIN box signs in as soon as the last digit is in. The sign-in screen learns each PIN’s length (after its next use, for PINs set before this), so CrowdSec’s blocks for failed sign-ins are what stop guessing.' : 'Needs CrowdSec on, with blocks after failed sign-ins (Admin settings → Security → CrowdSec): the sign-in screen would learn each PIN’s length.'}><Toggle on={!!a.pinAuto && csOk} label="Sign in without Enter" onClick={() => csOk && setAuth({ pinAuto: !a.pinAuto })} /></Row>}
                 {msg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{msg}</span>}
               </div>
               <div style={card}>
@@ -131,7 +131,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
             {tab === 'ai' && <AiTab store={store} g={g} nav={nav} />}
             {tab === 'email' && <EmailTab store={store} g={g} me={me} nav={nav} />}
             {tab === 'tunnel' && <TunnelTab store={store} g={g} nav={nav} />}
-            {tab === 'crowdsec' && <CrowdSecTab store={store} g={g} nav={nav} />}
+            {tab === 'crowdsec' && <SecurityTab store={store} g={g} nav={nav} />}
             {tab === 'data' && <AdminData store={store} me={me} calc={calc} nav={nav} />}
             {tab === 'env' && <EnvTab g={g} />}
           </div>
