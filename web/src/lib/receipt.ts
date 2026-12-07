@@ -31,12 +31,7 @@ export async function receiptItems(file: File, ai?: Ask): Promise<ReceiptItem[]>
     return parse((await readPages(file, () => {}, true)).join('\n'));
   }
   if (file.type.startsWith('image/')) {
-    const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
-    const mod = await import(/* @vite-ignore */ url);
-    const worker = await (mod.createWorker ?? mod.default?.createWorker)('eng');
-    let text = '';
-    try { text = (await worker.recognize(file)).data.text; } finally { await worker.terminate(); }
-    return parse(text);
+    return parse(await ocrImage(file));
   }
   throw new Error('Use an email (.eml), PDF or receipt image.');
 }
@@ -73,4 +68,12 @@ export async function aiReceipt(text: string, ai: Ask): Promise<ReceiptItem[]> {
     if (!name || name.length > 80 || summary.test(name) || !printed.has((+price).toFixed(2))) return [];
     return [{ name, qty, cost: Math.round((+price / qty) * 100) / 100, selected: true }];
   });
+}
+
+/** The text in a photo, read in the browser. Tesseract loads only when needed. */
+export async function ocrImage(file: Blob): Promise<string> {
+  const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
+  const mod = await import(/* @vite-ignore */ url);
+  const worker = await (mod.createWorker ?? mod.default?.createWorker)('eng');
+  try { return (await worker.recognize(file)).data.text; } finally { await worker.terminate(); }
 }

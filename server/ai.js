@@ -27,13 +27,19 @@ async function* lines(body) {
  * Ask the configured provider. Throws an Error whose message is fit to show the user.
  * input: a prompt, or the chat as [{ role: 'user' | 'assistant', content }], ending with the owner's turn.
  * opts: json (reply must be JSON), temperature (local and OpenAI-compatible models only), tools (what the AI may fetch; calls come back as FETCH lines), onText (stream the reply),
- * onUsage ({ in, out } tokens, when the provider reports them).
+ * onUsage ({ in, out } tokens, when the provider reports them), image (a data: URL sent with the last turn, for models that can see).
  */
 export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const pv = PROVIDERS[cfg.provider];
   if (!pv) throw new Error('Pick an AI provider in Admin settings → AI help.');
   if (pv.key && !key) throw new Error(`Add an API key for ${pv.label} in Admin settings → AI help.`);
-  const model = (cfg.model || pv.model).trim(), msgs = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
+  const model = (cfg.model || pv.model).trim(), msgs0 = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
+  // A photo goes with the last turn, in each provider's own shape.
+  const img = String(opts.image || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const withImg = shape => (img ? [...msgs0.slice(0, -1), shape(msgs0.at(-1))] : msgs0);
+  const msgs = cfg.provider === 'anthropic' ? withImg(m => ({ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: img[1], data: img[2] } }, { type: 'text', text: m.content }] }))
+    : cfg.provider === 'ollama' ? withImg(m => ({ ...m, images: [img[2]] }))
+    : withImg(m => ({ role: 'user', content: [{ type: 'text', text: m.content }, { type: 'image_url', image_url: { url: opts.image } }] }));
   const tool = opts.tools?.length ? fetchTool(opts.tools) : null, onText = opts.onText;
 
   if (cfg.provider === 'anthropic') {

@@ -7,7 +7,7 @@ import {
 } from '../lib/actions.ts';
 import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
-import { upload } from '../lib/files.ts';
+import { dataUrl, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
 import { AI0, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, type PartIdea } from '../lib/manual.ts';
@@ -142,6 +142,30 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const ago = (d: string) => { const n = days(d, calc.TODAY); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
   const live = g.vehicles.filter(x => !x.sold), pickCar = (id: string) => set({ ...d, vid: id, form: { ...f, title: lastGrade(g, id), fillAs: undefined } });
 
+  // Scan: a photo of the pump or receipt fills cost, amount and grade. Read in the browser; AI tries when that can't find them.
+  const [scan, setScan] = useState<{ busy?: boolean; ok?: boolean; msg: string } | null>(null);
+  const scanPhoto = async (file: File) => {
+    setScan({ busy: true, msg: 'Reading the photo…' });
+    const { ocrImage } = await import('../lib/receipt.ts'), { parseFuel, askFuel, toForm } = await import('../lib/fuelscan.ts');
+    const text = await ocrImage(file).catch(() => '');
+    let s = parseFuel(text), aiErr = '';
+    if (!(s.total && s.volume) && g.ai?.enabled) {
+      setScan({ busy: true, msg: 'Couldn’t read it all. Asking AI…' });
+      try { const a = await askFuel(store.ai, text, await shrink(file, 1280, 0.8).then(dataUrl)); s = { ...a, ...Object.fromEntries(Object.entries(s).filter(([, x]) => x)) }; }
+      catch (e) { aiErr = (e as Error).message; }
+    }
+    s = toForm(s, u);
+    const p: Partial<RecForm> = {};
+    if (s.total) Object.assign(p, { cost: String(s.total) });
+    if (s.volume) Object.assign(p, { gallons: String(s.volume), fuelBy: 'vol' });
+    else if (s.ppu) Object.assign(p, { ppu: String(g.settings.fuelCents ? Math.round(s.ppu * 1000) / 10 : s.ppu), fuelBy: 'ppu' });
+    if (s.grade) p.title = s.grade;
+    const got = [s.total ? calc.money(s.total, true) : '', s.volume ? `${s.volume} ${vol}` : s.ppu ? `${calc.ppu(s.ppu)}/${vol}` : '', s.grade || ''].filter(Boolean);
+    if (Object.keys(p).length) up(p);
+    setScan(got.length
+      ? { ok: true, msg: `Filled from the photo${s.ai ? ' by AI' : ''}: ${got.join(' · ')}. Check them before saving.` }
+      : { msg: aiErr ? `Couldn’t read the amounts, and AI couldn’t either: ${aiErr}` : `Couldn’t read the amounts from that photo.${g.ai?.enabled ? '' : ' With AI help on, AI can try.'} Try a sharper, straight-on photo, or enter them.` });
+  };
   const save = () => {
     if (f.checks?.length) {
       const left = f.checks.filter(x => !(x.state || x.done)).length;
@@ -193,6 +217,13 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       </div>}
       {banner && <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}><Icon n="check" s={16} style={{ flex: 'none', marginTop: 1 }} /><span>{banner}</span></div>}
 
+      {f.fuelMode && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <label className="btn" style={{ alignSelf: 'flex-start', height: 38, padding: '0 14px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, cursor: scan?.busy ? 'progress' : 'pointer' }}>
+          <Icon n="camera" s={16} />{scan?.busy ? 'Reading…' : 'Scan pump or receipt'}
+          <input type="file" accept="image/*" capture="environment" disabled={scan?.busy} onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) void scanPhoto(fl); }} style={{ display: 'none' }} />
+        </label>
+        {scan && <span role="status" style={{ fontSize: 12, lineHeight: 1.45, color: scan.busy ? 'var(--mut)' : scan.ok ? 'var(--up)' : 'var(--down)' }}>{scan.msg}</span>}
+      </div>}
       <Grid end>
         {!f.fuelMode && !quick && <L label="Type"><select className="field" style={sel} value={f.type} onChange={e => up({ type: e.target.value as RecForm['type'] })}><option>Service</option><option>Repair</option><option>Inspection</option><option value="Upgrade">Update / Modification</option><option>Registration</option><option>Insurance</option><option>Other</option></select></L>}
         <L label="Date"><input className="field" type="date" value={f.date} onChange={e => up({ date: e.target.value })} /></L>
