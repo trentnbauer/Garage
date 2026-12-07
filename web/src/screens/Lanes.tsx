@@ -1,6 +1,6 @@
 // To-do on desktop: the three lanes as a board (7a) or as tables (7b). Phone uses Board.tsx's own layout.
 import { type DragEvent, Fragment, type ReactNode, useState } from 'react';
-import { addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN } from '../lib/model.ts';
+import { person, addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN } from '../lib/model.ts';
 import { cardForm, newCardForm } from '../lib/actions.ts';
 import type { Nav } from '../App.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -41,7 +41,7 @@ function whenOf(x: LaneCtx, c: Task, col: Col): [string, boolean] | null {
 const srcName = (x: LaneCtx, c: Task) => (c.sourceInspectionId ? x.calc.g.records.find(r => r.id === c.sourceInspectionId)?.title || 'Inspection' : '');
 
 const Avatar = ({ x, id, s }: { x: LaneCtx; id?: string; s: number }) => {
-  const u = id ? x.calc.g.users.find(y => y.id === id) : undefined;
+  const u = person(x.calc.g, id);
   return u ? <span title={'Assigned to ' + u.name} style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span> : null;
 };
 const Bar = ({ c }: { c: Task }) => c.checklist?.length ? <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Checklist">

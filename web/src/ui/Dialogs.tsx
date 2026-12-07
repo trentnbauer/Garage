@@ -5,7 +5,7 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack,
 } from '../lib/actions.ts';
-import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
+import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -278,7 +278,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
           })()}
         </>}
         {showLinks && !quick && <>
-          <L label="Done by"><select className="field" style={sel} value={f.where || 'diy'} onChange={e => up({ where: e.target.value as 'diy' | 'shop' })}><option value="diy">Me / DIY</option><option value="shop">A workshop</option></select></L>
+          <L label="Done by"><select className="field" style={sel} value={f.by || f.where || 'diy'} onChange={e => { const v = e.target.value; up(v === 'diy' || v === 'shop' ? { where: v, by: undefined } : { where: 'shop', by: v }); }}><option value="diy">Me / DIY</option><option value="shop">A workshop</option>{people(calc.g).filter(x => x.mech || x.id === f.by).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></L>
         </>}
         {tpl.notes !== false && !quick && <L label="Notes" full><input className="field" placeholder={f.fuelMode ? 'Station, or anything unusual' : 'Anything worth remembering'} value={f.notes} onChange={e => up({ notes: e.target.value })} /></L>}
       </Grid>
@@ -455,7 +455,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const card = Object.values(g.boards[r.vid] || {}).flat().find(c => c.autoRec === r.id || (r.cardId && c.id === r.cardId));
   const own = g.parts.filter(p => p.recId === r.id && (!card || p.cardId !== card.id));
   const cardParts = card ? g.parts.filter(p => p.cardId === card.id) : [];
-  const cks = r.checks || [], pf = r.type === 'Inspection', by = g.users.find(x => x.id === r.by);
+  const cks = r.checks || [], pf = r.type === 'Inspection', by = person(g, r.by);
   const rems = recRems(r).map(id => g.reminders.find(x => x.id === id)).filter((x): x is Reminder => !!x), odoNow = calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo;
   const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto && !rems.includes(x)).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
   const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
@@ -616,7 +616,7 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
     }
     return out;
   };
-  const who = (id?: string | null) => (id === me.id ? { name: 'You', color: me.color } : g.users.find(x => x.id === id) || { name: 'Someone', color: '#8d9099' });
+  const who = (id?: string | null) => (id === me.id ? { name: 'You', color: me.color } : person(g, id) || { name: 'Someone', color: '#8d9099' });
   const ftime = (iso: string) => { const x = new Date(iso); return x.toLocaleDateString('en-AU', { month: 'short', day: 'numeric' }) + ' · ' + x.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); };
   const kind = (a: Activity) => (a.kind === 'note' ? a.dtype || 'note' : 'event');
   const n = (k: DType) => f.activity.filter(a => a.dtype === k).length;
@@ -782,8 +782,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [askAI, setAskAI] = useState(false);
   const up = (p: Partial<CardForm>) => set({ ...d, form: { ...f, ...p } });
   const ps = g.parts.filter(p => p.cardId === cid), ptot = partsTotal(g, cid), lb = +f.labour || 0;
-  const users = g.users.filter(x => !x.removed);
-  const who = (id?: string | null) => g.users.find(x => x.id === id) || { name: 'Someone', color: '#8d9099' };
+  const users = people(g);
+  const who = (id?: string | null) => person(g, id) || { name: 'Someone', color: '#8d9099' };
   // Changes to an existing task's activity are saved straight away, like parts.
   const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files' | 'fault'>) => {
     up(p);
@@ -1370,7 +1370,7 @@ function RemHistory({ r, calc }: { r: Reminder; calc: Calc }) {
           {shown.map((h, i) => {
             const prev = hs[i + 1], dk = prev && +h.odo && +prev.odo ? +h.odo - +prev.odo : 0, dd = prev ? days(prev.date, h.date) : 0;
             const late = !!prev && ((+(r.repeatDist || 0) > 0 && dk > +r.repeatDist!) || (+(r.repeatDays || 0) > 0 && dd > +r.repeatDays!));
-            const who = g.users.find(x => x.id === h.by)?.name || (h.where === 'shop' ? 'Workshop' : '');
+            const who = person(g, h.by)?.name || (h.where === 'shop' ? 'Workshop' : '');
             return <div key={h.id} style={{ display: 'contents' }}>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', gap: 10, padding: '4px 0', fontSize: 13 }}>{dot('var(--up)')}<span style={{ width: 92, flex: 'none' }}>{fdate(h.date)}</span><span style={{ color: 'var(--mut)', flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[who, h.cost != null ? calc.money(h.cost) : ''].filter(Boolean).join(' · ') || h.title}</span><span className="mono">{+h.odo ? calc.dist(h.odo) : ''}</span></div>
               {all && prev && gapLine('g' + h.id, [dk ? '+' + calc.dist(dk) : '', mo(dd) + ' mo'].filter(Boolean).join(' · '), late)}

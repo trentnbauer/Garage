@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech } from './model.ts';
 import { mentions } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -21,7 +21,7 @@ export function cardEvent(g: Garage, vid: string, cardId: string | null | undefi
 // ---------- log service / fill-up / check ----------
 export type Check = { text: string; done?: boolean; state?: 'pass' | 'fail'; note?: string };
 export type RecForm = {
-  type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop';
+  type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop'; by?: string; // by: a mechanic who did it, instead of whoever logs it
   gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed';
   fromReminder?: string; linkTask?: string; fromCard?: string; labour?: string; costTouched?: boolean;
   actions?: string[]; usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
@@ -74,7 +74,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
     if (o < last) return { odoErr: `That’s lower than the last reading (${last.toLocaleString()} ${unit}). Check the dash.` };
   }
   const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0;
-  const rec: Rec = { id: uid(), by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
+  const rec: Rec = { id: uid(), by: f.by || by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
   if (+(f.labour || 0)) rec.labour = +f.labour!;
   const actions = (f.actions || []).map(x => x.trim()).filter(Boolean);
   if (actions.length) rec.actions = actions;
@@ -165,7 +165,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   if (f.col === 'done' && from !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by };
+      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee : by };
       records = [rec, ...records]; card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
     parts.filter(p => p.cardId === id && p.status === 'In stock').forEach(p => card.activity!.push(ev(`Marked “${p.name || 'a part'}” as installed`, by)));
@@ -326,5 +326,5 @@ export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = to
   const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
   const checks = t.checklist?.length ? t.checklist.map(x => ({ text: x.label, done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
   const actions = (t.activity || []).filter(a => a.dtype === 'repair').map(a => a.text.trim()).filter(Boolean);
-  return { ...base, title: r ? base.title : t.title, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
+  return { ...base, ...(isMech(g, t.assignee) ? { by: t.assignee, where: 'shop' as const } : {}), title: r ? base.title : t.title, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
 }

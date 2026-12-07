@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, OPEN } from '../lib/model.ts';
+import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, OPEN } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -27,7 +27,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const on = JSON.stringify(fl) !== JSON.stringify(F0);
   const wrap = useRef<HTMLDivElement>(null), [compact, setCompact] = useState(narrow), [panel, setPanel] = useState(false);
   useEffect(() => { const el = wrap.current?.parentElement; if (!el) return; const ro = new ResizeObserver(() => setCompact(narrow || el.clientWidth < 1000)); ro.observe(el); return () => ro.disconnect(); }, [narrow]);
-  const people = g.users.filter(u => !u.removed);
+  const people = peopleOf(g);
   // Board or List and the lane tab, remembered per car on this device.
   const [views, setViews] = usePersisted<Record<string, { view?: 'board' | 'list'; tab?: Lane | 'all' }>>('garage-todo-view', {});
   const vw = views[car.id] || {}, setVw = (p: typeof vw) => setViews(all => ({ ...all, [car.id]: { ...all[car.id], ...p } }));

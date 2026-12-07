@@ -2,7 +2,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
-import { AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, PRIO, type Task, TCOL, tint, type User, OPEN } from '../lib/model.ts';
+import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, PRIO, type Task, TCOL, tint, type User, OPEN } from '../lib/model.ts';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
@@ -37,7 +37,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
 
   const lanes = LANES.filter(([k]) => !car.lanes?.[k]?.hidden);
   const laneC = w.lane ? LANES.find(l => l[0] === w.lane)![3] : '#8d9099';
-  const users = g.users.filter(x => !x.removed);
+  const users = people(g);
   const rems = calc.activeRems(car, odoNow);
   const ok = !!w.lane && !!w.title.trim() && busy !== 'Uploading…';
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
+import { people, person, csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -18,8 +18,8 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
   const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && (!ql || [r.title, r.notes, ...(r.actions || [])].join(' ').toLowerCase().includes(ql))).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
   const spans = [1, 2, 5, 10, 20].filter(n => n <= thisY - oldest);
   const types = RTYPES.map(t => [t, yRecs.filter(r => r.type === t).length] as const).filter(([t, n]) => n || t === filter).sort((a, b) => b[1] - a[1]);
-  const multi = g.users.filter(x => !x.removed).length > 1;
-  const by = (id?: string | null) => { const x = g.users.find(y => y.id === id); return x ? x.name : 'Someone'; };
+  const multi = people(g).length > 1;
+  const by = (id?: string | null) => person(g, id)?.name || 'Someone';
 
   const exportCsv = () => {
     const rs = recs.filter(r => r.type !== 'Fuel').sort((a, b) => a.date.localeCompare(b.date));
