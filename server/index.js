@@ -853,7 +853,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const c = aiCfg();
     if (!c.enabled) return;
     for (const ch of idleChats(state())) {
-      let use; const text = await askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat), {}, { onUsage: u => { use = u; } }).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
+      let use; const text = await askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat, ch.who), {}, { onUsage: u => { use = u; } }).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
       if (!text) return; // provider trouble: try again next round
       const g = state(), out = putSummary(g, ch, text);
       if (out !== g) db.write({ boards: out.boards, version: version() + 1 });

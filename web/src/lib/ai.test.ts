@@ -101,3 +101,10 @@ test('parseActions takes proposed changes out of an answer', () => {
   assert.deepEqual(r.acts, [{ k: 'note', text: 'Pressure-test the cooling system' }, { k: 'step', text: 'Drain coolant' }, { k: 'part', text: 'Hose clamp', qty: 2 }, { k: 'part', text: 'Thermostat' }]);
   assert.deepEqual(parseActions('No changes here.').acts, []);
 });
+
+test('the AI is told who it is talking to, by name', () => {
+  const last = aiMessages('Task: x', [], 'c', [], { who: 'Trent' }).at(-1)!.content;
+  assert.match(last, /You are talking to Trent\. Call them Trent or "you", never "the owner"\./);
+  assert.match(last, /Trent approves each/);
+  assert.match(aiSummaryPrompt('Rough idle', [{ role: 'user', text: 'Hi' }], 'Trent'), /Trent: Hi/);
+});

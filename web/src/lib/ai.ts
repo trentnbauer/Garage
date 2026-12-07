@@ -97,15 +97,15 @@ export function parseActions(answer: string): { text: string; acts: AiAction[] }
   return { text, acts: acts.slice(0, 20) };
 }
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
-export const aiSummaryPrompt = (title: string, thread: AiMsg[]) =>
-  `Summarise this conversation about the car task "${title}" in at most three short sentences for the task's notes: what was asked, the main advice or likely causes, and any next step. Plain text, no lists, no headings.\n\n${thread.map(m => (m.role === 'user' ? 'Owner: ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
+export const aiSummaryPrompt = (title: string, thread: AiMsg[], who = 'Owner') =>
+  `Summarise this conversation about the car task "${title}" in at most three short sentences for the task's notes: what was asked, the main advice or likely causes, and any next step. Plain text, no lists, no headings.\n\n${thread.map(m => (m.role === 'user' ? who + ': ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
 export const IDLE_MS = 60 * 60_000;
-export type IdleChat = { vid: string; id: string; title: string; chat: AiMsg[]; at: string };
+export type IdleChat = { vid: string; id: string; title: string; chat: AiMsg[]; at: string; who?: string }; // who: the asker's name
 /** Ask AI chats nobody has added to for an hour that aren't summarised since their last message. */
 export function idleChats(g: Garage, now = Date.now()): IdleChat[] {
   const out: IdleChat[] = [];
   for (const [vid, b] of Object.entries(g.boards || {})) for (const l of Object.values(b)) for (const t of l || []) for (const a of t.activity || [])
-    if (a.dtype === 'ai' && a.chat?.length && a.chatAt && !a.summed && now - Date.parse(a.chatAt) >= IDLE_MS) out.push({ vid, id: a.id, title: t.title, chat: a.chat, at: a.chatAt });
+    if (a.dtype === 'ai' && a.chat?.length && a.chatAt && !a.summed && now - Date.parse(a.chatAt) >= IDLE_MS) out.push({ vid, id: a.id, title: t.title, chat: a.chat, at: a.chatAt, who: g.users?.find(u => u.id === a.by)?.name });
   return out;
 }
 /** Puts the summary on the chat's entry, unless the chat moved on while the summary was being written. */
@@ -120,13 +120,14 @@ export function putSummary(g: Garage, c: IdleChat, text: string): Garage {
  * The chat as turns for the provider: earlier questions and answers, then one last turn with the task, what the AI may fetch, what it fetched,
  * the manual pages, short rules and the question. The rules sit just before the question, where small models pay most attention.
  */
-export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { name: string; page: number; text: string }[] = [], more: { menu?: string[]; data?: [string, string][] } = {}) {
+export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { name: string; page: number; text: string }[] = [], more: { menu?: string[]; data?: [string, string][]; who?: string } = {}) {
   const task = ctx.split('\n').find(l => l.startsWith('Task: '))?.slice(6), B: string[] = [`--- ${task ? 'CAR AND TASK' : 'CAR'} ---\n${ctx}\n--- END ---`];
   if (more.menu?.length) B.push(`--- MORE FROM GARAGE ---\nGarage sent only the task to keep this short. If you need more to answer well, call the garage_fetch tool, or reply with ONLY lines like these and nothing else:\n${more.menu.join('\n')}\nOnly fetch what this question needs. If you can answer without it, just answer.\n--- END ---`);
   (more.data || []).forEach(([k, t]) => B.push(`--- ${k.toUpperCase()} ---\n${t}\n--- END ---`));
   if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
+  if (more.who) B.push(`You are talking to ${more.who}. Call them ${more.who} or "you", never "the owner".`);
   B.push(task
-    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a checklist step>" or "ADD part: <qty> x <part name>". The owner approves each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
+    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a checklist step>" or "ADD part: <qty> x <part name>". ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
     : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
 }

@@ -74,7 +74,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
       const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)) : [];
       setStage('Thinking'); setLive('');
       let got = '';
-      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, t => { got += t; setLive(got); });
+      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d, who: g.users.find(u => u.id === me)?.name }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, t => { got += t; setLive(got); });
       setLive('');
       if (r.error) { setBusy(false); setErr(r.error); return; }
       text = (r.text || '').replace(/\*\*/g, '').trim();
