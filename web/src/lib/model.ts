@@ -54,7 +54,8 @@ export interface Activity {
   chat?: { role: 'user' | 'ai'; text: string }[]; // an AI entry's whole Ask AI conversation; its text is the summary
   chatAt?: string; summed?: boolean; // last message time; the server summarises a chat once it's been idle an hour
 }
-export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'once'; suspect?: string }
+// freq 'once': saved before it became 'rare', and shown as Rare.
+export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'rare' | 'once'; suspect?: string }
 export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
