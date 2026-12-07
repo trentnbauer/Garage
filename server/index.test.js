@@ -335,3 +335,45 @@ test('Fail2Ban challenges automatic bans, keeps manual bans and reblocks after a
   rmSync(join(dir, 'bans', '192.0.2.10'));
   assert.equal((await call('192.0.2.10')).status, 200);
 });
+
+test('task whiteboards are authenticated, retain Excalidraw data and follow completed tasks', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-whiteboard-')), db = openDb(dir);
+  const app = createApp(db, dir, { env: {}, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+
+  const url = `http://127.0.0.1:${app.address().port}`, path = '/api/vehicles/car/tasks/task/whiteboard';
+  let cookie = '';
+  const call = async (route, method = 'GET', payload) => {
+    const response = await fetch(url + route, { method, headers: { cookie, 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+    return { status: response.status, json: await response.json(), cookie: response.headers.get('set-cookie') };
+  };
+  assert.equal((await call(path)).status, 401);
+  const setup = await call('/api/setup', 'POST', { name: 'Trent', pin: '1234' });
+  assert.equal(setup.status, 200);
+  cookie = setup.cookie.split(';')[0];
+  db.write({ vehicles: [{ id: 'car' }, { id: 'other' }], boards: { car: { backlog: [{ id: 'task' }] } } });
+  assert.deepEqual((await call(path)).json, { scene: null });
+  assert.equal((await call(path.replace('/car/', '/other/'))).status, 404);
+  assert.equal((await call(path, 'PUT', { type: 'excalidraw', version: 2, elements: [{}] })).status, 400);
+
+  const scene = {
+    type: 'excalidraw', version: 2, source: 'https://excalidraw.com',
+    elements: [{ id: 'image', type: 'image', fileId: 'photo' }],
+    appState: { viewBackgroundColor: '#fff' },
+    files: { photo: { id: 'photo', mimeType: 'image/png', dataURL: 'data:image/png;base64,AA==' } },
+  };
+  const saved = await call(path, 'PUT', scene);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.json.scene, scene);
+  assert.equal(saved.json.updatedBy, setup.json.me);
+  assert.ok(Number.isFinite(Date.parse(saved.json.updatedAt)));
+  assert.equal(JSON.stringify((await call('/api/state')).json).includes(scene.files.photo.dataURL), false);
+
+  db.write({ boards: { car: { done: [{ id: 'task' }] } } });
+  assert.deepEqual((await call(path)).json, saved.json);
+  assert.deepEqual((await call(path, 'DELETE')).json, { scene: null });
+  assert.deepEqual((await call(path)).json, { scene: null });
+  db.write({ boards: { car: { done: [] } } });
+  assert.equal((await call(path, 'PUT', scene)).status, 404);
+});
