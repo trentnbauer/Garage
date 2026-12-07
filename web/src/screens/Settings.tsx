@@ -1,5 +1,5 @@
-import { type ChangeEvent, type FormEvent, Fragment, useState } from 'react';
-import { NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
+import { type ChangeEvent, type FormEvent, Fragment, type ReactNode, useState } from 'react';
+import { type NKey, NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
 import type { Nav } from '../App.tsx';
 import { buildIcs, type Calc, download, fdate, type Garage, has2fa, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
@@ -40,131 +40,162 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
 
   const curAcc = set.accent || '', custom = !!curAcc && !ACC.some(x => x[1] === curAcc);
   const rows = [
-    { label: 'Full width', hint: 'Use the whole screen. Off caps pages at a comfortable width on large and ultrawide monitors.', on: !!set.fullWidth, flip: () => setS({ fullWidth: !set.fullWidth }) },
+    { label: 'Full width', hint: 'Use the whole screen. Off caps pages at a comfortable width on large monitors.', on: !!set.fullWidth, flip: () => setS({ fullWidth: !set.fullWidth }) },
     { label: 'Show total spend', hint: 'Fleet, per-car and yearly totals. Individual costs stay visible.', on: set.showTotals !== false, flip: () => setS({ showTotals: set.showTotals === false }) },
   ];
   const num = (k: keyof S) => (e: ChangeEvent<HTMLInputElement>) => setS({ [k]: e.target.value === '' ? '' : +e.target.value } as Partial<S>);
 
+  const showSec = a.tfaTotp !== false || a.tfaPasskey !== false;
+  const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>('app');
+  const tabs = ([['app', 'App settings', 'App', 'gear'], ['profile', 'Profile', 'Profile', 'users'], ['security', 'Security', 'Security', 'shield'], ['notify', 'Notifications', 'Alerts', 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
+  const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>Saved automatically</span>;
+  const lock = (k: 'units' | 'currency') => (g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env` : '');
+  const accStyle = (on: boolean) => ({ width: 30, height: 30, borderRadius: '50%', boxShadow: `0 0 0 2px var(--card), 0 0 0 ${on ? 4 : 0}px var(--fg)` });
+
+  const app = <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 14, alignItems: 'start' }}>
+    <div style={card}>
+      {head('Units')}
+      {(['units', 'currency'] as const).map((k, i) => <Row key={k} first={!i} narrow={narrow && k === 'currency'} label={k === 'units' ? 'Distance' : 'Currency'} hint={lock(k) || (k === 'units' ? 'Odometer, intervals and economy' : 'Costs and totals')}>
+        <Seg mono value={String(set[k])} opts={(k === 'units' ? [['mi', 'mi'], ['km', 'km']] : [['$', '$'], ['€', '€'], ['£', '£']]) as [string, string][]} onPick={v => { if (!lock(k)) setS({ [k]: v } as Partial<S>); }} />
+      </Row>)}
+      <Row narrow={narrow} label="Fuel price" hint={`Per ${set.units === 'mi' ? 'gallon' : 'litre'}, in dollars or cents`}><Seg mono value={set.fuelCents ? 'c' : 'd'} opts={[['d', set.currency + '1.899'], ['c', '189.9¢']]} onPick={v => setS({ fuelCents: v === 'c' } as Partial<S>)} /></Row>
+    </div>
+    <PartUnitsCard store={store} me={me} calc={calc} />
+    <div style={card}>
+      {head('Due soon', 'A reminder turns amber when it’s within either window, red once it’s passed.')}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Within (days)</span><input className="field" type="number" value={set.soonDays} onChange={num('soonDays')} style={{ fontFamily: 'var(--mono)' }} /></label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Within ({calc.u})</span><input className="field" type="number" value={set.soonDist} onChange={num('soonDist')} style={{ fontFamily: 'var(--mono)' }} /></label>
+      </div>
+      <Row label="Hide done tasks after" hint="Days before finished cards fold away. The 3 newest always stay.">
+        <input type="number" min="0" aria-label="Hide done tasks after (days)" value={set.hideDoneDays} onChange={num('hideDoneDays')} style={{ height: 36, width: 80, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
+      </Row>
+    </div>
+    <div style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 220px' }}>{head('Calendar feed', 'Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.')}</div>
+      <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}><Icon n="download" s={15} />Download .ics</button>
+    </div>
+    <div style={card}>
+      {head('Accent colour', 'Buttons, highlights and selected tabs')}
+      <div role="radiogroup" aria-label="Accent colour" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        {ACC.map(([label, hex]) => <button key={label} type="button" role="radio" aria-checked={curAcc === hex} className="plain" onClick={() => setS({ accent: hex })} title={label} aria-label={label} style={{ ...accStyle(curAcc === hex), background: hex || '#ececec' }} />)}
+        <label title="Custom colour" style={{ ...accStyle(custom), position: 'relative', cursor: 'pointer', background: 'conic-gradient(#f2685f,#e8b04b,#3fcf8e,#4fc3d9,#5b84ff,#b48cff,#f2685f)' }}>
+          <input type="color" aria-label="Custom colour" value={/^#[0-9a-f]{6}$/i.test(curAcc) ? curAcc : '#5b84ff'} onChange={e => setS({ accent: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }} />
+        </label>
+      </div>
+    </div>
+    <div style={card}>
+      {head('Layout')}
+      {rows.map((t, i) => <Row key={t.label} first={!i} label={t.label} hint={t.hint}><Toggle on={t.on} label={t.label} onClick={t.flip} /></Row>)}
+    </div>
+  </div>;
+
+  const profile = <div style={{ ...card, maxWidth: 720 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <span style={{ width: 44, height: 44, borderRadius: '50%', flex: 'none', background: me.color, color: '#0b0b0b', fontWeight: 700, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(me.name[0] || '?').toUpperCase()}</span>
+      <div><div style={{ fontSize: 15, fontWeight: 600 }}>{me.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admin' : 'Member'} · this device</div></div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 12, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your name</span><input className="field" placeholder="Shown in the greeting" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Open a car on</span>
+        <select className="field" style={{ padding: '0 10px' }} value={set.defaultSec} onChange={e => setS({ defaultSec: e.target.value })}><option value="overview">Overview</option><option value="board">Build board</option><option value="history">Service history</option><option value="reminders">Reminders</option><option value="parts">Parts</option><option value="notes">Notes</option></select></label>
+    </div>
+    {!(a.signins && a.google) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 16, borderTop: '1px solid var(--line)' }}><span className="label">Your PIN</span>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? 'Saved. Type a new one to change it' : '4–8 digits'} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
+        <button type="button" className="plain" onClick={savePin} style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: pin ? 'var(--acc)' : 'var(--card2)', color: pin ? 'var(--accfg)' : 'var(--mut)' }}>Save</button>
+      </div>
+      {pinMsg ? msg(pinMsg) : <span style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admins always need a PIN.' : a.signins ? 'Needed to sign in, unless you use an authenticator app instead.' : 'Optional while sign-ins are off. Stops others picking your profile.'}</span>}
+      {me.hasPin && !needPin && <button type="button" className="plain ghost-del" onClick={clearPin} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>Remove PIN</button>}
+    </label>}
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+      <button className="btn" onClick={store.logout}>Switch person</button>
+      {me.role === 'admin' && <button className="btn" onClick={() => nav.go({ view: 'admin' })}>Manage people in Admin settings</button>}
+    </div>
+  </div>;
+
   return (
     <div className="frame">
-      <div style={{ maxWidth: 1000, margin: '0 auto', padding: narrow ? '20px 16px 120px' : '32px 32px 64px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div style={{ maxWidth: 1000, margin: '0 auto', padding: narrow ? '20px 16px 120px' : '32px 32px 64px', display: 'flex', flexDirection: 'column', gap: narrow ? 16 : 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Back nav={nav} />
           <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 32 }}>Settings</span>
-          <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)' }}>Saved automatically</span>
+          {!narrow && saved}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,420px),1fr))', gap: 12 }}>
-          <NotifyCard store={store} me={me} calc={calc} narrow={narrow} />
-          <div style={card}>
-            <span className="card-t">Profile</span>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your name</span><input className="field" placeholder="Shown in the greeting" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Open a car on</span>
-              <select className="field" style={{ padding: '0 10px' }} value={set.defaultSec} onChange={e => setS({ defaultSec: e.target.value })}><option value="overview">Overview</option><option value="board">Build board</option><option value="history">Service history</option><option value="reminders">Reminders</option><option value="parts">Parts</option><option value="notes">Notes</option></select></label>
-            {!(a.signins && a.google) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your PIN</span>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? 'Saved. Type a new one to change it' : '4–8 digits'} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
-                <button type="button" className="plain" onClick={savePin} style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: pin ? 'var(--acc)' : 'var(--card2)', color: pin ? 'var(--accfg)' : 'var(--mut)' }}>Save</button>
-              </div>
-              {pinMsg ? msg(pinMsg) : <span style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admins always need a PIN.' : a.signins ? 'Needed to sign in, unless you use an authenticator app instead.' : 'Optional while sign-ins are off. Stops others picking your profile.'}</span>}
-              {me.hasPin && !needPin && <button type="button" className="plain ghost-del" onClick={clearPin} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>Remove PIN</button>}
-            </label>}
-            <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button className="link" style={{ fontSize: 13 }} onClick={store.logout}>Switch person</button>
-              {me.role === 'admin' && <button className="link" style={{ fontSize: 13 }} onClick={() => nav.go({ view: 'admin' })}>Manage people in Admin settings</button>}
-            </div>
-          </div>
-
-          <TwoFactor store={store} me={me} a={a} nav={nav} />
-
-          <div style={card}>
-            <span className="card-t">Units</span>
-            {([['Distance', 'Odometer, intervals and economy', 'units', [['mi', 'mi'], ['km', 'km']]], ['Currency', 'Costs and totals', 'currency', [['$', '$'], ['€', '€'], ['£', '£']]]] as const).map(([label, hint, k, opts]) => (
-              <div key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div><div style={{ fontSize: 14 }}>{label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env` : hint}</div></div>
-                <Seg mono value={String(set[k])} opts={opts as unknown as [string, string][]} onPick={v => { if (!g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY')) setS({ [k]: v } as Partial<S>); }} />
-              </div>
-            ))}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div><div style={{ fontSize: 14 }}>Fuel price</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Price per {set.units === 'mi' ? 'gallon' : 'litre'}, in dollars or cents</div></div>
-              <Seg mono value={set.fuelCents ? 'c' : 'd'} opts={[['d', set.currency + '1.899'], ['c', '189.9¢']]} onPick={v => setS({ fuelCents: v === 'c' } as Partial<S>)} />
-            </div>
-          </div>
-
-          <div style={card}>
-            <span className="card-t">Reminders &amp; tasks</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Due soon (days)</span><input className="field" type="number" value={set.soonDays} onChange={num('soonDays')} style={{ fontFamily: 'var(--mono)' }} /></label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Due soon ({calc.u})</span><input className="field" type="number" value={set.soonDist} onChange={num('soonDist')} style={{ fontFamily: 'var(--mono)' }} /></label>
-            </div>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>A reminder turns amber when it's within either window, red once it's passed.</span>
-            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-              <div><div style={{ fontSize: 14 }}>Hide done tasks after</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Days before finished cards fold away. The 3 newest always stay visible.</div></div>
-              <input type="number" min="0" value={set.hideDoneDays} onChange={num('hideDoneDays')} style={{ height: 36, width: 90, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
-            </label>
-          </div>
-
-          <div style={card}>
-            <span className="card-t">Display</span>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-              <div><div style={{ fontSize: 14 }}>Accent colour</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Buttons, highlights and selected tabs</div></div>
-              <div role="radiogroup" aria-label="Accent colour" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                {ACC.map(([label, hex]) => <button key={label} type="button" role="radio" aria-checked={curAcc === hex} className="plain" onClick={() => setS({ accent: hex })} title={label} aria-label={label} style={{ width: 26, height: 26, borderRadius: '50%', background: hex || '#ececec', boxShadow: `0 0 0 2px var(--card), 0 0 0 ${curAcc === hex ? 4 : 0}px var(--fg)` }} />)}
-                <label title="Custom colour" style={{ position: 'relative', width: 26, height: 26, borderRadius: '50%', cursor: 'pointer', background: 'conic-gradient(#f2685f,#e8b04b,#3fcf8e,#4fc3d9,#5b84ff,#b48cff,#f2685f)', boxShadow: `0 0 0 2px var(--card), 0 0 0 ${custom ? 4 : 0}px var(--fg)` }}>
-                  <input type="color" aria-label="Custom colour" value={/^#[0-9a-f]{6}$/i.test(curAcc) ? curAcc : '#5b84ff'} onChange={e => setS({ accent: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }} />
-                </label>
-              </div>
-            </div>
-            {rows.map(t => <div key={t.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><div><div style={{ fontSize: 14 }}>{t.label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{t.hint}</div></div><Toggle on={t.on} label={t.label} onClick={t.flip} /></div>)}
-          </div>
-
-          <PartUnitsCard store={store} me={me} calc={calc} />
-
-          <div style={card}><span className="card-t">Calendar feed</span>            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-              <div><div style={{ fontSize: 14 }}>Calendar feed</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.</div></div>
-              <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}>Download .ics</button>
-            </div></div>
+        <div role="tablist" aria-label="Settings sections" style={narrow ? { display: 'grid', gridTemplateColumns: `repeat(${tabs.length},minmax(0,1fr))`, gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)', border: '1px solid var(--line)' } : { display: 'flex', gap: 4, borderBottom: '1px solid var(--line)' }}>
+          {tabs.map(([k, l, short, ic]) => { const on = tab === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain" onClick={() => setTab(k)} style={narrow
+            ? { height: 56, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? 'var(--fg)' : 'transparent'}`, background: on ? 'var(--card2)' : 'transparent' }
+            : { height: 44, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 -2px 0 var(--fg)' : undefined }}><Icon n={ic} s={16} />{narrow ? short : l}</button>; })}
         </div>
+        {tab === 'app' && app}
+        {tab === 'profile' && profile}
+        {tab === 'security' && <div style={{ maxWidth: 720, width: '100%' }}><TwoFactor store={store} me={me} a={a} nav={nav} /></div>}
+        {tab === 'notify' && <NotifyCard store={store} me={me} calc={calc} narrow={narrow} />}
+        {narrow && saved}
       </div>
     </div>
   );
 }
 
+const head = (t: string, hint?: string) => <div><div className="card-t">{t}</div>{hint && <div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45, marginTop: 2 }}>{hint}</div>}</div>;
+/** A setting: label and hint on the left, its control on the right (below, when narrow). */
+function Row({ label, hint, first, narrow, children }: { label: string; hint?: string; first?: boolean; narrow?: boolean; children: ReactNode }) {
+  return <div style={{ display: 'flex', alignItems: narrow ? 'flex-start' : 'center', flexDirection: narrow ? 'column' : 'row', justifyContent: 'space-between', gap: narrow ? 10 : 12, ...(first ? {} : { paddingTop: 14, borderTop: '1px solid var(--line)' }) }}>
+    <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div>{hint && <div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div>}</div>{children}
+  </div>;
+}
+/** An on/off chip, "✓ App". */
+const Chip = ({ on, label, title, off, onClick }: { on: boolean; label: string; title: string; off?: boolean; onClick: () => void }) => (
+  <button type="button" className="plain" aria-pressed={on} aria-label={title} title={title} disabled={off} onClick={onClick} style={{ height: 30, padding: '0 11px', borderRadius: 999, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}`, color: on ? 'var(--fg)' : 'var(--mut)', opacity: off ? 0.45 : 1, cursor: off ? 'default' : 'pointer' }}>{on && '✓ '}{label}</button>
+);
+
 // #42: what reaches you, in the app and by email. Saved to your profile on the server, so the mailer follows it too.
+const NGROUPS: [string, NKey[]][] = [['Tasks', ['mention', 'assigned', 'blocker', 'parts', 'done']], ['Reminders', ['overdue', 'soon']], ['Account', ['signin', 'update']]];
 function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc: Calc; narrow: boolean }) {
   const g = calc.g, ready = !!(g.smtp?.enabled && g.smtp.host);
   const [p, setP] = useState<Prefs>(() => prefsOf(me, g.smtp)), [email, setEmail] = useState(me.email || ''), [err, setErr] = useState('');
   const save = async (next: Prefs) => { setP(next); const r = await store.api('POST', '/api/me', { notify: next }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save.'); };
   const saveEmail = async () => { const e = email.trim(); if (e === (me.email || '')) return; const r = await store.api('POST', '/api/me', { email: e }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save the email.'); };
-  const cell = { padding: '10px 0', borderTop: '1px solid var(--line)' };
   const off = { opacity: 0.45, pointerEvents: 'none' as const };
-  return (
-    <div style={{ ...card, gap: 14, gridColumn: '1/-1' }}>
+  const rows = NROWS.filter(r => r[0] !== 'update' || me.role === 'admin'), keys = rows.map(r => r[0]);
+  // All / None set every switch at once (email only while email is set up); anything else is Custom.
+  const every = (v: boolean) => keys.every(k => p.app[k] === v && (!ready || p.email[k] === v));
+  const mode = every(true) ? 'all' : every(false) ? 'none' : 'custom';
+  const setAll = (v: boolean) => save({ ...p, app: { ...p.app, ...Object.fromEntries(keys.map(k => [k, v])) }, email: ready ? { ...p.email, ...Object.fromEntries(keys.map(k => [k, v])) } : p.email });
+  const group = ([title, ks]: [string, NKey[]]) => { const rs = rows.filter(r => ks.includes(r[0])); return rs.length > 0 && <div key={title} style={{ display: 'flex', flexDirection: 'column' }}>
+    <span className="label" style={{ padding: '10px 0 8px' }}>{title}</span>
+    {rs.map(([k, label, hint]) => <div key={k} title={hint} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{label}</span>
+      <Chip on={p.app[k]} label="App" title={`${label} in app`} onClick={() => save({ ...p, app: { ...p.app, [k]: !p.app[k] } })} />
+      <Chip on={ready && p.email[k]} off={!ready} label="Email" title={`${label} by email`} onClick={() => save({ ...p, email: { ...p.email, [k]: !p.email[k] } })} />
+    </div>)}
+  </div>; };
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 720, width: '100%' }}>
+    <div style={{ ...card, gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        <div><div className="card-t">Notifications</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>What reaches you, and where. Only for cars you can see.</div></div>
-        <span className="pill" style={{ background: ready ? '#3fcf8e22' : 'var(--card2)', color: ready ? 'var(--up)' : 'var(--mut)' }}>{ready ? 'Email ready' : 'Email off'}</span>
+        {head('What reaches you', 'Only for cars you can see.')}
+        <Seg value={mode} opts={[['all', 'All'], ['custom', 'Custom'], ['none', 'None']]} onPick={v => { if (v !== 'custom') setAll(v === 'all'); }} />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${narrow ? 64 : 90}px ${narrow ? 64 : 90}px`, gap: '0 12px', alignItems: 'center' }}>
-        <span /><span className="label" style={{ textAlign: 'center', paddingBottom: 8 }}>In app</span><span className="label" style={{ textAlign: 'center', paddingBottom: 8, ...(ready ? {} : off) }}>Email</span>
-        {NROWS.filter(r => r[0] !== 'update' || me.role === 'admin').map(([k, label, hint]) => <Fragment key={k}>
-          <div style={{ ...cell, minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div></div>
-          <div style={{ ...cell, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Toggle on={p.app[k]} label={`${label} in app`} onClick={() => save({ ...p, app: { ...p.app, [k]: !p.app[k] } })} /></div>
-          <div style={{ ...cell, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', ...(ready ? {} : off) }}><Toggle on={p.email[k]} label={`${label} by email`} onClick={() => save({ ...p, email: { ...p.email, [k]: !p.email[k] } })} /></div>
-        </Fragment>)}
-      </div>
-      {!ready && <span style={{ fontSize: 12, color: 'var(--mut)', textAlign: 'right' }}>Email is off for this garage</span>}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap', ...(ready ? {} : off) }}>
-        <div><div style={{ fontSize: 14 }}>Reminder digest</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Overdue and due-soon reminders across every car, by email</div></div>
-        <Seg value={p.digest} opts={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']]} onPick={v => save({ ...p, digest: v })} />
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,260px),1fr))', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Email to</span><input className="field" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} onBlur={saveEmail} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>From your profile. Change it here or ask an admin.</span></label>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">Quiet hours</span>
-          <div style={{ display: 'flex', gap: 8 }}>{[0, 1].map(i => <input key={i} className="field mono" type="time" aria-label={i ? 'Quiet hours end' : 'Quiet hours start'} value={p.quiet[i]} onChange={e => setP({ ...p, quiet: (i ? [p.quiet[0], e.target.value] : [e.target.value, p.quiet[1]]) as [string, string] })} onBlur={() => save(p)} style={{ flex: 1 }} />)}</div>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>Emails wait until morning. In-app is unaffected.</span></div>
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: '0 28px', alignItems: 'start' }}>
+        {group(NGROUPS[0])}
+        <div>{group(NGROUPS[1])}{group(NGROUPS[2])}</div>
       </div>
       {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
     </div>
-  );
+    <div style={{ ...card, gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        {head('Email delivery', 'Where and when emails arrive.')}
+        <span className="pill" style={{ background: ready ? '#3fcf8e22' : 'var(--card2)', color: ready ? 'var(--up)' : 'var(--mut)' }}>{ready ? 'Email ready' : 'Email off'}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.1fr) auto minmax(0,1.1fr)', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', alignItems: 'end' }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Email to</span><input className="field" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} onBlur={saveEmail} /></label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">Reminder digest</span><Seg value={p.digest} opts={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']]} onPick={v => save({ ...p, digest: v })} /></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">Quiet hours</span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{[0, 1].map(i => <Fragment key={i}>{i === 1 && <span className="mut">–</span>}<input className="field mono" type="time" aria-label={i ? 'Quiet hours end' : 'Quiet hours start'} value={p.quiet[i]} onChange={e => setP({ ...p, quiet: (i ? [p.quiet[0], e.target.value] : [e.target.value, p.quiet[1]]) as [string, string] })} onBlur={() => save(p)} style={{ flex: 1, minWidth: 0 }} /></Fragment>)}</div></div>
+      </div>
+      <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{ready ? 'The digest gathers overdue and due-soon reminders across every car. During quiet hours emails wait until morning; in-app is unaffected.' : 'Email is off for this garage. An admin can set it up in Admin settings.'}</span>
+    </div>
+  </div>;
 }
 
 // Which units show in the unit pickers for parts. Saved to your own profile.
@@ -172,12 +203,11 @@ function PartUnitsCard({ store, me, calc }: { store: Store; me: User; calc: Calc
   const [on, setOn] = useState(() => unitsOn(me, calc.u)), [err, setErr] = useState('');
   const flip = async (u: string) => { const next = on.includes(u) ? on.filter(x => x !== u) : [...on, u]; setOn(next); const r = await store.api('POST', '/api/me', { partUnits: next }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save.'); };
   const groups = [['count', 'Counted'], [calc.u === 'km' ? 'metric' : 'imperial', calc.u === 'km' ? 'Metric' : 'US'], [calc.u === 'km' ? 'imperial' : 'metric', calc.u === 'km' ? 'US' : 'Metric']] as const;
-  return <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-    <span className="card-t">Part units</span>
-    <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -8 }}>The units you can pick for a part, e.g. 4.5 L of oil. “Each” is always there. Just for you.</span>
-    {groups.map(([sys, label]) => <div key={sys} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-      <span className="label" style={{ width: 70 }}>{label}</span>
-      {UNITS.filter(x => x.sys === sys && x.u).map(x => { const o = on.includes(x.u); return <button key={x.u} type="button" className="plain" aria-pressed={o} onClick={() => flip(x.u)} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${o ? 'var(--acc)' : 'var(--line2)'}`, background: o ? 'var(--accs)' : 'transparent', color: o ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{o && <Icon n="check" s={13} w={2.4} />}{x.label}</button>; })}
+  return <div style={card}>
+    {head('Part units', 'The units you can pick for a part, e.g. 4.5 L of oil. “Each” is always there. Just for you.')}
+    {groups.map(([sys, label]) => <div key={sys} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+      <span className="label" style={{ width: 70, flex: 'none', lineHeight: '32px' }}>{label}</span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{UNITS.filter(x => x.sys === sys && x.u).map(x => { const o = on.includes(x.u); return <button key={x.u} type="button" className="plain" aria-pressed={o} onClick={() => flip(x.u)} style={{ height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${o ? 'var(--fg)' : 'var(--line2)'}`, color: o ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{o && '✓ '}{x.label}</button>; })}</div>
     </div>)}
     {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
   </div>;
