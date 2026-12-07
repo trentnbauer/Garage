@@ -1,4 +1,4 @@
-import { csv, download, econSeries, fdate } from '../lib/model.ts';
+import { csv, download, econSeries, fdate, type Rec } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import { fuelRecord } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
@@ -39,7 +39,11 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
       ...fl.map(r => [r.date, r.odo, r.gallons || '', r.cost == null ? '' : r.cost, r.gallons ? (+(r.cost || 0) / r.gallons).toFixed(3) : '', r.partial ? 'yes' : '', eOf[r.id] ? show(eOf[r.id]) : '', [r.title !== 'Fill-up' ? r.title : '', r.notes].filter(Boolean).join(' · ')])]));
   };
   const del = (id: string, title: string, date: string) => nav.ask({ title: 'Delete this entry?', body: `${title} · ${fdate(date)} will be removed from service history.`, label: 'Delete entry', fn: () => store.update(g2 => ({ ...g2, records: g2.records.filter(x => x.id !== id) })) });
-  const cols = '110px 120px 100px 90px 90px 90px 90px minmax(0,1fr) 44px';
+  const rowActions = (r: Rec) => <div style={{ display: 'flex', gap: 4, flex: 'none' }}>
+    <button type="button" className="plain icon-btn" onClick={() => nav.open({ kind: 'entry', vid: car.id, id: r.id, edit: true })} title="Edit fill-up" aria-label={`Edit fill-up from ${fdate(r.date)}`}><Icon n="pencil" s={15} /></button>
+    <button type="button" className="plain icon-btn ghost-del" onClick={() => del(r.id, r.title, r.date)} title="Delete fill-up" aria-label={`Delete fill-up from ${fdate(r.date)}`}><Icon n="trash" s={15} /></button>
+  </div>;
+  const cols = '110px 120px 100px 90px 90px 90px 90px minmax(0,1fr) 80px';
 
   return <>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,150px),1fr))', gap: 12 }}>
@@ -73,7 +77,7 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
             <span className="mono" style={{ fontSize: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}><b>{Number(r.odo).toLocaleString()}</b><span className="mut">{d != null ? `+${d.toLocaleString()}` : '—'}</span><b>{r.gallons ? `${r.gallons} ${vol}` : '—'}</b><b>{calc.money(r.cost, true)}</b><span className="mut">{r.gallons ? calc.ppu(+(r.cost || 0) / r.gallons) : ''}</span></span>
             <span className="mut" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[r.title !== 'Fill-up' ? r.title : '', r.partial ? 'Partial fill' : '', r.missed ? 'Missed fill-up before' : '', r.notes].filter(Boolean).join(' · ')}</span>
           </div>
-          <button className="plain ghost-del" onClick={() => del(r.id, r.title, r.date)} title="Delete" aria-label="Delete fill-up" style={{ flex: 'none', width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>
+          {rowActions(r)}
         </div>
       ) : (
         <div key={r.id} className="frow mono" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 900, gap: 12, padding: '12px 18px', alignItems: 'center', borderBottom: '1px solid var(--line)', fontSize: 12 }}>
@@ -82,7 +86,7 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
           <span>{calc.money(r.cost, true)}</span><span className="mut">{r.gallons ? calc.ppu(+(r.cost || 0) / r.gallons) : '—'}</span>
           <span style={{ color: e && avg ? (e >= avg ? 'var(--up)' : 'var(--down)') : 'var(--fg)', fontWeight: 700 }}>{show(e)}</span>
           <span style={{ fontFamily: 'Geist, sans-serif', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[r.title !== 'Fill-up' ? r.title : '', r.partial ? 'Partial fill' : '', r.missed ? 'Missed fill-up before' : '', r.notes].filter(Boolean).join(' · ')}</span>
-          <button className="plain ghost-del" onClick={() => del(r.id, r.title, r.date)} title="Delete" aria-label="Delete fill-up" style={{ width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>
+          {rowActions(r)}
         </div>
       ))}
       {!fl.length && <div style={{ padding: '24px 18px', color: 'var(--mut)' }}>No fill-ups yet.</div>}
