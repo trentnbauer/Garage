@@ -17,10 +17,10 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const hr = new Date().getHours();
   const pad = narrow ? 16 : 40;
 
-  let tasks = 0, over = 0;
+  let tasks = 0;
   const cars = live.map(v => {
     const st = calc.stats(v), rems = calc.activeRems(v, st.odo), n = rems[0], lim = driveLimit(g.boards[v.id] || {});
-    tasks += st.open; over += rems.filter(x => x.i.rank === 0).length;
+    tasks += st.open;
     return { v, n, lim };
   });
   const needed = g.parts.filter(p => p.status === 'Needed' && live.some(v => v.id === p.vid)).length;
@@ -29,6 +29,8 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
   const fv = fuelCar(calc), fillUp = () => fv && nav.open({ kind: 'record', vid: fv, form: fuelRecord(calc, fv), pick: true });
+  const shelfBtn = <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="shelf" />Shelf<span className="mono" style={{ fontSize: 11, color: 'var(--mut)' }}>{shelf}</span></button>;
+  const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />Shopping list<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
   const vLabel = (v: Vehicle) => (v.nickname || v.model) + (v.usage === 'daily' ? ' · Daily' : '');
 
   return (
@@ -41,6 +43,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             <div className="title" style={{ marginTop: 6 }}>Which car today?</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
+            {!narrow && <>{shelfBtn}{shopBtn}<span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)', margin: '0 4px' }} /></>}
             {fv && !narrow && <button className="btn-fuel" onClick={fillUp} style={{ height: 44, padding: '0 18px', fontSize: 14, gap: 8 }}><Icon n="fuel" />Add fill-up</button>}
             <button className="plain dim" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} title="Add vehicle" aria-label="Add vehicle" style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} w={2.2} /></button>
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
@@ -48,15 +51,35 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-          {g.settings.showTotals !== false && <div />}{/* totals slot, kept for the design's spacing */}
-          <div style={{ display: 'flex', gap: 8, paddingBottom: 8 }}>
-            <span title="Tasks not in Done, across every car's board. The Due list only shows the ones that block driving or have a target date." className="mono" style={{ fontSize: 12, padding: '4px 10px', borderRadius: 999, background: 'rgba(63,207,142,.12)', color: 'var(--up)', cursor: 'help' }}>{tasks} task{tasks === 1 ? '' : 's'} on boards</span>
-            {over > 0 && <span className="mono" style={{ fontSize: 12, padding: '4px 10px', borderRadius: 999, background: 'rgba(242,104,95,.12)', color: 'var(--down)' }}>{over} overdue</span>}
+        {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{shelfBtn}{shopBtn}</div>}
+
+        {due.length > 0 && (
+          <div className="card" style={{ gap: 4 }}>
+            <div className="card-h" style={{ marginBottom: 8 }}>
+              <span className="card-t">Due</span>
+              <span className="mono mut" style={{ fontSize: 11, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`].filter(Boolean).join(' · ')}</span>
+                <span title="Tasks not in Done, across every car's board. The Due list only shows the ones that block driving or have a target date." style={{ padding: '3px 9px', borderRadius: 999, background: 'rgba(63,207,142,.12)', color: 'var(--up)', cursor: 'help' }}>{tasks} task{tasks === 1 ? '' : 's'} on boards</span>
+              </span>
+            </div>
+            {due.map(x => {
+              const t = x.kind === 'rem'
+                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Open task', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => openSchedule(g, nav, x.v.id, x.r, store.update) }
+                : (() => { const open = () => { nav.go({ view: 'car', activeId: x.v.id, sec: 'board' }); nav.open({ kind: 'card', vid: x.v.id, form: cardForm(x.c, x.k, (g.boards[x.v.id]?.[x.k] || []).findIndex(c => c.id === x.c.id)) }); };
+                    return { key: x.c.id, title: x.c.title, status: x.status, bg: x.blk ? x.color : tint(x.color, '22'), fg: x.blk ? '#140f05' : x.color, due: x.due, btn: 'View task', go: open, act: open }; })();
+              return (
+                <div key={t.key} className="row" style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '10px 0' }}>
+                  <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: t.bg, color: t.fg }}>{t.status}</span>
+                  <button className="plain dim" onClick={t.go} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <span style={{ fontSize: 14, fontWeight: 500 }}>{t.title} <span style={{ fontWeight: 400, color: 'var(--mut)' }}>· {vLabel(x.v)}</span></span>
+                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{t.due}</span>
+                  </button>
+                  <button className="btn" onClick={t.act} style={{ boxSizing: 'border-box', height: 32, padding: '0 12px', fontSize: 12 }}><Icon n="check" s={14} w={2.2} />{t.btn}</button>
+                </div>
+              );
+            })}
           </div>
-          <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} style={{ marginLeft: 'auto', marginBottom: 6, padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="shelf" />Shelf<span className="mono" style={{ fontSize: 11, color: 'var(--mut)' }}>{shelf}</span></button>
-          <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ marginBottom: 6, padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />Shopping list<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>
-        </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {
@@ -116,30 +139,6 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
           </div>
         )}
 
-        {due.length > 0 && (
-          <div className="card" style={{ gap: 4 }}>
-            <div className="card-h" style={{ marginBottom: 8 }}>
-              <span className="card-t">Due</span>
-              <span className="mono mut" style={{ fontSize: 11 }}>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`].filter(Boolean).join(' · ')}</span>
-            </div>
-            {due.map(x => {
-              const t = x.kind === 'rem'
-                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Open task', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => openSchedule(g, nav, x.v.id, x.r, store.update) }
-                : (() => { const open = () => { nav.go({ view: 'car', activeId: x.v.id, sec: 'board' }); nav.open({ kind: 'card', vid: x.v.id, form: cardForm(x.c, x.k, (g.boards[x.v.id]?.[x.k] || []).findIndex(c => c.id === x.c.id)) }); };
-                    return { key: x.c.id, title: x.c.title, status: x.status, bg: x.blk ? x.color : tint(x.color, '22'), fg: x.blk ? '#140f05' : x.color, due: x.due, btn: 'View task', go: open, act: open }; })();
-              return (
-                <div key={t.key} className="row" style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '10px 0' }}>
-                  <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: t.bg, color: t.fg }}>{t.status}</span>
-                  <button className="plain dim" onClick={t.go} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <span style={{ fontSize: 14, fontWeight: 500 }}>{t.title} <span style={{ fontWeight: 400, color: 'var(--mut)' }}>· {vLabel(x.v)}</span></span>
-                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{t.due}</span>
-                  </button>
-                  <button className="btn" onClick={t.act} style={{ boxSizing: 'border-box', height: 32, padding: '0 12px', fontSize: 12 }}><Icon n="check" s={14} w={2.2} />{t.btn}</button>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
     </div>
   );
