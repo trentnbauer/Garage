@@ -1,8 +1,10 @@
+import { excalidrawScene, taskWhiteboardKey } from './whiteboards.js';
 import { crowdsec, proxyList } from './crowdsec.js';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 import { fail2ban } from './fail2ban.js';
 import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
+//   GET|PUT|DELETE /api/vehicles/:vehicleId/tasks/:taskId/whiteboard  one Excalidraw scene per task
 //   GET  /api/state          the garage (PINs left out) and who this browser is signed in as; signed out, only the sign-in screen's view
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
@@ -239,6 +241,24 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (patch.settings && envSet.settings) patch.settings = { ...patch.settings, ...envSet.settings };
       db.write(patch);
       return send(res, 200, { version: v });
+    }
+
+    const whiteboard = path.match(/^\/api\/vehicles\/([^/]+)\/tasks\/([^/]+)\/whiteboard$/);
+    if (whiteboard) {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const method = req.method;
+      if (!['GET', 'PUT', 'DELETE'].includes(method)) return send(res, 405, { error: 'Method not allowed.' }, { allow: 'GET, PUT, DELETE' });
+      const scene = method === 'PUT' ? excalidrawScene(await body(req)) : null;
+      const key = taskWhiteboardKey(db, uri(whiteboard[1]), uri(whiteboard[2]));
+      if (!key) return send(res, 404, { error: 'Task not found.' });
+      if (method === 'GET') return send(res, 200, db.read(key, null) || { scene: null });
+      if (method === 'DELETE') { db.write({ [key]: null }); return send(res, 200, { scene: null }); }
+      if (!scene) return send(res, 400, { error: 'Send a valid Excalidraw scene.' });
+      const me = userOf(req);
+      if (!me) return send(res, 401, { error: 'Sign in first.' });
+      const saved = { scene, updatedAt: new Date().toISOString(), updatedBy: me.id };
+      db.write({ [key]: saved });
+      return send(res, 200, saved);
     }
 
     // First run (#16): the first admin, their PIN and the garage's units, currency and accent. Only while nobody is set up.

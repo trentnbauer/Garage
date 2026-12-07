@@ -44,6 +44,18 @@ A passkey signs you in on its own. Your PIN does too, unless two-factor is requi
 
 For OAuth2, add the redirect URI shown in Admin settings (`<your address>/api/oauth/callback`) to your provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`. Everyone, including admins, signs in through the provider in OAuth2 mode. Garage can still ask for an authenticator code or passkey as a second step. Existing local PINs are available again if you switch back to local sign-in.
 
+### Task whiteboard API
+
+An authenticated Garage user can read, save or clear an Excalidraw scene at `/api/vehicles/:vehicleId/tasks/:taskId/whiteboard`. The same endpoint applies to active and completed tasks.
+
+| Method | Behaviour |
+| --- | --- |
+| GET | Returns `{ scene, updatedAt, updatedBy }` for a saved scene or `{ scene: null }` |
+| PUT | Accepts an Excalidraw scene object containing `type: "excalidraw"`, `version` and `elements`. Accepts optional `appState`, `files` and `source`. Returns the saved scene and update metadata |
+| DELETE | Clears the scene and returns `{ scene: null }` |
+
+The API uses the existing 5 MiB JSON request limit, including embedded scene images. Garage stores scenes in SQLite, so its server backups include them. The regular garage state response does not include whiteboards.
+
 ## Develop
 
 Needs Node 22.18 or later (the server uses the built-in `node:sqlite` and runs the app's reminder logic from its TypeScript source).
