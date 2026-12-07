@@ -65,6 +65,22 @@ test('sign-in, saving and PIN rules', async t => {
   // Signing in without Enter: the sign-in list carries PIN lengths only while it's on and CrowdSec guards sign-ins.
   assert.equal((await call('PUT', '/api/admin/auth', { pinAuto: true }, login.cookie)).status, 200);
   assert.equal((await call('GET', '/api/state')).json.garage.users.find(x => x.id === 'u1').pinLen, 4);
+  const localAuth = db.read('auth', {});
+  assert.equal((await call('PUT', '/api/admin/auth', { signins: true }, login.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/state')).json.garage.users.find(x => x.id === 'u1').pinLen, undefined);
+  assert.equal((await call('PUT', '/api/admin/auth', { pinAuto: true }, login.cookie)).status, 400);
+  db.write({ auth: { ...localAuth, signins: true, google: true } });
+  assert.equal((await call('POST', '/api/login', { userId: 'u1', pin: '4321' })).status, 403);
+  assert.equal((await call('POST', '/api/passkey/login/options', {})).status, 403);
+  assert.equal((await call('POST', '/api/passkey/login', {})).status, 403);
+  assert.equal((await call('POST', '/api/pin', { pin: '9999' }, login.cookie)).status, 403);
+  const oauthUser = await call('POST', '/api/admin/users', { name: 'OAuth user', email: 'user@example.com' }, login.cookie);
+  assert.equal(oauthUser.status, 200);
+  assert.equal(oauthUser.json.code, undefined);
+  assert.equal((await call('PATCH', '/api/admin/users/' + oauthUser.json.id, { setupCode: true }, login.cookie)).status, 403);
+  assert.equal((await call('PATCH', '/api/admin/users/' + oauthUser.json.id, { removed: true }, login.cookie)).status, 200);
+  db.write({ auth: localAuth });
+  assert.equal((await call('POST', '/api/login', { userId: 'u1', pin: '4321' })).status, 200);
   assert.equal((await call('PUT', '/api/admin/crowdsec', { enabled: false, key: null }, login.cookie)).status, 200); // off again for the rest of the test
   assert.equal((await call('GET', '/api/state')).json.garage.users.find(x => x.id === 'u1').pinLen, undefined);
   assert.equal((await call('PUT', '/api/admin/auth', { pinAuto: true }, login.cookie)).status, 400);

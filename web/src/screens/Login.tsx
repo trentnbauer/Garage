@@ -13,9 +13,8 @@ const FEATURES: [IconName, string, string][] = [
 
 export function Login({ store }: { store: Store }) {
   const g = store.g!, on = g.auth.signins;
-  const oauth = on && !!g.auth.google, [pinOpen, setPinOpen] = useState(false);
-  // In OAuth2 mode only admins see profiles, behind a link: a way back in if the provider is down.
-  const users = g.users.filter(u => !u.removed && (!oauth || (pinOpen && u.role === 'admin')));
+  const oauth = on && !!g.auth.google;
+  const users = oauth ? [] : g.users.filter(u => !u.removed);
   const [pinFor, setPinFor] = useState<string | null>(null);
   const [pin, setPin] = useState(''), [err, setErr] = useState(''), [setupCode, setSetupCode] = useState('');
   const [adding, setAdding] = useState(false);
@@ -88,7 +87,6 @@ export function Login({ store }: { store: Store }) {
           </div>
           {oauth && !tfa && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <a href="/api/oauth/start" className="plain" style={{ boxSizing: 'border-box', height: 48, padding: '0 22px', borderRadius: 999, background: '#fff', color: '#1f1f1f', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start', textDecoration: 'none' }}><Icon n="lock" s={18} />Continue with {g.auth.oName || 'SSO'}</a>
-            <button type="button" className="plain to-fg" onClick={() => { setPinOpen(!pinOpen); setPinFor(null); setErr(''); }} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>{pinOpen ? 'Hide admin sign-in' : 'Admin? Sign in with your PIN'}</button>
           </div>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 12 }}>
             {users.map(u => (

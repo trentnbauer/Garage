@@ -60,14 +60,14 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your name</span><input className="field" placeholder="Shown in the greeting" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Open a car on</span>
               <select className="field" style={{ padding: '0 10px' }} value={set.defaultSec} onChange={e => setS({ defaultSec: e.target.value })}><option value="overview">Overview</option><option value="board">Build board</option><option value="history">Service history</option><option value="reminders">Reminders</option><option value="parts">Parts</option><option value="notes">Notes</option></select></label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your PIN</span>
+            {!(a.signins && a.google) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your PIN</span>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? 'Saved. Type a new one to change it' : '4–8 digits'} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
                 <button type="button" className="plain" onClick={savePin} style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: pin ? 'var(--acc)' : 'var(--card2)', color: pin ? 'var(--accfg)' : 'var(--mut)' }}>Save</button>
               </div>
               {pinMsg ? msg(pinMsg) : <span style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admins always need a PIN.' : a.signins ? 'Needed to sign in, unless you use an authenticator app instead.' : 'Optional while sign-ins are off. Stops others picking your profile.'}</span>}
               {me.hasPin && !needPin && <button type="button" className="plain ghost-del" onClick={clearPin} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>Remove PIN</button>}
-            </label>
+            </label>}
             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
               <button className="link" style={{ fontSize: 13 }} onClick={store.logout}>Switch person</button>
               {me.role === 'admin' && <button className="link" style={{ fontSize: 13 }} onClick={() => nav.go({ view: 'admin' })}>Manage people in Admin settings</button>}
