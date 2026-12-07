@@ -93,11 +93,12 @@ const Cancel = ({ onClick }: { onClick: () => void }) => <button type="button" c
 /** Reveals a dialog's rarely used fields; sub says what's behind it. */
 const MoreLink = ({ onClick, children, sub }: { onClick: () => void; children: ReactNode; sub?: string }) => <button type="button" className="plain" onClick={onClick} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 14, lineHeight: 1.45, color: 'var(--acc)' }}>+ {children}{sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}> · {sub}</span>}</button>;
 /** ⋯ in a dialog footer, holding its rarely used actions. Items: [label, action, destructive]. */
-function Dots({ items }: { items: [string, () => void, boolean?][] }) {
+/** left: the button sits at the left of its row, so the menu opens rightwards and isn't cut off. */
+function Dots({ items, left }: { items: [string, () => void, boolean?][]; left?: boolean }) {
   const [open, setOpen] = useState(false);
   return <span style={{ position: 'relative', marginLeft: 'auto' }}>
     <button type="button" className="btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} style={{ height: 40, width: 40, padding: 0, justifyContent: 'center', fontSize: 18, lineHeight: 1 }}>⋯</button>
-    {open && <div role="menu" style={{ position: 'absolute', right: 0, bottom: 48, minWidth: 180, padding: '6px 0', borderRadius: 12, background: 'var(--card2)', border: '1px solid var(--line2)', boxShadow: '0 12px 30px rgba(0,0,0,.5)' }}>
+    {open && <div role="menu" style={{ position: 'absolute', [left ? 'left' : 'right']: 0, bottom: 48, zIndex: 5, minWidth: 180, padding: '6px 0', borderRadius: 12, background: 'var(--card2)', border: '1px solid var(--line2)', boxShadow: '0 12px 30px rgba(0,0,0,.5)' }}>
       {items.map(([l, fn, del]) => <button key={l} type="button" role="menuitem" className="plain hov" onClick={() => { setOpen(false); fn(); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', fontSize: 14, color: del ? 'var(--down)' : 'var(--fg)' }}>{l}</button>)}
     </div>}
   </span>;
@@ -1006,7 +1007,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       footer={job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" aria-label="Ask AI" style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && 'Ask AI'}</button>}
-          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} />
+          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
         </span>
         <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={() => setConfirm(' ')} style={{ ...btn, background: 'var(--up)', color: '#0d0e10', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}><Icon n="check" s={16} w={2.2} />{narrow ? 'Complete' : 'Complete job'}</button>
         <button type="submit" className="btn" disabled={!f.title.trim()} style={{ ...btn, boxSizing: 'border-box', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}>{narrow ? 'Update' : 'Update job'}</button>
@@ -1015,7 +1016,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }} title="The schedule moves on to its next date. Nothing is logged." style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button>
         </span>}
-        <span style={{ marginRight: 'auto' }}>{f.id && !sched && insp ? <Dots items={[['Delete task', delTask, true]]} /> : f.id && !sched && <button type="button" className="plain" onClick={delTask} style={{ color: 'var(--down)', fontSize: 14 }}>Delete task</button>}</span>
+        <span style={{ marginRight: 'auto' }}>{f.id && !sched && insp ? <Dots items={[['Delete task', delTask, true]]} left /> : f.id && !sched && <button type="button" className="plain" onClick={delTask} style={{ color: 'var(--down)', fontSize: 14 }}>Delete task</button>}</span>
         {!insp && g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" style={{ ...btn, borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />Ask AI</button>}
         {!insp && <button type="button" className="btn" onClick={close} style={btn}>Cancel</button>}
         {f.id && f.origCol !== 'done' && !sched && !insp && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Done · log it</button>}
