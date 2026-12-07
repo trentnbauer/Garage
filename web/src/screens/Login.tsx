@@ -22,8 +22,10 @@ export function Login({ store }: { store: Store }) {
   const pkOn = g.auth.tfaPasskey !== false && !DEMO;
   // Back from the OAuth2 provider: an error to show, or the second step to finish.
   useEffect(() => {
-    const q = new URLSearchParams(location.search), e = q.get('oauth'), t = q.get('tfa');
-    if (!e && !t) return;
+    const q = new URLSearchParams(location.search), e = q.get('oauth'), t = q.get('tfa'), iu = q.get('user'), ic = q.get('setup');
+    // An invite link: open that profile with its setup code filled in.
+    if (iu && ic && users.some(u => u.id === iu)) { setPinFor(iu); setSetupCode(ic.toUpperCase().slice(0, 12)); }
+    if (!e && !t && !(iu || ic)) return;
     if (e) setErr(e);
     if (t) setTfa({ ticket: t, name: q.get('name') || '', totp: q.get('totp') === '1', passkey: q.get('passkey') === '1' });
     history.replaceState(null, '', location.pathname);
