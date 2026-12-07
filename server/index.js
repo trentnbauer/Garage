@@ -94,6 +94,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Admin-set integrations. Their secrets (API key, SMTP password) live under their own keys and are never sent out.
   const AI0 = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, small: 'auto', ctx: 8192 };
   const SMTP0 = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, defaults: 'urgent' };
+  // AI requests and tokens per month, for Admin › AI help. The last 12 months are kept.
+  const aiCount = (use, ok = true) => {
+    const m = new Date().toISOString().slice(0, 7), all = db.read('aiUsage', {}), x = { req: 0, fail: 0, inTok: 0, outTok: 0, ...all[m] };
+    x.req++; if (!ok) x.fail++; x.inTok += use?.in || 0; x.outTok += use?.out || 0;
+    db.write({ aiUsage: Object.fromEntries(Object.entries({ ...all, [m]: x }).sort().slice(-12)) });
+  };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
   // The Cloudflare API token and the tunnel's run token are secrets too.
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
@@ -143,6 +149,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })) }));
     g.auth = { ...auth(), hasSecret: !!db.read('secret:oauthSecret', '') };
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
+    g.aiUsage = db.read('aiUsage', {});
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.tunnel = tunView();
     g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
@@ -599,15 +606,16 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!msgs.length || msgs.at(-1).role !== 'user' || !msgs.at(-1).content.trim() || size > 60000) return send(res, 400, { error: 'Ask something a bit shorter.' });
       const opts = { json: b.json === true, ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual'].includes(t)))] : [] };
       const key = db.read('secret:aiKey', '');
+      let use; opts.onUsage = u => { use = u; };
       if (!b.stream) {
-        try { return send(res, 200, { text: await askAI(c, key, msgs, {}, opts) }); }
-        catch (e) { return send(res, 502, { error: e.message }); }
+        try { const text = await askAI(c, key, msgs, {}, opts); aiCount(use); return send(res, 200, { text }); }
+        catch (e) { aiCount(use, false); return send(res, 502, { error: e.message }); }
       }
       // Streamed: one JSON object per line, { t } as the text arrives, then { text } or { error }.
       res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
       const out = o => res.write(JSON.stringify(o) + '\n');
-      try { out({ text: await askAI(c, key, msgs, {}, { ...opts, onText: t => out({ t }) }) }); }
-      catch (e) { out({ error: e.message }); }
+      try { out({ text: await askAI(c, key, msgs, {}, { ...opts, onText: t => out({ t }) }) }); aiCount(use); }
+      catch (e) { aiCount(use, false); out({ error: e.message }); }
       return res.end();
     }
 
@@ -684,7 +692,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const c = aiCfg();
     if (!c.enabled) return;
     for (const ch of idleChats(state())) {
-      const text = await askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat)).then(t => String(t || '').replace(/\*\*/g, '').trim(), e => (console.warn('Garage AI summary:', e.message), ''));
+      let use; const text = await askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat), {}, { onUsage: u => { use = u; } }).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
       if (!text) return; // provider trouble: try again next round
       const g = state(), out = putSummary(g, ch, text);
       if (out !== g) db.write({ boards: out.boards, version: version() + 1 });

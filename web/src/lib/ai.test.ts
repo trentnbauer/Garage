@@ -75,3 +75,22 @@ test('Ask AI chats are summarised once idle an hour, and not if the chat moved o
   Object.values(moved.boards[vid]).flat().find(x => x.id === t.id)!.activity!.find(x => x.id === 'c1')!.chatAt = '2026-01-01T10:30:00.000Z';
   assert.equal(putSummary(moved, c, 'stale'), moved);
 });
+
+test('Asked from the Manual tab: the car alone with car rules; owner corrections go with every question', async () => {
+  const g = seed('u1', '2026-11-27');
+  g.vehicles[0].aiFixes = [{ id: 'x', text: 'Oil capacity is 4.5 L, not 5 L', at: '' }];
+  const calc = new Calc(g, '2026-11-27'), ctx = aiContext(calc, 'v1');
+  assert.doesNotMatch(ctx, /Task:/);
+  assert.match(ctx, /Owner corrections to earlier AI answers \(trust these\):\n- Oil capacity is 4.5 L, not 5 L/);
+  const last = aiMessages(ctx, [], 'Oil capacity?').at(-1)!.content;
+  assert.match(last, /^--- CAR ---/);
+  assert.match(last, /Answer about this car\.\n\nQuestion: Oil capacity\?$/);
+  assert.match(aiContext(calc, 'v1', { ...newCardForm('backlog'), title: 'Oil change' }), /trust these[\s\S]*Task: Oil change/);
+});
+
+test('Ask AI flags figures with units that are not in anything it was sent', async () => {
+  const { unchecked } = await import('./ai.ts');
+  const src = 'Wheel nuts 88-118 Nm. Sump plug 30 Nm. Oil 4,5 litres.';
+  assert.deepEqual(unchecked('Torque the wheel nuts to 88–118 Nm, the sump plug to 35 Nm and the drain bolt to 25 ft-lb. Fill with 4.5 L. Step 2: wait 5 minutes.', src), ['35 Nm', '25 ft-lb']);
+  assert.deepEqual(unchecked('Camber -1.5° front, 32 psi.', 'camber -1.5'), ['32 psi']);
+});

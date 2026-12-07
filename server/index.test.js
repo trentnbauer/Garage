@@ -189,6 +189,11 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal((await call('PUT', '/api/admin/ai', { ctx: 512 }, alexAdmin.cookie)).status, 400);
   assert.equal((await call('PUT', '/api/admin/ai', { small: 'on', ctx: 16384 }, alexAdmin.cookie)).status, 200);
   assert.deepEqual([(await call('GET', '/api/state', null, sam.cookie)).json.garage.ai.small, (await call('GET', '/api/state', null, sam.cookie)).json.garage.ai.ctx], ['on', 16384]);
+  // Every request is counted per month, failed ones too, for Admin › AI help.
+  assert.equal((await call('PUT', '/api/admin/ai', { provider: 'ollama', baseUrl: 'http://127.0.0.1:9' }, alexAdmin.cookie)).status, 200);
+  assert.equal((await call('POST', '/api/ai', { prompt: 'q' }, sam.cookie)).status, 502);
+  assert.deepEqual(Object.values((await call('GET', '/api/state', null, sam.cookie)).json.garage.aiUsage), [{ req: 1, fail: 1, inTok: 0, outTok: 0 }]);
+  assert.equal((await call('PUT', '/api/admin/ai', { provider: 'anthropic', baseUrl: '' }, alexAdmin.cookie)).status, 200);
 
   // Cloudflare tunnel: admins only, checks input, keeps the token out of state, starts and stops cloudflared.
   const T = '/api/admin/tunnel';

@@ -9,6 +9,8 @@ import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmt
 import type { Store } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
+import { AI0, aiData, isSmall } from '../lib/ai.ts';
+import { askParts, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg } from '../screens/Settings.tsx';
@@ -700,10 +702,27 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     try {
       const ref = await upload(file);
       patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev('Attached receipt', me.id)] });
-      const items = await receiptItems(file);
+      const items = await receiptItems(file, g.ai?.enabled ? store.ai : undefined);
       setReceipt(items);
     } catch (e) { nav.ask({ title: 'Receipt import', body: (e as Error).message, label: 'OK', fn: () => {} }); }
     finally { setReceiptBusy(false); }
+  };
+  // Suggest parts: AI lists what the job needs, from the manual and the car's part numbers; the owner ticks what to add as Needed.
+  const [ideas, setIdeas] = useState<{ busy?: boolean; err?: string; list?: (PartIdea & { on: boolean })[] } | null>(null);
+  const suggestParts = async () => {
+    const cfg = { ...AI0, ...g.ai }, v = g.vehicles.find(x => x.id === vid)!, have = g.parts.filter(p => p.cardId === cid).map(p => p.name.toLowerCase());
+    setIdeas({ busy: true });
+    try {
+      const list = await askParts(cfg.shareManual ? v : { ...v, manuals: [] }, store.ai, [f.title, f.note].filter(Boolean).join('. '), cfg.shareSpecs ? aiData(calc, vid, 'specs') : '', isSmall(cfg));
+      setIdeas({ list: list.map(x => ({ ...x, on: !have.includes(x.name.toLowerCase()) })) });
+    } catch (e) { setIdeas({ err: (e as Error).message }); }
+  };
+  const acceptIdeas = () => {
+    const items = (ideas?.list || []).filter(x => x.on);
+    setIdeas(null);
+    if (!items.length) return;
+    store.update(g2 => ({ ...g2, parts: [...g2.parts, ...items.map(x => ({ id: uid(), vid, cardId: cid, partNo: x.partNo, vendor: '', by: me.id, at: new Date().toISOString(), name: x.name, url: '', cost: '' as const, qty: x.qty, unit: x.unit, status: 'Needed' as const }))] }));
+    addEvent(`Added ${items.length} part${items.length === 1 ? '' : 's'} suggested by AI`);
   };
   const acceptReceipt = () => {
     const items = (receipt || []).filter(x => x.selected && x.name.trim() && Number.isFinite(x.cost) && x.cost >= 0 && Number.isFinite(x.qty) && x.qty >= 1);
@@ -947,6 +966,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               </div>}
               <div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} style={{ ...row(ps.length + (oldLabour ? 1 : 0)), padding: '4px 14px', fontSize: 13, color: 'var(--mut)' }}>
                 <button type="button" className="plain to-fg" disabled={receiptBusy} onClick={() => setPm({ name: '', url: '', cost: '', qty: '1', unit: '', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part'}</button>
+                {g.ai?.enabled && f.title.trim() && !insp && <button type="button" className="plain to-fg" onClick={suggestParts} title="AI lists the parts this job needs, from the workshop manual" style={{ display: 'flex', alignItems: 'center', gap: 5, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="sparkle" s={14} />Suggest parts</button>}
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>or drop a receipt</span>
               </div>
             </div>
@@ -979,6 +999,21 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div>}
     </Shell>
     {finishing && <FinishInspection title={f.title} date={io.date} items={cl} next={rem} onBack={() => setFinishing(false)} onFinish={finishIt} />}
+      {ideas && <div role="dialog" aria-label="Suggested parts" onClick={() => !ideas.busy && setIdeas(null)} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.65)', display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={e => e.stopPropagation()} style={{ background: 'var(--card)', borderRadius: 20, padding: 22, width: 'min(560px,100%)', maxHeight: '85vh', overflow: 'auto', display: 'grid', gap: 10 }}>
+          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 22, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="sparkle" s={18} />Suggested parts</span>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>For “{f.title}”. Part numbers are only shown when they're in your manual or specs. Tick what to add as Needed.</span>
+          {ideas.busy && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--mut)' }}><span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>Working out the parts…</div>}
+          {ideas.err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)' }}>{ideas.err}</div>}
+          {ideas.list && !ideas.list.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>AI didn't suggest any parts.</span>}
+          {ideas.list?.map((x, i) => <label key={i} style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={x.on} onChange={e => setIdeas({ list: ideas.list!.map((y, j) => (j === i ? { ...y, on: e.target.checked } : y)) })} />
+            <span style={{ flex: 1, minWidth: 0 }}>{x.name}{x.partNo && <span className="mono mut" style={{ fontSize: 12 }}> · {x.partNo}</span>}</span>
+            <span className="mono mut" style={{ fontSize: 12 }}>{[x.unit ? `${x.qty} ${x.unit}` : x.qty !== 1 ? '×' + x.qty : '', x.src].filter(Boolean).join(' · ')}</span>
+          </label>)}
+          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>{!!ideas.list?.length && <button type="button" className="btn-p" onClick={acceptIdeas}>Add {ideas.list.filter(x => x.on).length} part{ideas.list.filter(x => x.on).length === 1 ? '' : 's'}</button>}<button type="button" className="btn" onClick={() => setIdeas(null)}>{ideas.list?.length ? 'Cancel' : 'Close'}</button></div>
+        </div>
+      </div>}
       {receipt && <div role="dialog" aria-label="Review receipt items" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.65)', display: 'grid', placeItems: 'center', padding: 16 }}>
         <div style={{ background: 'var(--card)', borderRadius: 20, padding: 22, width: 'min(600px,100%)', maxHeight: '85vh', overflow: 'auto', display: 'grid', gap: 12 }}>
           <h2>Review receipt items</h2><p style={{ fontSize: 12 }}>The original receipt is attached. Check names, quantities and unit prices before adding.</p>
@@ -1009,7 +1044,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </form>
       </div>
     )}
-    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} onClose={() => setAskAI(false)} onSave={saveAi} />}
+    {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} me={me.id} onClose={() => setAskAI(false)} onSave={saveAi} />}
   </>;
 }
 

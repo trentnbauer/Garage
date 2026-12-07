@@ -26,7 +26,8 @@ async function* lines(body) {
 /**
  * Ask the configured provider. Throws an Error whose message is fit to show the user.
  * input: a prompt, or the chat as [{ role: 'user' | 'assistant', content }], ending with the owner's turn.
- * opts: json (reply must be JSON), temperature (local and OpenAI-compatible models only), tools (what the AI may fetch; calls come back as FETCH lines), onText (stream the reply).
+ * opts: json (reply must be JSON), temperature (local and OpenAI-compatible models only), tools (what the AI may fetch; calls come back as FETCH lines), onText (stream the reply),
+ * onUsage ({ in, out } tokens, when the provider reports them).
  */
 export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const pv = PROVIDERS[cfg.provider];
@@ -51,6 +52,7 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
       if (e instanceof Anthropic.APIError) throw new Error(`Anthropic returned an error (${e.status ?? 'unknown'}): ${e.message}`);
       throw e;
     }
+    opts.onUsage?.({ in: res.usage?.input_tokens || 0, out: res.usage?.output_tokens || 0 });
     if (res.stop_reason === 'refusal') throw new Error('The AI declined to answer that. Try asking it a different way.');
     const calls = res.content.filter(b => b.type === 'tool_use').map(b => ({ args: b.input }));
     return calls.length ? asFetch(calls) : res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
@@ -72,7 +74,8 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   } catch { throw new Error(`Couldn’t reach ${pv.label} at ${base}. Check the address.`); }
   if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(`${pv.label} returned an error (${r.status}): ${j?.error?.message || j?.error || 'no details'}`); }
   let text = '';
-  const calls = [];
+  const calls = [], use = { in: 0, out: 0 };
+  const tally = j => { if (ollama) { use.in += j.prompt_eval_count || 0; use.out += j.eval_count || 0; } else if (j.usage) { use.in += j.usage.prompt_tokens || 0; use.out += j.usage.completion_tokens || 0; } };
   if (onText && r.body) {
     const tc = []; // OpenAI streams a tool call's arguments in pieces
     for await (const l of lines(r.body)) {
@@ -80,6 +83,7 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
       if (!d || d === '[DONE]' || l.startsWith(':')) continue;
       let j; try { j = JSON.parse(d); } catch { continue; }
       if (j.error) throw new Error(`${pv.label} returned an error: ${j.error.message || j.error}`);
+      tally(j);
       const m = ollama ? j.message : j.choices?.[0]?.delta;
       if (m?.content) { text += m.content; onText(m.content); }
       for (const c of m?.tool_calls || []) {
@@ -90,8 +94,10 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
     calls.push(...tc.filter(Boolean));
   } else {
     const j = await r.json().catch(() => ({})), m = ollama ? j.message : j.choices?.[0]?.message;
+    tally(j);
     text = String(m?.content || '');
     calls.push(...(m?.tool_calls || []).map(c => ({ args: c.function?.arguments })));
   }
+  opts.onUsage?.(use);
   return calls.length ? asFetch(calls) : text.trim();
 }
