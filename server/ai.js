@@ -27,19 +27,23 @@ async function* lines(body) {
  * Ask the configured provider. Throws an Error whose message is fit to show the user.
  * input: a prompt, or the chat as [{ role: 'user' | 'assistant', content }], ending with the owner's turn.
  * opts: json (reply must be JSON), temperature (local and OpenAI-compatible models only), tools (what the AI may fetch; calls come back as FETCH lines), onText (stream the reply),
- * onUsage ({ in, out } tokens, when the provider reports them), image (a data: URL sent with the last turn, for models that can see).
+ * onUsage ({ in, out } tokens, when the provider reports them), images (data URLs sent with the last turn), or image for a single image.
  */
 export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const pv = PROVIDERS[cfg.provider];
   if (!pv) throw new Error('Pick an AI provider in Admin settings → AI help.');
   if (pv.key && !key) throw new Error(`Add an API key for ${pv.label} in Admin settings → AI help.`);
   const model = (cfg.model || pv.model).trim(), msgs0 = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
-  // A photo goes with the last turn, in each provider's own shape.
-  const img = String(opts.image || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-  const withImg = shape => (img ? [...msgs0.slice(0, -1), shape(msgs0.at(-1))] : msgs0);
-  const msgs = cfg.provider === 'anthropic' ? withImg(m => ({ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: img[1], data: img[2] } }, { type: 'text', text: m.content }] }))
-    : cfg.provider === 'ollama' ? withImg(m => ({ ...m, images: [img[2]] }))
-    : withImg(m => ({ role: 'user', content: [{ type: 'text', text: m.content }, { type: 'image_url', image_url: { url: opts.image } }] }));
+  // Images go with the current user turn, in each provider's own format.
+  const images = (opts.images || (opts.image ? [opts.image] : [])).map(url => {
+    const match = url.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    return match ? { url, type: match[1], data: match[2] } : null;
+  }).filter(Boolean);
+  const withImages = shape => images.length ? [...msgs0.slice(0, -1), shape(msgs0.at(-1))] : msgs0;
+  const msgs = cfg.provider === 'anthropic' ? withImages(m => ({
+    role: 'user', content: [...images.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.type, data: img.data } })), { type: 'text', text: m.content }],
+  })) : cfg.provider === 'ollama' ? withImages(m => ({ ...m, images: images.map(img => img.data) }))
+    : withImages(m => ({ role: 'user', content: [{ type: 'text', text: m.content }, ...images.map(img => ({ type: 'image_url', image_url: { url: img.url } }))] }));
   const tool = opts.tools?.length ? fetchTool(opts.tools) : null, onText = opts.onText;
 
   if (cfg.provider === 'anthropic') {

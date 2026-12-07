@@ -5,16 +5,47 @@ import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, 
 import { type Calc, type Manual, manualName, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
+import { dataUrl, shrink } from '../lib/files.ts';
 import { Icon } from './icons.tsx';
 
 const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>;
 const LOOK: Record<Exclude<AiFetch, 'manual'>, string> = { specs: 'Reading the car’s specs', history: 'Reading the service history', notes: 'Reading your notes on the car' };
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
+const MAX_TASK_PHOTOS = 8;
+
+/** Load only Garage attachments or inline images from the task, with a bounded upload size. */
+async function taskImages(sources: string[]) {
+  const images: string[] = [];
+  let chars = 0;
+  for (const src of sources.slice(0, MAX_TASK_PHOTOS)) {
+    try {
+      if (!/^data:image\/(jpeg|png|webp|gif);base64,/i.test(src)) {
+        const url = new URL(src, window.location.origin);
+        if (url.origin !== window.location.origin || !/^\/api\/files\/[a-f0-9]{24}$/.test(url.pathname)) continue;
+      }
+      const response = await fetch(src, { credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) continue;
+      const blob = await response.blob();
+      const photo = await shrink(new File([blob], 'task-photo', { type: blob.type }), 1100, 0.75);
+      const image = await dataUrl(photo);
+      if (chars + image.length >= 3_800_000) continue;
+      chars += image.length;
+      images.push(image);
+    } catch { /* The panel reports how many photos could not be included. */ }
+  }
+  return images;
+}
+
 /** form: the task asked about; none when asked from the Manual tab, about the car. onSave keeps the chat on the task. */
 export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onClose: () => void; me?: string }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
+  const [photoSources] = useState(() => [...new Set([
+    ...(form?.photos || []).map(photo => photo.src),
+    ...(form?.activity || []).filter(entry => entry.kind === 'note').flatMap(entry => (entry.photos || []).map(photo => photo.src)),
+  ])]);
+  const [images, setImages] = useState<string[] | null>(null);
   const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid);
   const [prompt, setPrompt] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [showCtx, setShowCtx] = useState(false);
   // Esc closes this panel only, not the task under it.
@@ -26,6 +57,12 @@ export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: C
     const before = thread;
     setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr(''); setStage('');
     const small = isSmall(cfg), size = small ? 1200 : undefined, d = [...data], seen = (e: Excerpt) => pages.concat(ex).some(x => x.name === e.name && x.page === e.page);
+    let photos = images;
+    if (photos === null && photoSources.length) {
+      setStage('Preparing task photos');
+      photos = await taskImages(photoSources);
+      setImages(photos);
+    }
     // The two best manual pages for the question and task go up front; the AI can search for more.
     let ex: Excerpt[] = [];
     if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form?.title, form?.note].filter(Boolean).join(' '), size).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
@@ -36,7 +73,7 @@ export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: C
       const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)) : [];
       setStage('Thinking'); setLive('');
       let got = '';
-      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d }), tools: menu.map(([k]) => k) }, t => { got += t; setLive(got); });
+      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, t => { got += t; setLive(got); });
       setLive('');
       if (r.error) { setBusy(false); setErr(r.error); return; }
       text = (r.text || '').replace(/\*\*/g, '').trim();
@@ -76,6 +113,10 @@ export function AskAI({ calc, store, vid, form, onSave, onClose, me }: { calc: C
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button type="button" className="plain to-fg" aria-expanded={showCtx} onClick={() => setShowCtx(x => !x)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}>{info}{showCtx ? 'Hide what gets sent' : 'What gets sent'} <span className="mono" style={{ fontSize: 11 }}>{ctx.split('\n').filter(Boolean).length} lines</span></button>
+          {photoSources.length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)' }}>
+            {images === null ? `Up to ${Math.min(photoSources.length, MAX_TASK_PHOTOS)} task photos will be sent to ${pv.label} with your question.`
+              : `${images.length} of ${photoSources.length} task photos included.`}
+          </span>}
           {showCtx && <pre style={{ margin: 0, fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.55, background: 'var(--card2)', borderRadius: 12, padding: '12px 14px', maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--mut)' }}>{[ctx, ...data.map(([k, t]) => `\n${k.toUpperCase()} (fetched by the AI)\n${t}`), pages.length ? '\n' + refsLine(pages).replace('From the manual', 'Manual pages sent') : '', menuNow.length ? '\nThe AI can also ask for:\n' + menuNow.map(([k]) => '- ' + k).join('\n') : ''].filter(Boolean).join('\n')}</pre>}
         </div>
         {thread.map((m, i) => m.role === 'user'

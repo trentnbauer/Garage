@@ -1,6 +1,6 @@
 // Notifications (#42): what each person hears about, in the app and by email. Pure, so the server's mailer uses it too.
 import { Calc, days, DRIVE, type Garage, type SmtpCfg, type User } from './model.ts';
-import { mentions } from './mentions.ts';
+import { mentions, mentionText } from './mentions.ts';
 
 export type NKey = 'mention' | 'assigned' | 'overdue' | 'soon' | 'blocker' | 'parts' | 'done' | 'signin' | 'update';
 // [key, label, hint, in app by default, email by default]
@@ -47,7 +47,7 @@ export function notifications(g: Garage, me: string, TODAY: string): Note[] {
       const open = { kind: 'task' as const, taskId: t.id }, mine = t.assignee === me, base = { vid: v.id, car, open };
       for (const a of t.activity || []) {
         if (a.by === me) continue;
-        if (a.kind === 'note' && mentions(a.text, g).some(m => m.user === me)) out.push({ ...base, id: 'm-' + a.id, key: 'mention', at: a.at, who: a.by || undefined, title: [[name(a.by), true], [' mentioned you in ', false], [t.title, true]], excerpt: quote(a.text) });
+        if (a.kind === 'note' && mentions(a.text, g).some(m => m.user === me)) out.push({ ...base, id: 'm-' + a.id, key: 'mention', at: a.at, who: a.by || undefined, title: [[name(a.by), true], [' mentioned you in ', false], [t.title, true]], excerpt: quote(mentionText(a.text, g)) });
         else if (a.kind === 'event' && mine && (/^Edited .*assignee/.test(a.text) || /^Task created/.test(a.text))) out.push({ ...base, id: 'a-' + a.id, key: 'assigned', at: a.at, who: a.by || undefined, title: [[name(a.by), true], [' assigned you ' + quote(t.title), false]] });
         else if (a.kind === 'event' && (mine || t.createdBy === me) && /^Marked “.*” as /.test(a.text)) out.push({ ...base, id: 'p-' + a.id, key: 'parts', at: a.at, who: a.by || undefined, title: [[name(a.by), true], [' ' + a.text.replace(/^Marked (“.*”) as /, 'marked $1 '), false]] });
         else if (a.kind === 'event' && / to Done/.test(a.text)) out.push({ ...base, id: 'd-' + a.id, key: 'done', at: a.at, who: a.by || undefined, title: [[name(a.by), true], [' finished ' + quote(t.title) + (t.logged ? ', now in service history' : ''), false]] });

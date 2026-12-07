@@ -1,6 +1,6 @@
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
@@ -569,27 +569,45 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
     finally { setPicBusy(false); }
   };
   const [mentionPos, setMentionPos] = useState<number | null>(null);
-  const [chosenTasks, setChosenTasks] = useState<Record<string,string>>({});
-  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const [chosenMentions, setChosenMentions] = useState<Record<string, string>>({});
+  const [activeMention, setActiveMention] = useState(0);
+  const listId = useId(), noteRef = useRef<HTMLTextAreaElement>(null);
   const beforeMention = mentionPos === null ? '' : newNote.slice(0, mentionPos);
   const mentionMatch = beforeMention.match(/(?:^|\s)@([^@\n]*)$/);
   const mentionQuery = mentionMatch?.[1] ?? '';
-  const cardMatches = mentionMatch ? tasks(g).filter(t => t.task.id !== f.id && t.task.title.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8) : [];
-  const chooseTask = (task: typeof cardMatches[number]) => {
-    const end = mentionPos!;
-    const start = end - mentionQuery.length - 1;
-    const token = '@' + task.task.title;
-    setNewNote(newNote.slice(0,start) + token + ' ' + newNote.slice(end));
-    setChosenTasks(prev => ({...prev,[token]:task.task.id}));
-    setMentionPos(null);
-    requestAnimationFrame(() => { noteRef.current?.focus(); noteRef.current?.setSelectionRange(start+token.length+1,start+token.length+1); });
+  const query = mentionQuery.trim().toLowerCase();
+  const matches = mentionMatch ? [
+    ...tasks(g).filter(t => t.task.id !== f.id && t.task.title.toLowerCase().includes(query)).slice(0, 4).map(t => ({
+      key: 'task:' + t.task.id, token: '@' + t.task.id, label: t.task.title,
+      detail: 'Task · ' + (g.vehicles.find(v => v.id === t.vid)?.nickname || g.vehicles.find(v => v.id === t.vid)?.model || COLNAME[t.col]),
+    })),
+    ...g.users.filter(u => !u.removed && u.name.toLowerCase().includes(query)).slice(0, 4).map(u => ({
+      key: 'user:' + u.id, token: '@user:' + u.id, label: u.name, detail: u.id === me.id ? 'User · You' : 'User',
+    })),
+  ] : [];
+  const selected = Math.min(activeMention, Math.max(0, matches.length - 1));
+  const moveMention = (pos: number | null) => { setMentionPos(pos); setActiveMention(0); };
+  const chooseMention = (match: typeof matches[number]) => {
+    if (mentionPos === null) return;
+    const start = mentionPos - mentionQuery.length - 1, label = '@' + match.label;
+    let token = label;
+    for (let n = 2; chosenMentions[token] && chosenMentions[token] !== match.token; n++) token = `${label} (${n})`;
+    setNewNote(newNote.slice(0, start) + token + ' ' + newNote.slice(mentionPos));
+    setChosenMentions(prev => ({ ...prev, [token]: match.token }));
+    requestAnimationFrame(() => {
+      noteRef.current?.focus();
+      noteRef.current?.setSelectionRange(start + token.length + 1, start + token.length + 1);
+      moveMention(null);
+    });
+    moveMention(null);
   };
-  const encodeNote = (note:string) => {
-    const tokens=Object.keys(chosenTasks).sort((a,b)=>b.length-a.length);
-    let out='';
-    for(let i=0;i<note.length;) {
-      const token=tokens.find(t=>note.startsWith(t,i) && (i===0 || !/[\w@]/.test(note[i-1])) && !/[\w-]/.test(note[i+t.length]||''));
-      if(token){out+='@'+chosenTasks[token];i+=token.length;}else{out+=note[i++];}
+  const encodeNote = (note: string) => {
+    const tokens = Object.keys(chosenMentions).sort((a, b) => b.length - a.length);
+    let out = '';
+    for (let i = 0; i < note.length;) {
+      const token = tokens.find(t => note.startsWith(t, i) && (i === 0 || !/[\w@]/.test(note[i - 1])) && !/[\w-]/.test(note[i + t.length] || ''));
+      if (token) { out += chosenMentions[token]; i += token.length; }
+      else out += note[i++];
     }
     return out;
   };
@@ -608,10 +626,10 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
     const t = encodeNote(newNote.trim()); if (!t && !pics.length) return;
     const a = { ...ev(t, me.id, 'note'), ...(pics.length ? { photos: pics } : {}) };
     patchActivity([...f.activity, dtype === 'note' ? a : { ...a, dtype, ...(dtype === 'test' ? { test: parseTest(t) } : {}) }]);
-    setNewNote(''); setPics([]); setChosenTasks({}); setMentionPos(null);
+    setNewNote(''); setPics([]); setChosenMentions({}); moveMention(null);
   };
   const del = (a: Activity) => nav.ask({ title: 'Delete this entry?', body: 'It will be removed from the diagnosis.', label: 'Delete', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) });
-  const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos, m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.token}</b>); pos = m.end; } nodes.push(a.text.slice(pos)); return nodes; };
+  const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos, m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(a.text.slice(pos)); return nodes; };
   const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
   const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
   const thumbs = (ps: { id: string; src: string }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{ps.map(x => <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label="View photo" onClick={() => nav.view(x.src)} style={{ width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in', display: 'block' }}><img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>{rm && <button type="button" className="plain" aria-label="Remove photo" onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
@@ -623,7 +641,35 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
         <span style={{ width: 7, height: 7, borderRadius: '50%', background: cur[3] || 'var(--mut)' }} />{cur[1]}<Icon n="chevron" s={13} style={{ opacity: 0.6 }} />
         <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
       </label>
-      <GrowArea rows={3} taRef={noteRef} aria-label="Add an entry" placeholder={cur[4]} value={newNote} onChange={e => { setNewNote(e.target.value); setMentionPos(e.target.selectionStart); }} onClick={e => setMentionPos(e.currentTarget.selectionStart)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } }} onKeyUp={e => { if (e.key === 'Escape') setMentionPos(null); else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) setMentionPos(e.currentTarget.selectionStart); }} style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.5, minHeight: 64, padding: '7px 4px', background: 'transparent', border: 0, color: 'var(--fg)' }} />
+      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+        <GrowArea rows={3} taRef={noteRef} aria-label="Add an entry" aria-autocomplete="list"
+          aria-controls={mentionMatch ? listId : undefined} aria-activedescendant={matches.length ? `${listId}-${selected}` : undefined}
+          placeholder={cur[4]} value={newNote}
+          onChange={e => { setNewNote(e.target.value); moveMention(e.target.selectionStart); }}
+          onClick={e => moveMention(e.currentTarget.selectionStart)}
+          onBlur={() => moveMention(null)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); return; }
+            if (!mentionMatch) return;
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); moveMention(null); }
+            else if (matches.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              e.preventDefault();
+              setActiveMention((selected + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+            } else if (matches.length && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault(); chooseMention(matches[selected]);
+            }
+          }}
+          onKeyUp={e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) moveMention(e.currentTarget.selectionStart); }}
+          style={{ width: '100%', minWidth: 0, fontSize: 13, lineHeight: 1.5, minHeight: 64, padding: '7px 4px', background: 'transparent', border: 0, color: 'var(--fg)' }} />
+        {mentionMatch && <div id={listId} role="listbox" aria-label="Matching tasks and users"
+          style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 5, maxHeight: 260, overflowY: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.3)' }}>
+          {matches.length ? matches.map((match, i) => <button key={match.key} id={`${listId}-${i}`} type="button" role="option" aria-selected={selected === i} className="plain"
+            onMouseDown={e => e.preventDefault()} onClick={() => chooseMention(match)}
+            style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', background: selected === i ? 'var(--card2)' : undefined }}>
+            <b style={{ display: 'block', overflowWrap: 'anywhere' }}>{match.label}</b><span className="mut" style={{ fontSize: 11 }}>{match.detail}</span>
+          </button>) : <div className="mut" style={{ padding: '8px 10px', fontSize: 12 }}>No matching tasks or users</div>}
+        </div>}
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 'none' }}>
         <button type="button" className="plain" onClick={add} style={{ height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center', flex: 'none' }}>Add</button>
         <label className="plain icon-btn" title="Add photos" aria-label="Add photos" style={{ flex: 'none', cursor: picBusy ? 'wait' : 'pointer', opacity: picBusy ? 0.5 : 1 }}>
@@ -636,7 +682,6 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
     <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
       {([['all', 'All', ''], ...DT.filter(x => x[0] !== 'inspection').map(x => [x[0], x[2], x[3]])] as [typeof filter, string, string][]).map(([k, l, c]) => { const on = filter === k; return <button key={k} type="button" className="plain to-fg" aria-pressed={on} onClick={() => setFilter(k)} style={{ height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>{c && <span style={{ width: 6, height: 6, borderRadius: '50%', background: c }} />}{l}</button>; })}
     </div>
-    {cardMatches.length > 0 && <div role="listbox" aria-label="Matching tasks" style={{ border: '1px solid var(--line2)', borderRadius: 8, overflow: 'hidden' }}>{cardMatches.map(t => <button key={t.task.id} type="button" role="option" aria-selected={false} className="plain" onClick={() => chooseTask(t)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px' }}><b>{t.task.title}</b><span className="mut" style={{ marginLeft: 8, fontSize: 11 }}>{g.vehicles.find(v => v.id === t.vid)?.make || t.vid} · {t.col}</span></button>)}</div>}
     <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 14, paddingLeft: 28, marginTop: 4 }}>
       <div style={{ position: 'absolute', left: 9, top: 8, bottom: 8, width: 2, background: 'var(--line)' }} />
       {groups.map(gr => {

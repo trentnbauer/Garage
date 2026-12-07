@@ -134,4 +134,15 @@ test('AI: a photo goes with the last turn in each provider’s shape', async () 
   assert.deepEqual(bodies[1].messages.at(-1).content, [{ type: 'text', text: 'read it' }, { type: 'image_url', image_url: { url: image } }]);
   await askAI({ provider: 'ollama' }, '', 'q', { fetch }, { image: 'javascript:alert(1)' });
   assert.deepEqual(bodies[2].messages.at(-1), { role: 'user', content: 'q' }); // not a photo: left out
+
+  const second = 'data:image/png;base64,REVG';
+  const images = [image, second];
+  const chat = [{ role: 'user', content: 'Previous question' }, { role: 'assistant', content: 'Previous answer' }, { role: 'user', content: 'Compare these' }];
+  await askAI({ provider: 'anthropic' }, 'k', chat, { anthropic }, { images });
+  assert.deepEqual(sent.messages.slice(0, 2), chat.slice(0, 2));
+  assert.deepEqual(sent.messages.at(-1).content.map(part => part.source?.data || part.text), ['QUJD', 'REVG', 'Compare these']);
+  await askAI({ provider: 'ollama' }, '', chat, { fetch }, { images });
+  await askAI({ provider: 'openai' }, 'k', chat, { fetch }, { images });
+  assert.deepEqual(bodies[3].messages.at(-1).images, ['QUJD', 'REVG']);
+  assert.deepEqual(bodies[4].messages.at(-1).content.map(part => part.image_url?.url || part.text), ['Compare these', image, second]);
 });
