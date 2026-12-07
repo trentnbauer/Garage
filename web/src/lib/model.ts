@@ -128,11 +128,11 @@ export const OPEN: Col[] = ['backlog', 'next', 'parts', 'progress'];
 export const emptyBoard = (): Board => ({ backlog: [], next: [], parts: [], progress: [], done: [] });
 export const COLNAME: Record<Col, string> = { backlog: 'Backlog', next: 'Do next', parts: 'On hold', progress: 'In progress', done: 'Done' };
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
-export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
+export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', 'Purchase of car': '#e8935b', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
   Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Body & rust': '#e8935b', General: '#a3a6ad' };
 export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, hint: 'Not road-safe', color: '#f2685f' } };
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
-export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual' } as const;
+export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs' } as const;
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];
