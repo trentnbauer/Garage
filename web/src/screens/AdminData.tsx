@@ -1,7 +1,8 @@
 import { type ChangeEvent, type FormEvent, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { type Calc, type Garage, type User, download, today } from '../lib/model.ts';
-import type { Store } from '../lib/store.ts';
+import { DEMO, type Store } from '../lib/store.ts';
+import { AdminBackups } from './AdminBackups.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Migrate } from '../ui/Migrate.tsx';
 import { card } from './AdminMail.tsx';
@@ -33,6 +34,8 @@ export function AdminData({store, me, calc, nav}: {store: Store; me: User; calc:
             {dataMsg && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>{dataMsg}</span>}
 
           </div>
+
+          {!DEMO && <AdminBackups store={store} nav={nav} />}
 
           <div style={{ ...card, gridColumn: '1/-1', gap: 12, border: '1px solid rgba(242,104,95,.3)' }}>
             <div><div className="card-t" style={{ color: 'var(--down)' }}>Danger zone</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>Reset replaces every car, entry, reminder, part, task and note with an empty garage. Export a backup first — this can't be undone.</div></div>

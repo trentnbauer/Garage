@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@simplewebauthn/server": "13.3.3"
+    "@simplewebauthn/server": "13.3.3",
+    "cron-parser": "^5.10.7",
+    "tar": "^7.5.24"
   }
 }

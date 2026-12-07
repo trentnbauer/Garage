@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { writeBackup } from './backups.js';
+import { applyPendingRestore, backupManager, nextBackup, writeBackup } from './backups.js';
 import { openDb } from './db.js';
 
 test('nightly archives restore live SQLite data and only committed attachments', async t => {
@@ -45,4 +45,62 @@ test('nightly archives restore live SQLite data and only committed attachments',
   await assert.rejects(writeBackup(db, data, backups, new Date(2026, 11, 8)), { code: 'ENOENT' });
   assert.deepEqual(await readdir(backups), ['garage-2026-12-07.tar.gz']);
   assert.ok((await readdir(data)).every(name => !name.startsWith('.backup-')));
+});
+
+test('restoring writes a safety backup, restores data and clears archived sessions', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'garage-restore-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const data = join(root, 'data'), backups = join(root, 'backups');
+  const db = openDb(data);
+  try {
+    db.write({ vehicles: [{ id: 'old' }] });
+    db.setPin('admin', 'old-pin');
+    db.addSession('old-token', 'admin');
+    await writeBackup(db, data, backups, new Date(2026, 11, 7));
+    db.write({ vehicles: [{ id: 'current' }] });
+    const manager = await backupManager(db, data, backups, { start: false });
+    await assert.rejects(manager.restore('../garage-2026-12-07.tar.gz'), { code: 404 });
+    const safety = await manager.restore('garage-2026-12-07.tar.gz');
+    assert.match(safety, /^garage-pre-restore-/);
+    assert.ok((await manager.list()).files.some(file => file.name === safety));
+    const extracted = join(root, 'safety');
+    await mkdir(extracted);
+    execFileSync('tar', ['-xzf', join(backups, safety), '-C', extracted]);
+    const safetyDb = openDb(extracted);
+    try { assert.deepEqual(safetyDb.read('vehicles'), [{ id: 'current' }]); }
+    finally { safetyDb.close(); }
+    assert.deepEqual(db.read('vehicles'), [{ id: 'current' }]);
+  } finally {
+    db.close();
+  }
+  await applyPendingRestore(data);
+  await applyPendingRestore(data);
+  const restored = openDb(data);
+  try {
+    assert.deepEqual(restored.read('vehicles'), [{ id: 'old' }]);
+    assert.equal(restored.session('old-token'), null);
+    assert.equal(restored.pinHash('admin'), 'old-pin');
+  } finally {
+    restored.close();
+  }
+});
+
+test('retention prunes oldest managed files until both caps are met and validates CRON', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'garage-retention-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (let i = 1; i <= 4; i++) {
+    const file = join(root, `garage-2026-12-0${i}.tar.gz`);
+    await writeFile(file, '0123456789');
+    await utimes(file, new Date(2026, 11, i), new Date(2026, 11, i));
+  }
+  await writeFile(join(root, 'other.tar.gz'), 'leave this alone');
+  const manager = await backupManager(null, root, root, { start: false });
+  await assert.rejects(manager.save({ cron: '0 0 * *', maxCount: 2, maxBytes: 15 }), { code: 400 });
+  assert.equal((await manager.list()).files.length, 4);
+  await manager.save({ cron: '30 2 * * *', maxCount: 2, maxBytes: 15 });
+  assert.deepEqual((await manager.list()).files.map(file => file.name), ['garage-2026-12-04.tar.gz']);
+  assert.equal(await readFile(join(root, 'other.tar.gz'), 'utf8'), 'leave this alone');
+  const reopened = await backupManager(null, root, root, { start: false });
+  assert.equal((await reopened.list()).settings.cron, '30 2 * * *');
+  assert.equal(nextBackup('30 2 * * *', new Date('2026-12-06T00:00:00Z'), 'Australia/Melbourne').toISOString(), '2026-12-06T15:30:00.000Z');
 });
