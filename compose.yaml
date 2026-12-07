@@ -1,42 +1,17 @@
 services:
   app:
-    image: ghcr.io/trentnbauer/garage:0.35.0
+    image: ghcr.io/trentnbauer/garage:${GARAGE_IMAGE_TAG:-0}
     restart: unless-stopped
     environment:
       PORT: "3000"
       DATA_DIR: /data
-      CROWDSEC_LAPI_URL: http://crowdsec:8080
-      CROWDSEC_LOG_AUTH: "true"
-      BOUNCER_KEY_garage: "pNWObB9rXtJpLV4wSfYRk5oXmBKNTZhExniUh4g/B70="
     ports:
-      - 4000:3000
+      - "${GARAGE_BIND_ADDRESS:-0.0.0.0}:${GARAGE_HOST_PORT:-4000}:3000"
     volumes:
       - garage-data:/data
     env_file:
       - path: ./stack.env
         required: false
 
-  crowdsec:
-    image: crowdsecurity/crowdsec:v1.8.2
-    restart: unless-stopped
-    volumes:
-      - crowdsec-config:/etc/crowdsec
-      - crowdsec-data:/var/lib/crowdsec/data
-    healthcheck:
-      test: ["CMD", "cscli", "lapi", "status"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    environment:
-      DISABLE_LOCAL_API: false
-      CUSTOM_HOSTNAME: "Garage"
-      BOUNCER_KEY_garage: "pNWObB9rXtJpLV4wSfYRk5oXmBKNTZhExniUh4g/B70="
-    env_file:
-      - path: ./stack.env
-        required: false
-
 volumes:
   garage-data:
-  crowdsec-config:
-  crowdsec-data:

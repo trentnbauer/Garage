@@ -4,8 +4,8 @@
 
 ```sh
 docker compose ps
-docker compose logs --tail=100 garage
-docker compose restart garage
+docker compose logs --tail=100 app
+docker compose restart app
 ```
 
 ## Backup
@@ -14,9 +14,9 @@ Stop Garage before copying its SQLite database and uploaded files. From the repo
 
 ```sh
 mkdir -p backups
-docker compose stop garage
-docker compose run --rm --no-deps --user root --entrypoint tar garage -C /data -czf - . > backups/garage-data.tar.gz
-docker compose start garage
+docker compose stop app
+docker compose run --rm --no-deps --user root --entrypoint tar app -C /data -czf - . > backups/garage-data.tar.gz
+docker compose start app
 tar -tzf backups/garage-data.tar.gz | head
 ```
 
@@ -27,7 +27,7 @@ Check each command succeeds, retain dated copies off-host, and test restoration.
 Stop Garage, preserve the existing volume as a rollback copy, and restore into an empty /data volume. With a fresh Compose volume:
 
 ```sh
-docker compose run --rm --no-deps -T --user root --entrypoint tar garage -C /data -xzf - < backups/garage-data.tar.gz
+docker compose run --rm --no-deps -T --user root --entrypoint tar app -C /data -xzf - < backups/garage-data.tar.gz
 docker compose up -d
 ```
 
