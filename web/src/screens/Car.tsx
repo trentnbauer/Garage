@@ -18,23 +18,28 @@ import { Specs } from './Specs.tsx';
 import { Parts } from './Parts.tsx';
 import { Photos } from './Photos.tsx';
 import { Manual } from './Manual.tsx';
+import { Costs } from './Costs.tsx';
 
 export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User; narrow?: boolean };
 
-const NAV: [Sec, string, IconName, string][] = [
-  ['overview', 'Overview', 'grid', 'Overview'], ['details', 'Details', 'car', 'Car details'], ['specs', 'Specs', 'ruler', 'Specs'],
-  ['board', 'To-do', 'board', 'To-do'], ['photos', 'Photos', 'image', 'Build photos'], ['history', 'History', 'wrench', 'Service history'],
-  ['fuel', 'Fuel', 'fuel', 'Fuel log'], ['reminders', 'Reminders', 'bell', 'Reminders'], ['parts', 'Parts', 'box', 'Parts'], ['notes', 'Notes', 'notes', 'Notes'], ['manual', 'Manual', 'book', 'Workshop manual'],
+// Sections in groups: six on the side nav, four on a phone (Costs joins Logbook, Manual joins Car there).
+type Group = { k: string; label: string; ic: IconName; secs: Sec[] };
+const groupsFor = (phone: boolean, manual: boolean, totals: boolean): Group[] => [
+  { k: 'overview', label: 'Overview', ic: 'grid', secs: ['overview'] },
+  { k: 'jobs', label: 'Jobs', ic: 'board', secs: ['board', 'reminders', 'parts'] },
+  { k: 'logbook', label: 'Logbook', ic: 'wrench', secs: ['history', 'fuel', ...(phone && totals ? ['costs' as Sec] : [])] },
+  ...(!phone && totals ? [{ k: 'costs', label: 'Costs', ic: 'file' as IconName, secs: ['costs' as Sec] }] : []),
+  { k: 'car', label: 'Car', ic: 'car', secs: ['details', 'specs', 'photos', 'notes', ...(phone && manual ? ['manual' as Sec] : [])] },
+  ...(!phone && manual ? [{ k: 'manual', label: 'Manual', ic: 'book' as IconName, secs: ['manual' as Sec] }] : []),
 ];
-// Phone tab strip, in the mock-up's order; Overview is the house icon.
-const MTABS: Sec[] = ['overview', 'reminders', 'board', 'specs', 'parts', 'details', 'notes', 'fuel', 'photos', 'history', 'manual'];
-const SHORT: Partial<Record<Sec, string>> = { details: 'Details', board: 'To-do', photos: 'Photos', history: 'History', fuel: 'Fuel', manual: 'Manual' };
+const SUB: Record<Sec, string> = { overview: 'Overview', board: 'To-do', reminders: 'Reminders', parts: 'Parts', history: 'Service history', fuel: 'Fuel log', costs: 'Costs', details: 'Details', specs: 'Specs', photos: 'Photos', notes: 'Notes', manual: 'Manual' };
+// The last sub-tab used in each group, so a group opens where you left it.
+const lastSub: Record<string, Sec> = {};
 
 export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: User; calc: Calc; car: Vehicle; nav: Nav; narrow: boolean }) {
   const g = calc.g, sec = nav.ui.sec;
   const [scrolled, setScrolled] = useState(false);
   const [carMenu, setCarMenu] = useState(false);
-  const st = calc.stats(car);
   const tab: Tab = { calc, car, nav, store, me, narrow };
   const board = g.boards[car.id] || emptyBoard();
   const lim = driveLimit(board);
@@ -47,6 +52,19 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
   const kicker = [car.year, car.nickname ? `${car.make} ${car.model}` : car.make].filter(Boolean).join(' · ');
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => { strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [sec]);
+  const groups = groupsFor(narrow, !!(car.manuals || []).length, g.settings.showTotals !== false);
+  const grp = groups.find(x => x.secs.includes(sec));
+  if (grp) lastSub[grp.k] = sec;
+  const goGroup = (x: Group) => nav.go({ sec: lastSub[x.k] && x.secs.includes(lastSub[x.k]) ? lastSub[x.k] : x.secs[0] });
+  const [logMenu, setLogMenu] = useState(false);
+  const subTabs = grp && grp.secs.length > 1 && (
+    <nav ref={strip} aria-label={`${grp.label} sections`} className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', ...(narrow ? { padding: '0 14px 12px' } : {}) }}>
+      {grp.secs.map(k => { const on = sec === k; return (
+        <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={SECS[k]}
+          style={{ flex: 'none', height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : '#a8a8a8', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>
+      ); })}
+    </nav>
+  );
 
   return (
     <>
@@ -55,9 +73,9 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
       <div className="frame" style={{ display: 'flex', overflow: 'clip' }}>
         <nav className="noscroll" aria-label="Car sections" style={{ width: 88, flex: 'none', borderRight: '1px solid var(--line)', display: narrow ? 'none' : 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '16px 0', height: '100%', overflowY: 'auto', background: 'var(--bg)' }}>
           <button className="plain" onClick={() => nav.go({ view: 'home' })} title="Back to garage" style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, marginBottom: 14 }}>G</button>
-          {NAV.filter(([k]) => k !== 'manual' || (car.manuals || []).length).map(([k, label, ic, title]) => (
-            <button key={k} className={'nav-i' + (sec === k ? ' on' : '')} onClick={() => nav.go({ sec: k })} title={title} aria-current={sec === k ? 'page' : undefined}>
-              <Icon n={ic} s={k === 'overview' ? 20 : 18} /><span>{label}</span>
+          {groups.map(x => (
+            <button key={x.k} className={'nav-i' + (grp === x ? ' on' : '')} onClick={() => goGroup(x)} title={x.secs.map(k => SECS[k]).join(', ')} aria-current={grp === x ? 'page' : undefined}>
+              <Icon n={x.ic} s={18} /><span>{x.label}</span>
             </button>
           ))}
         </nav>
@@ -78,14 +96,13 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
               <Bell calc={calc} me={me} nav={nav} narrow />
               <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
-            <nav ref={strip} aria-label="Car sections" className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '0 14px 12px' }}>
-              {MTABS.filter(k => k !== 'manual' || (car.manuals || []).length).map(k => {
-                const on = sec === k;
-                return <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={SECS[k]} aria-label={k === 'overview' ? 'Overview' : undefined}
-                  style={{ flex: 'none', height: 36, padding: k === 'overview' ? '0 14px' : '0 16px', borderRadius: 999, display: 'flex', alignItems: 'center', fontSize: 14, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : '#a8a8a8', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>
-                  {k === 'overview' ? <Icon n="home" s={17} /> : SHORT[k] || SECS[k]}</button>;
-              })}
+            <nav aria-label="Car sections" style={{ display: 'grid', gridTemplateColumns: `repeat(${groups.length},minmax(0,1fr))`, gap: 6, padding: '0 14px 12px' }}>
+              {groups.map(x => { const on = grp === x; return (
+                <button key={x.k} className="plain" onClick={() => goGroup(x)} aria-current={on ? 'page' : undefined}
+                  style={{ height: 36, padding: '0 4px', borderRadius: 999, textAlign: 'center', justifyContent: 'center', fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : '#a8a8a8', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.label}</button>
+              ); })}
             </nav>
+            {subTabs}
           </header>
           ) : (
           <header style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', margin: narrow ? '0 -14px' : '0 -28px', padding: narrow ? '14px 14px 12px' : '20px 28px 14px', background: full ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
@@ -103,9 +120,10 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             </div>
             {/* One group, so the actions wrap together instead of leaving one button alone on a row. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
-            <button className="btn mono" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title="Update the odometer"><Icon n="gauge" s={15} />{Number(st.odo).toLocaleString()} {calc.u}</button>
-            {!narrow && sec !== 'fuel' && <button className="btn-fuel" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })}><Icon n="fuel" s={15} />Fill-up</button>}
-            <button className="btn-p" onClick={() => nav.open({ kind: 'newtask', vid: car.id })} title="Add a job to To-do, or log one you've already finished."><Icon n="plus" w={2.2} />New task</button>
+            <div style={{ position: 'relative' }}>
+              <button className="btn-p" onClick={() => setLogMenu(!logMenu)} aria-expanded={logMenu} title="Log a fill-up, a task or the odometer"><Icon n="plus" w={2.2} />Log<Icon n="chevron" s={14} style={{ opacity: 0.7 }} /></button>
+              {logMenu && <LogMenu calc={calc} car={car} nav={nav} close={() => setLogMenu(false)} />}
+            </div>
             <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
@@ -119,6 +137,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
               <span style={{ fontSize: 14, flex: 1, minWidth: 200 }}>Sold {fdate(car.sold.date)}{car.sold.to ? ' to ' + car.sold.to : ''}{car.sold.price != null ? ' for ' + calc.money(car.sold.price) : ''}. Reminders are off; history is kept.</span>
             </div>
           )}
+          {!narrow && subTabs}
           {lim && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 18px', borderRadius: 16, background: DRIVE[lim.drive!].color, color: '#140f05', flexWrap: 'wrap' }}>
               <Icon n="alert" s={22} w={2.2} style={{ flex: 'none' }} />
@@ -130,7 +149,8 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             </div>
           )}
 
-          {sec === 'overview' ? <Overview calc={calc} car={car} nav={nav} />
+          {sec === 'overview' ? <Overview calc={calc} car={car} nav={nav} narrow={narrow} />
+            : sec === 'costs' ? <Costs calc={calc} car={car} nav={nav} />
             : sec === 'board' ? <Board {...tab} narrow={narrow} />
             : sec === 'history' ? <History {...tab} />
             : sec === 'fuel' ? <Fuel {...tab} />
@@ -163,11 +183,31 @@ function CarMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
   </>;
 }
 
+const lastFuel = (calc: Calc, car: Vehicle) => {
+  const last = calc.g.records.filter(r => r.vid === car.id && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
+  return last ? `Last ${fdate(last.date).replace(' ' + calc.TODAY.slice(0, 4), '')}${last.title ? ' · ' + last.title : ''}` : 'First fill-up';
+};
+
+/** Desktop: the Log ▾ menu, the same three things as the phone's + sheet. */
+function LogMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav; close: () => void }) {
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [close]);
+  const pick = (f: () => void) => { close(); f(); };
+  const tile = (bg: string, fg: string) => ({ width: 36, height: 36, borderRadius: 10, flex: 'none', background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center' } as const);
+  const two = (a: string, b: string) => <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{a}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b}</span></span>;
+  return <>
+    <div className="scrim" onClick={close} />
+    <div className="menu" role="menu" style={{ right: 0, top: 46, width: 300 }}>
+      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))}><span style={tile('#e8b04b', '#1a1408')}><Icon n="fuel" s={18} /></span>{two('Fill-up', lastFuel(calc, car))}</button>
+      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))}><span style={tile('var(--acc)', 'var(--accfg)')}><Icon n="wrench" s={18} /></span>{two('New task', 'Service, repair, upgrade…')}</button>
+      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))}><span style={tile('var(--card2)', 'var(--fg)')}><Icon n="gauge" s={18} /></span>{two('Update odometer', `${Number(calc.stats(car).odo).toLocaleString()} ${calc.u}`)}</button>
+    </div>
+  </>;
+}
+
 /** Phone: the + button and its "Log for <car>" sheet. */
 function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-  const last = calc.g.records.filter(r => r.vid === car.id && r.type === 'Fuel').sort((a, b) => b.date.localeCompare(a.date))[0];
   const pick = (f: () => void) => { setOpen(false); f(); };
   const tile = { flex: 1, minWidth: 0, minHeight: 130, borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, textAlign: 'left' } as const;
   return <>
@@ -178,7 +218,7 @@ function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: 
         <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, margin: '4px 2px 0' }}>Log for {car.nickname || car.model}</div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
-            <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{last ? `Last ${fdate(last.date).replace(' ' + calc.TODAY.slice(0, 4), '')}${last.title ? ' · ' + last.title : ''}` : 'First fill-up'}</span></span>
+            <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lastFuel(calc, car)}</span></span>
           </button>
           <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
             <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>New task</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Service, repair, upgrade…</span></span>
