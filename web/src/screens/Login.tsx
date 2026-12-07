@@ -19,7 +19,6 @@ export function Login({ store }: { store: Store }) {
   const [pinFor, setPinFor] = useState<string | null>(null);
   const [pin, setPin] = useState(''), [err, setErr] = useState(''), [setupCode, setSetupCode] = useState('');
   const [adding, setAdding] = useState(false);
-  const [mode, setMode] = useState<'pin' | 'code'>('pin');
   const [tfa, setTfa] = useState<{ ticket: string; name: string; totp?: boolean; passkey?: boolean } | null>(null), [code, setCode] = useState('');
   const pkOn = g.auth.tfaPasskey !== false && !DEMO;
   // Back from the OAuth2 provider: an error to show, or the second step to finish.
@@ -40,14 +39,14 @@ export function Login({ store }: { store: Store }) {
 
   const pick = async (u: typeof users[0]) => {
     setAdding(false); setErr('');
-    if (u.hasPin || needPin(u)) { setPinFor(u.id); setPin(''); setMode('pin'); setTfa(null); return; }
+    if (u.hasPin || needPin(u)) { setPinFor(u.id); setPin(''); setTfa(null); return; }
     result(await store.login(u.id, {}), u.name);
   };
   const submitPin = async (e: FormEvent) => {
     e.preventDefault(); if (!px) return;
     if (setting && pin.length < 4) { setErr('Use at least 4 digits'); return; }
     if (needSetup && !setupCode.trim()) { setErr('Enter the setup code an admin gave you.'); return; }
-    result(await store.login(px.id, mode === 'code' ? { code: pin } : setting ? { newPin: pin, ...(needSetup ? { setupCode } : {}) } : { pin }), px.name);
+    result(await store.login(px.id, setting ? { newPin: pin, ...(needSetup ? { setupCode } : {}) } : { pin }), px.name);
   };
   const submitAdd = async (e: FormEvent) => {
     e.preventDefault(); const name = nu.name.trim(); if (!name || on) return;
@@ -109,15 +108,14 @@ export function Login({ store }: { store: Store }) {
 
           {px && (
             <form className="box" onSubmit={submitPin}>
-              <span style={{ fontSize: 14 }}>{mode === 'code' ? 'Authenticator code for' : setting ? 'Create a PIN for' : 'PIN for'} <b>{px.name}</b></span>
+              <span style={{ fontSize: 14 }}>{setting ? 'Create a PIN for' : canCode ? 'PIN or authenticator code for' : 'PIN for'} <b>{px.name}</b></span>
               {needSetup && <input className="field" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="Setup code from an admin, e.g. K7MQ-2XPA" aria-label="Setup code" value={setupCode} onChange={e => { setSetupCode(e.target.value.toUpperCase().slice(0, 12)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.1em' }} />}
               <div style={{ display: 'flex', gap: 8 }}>
-                <input className="field" type={mode === 'code' ? 'text' : 'password'} inputMode="numeric" autoFocus autoComplete={mode === 'code' ? 'one-time-code' : setting ? 'new-password' : 'current-password'} placeholder={mode === 'code' ? '6-digit code' : 'PIN'} aria-label={mode === 'code' ? 'Authenticator code' : 'PIN'} value={pin} onChange={e => { setPin(digits(e.target.value).slice(0, mode === 'code' ? 6 : 8)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.3em' }} />
+                <input className="field" type="password" inputMode="numeric" autoFocus autoComplete={setting ? 'new-password' : 'current-password'} placeholder={canCode ? 'PIN or code' : 'PIN'} aria-label={canCode ? 'PIN or authenticator code' : 'PIN'} value={pin} onChange={e => { setPin(digits(e.target.value).slice(0, 8)); setErr(''); }} style={{ fontFamily: 'var(--mono)', letterSpacing: '.3em' }} />
                 <button type="submit" className="btn-p" style={{ height: 40, padding: '0 18px' }}>Sign in</button>
               </div>
               {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
-              {(canCode || (pkOn && !!px.passkeys?.length && !setting)) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', paddingTop: 4 }}><span style={{ fontSize: 12, color: 'var(--mut)' }}>Or use</span>
-                {canCode && <button type="button" className="btn" style={{ boxSizing: 'border-box', height: 30, padding: '0 12px', fontSize: 12 }} onClick={() => { setMode(mode === 'code' ? 'pin' : 'code'); setPin(''); setErr(''); }}>{mode === 'code' ? 'PIN' : 'Authenticator code'}</button>}
+              {pkOn && !!px.passkeys?.length && !setting && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', paddingTop: 4 }}><span style={{ fontSize: 12, color: 'var(--mut)' }}>Or use</span>
                 {pkOn && !!px.passkeys?.length && !setting && <button type="button" className="btn" style={{ boxSizing: 'border-box', height: 30, padding: '0 12px', fontSize: 12 }} onClick={() => pkGo()}><Icon n="lock" s={14} />Passkey</button>}</div>}
             </form>
           )}
@@ -126,7 +124,7 @@ export function Login({ store }: { store: Store }) {
             <form className="box" style={{ border: '1px solid var(--acc)' }} onSubmit={async e => { e.preventDefault(); const r = await store.loginTotp(tfa.ticket, code); if (r) { setErr(r); setCode(''); } }}>
               <span style={{ fontSize: 14 }}>Two-factor for <b>{tfa.name}</b></span>
               {tfa.totp !== false && <div style={{ display: 'flex', gap: 8 }}>
-                <input className="field" inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="6-digit code" aria-label="Authenticator code" value={code} onChange={e => { setCode(digits(e.target.value).slice(0, 6)); setErr(''); }} style={{ flex: 1, fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
+                <input className="field" inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="6-digit code" aria-label="Authenticator code" value={code} onChange={e => { const v = digits(e.target.value).slice(0, 6); setCode(v); setErr(''); if (v.length === 6) { const f = e.target.form; setTimeout(() => f?.requestSubmit()); } }} style={{ flex: 1, fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
                 <button type="submit" className="btn-p" style={{ height: 40 }}>Verify</button>
               </div>}
               {tfa.passkey && pkOn && <button type="button" className="btn" onClick={() => pkGo(tfa.ticket)} style={{ alignSelf: 'flex-start' }}><Icon n="lock" s={15} />Use a passkey</button>}

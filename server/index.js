@@ -260,7 +260,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         return send(res, 200, { me: u.id }, startSession(res, u.id, req));
       }
       if (stored) {
-        if (!checkPin(b.pin || '', stored)) { failed(u.id); return send(res, 401, { error: 'Wrong PIN' }); }
+        if (!checkPin(b.pin || '', stored)) {
+          // The PIN box also takes an authenticator code, on the same terms as the code-only sign-in above.
+          if (secret && !must2(u) && /^\d{6}$/.test(b.pin || '') && totpOk(secret, b.pin)) { fails.delete(u.id); return send(res, 200, { me: u.id }, startSession(res, u.id, req)); }
+          failed(u.id); return send(res, 401, { error: secret && !must2(u) ? 'Wrong PIN or code' : 'Wrong PIN' });
+        }
       } else if (u.role === 'admin' || a.signins) {
         // A profile that needs a PIN and has none sets it with an admin's one-time setup code, so nobody else can claim it.
         // The one exception: while no profile has a PIN at all, the first admin sets theirs.
