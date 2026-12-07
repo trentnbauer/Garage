@@ -64,6 +64,13 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
             <span style={{ fontSize: 13, color: 'var(--mut)' }}>Since {fdate(car.purchaseDate!)}{car.sold ? ` · sold ${fdate(car.sold.date)}` : ''}</span>
           </> : <button type="button" className="link" onClick={toDetails} style={{ fontSize: 14, alignSelf: 'flex-start' }}>Add the purchase date in Car details</button>}
           </div>
+          <div style={{ ...cell, borderTop: '1px solid var(--line)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 12, color: 'var(--mut)' }}>VIN</span>
+              {car.vin && <button className="plain" onClick={() => navigator.clipboard?.writeText(car.vin!).then(() => nav.say('VIN copied'), () => nav.say('Couldn’t copy the VIN'))} title="Copy the VIN" style={{ height: 22, padding: '0 8px', borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontSize: 11, fontWeight: 600 }}>Copy</button>}
+            </div>
+            {car.vin ? <span className="mono" style={{ fontWeight: 600, fontSize: 17, letterSpacing: '.04em', overflowWrap: 'anywhere' }}>{car.vin}</span>
+              : <button type="button" className="link" onClick={toDetails} style={{ fontSize: 14, alignSelf: 'flex-start' }}>Add the VIN in Car details</button>}
+          </div>
         </div>
       </div>
 
