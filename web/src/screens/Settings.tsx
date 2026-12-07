@@ -1,12 +1,13 @@
 import { type ChangeEvent, type FormEvent, Fragment, useState } from 'react';
 import { NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
 import type { Nav } from '../App.tsx';
-import { buildIcs, type Calc, download, fdate, has2fa, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
+import { buildIcs, type Calc, download, fdate, type Garage, has2fa, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
 
 export const ACC: [string, string][] = [['Graphite', ''], ['Blue', '#5b84ff'], ['Teal', '#4fc3d9'], ['Green', '#3fcf8e'], ['Amber', '#e8b04b'], ['Orange', '#e8935b'], ['Red', '#f2685f'], ['Violet', '#b48cff']];
+const msg = (m: { t: string; ok: boolean } | null) => m && <span role="status" style={{ fontSize: 12, color: m.ok ? 'var(--up)' : 'var(--down)' }}>{m.t}</span>;
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 16 };
 
 export const Toggle = ({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) => (
@@ -21,16 +22,12 @@ export const Seg = <T extends string>({ value, opts, onPick, mono }: { value: T;
 );
 export const Back = ({ nav }: { nav: Nav }) => <button className="btn" onClick={() => nav.go({ view: 'home' })} title="Back to garage" style={{ padding: '0 14px 0 10px', fontWeight: 500 }}><Icon n="chevron" s={15} style={{ transform: 'rotate(90deg)' }} />Garage</button>;
 
-export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean; nag: boolean }) {
+export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g, set = g.settings, a = g.auth;
   const [name, setName] = useState(me.name);
   const [pin, setPin] = useState(''), [pinMsg, setPinMsg] = useState<{ t: string; ok: boolean } | null>(null);
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [tfaMsg, setTfaMsg] = useState<{ t: string; ok: boolean } | null>(null), [copied, setCopied] = useState(false);
   const setS = (p: Partial<S>) => store.update(g2 => ({ ...g2, settings: { ...g2.settings, ...p } }));
-  const required = a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && me.role === 'admin');
-  const needPin = me.role === 'admin' || a.signins, has2 = has2fa(me, a), pks = me.passkeys || [];
-  const pkAdd = async () => { setTfaMsg(null); try { await addPasskey(); await store.api('GET', '/api/state'); setTfaMsg({ t: 'Passkey added.', ok: true }); } catch (e) { setTfaMsg({ t: pkError(e), ok: false }); } };
-  const pkRemove = (k: { id: string; name: string }) => nav.ask({ title: 'Remove this passkey?', body: `“${k.name}” won’t sign you in any more.`, label: 'Remove', fn: async () => { const r = await store.api('DELETE', '/api/passkeys/' + encodeURIComponent(k.id)); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  const needPin = me.role === 'admin' || a.signins;
 
   const saveName = () => { const n = name.trim(); if (n && n !== me.name) store.api('POST', '/api/me', { name: n }); };
   const savePin = async () => {
@@ -39,9 +36,6 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
     setPinMsg(r.ok ? { t: 'PIN saved.', ok: true } : { t: r.json.error || 'Couldn’t save the PIN.', ok: false }); if (r.ok) setPin('');
   };
   const clearPin = async () => { const r = await store.api('DELETE', '/api/pin'); setPinMsg(r.ok ? { t: 'PIN removed.', ok: true } : { t: r.json.error || '', ok: false }); };
-  const totpStart = async () => { setTfaMsg(null); const r = await store.api('POST', '/api/totp/start'); if (r.ok) { setSetup(r.json as { secret: string; uri: string }); setCode(''); setCopied(false); } else setTfaMsg({ t: r.json.error || '', ok: false }); };
-  const totpVerify = async (e: FormEvent) => { e.preventDefault(); const r = await store.api('POST', '/api/totp/verify', { code }); if (r.ok) { setSetup(null); setTfaMsg({ t: 'Authenticator app is on.', ok: true }); } else { setTfaMsg({ t: r.json.error || '', ok: false }); setCode(''); } };
-  const totpOff = () => nav.ask({ title: 'Turn off the authenticator app?', body: 'You won’t be asked for a code when you sign in.', label: 'Turn off', fn: async () => { const r = await store.api('DELETE', '/api/totp'); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
 
   const curAcc = set.accent || '', custom = !!curAcc && !ACC.some(x => x[1] === curAcc);
   const rows = [
@@ -49,13 +43,12 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
     { label: 'Show total spend', hint: 'Fleet, per-car and yearly totals. Individual costs stay visible.', on: set.showTotals !== false, flip: () => setS({ showTotals: set.showTotals === false }) },
   ];
   const num = (k: keyof S) => (e: ChangeEvent<HTMLInputElement>) => setS({ [k]: e.target.value === '' ? '' : +e.target.value } as Partial<S>);
-  const msg = (m: { t: string; ok: boolean } | null) => m && <span role="status" style={{ fontSize: 12, color: m.ok ? 'var(--up)' : 'var(--down)' }}>{m.t}</span>;
 
   return (
     <div className="frame">
       <div style={{ maxWidth: 1000, margin: '0 auto', padding: narrow ? '20px 16px 120px' : '32px 32px 64px', display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          {!nag && <Back nav={nav} />}
+          <Back nav={nav} />
           <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 32 }}>Settings</span>
           <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)' }}>Saved automatically</span>
         </div>
@@ -80,44 +73,7 @@ export function Settings({ store, me, calc, nav, narrow, nag }: { store: Store; 
             </div>
           </div>
 
-          {(a.tfaTotp !== false || a.tfaPasskey !== false) && (
-            <div style={{ ...card, gap: 14, borderColor: nag && !has2 ? '#e8b04b' : 'var(--line)' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}><span className="card-t">Two-factor sign-in</span>
-                {(() => { const [t, c] = has2 ? ['On', '#3fcf8e'] : required ? ['Required', '#e8b04b'] : ['Off', '#8d9099']; return <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: c + '22', color: c }}>{t}</span>; })()}</div>
-              {required && !has2 && <div style={{ fontSize: 13, lineHeight: 1.5, padding: '10px 12px', borderRadius: 12, background: 'rgba(232,176,75,.12)', color: '#e8b04b' }}>An admin requires two-factor for your account. Set up an authenticator app or a passkey below to carry on.</div>}
-              {a.tfaTotp !== false && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Authenticator app</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.hasTotp ? 'On — you’ll be asked for a 6-digit code after signing in.' : 'A 6-digit code from an app on your phone.'}</div></div>
-                  {me.hasTotp && !setup && <button type="button" className="btn" onClick={totpOff}>Turn off</button>}
-                  {!me.hasTotp && !setup && <button type="button" className="btn-p" onClick={totpStart}>Set up</button>}
-                </div>
-                {setup && (
-                  <form onSubmit={totpVerify} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
-                    <span style={{ fontSize: 13, lineHeight: 1.5 }}>1. In Google Authenticator, 1Password, Authy or similar, add an account and enter this key — or open the link on your phone.</span>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span className="mono" style={{ fontSize: 15, letterSpacing: '.08em', padding: '8px 12px', borderRadius: 10, background: 'var(--card)', userSelect: 'all' }}>{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</span>
-                      <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(setup.secret).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy key'}</button>
-                      <a href={setup.uri} style={{ fontSize: 13 }}>Open in authenticator</a>
-                    </div>
-                    <span style={{ fontSize: 13 }}>2. Enter the 6-digit code it shows.</span>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input className="field" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" aria-label="6-digit code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ width: 150, background: 'var(--card2)', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
-                      <button type="submit" className="btn-p" style={{ height: 40 }}>Verify &amp; turn on</button>
-                      <button type="button" className="btn" style={{ height: 40, boxSizing: 'border-box' }} onClick={() => setSetup(null)}>Cancel</button>
-                    </div>
-                  </form>
-                )}
-              </div>}
-              {a.tfaPasskey !== false && <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingBottom: pks.length ? 8 : 0 }}>
-                  <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Passkeys</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Face ID, Touch ID, Windows Hello or a security key. Signs you in without a password.</div></div>
-                  <button type="button" className="btn-p" onClick={pkAdd}><Icon n="lock" s={15} />{pks.length ? 'Add another' : 'Add a passkey'}</button>
-                </div>
-                {pks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· added {fdate(k.at.slice(0, 10))}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => pkRemove(k)}>Remove</button></div>)}
-              </div>}
-              {msg(tfaMsg)}
-            </div>
-          )}
+          <TwoFactor store={store} me={me} a={a} nav={nav} />
 
           <div style={card}>
             <span className="card-t">Units</span>
@@ -224,4 +180,74 @@ function PartUnitsCard({ store, me, calc }: { store: Store; me: User; calc: Calc
     </div>)}
     {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
   </div>;
+}
+
+/** Two-factor sign-in: authenticator app and passkeys. gate: shown in the sign-in prompt when an admin requires it, without the card's frame. */
+export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User; a: Garage['auth']; nav: Nav; gate?: boolean }) {
+  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [tfaMsg, setTfaMsg] = useState<{ t: string; ok: boolean } | null>(null), [copied, setCopied] = useState(false);
+  const required = a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && me.role === 'admin');
+  const pkAdd = async () => { setTfaMsg(null); try { await addPasskey(); await store.api('GET', '/api/state'); setTfaMsg({ t: 'Passkey added.', ok: true }); } catch (e) { setTfaMsg({ t: pkError(e), ok: false }); } };
+  const pkRemove = (k: { id: string; name: string }) => nav.ask({ title: 'Remove this passkey?', body: `“${k.name}” won’t sign you in any more.`, label: 'Remove', fn: async () => { const r = await store.api('DELETE', '/api/passkeys/' + encodeURIComponent(k.id)); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  const totpStart = async () => { setTfaMsg(null); const r = await store.api('POST', '/api/totp/start'); if (r.ok) { setSetup(r.json as { secret: string; uri: string }); setCode(''); setCopied(false); } else setTfaMsg({ t: r.json.error || '', ok: false }); };
+  const totpVerify = async (e: FormEvent) => { e.preventDefault(); const r = await store.api('POST', '/api/totp/verify', { code }); if (r.ok) { setSetup(null); setTfaMsg({ t: 'Authenticator app is on.', ok: true }); } else { setTfaMsg({ t: r.json.error || '', ok: false }); setCode(''); } };
+  const totpOff = () => nav.ask({ title: 'Turn off the authenticator app?', body: 'You won’t be asked for a code when you sign in.', label: 'Turn off', fn: async () => { const r = await store.api('DELETE', '/api/totp'); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  const has2 = has2fa(me, a), pks = me.passkeys || [];
+  if (a.tfaTotp === false && a.tfaPasskey === false) return null;
+  return (
+    <div style={{ ...card, gap: 14, borderColor: gate ? 'transparent' : 'var(--line)', ...(gate ? { padding: 0 } : {}) }}>
+      {!gate && <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}><span className="card-t">Two-factor sign-in</span>
+        {(() => { const [t, c] = has2 ? ['On', '#3fcf8e'] : required ? ['Required', '#e8b04b'] : ['Off', '#8d9099']; return <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: c + '22', color: c }}>{t}</span>; })()}</div>}
+      {required && !has2 && !gate && <div style={{ fontSize: 13, lineHeight: 1.5, padding: '10px 12px', borderRadius: 12, background: 'rgba(232,176,75,.12)', color: '#e8b04b' }}>An admin requires two-factor for your account. Set up an authenticator app or a passkey below to carry on.</div>}
+      {a.tfaTotp !== false && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Authenticator app</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.hasTotp ? 'On — you’ll be asked for a 6-digit code after signing in.' : 'A 6-digit code from an app on your phone.'}</div></div>
+          {me.hasTotp && !setup && <button type="button" className="btn" onClick={totpOff}>Turn off</button>}
+          {!me.hasTotp && !setup && <button type="button" className="btn-p" onClick={totpStart}>Set up</button>}
+        </div>
+        {setup && (
+          <form onSubmit={totpVerify} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
+            <span style={{ fontSize: 13, lineHeight: 1.5 }}>1. In Google Authenticator, 1Password, Authy or similar, add an account and enter this key — or open the link on your phone.</span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="mono" style={{ fontSize: 15, letterSpacing: '.08em', padding: '8px 12px', borderRadius: 10, background: 'var(--card)', userSelect: 'all' }}>{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</span>
+              <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(setup.secret).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy key'}</button>
+              <a href={setup.uri} style={{ fontSize: 13 }}>Open in authenticator</a>
+            </div>
+            <span style={{ fontSize: 13 }}>2. Enter the 6-digit code it shows.</span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="field" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" aria-label="6-digit code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ width: 150, background: 'var(--card2)', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
+              <button type="submit" className="btn-p" style={{ height: 40 }}>Verify &amp; turn on</button>
+              <button type="button" className="btn" style={{ height: 40, boxSizing: 'border-box' }} onClick={() => setSetup(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
+      </div>}
+      {a.tfaPasskey !== false && <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingBottom: pks.length ? 8 : 0 }}>
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Passkeys</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Face ID, Touch ID, Windows Hello or a security key. Signs you in without a password.</div></div>
+          <button type="button" className="btn-p" onClick={pkAdd}><Icon n="lock" s={15} />{pks.length ? 'Add another' : 'Add a passkey'}</button>
+        </div>
+        {pks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· added {fdate(k.at.slice(0, 10))}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => pkRemove(k)}>Remove</button></div>)}
+      </div>}
+      {has2 && !required && !gate && <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 12, borderTop: '1px solid var(--line)', cursor: 'pointer' }}>
+        <span style={{ minWidth: 0 }}><span style={{ display: 'block', fontSize: 14 }}>Always use two steps</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>{me.mfa ? 'On: after your PIN you’re asked for your authenticator code or passkey.' : me.hasTotp ? 'Off: a passkey or your authenticator code also signs you in on its own.' : 'Off: your PIN or your passkey each signs you in on its own.'}</span></span>
+        <input type="checkbox" role="switch" checked={!!me.mfa} onChange={e => store.api('POST', '/api/me', { mfa: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: 0 }} />
+      </label>}
+      {msg(tfaMsg)}
+    </div>
+  );
+}
+
+/** When an admin requires two-factor and this account has none: a prompt over the app until it's set up. */
+export function TwoFactorGate({ store, me, a, nav }: { store: Store; me: User; a: Garage['auth']; nav: Nav }) {
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="tfa-gate" style={{ width: 'min(560px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+        <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="lock" s={20} /></span>
+        <span id="tfa-gate" style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>Set up two-factor sign-in</span>
+        <span style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>An admin requires it for your account. Add an authenticator app or a passkey to carry on. It takes about a minute, and you can change it later in Settings.</span>
+        <TwoFactor store={store} me={me} a={a} nav={nav} gate />
+        <button type="button" className="link" onClick={store.logout} style={{ alignSelf: 'flex-start', fontSize: 13 }}>Not you? Switch person</button>
+      </div>
+    </div>
+  );
 }

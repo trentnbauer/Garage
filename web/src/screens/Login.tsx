@@ -35,7 +35,7 @@ export function Login({ store }: { store: Store }) {
   const needPin = (u: typeof users[0]) => on || u.role === 'admin';
   const px = users.find(u => u.id === pinFor), setting = !!px && !px.hasPin;
   const needSetup = setting && g.users.some(u => u.hasPin); // the server asks for an admin's setup code once anyone has a PIN
-  const canCode = !!px && !!px.hasTotp && g.auth.tfaTotp !== false && !setting;
+  const canCode = !!px && !!px.hasTotp && !px.must2 && g.auth.tfaTotp !== false && !setting; // with two-factor required, the code comes after the PIN, not instead of it
   const result = (r: { error?: string; ticket?: string; totp?: boolean; passkey?: boolean }, name: string) => { if (r.ticket) { setTfa({ ticket: r.ticket, name, totp: r.totp, passkey: r.passkey }); setPinFor(null); setCode(''); setErr(''); } else if (r.error) { setErr(r.error); setPin(''); } };
 
   const pick = async (u: typeof users[0]) => {
