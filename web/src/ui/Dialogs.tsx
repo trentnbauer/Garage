@@ -557,9 +557,12 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
 // #47: diagnosis timeline. Typed entries (observation, test, result, repair) plus notes and plain events, newest first.
 const DT: [DType | 'note', string, string, string, string][] = [['observation', 'Observation', 'Observations', '#4fc3d9', 'What did you notice? e.g. Smells rich at idle once warm'], ['test', 'Test', 'Tests', '#5b84ff', 'What did you check? e.g. Vacuum at idle = 17 inHg (17–21)'], ['result', 'Result', 'Results', '#b48cff', 'What did the tests show?'], ['repair', 'Repair', 'Repairs', '#3fcf8e', 'What will fix it? e.g. Replace the regulator, then re-test'], ['note', 'Note', 'Notes', '', 'Add an update — what you did, found, or what’s next. @ to mention'], ['inspection', 'Inspection', 'Inspection', '#c9d65b', ''], ['ai', 'AI', 'AI', '#8fa9ff', '']];
 const VERD = { low: ['Low', 'var(--down)', '#f2685f22'], high: ['High', 'var(--down)', '#f2685f22'], ok: ['OK', 'var(--up)', '#3fcf8e22'] } as const;
-function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardForm; g: Calc['g']; me: User; nav: Nav; narrow: boolean; done: boolean; waiting: boolean; patchActivity: (a: CardForm['activity']) => void }) {
+function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f: CardForm; g: Calc['g']; me: User; nav: Nav; narrow: boolean; done: boolean; waiting: boolean; patchActivity: (a: CardForm['activity']) => void }) {
   const [filter, setFilter] = useState<DType | 'note' | 'all'>('all'), [chatOpen, setChatOpen] = useState('');
   const [dtype, setDtype] = useState<DType | 'note'>('note');
+  // Hide updates: the change log (moves, edits) out of the feed; kept on this device.
+  const [hideUp, setHideUp] = useState(() => localStorage.getItem('garage.hideUpdates') === '1');
+  const toggleUp = () => { localStorage.setItem('garage.hideUpdates', hideUp ? '0' : '1'); setHideUp(!hideUp); };
   const [newNote, setNewNote] = useState('');
   const [pics, setPics] = useState<{ id: string; src: string }[]>([]), [picBusy, setPicBusy] = useState(false);
   const addPics = async (fs: File[]) => {
@@ -619,7 +622,7 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
   const count = [n('observation') ? n('observation') + ' obs' : '', n('test') ? `${n('test')} test${n('test') > 1 ? 's' : ''}` : '', n('result') ? `${n('result')} result${n('result') > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
   const created = f.activity.find(a => /^Task created|^Created from/.test(a.text));
   const creator = f.id ? who(f.createdBy || null) : who(me.id);
-  const list = f.activity.filter(a => a !== created).reverse().filter(a => filter === 'all' || kind(a) === filter);
+  const list = f.activity.filter(a => a !== created).reverse().filter(a => (filter === 'all' || kind(a) === filter) && !(hideUp && kind(a) === 'event'));
   // Consecutive tests by the same person share one table.
   const groups: Activity[][] = [];
   list.forEach(a => { const last = groups[groups.length - 1]; if (a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) last.push(a); else groups.push([a]); });
@@ -636,12 +639,12 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
   const thumbs = (ps: { id: string; src: string }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{ps.map(x => <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label="View photo" onClick={() => nav.view(x.src)} style={{ width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in', display: 'block' }}><img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>{rm && <button type="button" className="plain" aria-label="Remove photo" onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-    <Head label="Diagnosis" count={count} />
-    <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
-      <label style={{ position: 'relative', height: 34, padding: '0 10px', borderRadius: 999, background: 'rgba(255,255,255,.06)', display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 500, flex: 'none' }}>
-        <span style={{ width: 7, height: 7, borderRadius: '50%', background: cur[3] || 'var(--mut)' }} />{cur[1]}<Icon n="chevron" s={13} style={{ opacity: 0.6 }} />
-        <select aria-label="Entry type" value={dtype} onChange={e => setDtype(e.target.value as typeof dtype)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => <option key={x[0]} value={x[0]}>{x[1]}</option>)}</select>
-      </label>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Diagnosis</span><span className="mono mut" style={{ fontSize: 11, flex: 1 }}>{count}</span>
+      <button type="button" className="plain to-fg" aria-pressed={hideUp} onClick={toggleUp} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, color: 'var(--mut)' }}>{hideUp ? `Show updates (${f.activity.filter(a => a.kind !== 'note').length})` : 'Hide updates'}</button></div>
+    <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
+      <div role="radiogroup" aria-label="Entry type" className="noscroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: narrow ? 'nowrap' : 'wrap' }}>
+        {DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => { const on = dtype === x[0]; return <button key={x[0]} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setDtype(x[0])} style={{ height: 30, padding: '0 11px', borderRadius: 999, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? x[3] || 'var(--fg)' : 'var(--line2)'}`, background: on ? tint(x[3] || '#ffffff', '1f') : 'transparent' }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: x[3] || 'var(--mut)' }} />{x[1]}</button>; })}
+      </div>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <GrowArea rows={3} taRef={noteRef} aria-label="Add an entry" aria-autocomplete="list"
           aria-controls={mentionMatch ? listId : undefined} aria-activedescendant={matches.length ? `${listId}-${selected}` : undefined}
@@ -671,12 +674,13 @@ function Diagnosis({ f, g, me, nav, done, waiting, patchActivity }: { f: CardFor
           </button>) : <div className="mut" style={{ padding: '8px 10px', fontSize: 12 }}>No matching tasks or users</div>}
         </div>}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 'none' }}>
-        <button type="button" className="plain" onClick={add} style={{ height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center', flex: 'none' }}>Add</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span className="mut" style={{ flex: 1, fontSize: 11 }}>{narrow ? '' : '@ to mention someone or a task · Ctrl+Enter to add'}</span>
         <label className="plain icon-btn" title="Add photos" aria-label="Add photos" style={{ flex: 'none', cursor: picBusy ? 'wait' : 'pointer', opacity: picBusy ? 0.5 : 1 }}>
           <Icon n="camera" s={17} />
           <input type="file" accept="image/*" multiple disabled={picBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPics(fs); }} style={{ display: 'none' }} />
         </label>
+        <button type="button" className="plain" onClick={add} aria-label="Add entry" style={{ height: 34, padding: narrow ? 0 : '0 14px', width: narrow ? 34 : undefined, justifyContent: 'center', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--fg)' : 'rgba(255,255,255,.06)', color: has ? 'var(--bg)' : 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}><Icon n="plus" s={14} w={2.2} />{!narrow && 'Add entry'}</button>
       </div>
     </div>
     {(pics.length > 0 || picBusy) && <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: -4 }}>{thumbs(pics, id => setPics(p => p.filter(x => x.id !== id)))}{picBusy && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Uploading…</span>}</div>}
@@ -910,7 +914,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [wbAdd, setWbAdd] = useState<string[]>([]), drawOn = (src: string) => { setWbAdd([src]); setLtab('board'); setMtab('board'); };
   const job = !!f.id && f.origCol !== 'done' && !pf; // an open task: Update and Complete in the footer
   const [confirm, setConfirm] = useState(''); // '' closed; ' ' open; otherwise the odometer problem
-  const [meta, setMeta] = useState(false), fold = narrow && !meta;
+  const [meta, setMeta] = useState(false);
   const delTask = () => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } });
   const closeX = () => (dirty && f.title.trim() ? save() : close());
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
@@ -955,31 +959,31 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none' }} title={`Parts ${calc.money(ptot, true)} + labour ${calc.money(lb, true)}`}>
           <span className="label">Cost so far</span><span className="mono" style={{ fontWeight: 700, fontSize: narrow ? 20 : 26 }}>{calc.money(ptot + lb, true)}</span>
         </div>
+        <label className="hov" title={asg ? `Assigned to ${asg.name}` : 'Assign someone'} style={{ position: 'relative', width: 40, height: 40, flex: 'none', borderRadius: '50%', background: asg?.color || 'transparent', border: asg ? undefined : '1px dashed var(--line2)', color: asg ? '#fff' : 'var(--mut)', fontWeight: 600, fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+          {asg ? asg.name[0].toUpperCase() : '?'}
+          <select aria-label="Assigned to" value={f.assignee} onChange={e => up({ assignee: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{[['', 'Nobody'], ...users.map(x => [x.id, x.name])].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        </label>
         {!narrow && <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>}
       </div>
-      {fold ? <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {/* Type, status and driving limit up top; area, priority and target date behind the details line. */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Pill label="Column" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
-          {!insp && <Pill label="Priority" value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{f.priority}</Pill>}
+          <Pill label="Lane" value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>
+          <Pill label="Status" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
+          {!insp && !rem && <Pill label="Until this is fixed, the car is good for" value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? 'No driving limits' : `${DRIVE[k].label || k} until fixed`])}
+            fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : `${DRIVE[drive].label || drive} until fixed`}</Pill>}
         </div>
-        <button type="button" className="plain" onClick={() => setMeta(true)} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 13, lineHeight: 1.45, color: 'var(--acc)' }}>{[f.type === 'Inspection' || f.type === 'Registration' ? f.type : areaOf(f.type), !insp && !rem ? (drive === 'N/A' ? 'No limits' : `${DRIVE[drive].label || drive} until fixed`) : '', !rem ? (f.due ? 'Target ' + short(f.due) : 'No target date') : '', asg ? asg.name : 'Unassigned'].filter(Boolean).join(' · ')} ›</button>
-      </div> : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Pill label="Column" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
-        <Pill label="Lane" value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>
-        {f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{f.type}</span>
-          : <Pill label="Area" value={areaOf(f.type)} onPick={v => up({ type: v })} opts={AREAS.map(x => [x, x])} fg={tc} bg={tint(tc, '22')}>{areaOf(f.type)}</Pill>}
-        {!insp && <Pill label="Priority" value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{f.priority}</Pill>}
-        {!insp && !rem && <Pill label="Until this is fixed, the car is good for" value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? 'No driving limits' : `${DRIVE[k].label || k} until fixed`])}
-          fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : `${DRIVE[drive].label || drive} until fixed`}</Pill>}
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="plain" aria-expanded={meta} onClick={() => setMeta(!meta)} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 13, lineHeight: 1.45, color: meta ? 'var(--mut)' : 'var(--acc)' }}>{[f.type === 'Inspection' || f.type === 'Registration' ? f.type : areaOf(f.type), !insp ? f.priority + ' priority' : '', !rem ? (f.due ? 'Target ' + short(f.due) + (dueIn! < 0 ? ` · ${-dueIn!}d late` : '') : 'No target date') : ''].filter(Boolean).join(' · ')} {meta ? '‹' : '›'}</button>
+        {meta && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{f.type}</span>
+            : <Pill label="Area" value={areaOf(f.type)} onPick={v => up({ type: v })} opts={AREAS.map(x => [x, x])} fg={tc} bg={tint(tc, '22')}>{areaOf(f.type)}</Pill>}
+          {!insp && <Pill label="Priority" value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{f.priority}</Pill>}
           {!rem && <label className="hov" style={{ ...pillBox, border: '1px solid var(--line2)', color: 'var(--mut)', fontWeight: 400 }}>
             {f.due ? <>Target <b className="mono" style={{ color: 'var(--fg)' }}>{new Date(f.due + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</b> · {dueIn! < 0 ? `${-dueIn!}d late` : dueIn === 0 ? 'today' : `in ${dueIn} day${dueIn === 1 ? '' : 's'}`}</> : 'Set target date'}
             <input ref={dateRef} type="date" aria-label="Target date" value={f.due} onChange={e => up({ due: e.target.value })} onClick={() => { try { dateRef.current?.showPicker(); } catch { /* older browsers: native input still works */ } }} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
           </label>}
-          <Pill label="Assigned to" value={f.assignee} onPick={v => up({ assignee: v })} opts={[['', 'Nobody'], ...users.map(x => [x.id, x.name] as [string, string])]} line
-            icon={<span style={{ width: 22, height: 22, borderRadius: '50%', background: asg?.color || 'var(--line2)', color: '#fff', fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{asg ? asg.name[0].toUpperCase() : '?'}</span>}>{asg ? asg.name : 'Unassigned'}</Pill>
-        </span>
-      </div>}
+        </div>}
+      </div>
       {rem && !insp && <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(91,132,255,.12)', color: '#8fa9ff', fontSize: 13, lineHeight: 1.45 }}>
         <Icon n="bell" s={16} style={{ flex: 'none' }} />
         <span style={{ flex: 1 }}>From the <b>{rem.title}</b> schedule.{ri && (rem.dueDate || rem.dueOdo !== '') ? ` ${ri.rank === 0 ? 'Was due' : 'Due'} ${[rem.dueDate ? short(rem.dueDate) : '', rem.dueOdo !== '' && rem.dueOdo != null ? `${(+rem.dueOdo).toLocaleString()} ${calc.u}` : ''].filter(Boolean).join(' or ')}.` : ''} Moving this to Done logs it to History and sets the next due date.</span>
@@ -1037,8 +1041,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {steps ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Tick steps off as you go; Save for later keeps them. Done · log it records the job in History{rem ? ' and sets the next due date' : ''}.</span> : <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>}
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
-        {narrow && <div role="tablist" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)' }}>
-          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length], ['board', 'Whiteboard', 0]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+        {narrow && <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
+          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length], ['board', 'Whiteboard', 0]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
         </div>}
         {/* Desktop: each column scrolls on its own, without a scrollbar. */}
         <div className="noscroll" style={{ ...(narrow ? {} : { overflowY: 'auto' }), display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', [narrow ? 'borderBottom' : 'borderRight']: '1px solid var(--line)' }}>
