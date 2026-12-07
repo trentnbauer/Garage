@@ -108,6 +108,7 @@ export interface Garage {
   log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];
   /** Admin-set integrations, sent by the server. Their secrets stay there: only whether one is saved. */
   ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment
+  update?: { name: string; date: string; url: string; items: string[] }; // the newest Garage release, while this server runs an older one
 }
 export type CsCfg = { enabled: boolean; lapiUrl: string; proxies: string; failure: 'pass' | 'ban'; logAuth: boolean; banAfter: number; rateLimit: number; banScanners: boolean; turnstileSite: string; hasTurnstileSecret: boolean; hasKey: boolean; machineId: string; hasMachinePass: boolean };
 export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };

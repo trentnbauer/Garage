@@ -2,7 +2,7 @@
 import { Calc, days, DRIVE, type Garage, type SmtpCfg, type User } from './model.ts';
 import { mentions } from './mentions.ts';
 
-export type NKey = 'mention' | 'assigned' | 'overdue' | 'soon' | 'blocker' | 'parts' | 'done' | 'signin';
+export type NKey = 'mention' | 'assigned' | 'overdue' | 'soon' | 'blocker' | 'parts' | 'done' | 'signin' | 'update';
 // [key, label, hint, in app by default, email by default]
 export const NROWS: [NKey, string, string, boolean, boolean][] = [
   ['mention', 'Mentions', 'Someone @mentions you on a task', true, true],
@@ -13,6 +13,7 @@ export const NROWS: [NKey, string, string, boolean, boolean][] = [
   ['parts', 'Parts', 'Parts on your tasks are ordered or arrive', true, false],
   ['done', 'Finished tasks', 'Someone moves a task to Done', true, false],
   ['signin', 'Sign-in alerts', 'Your account signs in from a new device', false, true],
+  ['update', 'Garage updates', 'A new version of Garage is out (admins only)', true, true],
 ];
 export type Prefs = { app: Record<NKey, boolean>; email: Record<NKey, boolean>; digest: 'off' | 'daily' | 'weekly'; quiet: [string, string] };
 
@@ -27,7 +28,7 @@ export function prefsOf(u: Pick<User, 'notify'>, smtp?: Partial<SmtpCfg>): Prefs
 
 export type Note = {
   id: string; key: NKey; vid: string; car: string; at: string; who?: string; title: [string, boolean][]; excerpt?: string;
-  open: { kind: 'task'; taskId: string } | { kind: 'rem'; remId: string };
+  open: { kind: 'task'; taskId: string } | { kind: 'rem'; remId: string } | { kind: 'update' };
 };
 const quote = (t: string) => `“${t}”`;
 
@@ -61,6 +62,9 @@ export function notifications(g: Garage, me: string, TODAY: string): Note[] {
       if (mine && dd != null && dd >= 0 && dd <= soon) out.push({ ...base, id: `t-${t.id}-${t.due}`, key: 'assigned', at: TODAY + 'T00:00:00', title: [[t.title, true], [dd === 0 ? ' is due today' : ` is due in ${dd} day${dd === 1 ? '' : 's'}`, false]] });
     }
   }
+  // A newer Garage release, for admins: they're the ones who can update it.
+  const up = g.update;
+  if (up && g.users.find(u => u.id === me)?.role === 'admin') out.push({ id: 'u-' + up.name, key: 'update', vid: '', car: 'Update', at: (up.date || TODAY) + 'T00:00:00', title: [['Garage ' + up.name, true], [' is available', false]], excerpt: up.items[0], open: { kind: 'update' } });
   const from = new Date(Date.parse(TODAY + 'T00:00:00') - 30 * 864e5).toISOString();
   return out.filter(n => n.at >= from).sort((a, b) => b.at.localeCompare(a.at));
 }

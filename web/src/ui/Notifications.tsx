@@ -6,9 +6,10 @@ import { openSchedule } from './Dialogs.tsx';
 import { addDays, type Calc, type User } from '../lib/model.ts';
 import { type NKey, type Note, notifications, prefsOf } from '../lib/notify.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { SHOW_UPDATE } from './Releases.tsx';
 
 const TABS: [string, string, NKey[]][] = [['all', 'All', []], ['mentions', 'Mentions', ['mention']], ['reminders', 'Reminders', ['overdue', 'soon']], ['board', 'Board', ['assigned', 'blocker', 'parts', 'done']]];
-const ICON: Partial<Record<NKey, [IconName, string]>> = { overdue: ['bell', '#f2685f'], soon: ['bell', '#e8b04b'], blocker: ['alert', '#e8b04b'], parts: ['box', '#5b84ff'], done: ['check', '#3fcf8e'] };
+const ICON: Partial<Record<NKey, [IconName, string]>> = { overdue: ['bell', '#f2685f'], soon: ['bell', '#e8b04b'], blocker: ['alert', '#e8b04b'], parts: ['box', '#5b84ff'], done: ['check', '#3fcf8e'], update: ['sparkle', '#8fa9ff'] };
 const load = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 const ago = (iso: string) => {
@@ -29,6 +30,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   const list = all.filter(n => tab === 'all' || TABS.find(t => t[0] === tab)![2].includes(n.key));
   const go = (n: Note) => {
     mark([n.id]); setOpen(false);
+    if (n.open.kind === 'update') { window.dispatchEvent(new Event(SHOW_UPDATE)); return; }
     if (n.open.kind === 'rem') { const r = g.reminders.find(x => x.id === (n.open as { remId: string }).remId); if (r) nav.open({ kind: 'reminder', vid: n.vid, form: remEditForm(r) }); return; }
     const id = n.open.taskId, b = g.boards[n.vid] || {};
     for (const [col, l] of Object.entries(b)) { const i = l.findIndex(t => t.id === id); if (i > -1) { nav.go({ view: 'car', activeId: n.vid, sec: 'board' }); nav.open({ kind: 'card', vid: n.vid, form: cardForm(l[i], col as never, i) }); return; } }

@@ -7,14 +7,16 @@ type Info = { current: string; releases: Rel[]; all: Rel[]; source: string };
 const CMD = 'docker compose pull && docker compose up -d';
 /** The account menu opens What's new with this event. */
 export const WHATS_NEW = 'garage:whatsnew';
+/** The update notification opens the update notice with this event. */
+export const SHOW_UPDATE = 'garage:update';
 
 export function Releases({ admin }: { admin: boolean }) {
   const [info, setInfo] = useState<Info | null>(null), [show, setShow] = useState<'' | 'update' | 'news'>(''), [copied, setCopied] = useState(false);
   useEffect(() => {
     let on = true;
     fetch('/api/releases', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(j => { if (on && j) setInfo(j); }).catch(() => {});
-    const h = () => setShow('news'); window.addEventListener(WHATS_NEW, h);
-    return () => { on = false; window.removeEventListener(WHATS_NEW, h); };
+    const h = () => setShow('news'), u = () => setShow('update'); window.addEventListener(WHATS_NEW, h); window.addEventListener(SHOW_UPDATE, u);
+    return () => { on = false; window.removeEventListener(WHATS_NEW, h); window.removeEventListener(SHOW_UPDATE, u); };
   }, []);
   useEffect(() => {
     if (!admin || !info?.releases.length) return;
