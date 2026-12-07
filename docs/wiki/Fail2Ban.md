@@ -20,3 +20,9 @@ docker compose -f compose-fail2ban.yaml exec fail2ban fail2ban-client set garage
 ```
 
 Fail2Ban's database persists in `fail2ban-state`. Garage data remains in `garage-data`, the same volume as the other variants in the same Compose project.
+
+## Captcha before a ban
+
+Configure both Cloudflare Turnstile keys under **Admin settings → CrowdSec → Captcha before a ban**, or set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in the app environment. Garage then gives clients held by the failed sign-in jail a captcha. Passing lets them retry sign-in. Another failed sign-in or too many requests without passing applies the remainder of the original ban. Manual Fail2Ban bans take effect immediately. Garage keeps captcha progress in memory for the current server run.
+
+Rebuild the Fail2Ban sidecar when upgrading to the release with this feature so it can label new automatic bans for Garage.

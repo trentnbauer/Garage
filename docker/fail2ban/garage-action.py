@@ -20,7 +20,9 @@ class GarageAction(ActionBase):
         with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as marker:
             temporary = Path(marker.name)
             try:
-                marker.write(str(expires))
+                # The jail supplies matched log lines for automatic bans only.
+                source = "auth" if aInfo["matches"] else "manual"
+                marker.write(f"{expires} {source}")
                 marker.flush()
                 temporary.chmod(0o644)
                 temporary.replace(path)

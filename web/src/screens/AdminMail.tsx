@@ -45,21 +45,21 @@ export const Line = ({ label, hint, on, flip }: { label: string; hint: string; o
   </div>
 );
 /** A text field that saves when you leave it. Re-keyed on the saved value so a reload shows the server's copy. */
-export const Field = ({ value, onSave, style, ...p }: { value: string; onSave: (v: string) => void; style?: CSSProperties; placeholder?: string; type?: string; 'aria-label'?: string }) => (
-  <input key={value} className="field" autoComplete="off" defaultValue={value} style={style} {...p} onBlur={e => { if (e.target.value !== value) onSave(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+export const Field = ({ value, onSave, style, ...p }: { value: string; onSave: (v: string) => void; style?: CSSProperties; placeholder?: string; type?: string; disabled?: boolean; 'aria-label'?: string }) => (
+  <input key={value} className="field" autoComplete="off" defaultValue={value} style={style} {...p} onBlur={e => { if (!p.disabled && e.target.value !== value) onSave(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
 );
 /** A write-only secret: type, Save, and it's never shown again. */
-export function Secret({ label, saved, ph, keep, onSave, onRemove }: { label: string; saved: boolean; ph: string; keep: string; onSave: (v: string) => Promise<boolean>; onRemove: () => void }) {
+export function Secret({ label, saved, ph, keep, onSave, onRemove, disabled = false }: { label: string; saved: boolean; ph: string; keep: string; onSave: (v: string) => Promise<boolean>; onRemove: () => void; disabled?: boolean }) {
   const [d, setD] = useState('');
-  const save = async () => { if (d.trim() && (await onSave(d))) setD(''); };
+  const save = async () => { if (!disabled && d.trim() && (await onSave(d))) setD(''); };
   return (
     <div style={lab}>
       <span className="label">{label}</span>
       <div style={{ display: 'flex', gap: 8 }}>
-        <input type="password" aria-label={label} className="field" autoComplete="off" placeholder={saved ? 'Saved. Type to replace' : ph} value={d} onChange={e => setD(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(); }} style={{ ...mono, flex: 1 }} />
-        <button type="button" className="plain" onClick={save} style={solid(!!d.trim())}>Save</button>
+        <input type="password" aria-label={label} disabled={disabled} className="field" autoComplete="off" placeholder={saved ? 'Saved. Type to replace' : ph} value={d} onChange={e => setD(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(); }} style={{ ...mono, flex: 1 }} />
+        <button type="button" className="plain" disabled={disabled} onClick={save} style={solid(!disabled && !!d.trim())}>Save</button>
       </div>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{keep}</span>{saved && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={onRemove}>{label === 'API key' ? 'Remove key' : 'Remove'}</button>}</div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{keep}</span>{saved && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} disabled={disabled} onClick={onRemove}>{label === 'API key' ? 'Remove key' : 'Remove'}</button>}</div>
     </div>
   );
 }
