@@ -12,7 +12,7 @@ docker compose restart app
 
 Every Compose variant mounts the `garage-backups` named volume at `/backups`. Garage writes compressed SQLite and attachment archives while the container is running. The default five-field CRON schedule is `0 0 * * *` (midnight). Set `TZ` in the Compose `.env` to choose the timezone. The default is UTC.
 
-Open **Admin settings → Data → Server backups** to list, download or restore archives and configure the schedule. Set either retention limit to zero to disable it. Garage prunes the oldest managed archives when saving settings and after scheduled backups, until both the count and total compressed size limits are met.
+Open **Admin settings → Data → Server backups** to create an archive with **Backup now**, download, restore or delete archives, and configure the schedule. Set either retention limit to zero to disable it. Garage prunes the oldest managed archives when saving settings and after scheduled or manual backups, until both the count and total compressed size limits are met.
 
 Before a restore, Garage validates the selected archive and writes a separate pre-restore backup. Garage then restarts, restores accounts, data and attachments, and signs everyone out. The container's restart policy brings Garage back online. Backup schedule and retention settings live in the backup volume, so restoring an older database keeps the current backup policy. The pre-restore archive is kept through the restore and is subject to retention on the next scheduled backup or settings change. The previous database and attachments also remain on the data volume in the rollback directory reported in the container logs.
 

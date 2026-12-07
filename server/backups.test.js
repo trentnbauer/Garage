@@ -109,3 +109,22 @@ test('retention prunes oldest managed files until both caps are met and validate
   assert.equal((await reopened.list()).settings.cron, '30 2 * * *');
   assert.equal(nextBackup('30 2 * * *', new Date('2026-12-06T00:00:00Z'), 'Australia/Melbourne').toISOString(), '2026-12-06T15:30:00.000Z');
 });
+
+test('manual backups appear in the archive list and only named Garage archives can be deleted', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'garage-manual-backup-'));
+  const data = join(root, 'data'), backups = join(root, 'backups');
+  const db = openDb(data);
+  t.after(async () => { db.close(); await rm(root, { recursive: true, force: true }); });
+  const manager = await backupManager(db, data, backups, { start: false });
+  db.write({ vehicles: [{ id: 'car' }] });
+  const name = await manager.create();
+  assert.match(name, /^garage-manual-/);
+  assert.equal((await manager.list()).files[0].name, name);
+  const handle = await manager.download(name);
+  assert.ok((await handle.stat()).size > 0);
+  await handle.close();
+  await assert.rejects(manager.delete('.settings.json'), { code: 404 });
+  await manager.delete(name);
+  assert.deepEqual((await manager.list()).files, []);
+  await assert.rejects(manager.delete(name), { code: 404 });
+});

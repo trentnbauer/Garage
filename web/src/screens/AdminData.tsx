@@ -25,9 +25,9 @@ export function AdminData({store, me, calc, nav}: {store: Store; me: User; calc:
 
  return <><div style={{display:'grid',gap:16}}>          <div style={{ ...card, gridColumn: '1/-1', gap: 14 }}>
             <span className="card-t">Data</span>
-            <span style={{ fontSize: 13, color: 'var(--mut)' }}>Everything is saved on your Garage server, so it's the same on every device you sign in from. Export a backup any time, or bring data across from another app.</span>
+            <span style={{ fontSize: 13, color: 'var(--mut)' }}>Everything is saved on your Garage server, so it's the same on every device you sign in from. Import or export Garage data, or migrate from another app.</span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn-p" onClick={backup}><Icon n="download" s={15} />Export backup</button>
+              <button className="btn-p" onClick={backup}><Icon n="download" s={15} />Export data (JSON)</button>
               <label className="btn" style={{ cursor: 'pointer', padding: '0 16px' }}><Icon n="upload" s={15} />Import backup<input type="file" accept="application/json,.json" onChange={importBackup} style={{ display: 'none' }} /></label>
               <button className="btn" style={{ padding: '0 16px' }} onClick={() => setMig(true)}><Icon n="swap" s={15} />Migrate from another app</button>
             </div>
@@ -38,7 +38,7 @@ export function AdminData({store, me, calc, nav}: {store: Store; me: User; calc:
           {!DEMO && <AdminBackups store={store} nav={nav} />}
 
           <div style={{ ...card, gridColumn: '1/-1', gap: 12, border: '1px solid rgba(242,104,95,.3)' }}>
-            <div><div className="card-t" style={{ color: 'var(--down)' }}>Danger zone</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>Reset replaces every car, entry, reminder, part, task and note with an empty garage. Export a backup first — this can't be undone.</div></div>
+            <div><div className="card-t" style={{ color: 'var(--down)' }}>Danger zone</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>Reset replaces every car, entry, reminder, part, task and note with an empty garage. Create a backup first — this can't be undone.</div></div>
             <form onSubmit={reset} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <input aria-label="Type RESET to confirm" placeholder="Type RESET to confirm" value={resetTxt} onChange={e => setResetTxt(e.target.value)} style={{ height: 40, width: 220, maxWidth: '100%', borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
               {(() => { const ok = resetTxt.trim() === 'RESET'; return <button type="submit" className="plain" aria-disabled={!ok} style={{ cursor: ok ? 'pointer' : 'not-allowed', height: 36, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: ok ? 'var(--down)' : 'var(--card2)', color: ok ? '#140f05' : 'var(--mut)' }}>Clear garage</button>; })()}

@@ -41,7 +41,12 @@ test('OAuth2 sign-in: discovery, PKCE, verified email, allow list, two-factor af
     assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
     assert.equal(u.searchParams.get('redirect_uri'), base + '/api/oauth/callback');
     const code = 'c' + Math.random(); issued.set(code, { email, challenge: u.searchParams.get('code_challenge') });
-    return call('GET', `/api/oauth/callback?code=${code}&state=${u.searchParams.get('state')}`);
+    const callback = `/api/oauth/callback?code=${code}&state=${u.searchParams.get('state')}`;
+    assert.match(s.cookie, /^garage_oauth_state=/);
+    const differentBrowser = await call('GET', callback);
+    assert.match(differentBrowser.location, /another%20browser/);
+    assert.equal(differentBrowser.cookie, undefined);
+    return call('GET', callback, null, s.cookie);
   };
 
   await call('PUT', '/api/state', { garage: { users: [{ id: 'u1', name: 'You', role: 'admin' }] } });

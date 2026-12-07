@@ -42,7 +42,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPendingRestore, backupManager } from './backups.js';
-import { openDb } from './db.js';
+import { openDb, SESSION_SECONDS } from './db.js';
 import { newSecret, verify as totpOk } from './totp.js';
 import { askAI } from './ai.js';
 import { sendMail } from './smtp.js';
@@ -51,7 +51,7 @@ import { fromEnv, lockedVars, lockOf, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
 import { createPasskeys, site } from './passkeys.js';
-import { allowedBy, createOAuth } from './oauth.js';
+import { allowedBy, createOAuth, providerKey } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
 import { raiseDue } from '../web/src/lib/actions.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
@@ -67,6 +67,8 @@ const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
 const COOKIE = 'garage_session';
+const OAUTH_COOKIE = 'garage_oauth_state';
+const TICKET_LIFETIME = 300_000;
 const SCAN = /(^|\/)(\.env|\.git|\.aws|\.ssh|\.svn|\.DS_Store|\.htaccess|wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|cgi-bin|vendor\/phpunit|actuator|HNAP1|boaform)(\/|$|\.)|\.(php\d?|aspx?|jsp|cgi)$/i;
 // Collections the browser may save. Users and auth change only through their own routes.
 const DATA_KEYS = ['vehicles', 'records', 'reminders', 'parts', 'boards', 'notes', 'shelf', 'settings', 'log'];
@@ -201,14 +203,34 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     req.on('data', c => { size += c.length; if (size > limit) over = true; if (!over && !out.write(c)) { req.pause(); out.once('drain', () => req.resume()); } });
     req.on('end', () => out.end(() => (over ? drop(Object.assign(new Error(`Files can be up to ${limit / 1048576} MB. This one is ${Math.ceil(size / 1048576)} MB.`), { code: 413 })) : ok(size))));
   });
-  const token = req => (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === COOKIE)?.[1] || '';
+  const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === name)?.[1] || '';
+  const token = req => cookie(req, COOKIE);
+  const secureCookie = req => site(req).origin.startsWith('https://') ? '; Secure' : '';
+  const getTicket = key => {
+    const t = tickets.get(key);
+    if (!t || Date.now() - t.at >= TICKET_LIFETIME || !db.read('users', []).some(user => user.id === t.id && !user.removed)) {
+      tickets.delete(key);
+      return null;
+    }
+    return t;
+  };
+  const issueTicket = id => {
+    const now = Date.now();
+    for (const [key, t] of tickets) if (now - t.at >= TICKET_LIFETIME) tickets.delete(key);
+    if (tickets.size >= 1_000) tickets.delete(tickets.keys().next().value);
+    const key = randomBytes(24).toString('hex');
+    tickets.set(key, { id, at: now });
+    return key;
+  };
+  const revokeTickets = id => {
+    for (const [key, t] of tickets) if (t.id === id) tickets.delete(key);
+  };
   const userOf = req => { const t = token(req), id = t && db.session(t), u = id && db.read('users', []).find(x => x.id === id && !x.removed); return u || null; };
   const startSession = (res, id, req) => {
     const t = randomBytes(32).toString('hex'); db.addSession(t, id);
     const u = db.read('users', []).find(x => x.id === id);
     if (u) mailer.signedIn(u, req.headers['user-agent']).catch(() => {}); // a new browser may get a sign-in alert
-    const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-    return { 'set-cookie': `${COOKIE}=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${secure}` };
+    return { 'set-cookie': `${COOKIE}=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookie(req)}` };
   };
 
   async function api(req, res, path) {
@@ -263,9 +285,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
     // First run (#16): the first admin, their PIN and the garage's units, currency and accent. Only while nobody is set up.
     if (path === '/api/setup' && req.method === 'POST') {
+      const b = await body(req);
       const users = db.read('users', null) || [];
       if (users.some(u => !u.removed)) return send(res, 403, { error: 'This garage is already set up.' });
-      const b = await body(req), name = String(b.name || '').trim().slice(0, 60), email = String(b.email || '').trim().toLowerCase(), st = b.settings || {};
+      const name = String(b.name || '').trim().slice(0, 60), email = String(b.email || '').trim().toLowerCase(), st = b.settings || {};
       if (!name) return send(res, 400, { error: 'Enter your name.' });
       if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits for the PIN.' });
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
@@ -278,9 +301,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
 
     if (path === '/api/login' && req.method === 'POST') {
-      const a = auth();
+      const b = await body(req), a = auth();
       if (oauthMode(a)) return send(res, 403, { error: `Sign in with ${a.oName || 'OAuth2'} instead.` });
-      const b = await body(req), users = db.read('users', []);
+      const users = db.read('users', []);
       const u = users.find(x => x.id === b.userId && !x.removed);
       if (!u) return send(res, 404, { error: 'No such person.' });
       if (locked(u.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
@@ -309,13 +332,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         savePin(u.id, b.newPin); db.write({ ['setup:' + u.id]: null });
       }
       fails.delete(u.id);
-      if (step2(u)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
+      if (step2(u)) { const t = issueTicket(u.id); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
       return send(res, 200, { me: u.id }, startSession(res, u.id, req));
     }
 
     if (path === '/api/login/totp' && req.method === 'POST') {
-      const b = await body(req), t = tickets.get(String(b.ticket || ''));
-      if (!t || Date.now() - t.at > 300_000) return send(res, 401, { error: 'That took too long. Sign in again.' });
+      const b = await body(req), t = getTicket(String(b.ticket || ''));
+      if (!t || !auth().tfaTotp) return send(res, 401, { error: 'That took too long. Sign in again.' });
       if (locked(t.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
       if (!totpOk(totpOf(t.id), b.code)) { failed(t.id); return send(res, 401, { error: 'That code didn’t match. Check your phone’s clock and try the newest code.' }); }
       tickets.delete(String(b.ticket)); fails.delete(t.id);
@@ -325,39 +348,47 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (path === '/api/oauth/start' && req.method === 'GET') {
       const a = auth(), back = m => ({ location: '/?oauth=' + encodeURIComponent(m) });
       if (!a.signins || !a.google) { res.writeHead(302, back('OAuth2 sign-in is off.')); return res.end(); }
-      try { res.writeHead(302, { location: await oauth.start(a, site(req).origin + '/api/oauth/callback') }); }
+      try {
+        const location = await oauth.start(a, site(req).origin + '/api/oauth/callback');
+        const state = new URL(location).searchParams.get('state');
+        res.writeHead(302, { location, 'cache-control': 'no-store', 'set-cookie': `${OAUTH_COOKIE}=${state}; HttpOnly; SameSite=Lax; Path=/api/oauth; Max-Age=600${secureCookie(req)}` });
+      }
       catch (e) { res.writeHead(302, back(e.message)); }
       return res.end();
     }
     if (path === '/api/oauth/callback' && req.method === 'GET') {
-      const a = auth(), q = Object.fromEntries(new URL(req.url, 'http://x').searchParams), go = (loc, h = {}) => { res.writeHead(302, { location: loc, ...h }); res.end(); };
+      const a = auth(), q = Object.fromEntries(new URL(req.url, 'http://x').searchParams), go = (loc, h = {}) => { res.writeHead(302, { location: loc, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...h }); res.end(); };
       if (!a.signins || !a.google) return go('/?oauth=' + encodeURIComponent('OAuth2 sign-in is off.'));
-      let who; try { who = await oauth.finish(a, db.read('secret:oauthSecret', ''), q); } catch (e) { return go('/?oauth=' + encodeURIComponent(e.message)); }
+      let who; try { who = await oauth.finish(a, db.read('secret:oauthSecret', ''), q, cookie(req, OAUTH_COOKIE)); } catch (e) { return go('/?oauth=' + encodeURIComponent(e.message)); }
+      const current = auth();
+      if (!oauthMode(current) || providerKey(current) !== providerKey(a)) return go('/?oauth=Sign-in%20settings%20changed.%20Try%20again.');
       let users = db.read('users', []), u = users.find(x => !x.removed && (x.email || '').toLowerCase() === who.email);
       if (!u) {
         // Your own provider with a blank list: it already decides who's in. Google, Microsoft and GitHub need the list.
-        const open = !['google', 'microsoft', 'github'].includes(a.oProvider) && !String(a.allowed || '').trim();
-        if (users.some(x => x.removed && (x.email || '').toLowerCase() === who.email) || !(open || allowedBy(a.allowed, who.email))) return go('/?oauth=' + encodeURIComponent(`${who.email} isn’t allowed into this garage. Ask an admin to add you.`));
-        u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: a.googleRole === 'admin' ? 'admin' : 'member' };
+        const open = !['google', 'microsoft', 'github'].includes(current.oProvider) && !String(current.allowed || '').trim();
+        if (users.some(x => x.removed && (x.email || '').toLowerCase() === who.email) || !(open || allowedBy(current.allowed, who.email))) return go('/?oauth=' + encodeURIComponent(`${who.email} isn’t allowed into this garage. Ask an admin to add you.`));
+        u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: current.googleRole === 'admin' ? 'admin' : 'member' };
         users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, `joined through ${a.oName || 'OAuth2'}`);
       }
-      if (step2(u)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
+      if (step2(u)) { const t = issueTicket(u.id); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
       return go('/', startSession(res, u.id, req));
     }
 
     if (path === '/api/passkey/login/options' && req.method === 'POST') {
       if (!auth().tfaPasskey) return send(res, 400, { error: 'Passkeys are off. Ask an admin.' });
-      const b = await body(req), t = b.ticket ? tickets.get(String(b.ticket)) : null;
-      if (b.ticket && (!t || Date.now() - t.at > 300_000)) return send(res, 401, { error: 'That took too long. Sign in again.' });
+      const b = await body(req), t = b.ticket ? getTicket(String(b.ticket)) : null;
+      if (b.ticket && !t) return send(res, 401, { error: 'That took too long. Sign in again.' });
       if (oauthMode(auth()) && !t) return send(res, 403, { error: 'Sign in with your provider first.' });
       return send(res, 200, await pk.loginOptions(req, t?.id));
     }
     if (path === '/api/passkey/login' && req.method === 'POST') {
       if (!auth().tfaPasskey) return send(res, 400, { error: 'Passkeys are off. Ask an admin.' });
       const b = await body(req);
-      if (oauthMode(auth()) && !tickets.has(b.ticket)) return send(res, 403, { error: 'Sign in with your provider first.' });
+      if (oauthMode(auth()) && !getTicket(String(b.ticket || ''))) return send(res, 403, { error: 'Sign in with your provider first.' });
       let uid; try { uid = await pk.login(b.response, req); } catch (e) { return send(res, 401, { error: e.message }); }
-      if (b.ticket) { const t = tickets.get(String(b.ticket)); if (!t || t.id !== uid) return send(res, 401, { error: 'That passkey is for someone else.' }); tickets.delete(String(b.ticket)); }
+      const now = auth();
+      if (!now.tfaPasskey || (oauthMode(now) && !b.ticket) || !db.read('users', []).some(user => user.id === uid && !user.removed)) return send(res, 403, { error: 'Sign in again.' });
+      if (b.ticket) { const t = getTicket(String(b.ticket)); if (!t || t.id !== uid) return send(res, 401, { error: 'That passkey is for someone else.' }); tickets.delete(String(b.ticket)); }
       fails.delete(uid);
       return send(res, 200, { me: uid }, startSession(res, uid, req)); // a passkey is something you have, unlocked on your device: a full sign-in
     }
@@ -393,7 +424,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && oauthMode(a)) return send(res, 403, { error: 'PINs are unavailable while OAuth2 sign-in is enabled.' });
-      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
+      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); revokeTickets(me.id); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
       if (path === '/api/pin' && req.method === 'DELETE') {
         if (me.role === 'admin' || a.signins) return send(res, 400, { error: me.role === 'admin' ? 'Admins always need a PIN.' : 'Everyone needs a PIN while sign-ins are on.' });
         db.clearPin(me.id); return send(res, 200, {});
@@ -437,6 +468,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (path === '/api/admin/backups' || path.startsWith('/api/admin/backups/')) {
         if (!backups) return send(res, 503, { error: 'Garage backups are unavailable on this server.' });
         if (path === '/api/admin/backups' && req.method === 'GET') return send(res, 200, await backups.list());
+        if (path === '/api/admin/backups' && req.method === 'POST') {
+          const name = await backups.create();
+          return send(res, 201, { name });
+        }
         if (path === '/api/admin/backups' && req.method === 'PUT') {
           await backups.save(await body(req));
           return send(res, 200, await backups.list());
@@ -448,6 +483,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           send(res, 202, { safety });
           setImmediate(restartForRestore);
           return;
+        }
+        if (bm && !bm[2] && req.method === 'DELETE') {
+          await backups.delete(bm[1]);
+          return send(res, 200, {});
         }
         if (bm && !bm[2] && req.method === 'GET') {
           const handle = await backups.download(bm[1]);
@@ -523,7 +562,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           patch.email = email;
         }
         if (b.setupCode && oauthMode(a)) return send(res, 403, { error: 'PIN setup codes are unavailable while OAuth2 sign-in is enabled.' });
-        if (b.resetPin || b.removed) db.dropSessions(u.id);
+        if (b.resetPin || b.removed) { revokeTickets(u.id); db.dropSessions(u.id); }
         if (b.resetPin) { if (!oauthMode(a)) db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
         if (b.removed) await allowSync('', u.email);
@@ -787,7 +826,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   else tunSync(); // resume a tunnel that was running before a restart
   const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
   return createServer(async (req, res) => {
-    const path = new URL(req.url || '/', 'http://x').pathname;
+    let path;
+    try { path = new URL(req.url || '/', 'http://x').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }
+    if (path.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+        ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) {
+      req.resume();
+      return send(res, 403, { error: 'Open Garage directly to make changes.' });
+    }
     const ip = security.ipOf(req);
     const secret = fail2banDir ? db.read('secret:turnstileSecret', '') : '';
     const turnstileSite = secret && csCfg().turnstileSite;

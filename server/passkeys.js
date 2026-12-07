@@ -12,7 +12,7 @@ export function site(req) {
 /** keys(uid) / setKeys(uid, list) store each person's passkeys: { id, publicKey, counter, transports, name, at }. */
 export function createPasskeys({ keys, setKeys, allKeys, verify = { verifyRegistrationResponse, verifyAuthenticationResponse } }) {
   const challenges = new Map(); // challenge → { uid, kind, at }, single use, five minutes
-  const keep = (challenge, v) => { challenges.set(challenge, { ...v, at: Date.now() }); for (const [k, x] of challenges) if (Date.now() - x.at > 300_000) challenges.delete(k); };
+  const keep = (challenge, v) => { if (challenges.size >= 1_000) challenges.delete(challenges.keys().next().value); challenges.set(challenge, { ...v, at: Date.now() }); for (const [k, x] of challenges) if (Date.now() - x.at > 300_000) challenges.delete(k); };
   const take = (response, kind) => {
     let c = ''; try { c = JSON.parse(Buffer.from(response.response.clientDataJSON, 'base64url').toString('utf8')).challenge; } catch { /* checked below */ }
     const x = challenges.get(c); challenges.delete(c);
