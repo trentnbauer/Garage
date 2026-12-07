@@ -28,6 +28,10 @@ Admins open Admin settings → Data → Migrate from another app. Garage shows w
 - **Docker volume (everything):** mount LubeLogger's data folder (the one with `cartracker.db`) into Garage read-only, for example `- /path/to/lubelogger/data:/import/lubelogger:ro`, then scan `/import/lubelogger`. Garage reads the database, attachments and vehicle photos.
 - **API:** Set `LUBELOGGER_API_URL` in Garage’s deployment environment to the exact trusted LubeLogger base URL (including any reverse-proxy subpath). Restart Garage and enter that same address in the importer. Redirects are rejected. Only configure a destination and DNS you trust; use HTTPS when crossing an untrusted network.  give LubeLogger's address and an API key or a username and password. Only a username and password can download attachments. Reminders come in without their repeat settings, because the API doesn't send them.
 
+### Editing a fill-up
+
+Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status. Garage updates the existing record and recalculates fuel-log totals and economy.
+
 ### Passkeys and OAuth2
 
 Passkeys belong to the address you open Garage at, so register them there (for example the Cloudflare tunnel's App URL). They need HTTPS, or `localhost`.

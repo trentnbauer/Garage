@@ -24,7 +24,7 @@ export type Dlg =
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm }
   | { kind: 'vehicle'; form: VehForm }
-  | { kind: 'entry'; vid: string; id: string }
+  | { kind: 'entry'; vid: string; id: string; edit?: boolean }
   | { kind: 'part'; vid: string; form: PartForm }
   | { kind: 'sell'; vid: string; form: { date: string; price: string; to: string } }
   | { kind: 'shelf' }
@@ -379,7 +379,14 @@ function Actions({ list, set }: { list: string[]; set: (l: string[]) => void }) 
 function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'entry' }>>) {
   const g = calc.g, r = g.records.find(x => x.id === d.id);
   // Edit in place: changes the entry's own fields only, without the side effects of logging a new one.
-  const [ed, setEd] = useState<{ type: RecType; title: string; date: string; odo: string; cost: string; where: string; notes: string; actions: string[]; usedParts: string[]; newParts: NonNullable<RecForm['newParts']> } | null>(null);
+  const editForm = (rec: Rec) => ({
+    type: rec.type, title: rec.title, date: rec.date, odo: +rec.odo ? String(rec.odo) : '',
+    cost: rec.cost == null ? '' : String(rec.cost), where: rec.where || '', notes: rec.notes || '',
+    actions: rec.actions || [], usedParts: g.parts.filter(p => p.recId === rec.id).map(p => p.id),
+    newParts: [] as NonNullable<RecForm['newParts']>, gallons: rec.gallons == null ? '' : String(rec.gallons),
+    partial: !!rec.partial, missed: !!rec.missed,
+  });
+  const [ed, setEd] = useState(() => d.edit && r ? editForm(r) : null);
   const [opened, setOpened] = useState<Record<string, boolean>>({}); // the edit form's folded sections that have been opened
   if (!r) return null;
   const linked = g.boards[r.vid]?.done.find(c => c.id === r.cardId || c.autoRec === r.id);
@@ -394,13 +401,22 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     });
     close();
   } });
-  const startEdit = () => { setOpened({}); setEd({ type: r.type, title: r.title, date: r.date, odo: +r.odo ? String(r.odo) : '', cost: r.cost == null ? '' : String(r.cost), where: r.where || '', notes: r.notes || '', actions: r.actions || [], usedParts: g.parts.filter(p => p.recId === r.id).map(p => p.id), newParts: [] }); };
+  const fuel = r.type === 'Fuel';
+  const stopEdit = () => { if (d.edit) close(); else setEd(null); };
+  const startEdit = () => { setOpened({}); setEd(editForm(r)); };
+  const valid = !!ed && !!ed.title.trim() && !!ed.date && (!fuel || [ed.odo, ed.cost, ed.gallons].every(value => Number.isFinite(+value) && +value >= 0));
   const saveEdit = () => {
-    if (!ed || !ed.title.trim() || !ed.date) return;
-    const patch = { type: ed.type, title: ed.title.trim(), date: ed.date, odo: +ed.odo || 0, cost: ed.cost === '' ? 0 : +ed.cost, where: (ed.where || undefined) as Rec['where'], notes: ed.notes };
+    if (!ed || !valid) return;
+    const patch = { type: ed.type, title: ed.title.trim(), date: ed.date, odo: +ed.odo || 0, cost: ed.cost === '' ? (fuel ? null : 0) : +ed.cost, where: (ed.where || undefined) as Rec['where'], notes: ed.notes };
     const actions = ed.actions.map(x => x.trim()).filter(Boolean);
-    store.update(g2 => track({ ...g2, parts: relinkParts(g2, r, ed.usedParts, ed.newParts, me.id), records: g2.records.map(x => (x.id === r.id ? { ...x, ...patch, actions: actions.length ? actions : undefined } : x)) }, me.id, r.vid, `edited "${patch.title}" in service history`));
-    setEd(null);
+    store.update(g2 => track({
+      ...g2,
+      parts: fuel ? g2.parts : relinkParts(g2, r, ed.usedParts, ed.newParts, me.id),
+      records: g2.records.map(x => x.id !== r.id ? x : fuel
+        ? { ...x, ...patch, gallons: ed.gallons === '' ? undefined : +ed.gallons, partial: ed.partial, missed: ed.missed }
+        : { ...x, ...patch, actions: actions.length ? actions : undefined }),
+    }, me.id, r.vid, fuel ? 'edited a fill-up' : `edited "${patch.title}" in service history`));
+    stopEdit();
   };
   if (ed) {
     // Notes, actions and parts show as one line each until tapped.
@@ -408,18 +424,25 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       : <button type="button" className="plain" onClick={() => setOpened({ ...opened, [k]: true })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px', borderRadius: 12, background: 'var(--card2)', fontSize: 14 }}><span style={{ flex: 1, textAlign: 'left' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '60%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sum} ›</span></button>;
     const pn = ed.usedParts.length + ed.newParts.length, pt = ed.usedParts.reduce((a, id) => { const p = g.parts.find(x => x.id === id); return a + (p ? +(p.cost || 0) * (p.qty || 1) : 0); }, 0) + ed.newParts.reduce((a, p) => a + (+p.cost || 0), 0);
     return (
-    <Shell title="Edit entry" narrow={narrow} onClose={() => setEd(null)} onSave={saveEdit} dirty valid={!!ed.title.trim() && !!ed.date} cta="Save entry" footer={<Cancel onClick={() => setEd(null)} />}>
-      <L label="Title"><input className="field" required value={ed.title} onChange={e => setEd({ ...ed, title: e.target.value })} /></L>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <Shell title={fuel ? "Edit fill-up" : "Edit entry"} narrow={narrow} onClose={stopEdit} onSave={saveEdit} dirty valid={valid} cta={fuel ? "Save fill-up" : "Save entry"} footer={<Cancel onClick={stopEdit} />}>
+      <L label={fuel ? "Fuel grade" : "Title"}><input className="field" required value={ed.title} onChange={e => setEd({ ...ed, title: e.target.value })} /></L>
+      {!fuel && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Pill label="Type" value={ed.type} onPick={v => setEd({ ...ed, type: v as RecType })} opts={RTYPES.map(t => [t, t === 'Upgrade' ? 'Update / Modification' : t])}>{ed.type === 'Upgrade' ? 'Update / Modification' : ed.type}</Pill>
         <Pill label="Done by" value={ed.where} onPick={v => setEd({ ...ed, where: v })} opts={[['', 'Done by: not set'], ['diy', 'DIY'], ['shop', 'Workshop']]}>{ed.where === 'diy' ? 'DIY' : ed.where === 'shop' ? 'Workshop' : 'Done by: not set'}</Pill>
-      </div>
+      </div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
         <L label="Date"><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} style={{ padding: '0 8px', fontSize: 13 }} /></L>
         <L label={`Odometer (${calc.u})`}><input className="field" type="number" min="0" placeholder="Unknown" style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
         <L label={`Cost (${calc.cur})`}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
       </div>
-      {r.type !== 'Fuel' && <>
+      {fuel && <Grid>
+        <L label={`Fuel added (${calc.u === 'km' ? 'L' : 'gal'})`}><input className="field" type="number" min="0" step="any" style={mono} value={ed.gallons} onChange={e => setEd({ ...ed, gallons: e.target.value })} /></L>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
+          <label><input type="checkbox" checked={ed.partial} onChange={e => setEd({ ...ed, partial: e.target.checked })} /> Partial fill</label>
+          <label><input type="checkbox" checked={ed.missed} onChange={e => setEd({ ...ed, missed: e.target.checked })} /> Missed a fill-up before this one</label>
+        </div>
+      </Grid>}
+      {!fuel && <>
         {fold('parts', 'Parts used', pn ? `${pn} · ${calc.money(pt, true)}` : 'None · Add', <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><UsedParts g={g} vid={r.vid} calc={calc} ids={ed.usedParts} nps={ed.newParts} up={p => setEd({ ...ed, ...p })} recId={r.id} /></div>)}
         {fold('actions', 'Actions taken', ed.actions.length ? String(ed.actions.length) : 'None · Add', <Actions list={ed.actions} set={actions => setEd({ ...ed, actions })} />)}
       </>}
