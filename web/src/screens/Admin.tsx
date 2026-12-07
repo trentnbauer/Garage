@@ -1,7 +1,7 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { type Calc, has2fa, type User } from '../lib/model.ts';
-import type { Store } from '../lib/store.ts';
+import { DEMO, type Store } from '../lib/store.ts';
 import { EnvTab } from './AdminEnv.tsx';
 import { AiTab, aiStatus, EmailTab, Locked, smtpStatus } from './AdminMail.tsx';
 import { TunnelTab, tunStatus } from './AdminTunnel.tsx';
@@ -11,6 +11,7 @@ import { Field } from './AdminMail.tsx';
 import { Back, Seg, Toggle } from './Settings.tsx';
 
 import { AdminData } from './AdminData.tsx';
+type ActivityEntry = { id: string; at: string; by: string | null; vid: string | null; text: string; source?: string; method?: string; ip?: string | null; device?: string | null };
 type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'crowdsec' | 'log' | 'env' | 'data';
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 14 };
 const Row = ({ label, hint, children }: { label: string; hint: string; children: ReactNode }) => (
@@ -36,7 +37,23 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
     ['access', 'Sign-in', null], ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email (SMTP)', badge(...smtpStatus(g))],
     ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'Security', cs.fail2ban ? badge('Fail2Ban', '#3fcf8e') : badge(...csStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
-  const log = (g.log || []).filter(l => !/^(signed in|signed out)$/.test(l.text)), shown = all ? log.slice(0, 100) : log.slice(0, 12);
+  const [signIns, setSignIns] = useState<ActivityEntry[]>([]);
+  const [signInError, setSignInError] = useState('');
+  const { api } = store;
+  useEffect(() => {
+    if (tab !== 'log' || DEMO) return;
+    let active = true;
+    setSignInError('');
+    api('GET', '/api/admin/security-activity').then(result => {
+      if (!active) return;
+      if (result.ok) setSignIns(result.json.entries as ActivityEntry[]);
+      else setSignInError('Couldn’t load security activity.');
+    }).catch(() => { if (active) setSignInError('Couldn’t load security activity.'); });
+    return () => { active = false; };
+  }, [api, tab]);
+  const log: ActivityEntry[] = [...signIns, ...(g.log || []).filter(l => !/^(signed in|signed out)$/.test(l.text))]
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const shown = all ? log : log.slice(0, 12);
   const who = (id: string | null) => g.users.find(u => u.id === id) || { name: id === 'crowdsec' ? 'CrowdSec' : 'Someone', color: '#8d9099' };
   const carName = (id: string | null) => { const v = g.vehicles.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
 
@@ -117,13 +134,19 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
               <div style={{ ...card, gap: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}><span className="card-t">Activity log</span>
                   <span style={{ display: 'flex', gap: 12, alignItems: 'baseline' }}><span className="mono mut" style={{ fontSize: 11 }}>{log.length ? `${shown.length} of ${log.length}` : ''}</span>{log.length > 12 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}</span></div>
-                {shown.map(l => { const w = who(l.by); return (
+                {shown.map(l => { const w = l.source && !l.by ? { name: l.source, color: '#8d9099' } : who(l.by); return (
                   <div key={l.id} className="row" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0' }}>
                     <span title={w.name} style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', background: w.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{w.name[0]?.toUpperCase()}</span>
-                    <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4 }}><b style={{ fontWeight: 600 }}>{l.by === me.id ? 'You' : w.name}</b> <span className="mut">{l.text}</span></div>
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4 }}><b style={{ fontWeight: 600 }}>{l.by === me.id ? 'You' : w.name}</b> <span className="mut">{l.text}{l.source && l.by ? ` in ${l.source}` : ''}</span>
+                      {(l.method || l.ip) && <div style={{ color: 'var(--mut)', marginTop: 3, fontSize: 12, overflowWrap: 'anywhere' }}>
+                        <div>{l.method && `${l.method} · `}IP {l.ip || 'unavailable'}</div>
+                        {l.method && <div>{l.device || 'Device details unavailable'}</div>}
+                      </div>}
+                    </div>
                     <span style={{ fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{carName(l.vid)}</span>
-                    <span className="mono mut" style={{ fontSize: 10, whiteSpace: 'nowrap', minWidth: 70, textAlign: 'right' }}>{ago(l.at)}</span>
+                    <span title={new Date(l.at).toLocaleString()} className="mono mut" style={{ fontSize: 10, whiteSpace: 'nowrap', minWidth: 70, textAlign: 'right' }}>{ago(l.at)}</span>
                   </div>); })}
+                {signInError && <span role="alert" style={{ fontSize: 13, color: 'var(--down)' }}>{signInError}</span>}
                 {!log.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing yet. Changes people make show up here.</span>}
               </div>
             )}

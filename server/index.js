@@ -215,21 +215,30 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
     return t;
   };
-  const issueTicket = id => {
+  const issueTicket = (id, method) => {
     const now = Date.now();
     for (const [key, t] of tickets) if (now - t.at >= TICKET_LIFETIME) tickets.delete(key);
     if (tickets.size >= 1_000) tickets.delete(tickets.keys().next().value);
     const key = randomBytes(24).toString('hex');
-    tickets.set(key, { id, at: now });
+    tickets.set(key, { id, at: now, method });
     return key;
   };
   const revokeTickets = id => {
     for (const [key, t] of tickets) if (t.id === id) tickets.delete(key);
   };
   const userOf = req => { const t = token(req), id = t && db.session(t), u = id && db.read('users', []).find(x => x.id === id && !x.removed); return u || null; };
-  const startSession = (res, id, req) => {
+  const recordSecurity = details => {
+    const entry = { id: randomBytes(12).toString('hex'), at: new Date().toISOString(), by: null, vid: null, ...details };
+    try { db.write({ securityLog: [entry, ...db.read('securityLog', [])].slice(0, 500) }); }
+    catch (error) { console.error('Garage could not record security activity:', error.message); }
+  };
+  const startSession = (id, req, method) => {
     const t = randomBytes(32).toString('hex'); db.addSession(t, id);
     const u = db.read('users', []).find(x => x.id === id);
+    recordSecurity({
+      by: id, text: 'signed in', method, ip: req.clientIp || null,
+      device: String(req.headers['user-agent'] || '').trim().slice(0, 300) || null,
+    });
     if (u) mailer.signedIn(u, req.headers['user-agent']).catch(() => {}); // a new browser may get a sign-in alert
     return { 'set-cookie': `${COOKIE}=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookie(req)}` };
   };
@@ -298,7 +307,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
       db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
       savePin(u.id, b.pin); log(u.id, 'set up the garage');
-      return send(res, 200, { me: u.id }, startSession(res, u.id, req));
+      return send(res, 200, { me: u.id }, startSession(u.id, req, 'PIN setup'));
     }
 
     if (path === '/api/login' && req.method === 'POST') {
@@ -313,12 +322,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (b.code != null && secret && !must2(u)) {
         if (!totpOk(secret, b.code)) { failed(u.id); return send(res, 401, { error: 'That code didn’t match. Try the newest one.' }); }
         fails.delete(u.id);
-        return send(res, 200, { me: u.id }, startSession(res, u.id, req));
+        return send(res, 200, { me: u.id }, startSession(u.id, req, 'Authenticator code'));
       }
       if (stored) {
         if (!checkPin(b.pin || '', stored)) {
           // The PIN box also takes an authenticator code, on the same terms as the code-only sign-in above.
-          if (secret && !must2(u) && /^\d{6}$/.test(b.pin || '') && totpOk(secret, b.pin)) { fails.delete(u.id); return send(res, 200, { me: u.id }, startSession(res, u.id, req)); }
+          if (secret && !must2(u) && /^\d{6}$/.test(b.pin || '') && totpOk(secret, b.pin)) { fails.delete(u.id); return send(res, 200, { me: u.id }, startSession(u.id, req, 'Authenticator code')); }
           failed(u.id); return send(res, 401, { error: secret && !must2(u) ? 'Wrong PIN or code' : 'Wrong PIN' });
         }
         if (!db.read('pinLen:' + u.id, 0)) db.write({ ['pinLen:' + u.id]: b.pin.length }); // PINs set before lengths were kept
@@ -333,8 +342,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         savePin(u.id, b.newPin); db.write({ ['setup:' + u.id]: null });
       }
       fails.delete(u.id);
-      if (step2(u)) { const t = issueTicket(u.id); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
-      return send(res, 200, { me: u.id }, startSession(res, u.id, req));
+      const method = stored || u.role === 'admin' || a.signins ? 'PIN' : 'Profile selection';
+      if (step2(u)) { const t = issueTicket(u.id, method); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
+      return send(res, 200, { me: u.id }, startSession(u.id, req, method));
     }
 
     if (path === '/api/login/totp' && req.method === 'POST') {
@@ -343,7 +353,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (locked(t.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
       if (!totpOk(totpOf(t.id), b.code)) { failed(t.id); return send(res, 401, { error: 'That code didn’t match. Check your phone’s clock and try the newest code.' }); }
       tickets.delete(String(b.ticket)); fails.delete(t.id);
-      return send(res, 200, { me: t.id }, startSession(res, t.id, req));
+      return send(res, 200, { me: t.id }, startSession(t.id, req, `${t.method} + authenticator code`));
     }
 
     if (path === '/api/oauth/start' && req.method === 'GET') {
@@ -371,8 +381,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: current.googleRole === 'admin' ? 'admin' : 'member' };
         users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, `joined through ${a.oName || 'OAuth2'}`);
       }
-      if (step2(u)) { const t = issueTicket(u.id); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
-      return go('/', startSession(res, u.id, req));
+      const method = current.oName ? `OAuth2 (${current.oName})` : 'OAuth2';
+      if (step2(u)) { const t = issueTicket(u.id, method); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
+      return go('/', startSession(u.id, req, method));
     }
 
     if (path === '/api/passkey/login/options' && req.method === 'POST') {
@@ -389,9 +400,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       let uid; try { uid = await pk.login(b.response, req); } catch (e) { return send(res, 401, { error: e.message }); }
       const now = auth();
       if (!now.tfaPasskey || (oauthMode(now) && !b.ticket) || !db.read('users', []).some(user => user.id === uid && !user.removed)) return send(res, 403, { error: 'Sign in again.' });
-      if (b.ticket) { const t = getTicket(String(b.ticket)); if (!t || t.id !== uid) return send(res, 401, { error: 'That passkey is for someone else.' }); tickets.delete(String(b.ticket)); }
+      let method = 'Passkey';
+      if (b.ticket) {
+        const t = getTicket(String(b.ticket));
+        if (!t || t.id !== uid) return send(res, 401, { error: 'That passkey is for someone else.' });
+        tickets.delete(String(b.ticket));
+        method = `${t.method} + passkey`;
+      }
       fails.delete(uid);
-      return send(res, 200, { me: uid }, startSession(res, uid, req)); // a passkey is something you have, unlocked on your device: a full sign-in
+      return send(res, 200, { me: uid }, startSession(uid, req, method)); // a passkey is something you have, unlocked on your device: a full sign-in
     }
 
     if (path === '/api/logout' && req.method === 'POST') { const t = token(req); if (t) db.dropSession(t); return send(res, 200, {}, { 'set-cookie': `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` }); }
@@ -466,6 +483,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (path.startsWith('/api/admin/')) {
       const me = userOf(req);
       if (!me || me.role !== 'admin') return send(res, 403, { error: 'Admins only.' });
+      if (path === '/api/admin/security-activity' && req.method === 'GET') {
+        const entries = [...db.read('securityLog', []), ...await localBans.activity()];
+        return send(res, 200, { entries: entries.sort((a, b) => b.at.localeCompare(a.at)) });
+      }
       if (path === '/api/admin/backups' || path.startsWith('/api/admin/backups/')) {
         if (!backups) return send(res, 503, { error: 'Garage backups are unavailable on this server.' });
         if (path === '/api/admin/backups' && req.method === 'GET') return send(res, 200, await backups.list());
@@ -637,12 +658,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!['4h', '24h', '168h', '720h', '8760h'].includes(dur)) return send(res, 400, { error: 'Pick how long to block it.' });
         if (ip === security.ipOf(req)) return send(res, 400, { error: 'That’s the address you’re using right now, so you’d lock yourself out.' });
         try { await security.add(ip, dur, String(b.reason || '').trim().slice(0, 200)); } catch (e) { return send(res, 400, { error: e.message }); }
-        log(me.id, `blocked ${ip} in CrowdSec`); return send(res, 200, {});
+        recordSecurity({ by: me.id, source: 'CrowdSec', text: `blocked address for ${dur}`, ip }); return send(res, 200, {});
       }
       const dm = path.match(/^\/api\/admin\/crowdsec\/decisions\/(\d{1,18})$/);
       if (dm && req.method === 'DELETE') {
         try { await security.remove(dm[1]); } catch (e) { return send(res, 400, { error: e.message }); }
-        log(me.id, `unblocked ${isIP(String(b.ip || '')) ? b.ip : 'an address'} in CrowdSec`); return send(res, 200, {});
+        recordSecurity({ by: me.id, source: 'CrowdSec', text: 'unblocked address', ip: isIP(String(b.ip || '')) ? b.ip : null }); return send(res, 200, {});
       }
       if (path === '/api/admin/import/scan' && req.method === 'POST') {
         let src;
@@ -791,7 +812,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (u.role === 'admin' && !validPin(b.pin)) return send(res, 400, { error: 'Admins need a PIN.' });
       db.write({ users: [...users, u], version: version() + 1 });
       if (b.pin) savePin(u.id, b.pin);
-      return send(res, 200, { me: u.id, version: version() }, startSession(res, u.id, req));
+      return send(res, 200, { me: u.id, version: version() }, startSession(u.id, req, b.pin ? 'PIN setup' : 'Profile selection'));
     }
 
     if (path === '/api/releases' && req.method === 'GET') { if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' }); return send(res, 200, await releases(process.env.GARAGE_VERSION || 'dev')); }
@@ -861,9 +882,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const turnstileSite = secret && csCfg().turnstileSite;
     const localDecision = fail2banDir ? await localBans.decision(ip, !!turnstileSite) : null;
     if (localDecision?.status === 'blocked') return send(res, 403, { error: 'Access denied.' });
-    const decision = await security.banned(ip);
+    const decision = await security.banned(ip, result => {
+      recordSecurity({ source: 'CrowdSec', text: result === 'ban' ? 'matched an active ban' : 'matched a captcha decision', ip });
+    });
     if (decision === 'ban') return send(res, 403, { error: 'Access denied.' });
-    const logBan = b => b && !b.challenge && log('crowdsec', `blocked ${ip} for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`);
+    const logBan = b => b && recordSecurity({
+      source: 'CrowdSec', ip,
+      text: b.challenge ? `required a captcha: ${b.reason}` : `blocked address for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`,
+    });
     const ban = kind => security.strike(ip, kind).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
     const lim = security.limited(ip);
     if (lim === 2) ban('flood');

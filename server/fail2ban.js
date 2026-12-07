@@ -27,6 +27,23 @@ export function fail2ban(dir) {
   }
 
   return {
+    async activity() {
+      if (!dir) return [];
+      const logs = await Promise.all(['activity.jsonl.1', 'activity.jsonl'].map(async name => {
+        const file = join(dir, 'bans', name);
+        try { return await readFile(file, 'utf8'); }
+        catch (error) { if (error.code !== 'ENOENT') warn(error); return ''; }
+      }));
+      return logs.flatMap(log => log.split('\n')).slice(-2000).flatMap(line => {
+        let event;
+        try { event = JSON.parse(line); } catch { return []; }
+        if (!event || !/^[a-f0-9]{32}$/.test(event.id) || !isIP(event.ip || '') ||
+            !['ban', 'unban'].includes(event.action) || !Number.isFinite(Date.parse(event.at))) return [];
+        const text = event.action === 'unban' ? 'unblocked address'
+          : event.reason === 'auth' ? 'blocked address after failed sign-ins' : 'blocked address';
+        return [{ id: event.id, at: new Date(event.at).toISOString(), by: null, vid: null, source: 'Fail2Ban', text, ip: event.ip }];
+      }).slice(-500).reverse();
+    },
     async decision(ip, captchaEnabled) {
       const client = dir && address(ip);
       if (!client) return null;

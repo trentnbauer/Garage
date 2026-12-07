@@ -8,6 +8,10 @@ docker compose logs --tail=100 app
 docker compose restart app
 ```
 
+## Sign-in activity
+
+**Admin settings → Activity log** records successful sign-ins with their authentication method, client IP and browser-supplied device details. Garage keeps the latest 500 sign-in and CrowdSec events together. The log includes CrowdSec actions issued or first observed by Garage, and recent bans and unbans from the bundled Fail2Ban sidecar. Security activity is visible only to admins. Rebuild the Fail2Ban sidecar when upgrading to enable its activity feed. IP addresses use Garage’s trusted proxy configuration.
+
 ## Nightly backups
 
 Every Compose variant mounts the `garage-backups` named volume at `/backups`. Garage writes compressed SQLite and attachment archives while the container is running. The default five-field CRON schedule is `0 0 * * *` (midnight). Set `TZ` in the Compose `.env` to choose the timezone. The default is UTC.
