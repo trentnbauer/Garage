@@ -56,6 +56,10 @@ test('restoring writes a safety backup, restores data and clears archived sessio
     db.write({ vehicles: [{ id: 'old' }] });
     db.setPin('admin', 'old-pin');
     db.addSession('old-token', 'admin');
+    const id = '1234567890abcdef12345678';
+    await mkdir(join(data, 'files'));
+    await writeFile(join(data, 'files', id), 'attachment');
+    db.addFile({ id, name: 'file.txt', type: 'text/plain', size: 10, at: '2026-12-07', by: 'admin' });
     await writeBackup(db, data, backups, new Date(2026, 11, 7));
     db.write({ vehicles: [{ id: 'current' }] });
     const manager = await backupManager(db, data, backups, { start: false });
@@ -80,6 +84,7 @@ test('restoring writes a safety backup, restores data and clears archived sessio
     assert.deepEqual(restored.read('vehicles'), [{ id: 'old' }]);
     assert.equal(restored.session('old-token'), null);
     assert.equal(restored.pinHash('admin'), 'old-pin');
+    assert.equal(await readFile(join(data, 'files', '1234567890abcdef12345678'), 'utf8'), 'attachment');
   } finally {
     restored.close();
   }
