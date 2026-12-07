@@ -1,4 +1,4 @@
-// AI help: one question in, plain text out. The provider and key are set in Admin settings → AI help.
+// AI help: a question or a chat in, plain text out. The provider and key are set in Admin settings → AI help.
 import Anthropic from '@anthropic-ai/sdk';
 
 export const PROVIDERS = {
@@ -10,21 +10,39 @@ export const PROVIDERS = {
 const CURRENT = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
 const SYSTEM = 'You are an experienced mechanic helping the owner of a project car work on it at home. Use the car and task details you are given. Reply in plain text — no markdown headings, tables or bold. Be practical and concise, use numbered steps for procedures, give specs where you are confident and say when they should be checked in a workshop manual, and call out anything safety-critical.';
 
-/** Ask the configured provider. Throws an Error whose message is fit to show the user. */
-export async function askAI(cfg, key, prompt, deps = {}) {
+// The one tool: the AI asks Garage for more about the car. Its calls come back as "FETCH: …" lines, the same as a model without tools writes them.
+const FETCHES = { specs: "the car's recorded specs", history: 'the service history', notes: "the owner's notes on the car", manual: 'a search of the workshop manual' };
+const fetchTool = kinds => ({ name: 'garage_fetch', description: 'Get more about this car from Garage before answering: ' + kinds.map(k => `"${k}" for ${FETCHES[k]}`).join(', ') + '. Call it once per thing you need.',
+  schema: { type: 'object', properties: { what: { type: 'string', enum: kinds }, search: { type: 'string', description: 'Search words, for what=manual' } }, required: ['what'] } });
+const asFetch = calls => calls.map(c => { let a = c.args; if (typeof a === 'string') try { a = JSON.parse(a); } catch { a = {}; } return `FETCH: ${a?.what || ''}${a?.what === 'manual' && a.search ? ' ' + a.search : ''}`; }).join('\n');
+
+/** Lines of a streamed HTTP body. */
+async function* lines(body) {
+  const dec = new TextDecoder(); let buf = '';
+  for await (const chunk of body) { buf += dec.decode(chunk, { stream: true }); let i; while ((i = buf.indexOf('\n')) > -1) { yield buf.slice(0, i).trim(); buf = buf.slice(i + 1); } }
+  if (buf.trim()) yield buf.trim();
+}
+
+/**
+ * Ask the configured provider. Throws an Error whose message is fit to show the user.
+ * input: a prompt, or the chat as [{ role: 'user' | 'assistant', content }], ending with the owner's turn.
+ * opts: json (reply must be JSON), temperature (local and OpenAI-compatible models only), tools (what the AI may fetch; calls come back as FETCH lines), onText (stream the reply).
+ */
+export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const pv = PROVIDERS[cfg.provider];
   if (!pv) throw new Error('Pick an AI provider in Admin settings → AI help.');
   if (pv.key && !key) throw new Error(`Add an API key for ${pv.label} in Admin settings → AI help.`);
-  const model = (cfg.model || pv.model).trim();
+  const model = (cfg.model || pv.model).trim(), msgs = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
+  const tool = opts.tools?.length ? fetchTool(opts.tools) : null, onText = opts.onText;
 
   if (cfg.provider === 'anthropic') {
     const client = deps.anthropic || new Anthropic({ apiKey: key });
-    const params = { model, max_tokens: 16000, system: SYSTEM, messages: [{ role: 'user', content: prompt }] };
+    const params = { model, max_tokens: 16000, system: SYSTEM, messages: msgs, ...(tool ? { tools: [{ name: tool.name, description: tool.description, input_schema: tool.schema }] } : {}) };
+    const api = CURRENT.has(model) ? client.beta.messages : client.messages, extra = CURRENT.has(model) ? { output_config: { effort: 'medium' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {};
     let res;
     try {
-      res = CURRENT.has(model)
-        ? await client.beta.messages.create({ ...params, output_config: { effort: 'medium' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
-        : await client.messages.create(params);
+      if (onText) { const st = api.stream({ ...params, ...extra }); st.on('text', onText); res = await st.finalMessage(); }
+      else res = await api.create({ ...params, ...extra });
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError) throw new Error('Anthropic rejected the API key. Check it in Admin settings → AI help.');
       if (e instanceof Anthropic.NotFoundError) throw new Error(`Anthropic doesn’t know the model “${model}”.`);
@@ -34,19 +52,46 @@ export async function askAI(cfg, key, prompt, deps = {}) {
       throw e;
     }
     if (res.stop_reason === 'refusal') throw new Error('The AI declined to answer that. Try asking it a different way.');
-    return res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    const calls = res.content.filter(b => b.type === 'tool_use').map(b => ({ args: b.input }));
+    return calls.length ? asFetch(calls) : res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
   }
 
-  // Ollama and OpenAI-compatible servers speak their own HTTP APIs.
+  // Ollama and OpenAI-compatible servers speak their own HTTP APIs. Small models wander, so answers run cool and spec reading colder.
   const base = (cfg.baseUrl || pv.basePh).replace(/\/+$/, '');
-  const doFetch = deps.fetch || fetch;
-  let r, j;
+  const doFetch = deps.fetch || fetch, ollama = cfg.provider === 'ollama', temperature = opts.temperature ?? 0.3;
+  const body = plain => JSON.stringify(ollama
+    // Ollama reads only 2–4k tokens unless asked, and cuts the start of a longer prompt without saying so: that's the car and the task.
+    ? { model, stream: !!onText, messages: [{ role: 'system', content: SYSTEM }, ...msgs], options: { num_ctx: cfg.ctx || 8192, temperature }, ...(!plain && opts.json ? { format: 'json' } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) }
+    : { model, stream: !!onText, messages: [{ role: 'system', content: SYSTEM }, ...msgs], temperature, ...(!plain && opts.json ? { response_format: { type: 'json_object' } } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) });
+  const post = plain => doFetch(base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) }, body: body(plain) });
+  let r;
   try {
-    r = cfg.provider === 'ollama'
-      ? await doFetch(base + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) }, body: JSON.stringify({ model, stream: false, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] }) })
-      : await doFetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify({ model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }] }) });
-    j = await r.json();
+    r = await post(false);
+    // Not every model takes tools or JSON mode: ask once more without them, and the FETCH lines in the prompt stand in.
+    if (!r.ok && r.status >= 400 && r.status < 500 && (tool || opts.json)) r = await post(true);
   } catch { throw new Error(`Couldn’t reach ${pv.label} at ${base}. Check the address.`); }
-  if (!r.ok) throw new Error(`${pv.label} returned an error (${r.status}): ${j?.error?.message || j?.error || 'no details'}`);
-  return String(cfg.provider === 'ollama' ? j.message?.content || '' : j.choices?.[0]?.message?.content || '').trim();
+  if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(`${pv.label} returned an error (${r.status}): ${j?.error?.message || j?.error || 'no details'}`); }
+  let text = '';
+  const calls = [];
+  if (onText && r.body) {
+    const tc = []; // OpenAI streams a tool call's arguments in pieces
+    for await (const l of lines(r.body)) {
+      const d = ollama ? l : l.replace(/^data:\s*/, '');
+      if (!d || d === '[DONE]' || l.startsWith(':')) continue;
+      let j; try { j = JSON.parse(d); } catch { continue; }
+      if (j.error) throw new Error(`${pv.label} returned an error: ${j.error.message || j.error}`);
+      const m = ollama ? j.message : j.choices?.[0]?.delta;
+      if (m?.content) { text += m.content; onText(m.content); }
+      for (const c of m?.tool_calls || []) {
+        if (ollama) calls.push({ args: c.function?.arguments });
+        else { const t = (tc[c.index ?? 0] ||= { args: '' }); t.args += c.function?.arguments || ''; }
+      }
+    }
+    calls.push(...tc.filter(Boolean));
+  } else {
+    const j = await r.json().catch(() => ({})), m = ollama ? j.message : j.choices?.[0]?.message;
+    text = String(m?.content || '');
+    calls.push(...(m?.tool_calls || []).map(c => ({ args: c.function?.arguments })));
+  }
+  return calls.length ? asFetch(calls) : text.trim();
 }

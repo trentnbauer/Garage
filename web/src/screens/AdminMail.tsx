@@ -1,7 +1,7 @@
 // Admin settings → AI help and Email (SMTP). Fields save when you leave them; secrets have their own Save.
 import { type CSSProperties, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { AI0, AI_PROV } from '../lib/ai.ts';
+import { AI0, AI_PROV, isSmall } from '../lib/ai.ts';
 import type { AiCfg, Garage, SmtpCfg, User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -92,6 +92,11 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
             <label style={lab}><span className="label">Model</span><Field value={a.model} placeholder={'Default: ' + pv.model} style={mono} onSave={v => put({ model: v.trim() })} /></label>
             {pv.base && <label style={lab}><span className="label">Base URL</span><Field value={a.baseUrl} placeholder={pv.basePh} style={mono} onSave={v => put({ baseUrl: v.trim() })} /></label>}
           </div>
+          <div style={lab}><span className="label">Small-model mode</span>
+            <Seg value={a.small} opts={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]} onPick={v => put({ small: v })} />
+            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>For models under about 30B: shorter manual pages, Garage adds the specs or history a question needs instead of waiting to be asked, and specs are read from the manual one group at a time. Auto turns it on for Ollama{isSmall(a) ? ' — on now' : ''}.</span></div>
+          {a.provider === 'ollama' && <label style={lab}><span className="label">Context size (tokens)</span><Field value={String(a.ctx)} type="number" style={mono} onSave={v => put({ ctx: Math.round(+v) || AI0.ctx })} />
+            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>How much Ollama reads per request. Ollama's own default is 2,048–4,096, which cuts off the start of a request: the car and the task. Lower it only if the model runs out of memory.</span></label>}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

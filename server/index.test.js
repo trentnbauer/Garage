@@ -183,7 +183,12 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal(st3.garage.smtp.hasPass, true);
   assert.equal(st3.garage.smtp.port, 587); // wrong type ignored
   assert.equal(JSON.stringify(st3).includes('sk-secret-123') || JSON.stringify(st3).includes('smtp-secret-456'), false);
-  assert.equal((await call('POST', '/api/ai', { prompt: 'x'.repeat(40001) }, sam.cookie)).status, 400);
+  assert.equal((await call('POST', '/api/ai', { prompt: 'x'.repeat(60001) }, sam.cookie)).status, 400);
+  assert.equal((await call('POST', '/api/ai', { messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }] }, sam.cookie)).status, 400); // must end with the owner's turn
+  assert.equal((await call('PUT', '/api/admin/ai', { small: 'maybe' }, alexAdmin.cookie)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/ai', { ctx: 512 }, alexAdmin.cookie)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/ai', { small: 'on', ctx: 16384 }, alexAdmin.cookie)).status, 200);
+  assert.deepEqual([(await call('GET', '/api/state', null, sam.cookie)).json.garage.ai.small, (await call('GET', '/api/state', null, sam.cookie)).json.garage.ai.ctx], ['on', 16384]);
 
   // Cloudflare tunnel: admins only, checks input, keeps the token out of state, starts and stops cloudflared.
   const T = '/api/admin/tunnel';

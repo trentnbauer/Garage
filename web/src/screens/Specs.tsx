@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { askSpecs, byAi, mergeSpecs } from '../lib/manual.ts';
+import { AI0, isSmall } from '../lib/ai.ts';
 import { fluidRows, SPEC_DEF, type SpecRow, type Specs as SpecsT, uid } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
@@ -43,7 +44,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
     if (!can) { if (!hasManual) nav.go({ sec: 'details' }); return; }
     setAi({ busy: true });
     try {
-      const reply = await askSpecs(car, store.ai);
+      const reply = await askSpecs(car, store.ai, undefined, isSmall({ ...AI0, ...calc.g.ai }), t => setAi({ busy: true, ok: true, msg: `Reading ${t.toLowerCase()}…` }));
       const before = structuredClone(car.specs || {}), m = mergeSpecs(before, reply, SPEC_DEF), n = m.added + m.filled;
       if (n) store.update(g => track({ ...g, vehicles: g.vehicles.map(x => (x.id === car.id ? { ...x, specs: m.specs } : x)) }, me.id, car.id, `filled ${n} specs from the manual with AI`));
       setAi({ ok: true, undo: n ? before : null, msg: n ? `Added ${m.added} spec${m.added === 1 ? '' : 's'}${m.filled ? ` and filled ${m.filled} blank value${m.filled === 1 ? '' : 's'}` : ''} from the manual${m.pages.length ? ' (p. ' + m.pages.slice(0, 8).join(', ') + (m.pages.length > 8 ? '…' : '') + ')' : ''}. Check them against the page before relying on them.` : 'Nothing new found — everything the manual covers is already filled in.' });

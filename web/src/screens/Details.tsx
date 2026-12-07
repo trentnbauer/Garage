@@ -5,6 +5,7 @@ import { track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Paperwork } from '../ui/Paperwork.tsx';
 import { askSpecs, mergeSpecs, readPages } from '../lib/manual.ts';
+import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
@@ -31,7 +32,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       if (!g.ai?.enabled) return;
       setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Reading its specs with AI…` });
       try {
-        const reply = await askSpecs(car, store.ai, [{ name: manualName(m), pages }]);
+        const reply = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => setManMsg({ ok: true, t: `Added ${fl.name}. AI is reading its ${t.toLowerCase()}…` }));
         const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
         if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, `filled ${n} specs from the manual with AI`) : g2; });
         setManMsg({ ok: true, t: n ? `Added ${fl.name}, and AI filled ${n} spec${n === 1 ? '' : 's'} from it. Check them on the Specs tab.` : `Added ${fl.name} · ${pages.length} pages. AI found no new specs in it.` });

@@ -25,6 +25,8 @@ export const VARS = [
   ['AI_BASE_URL', 'ai', 'baseUrl', 'str'],
   ['AI_API_KEY', 'secret:aiKey', null, 'secret'],
   ['AI_SHARE', 'ai', 'share', 'share'],
+  ['AI_SMALL_MODEL', 'ai', 'small', 'enum', ['auto', 'on', 'off']],
+  ['AI_CONTEXT', 'ai', 'ctx', 'num'],
   ['SMTP_ENABLED', 'smtp', 'enabled', 'bool'],
   ['SMTP_HOST', 'smtp', 'host', 'str'],
   ['SMTP_PORT', 'smtp', 'port', 'num'],

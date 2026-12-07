@@ -91,7 +91,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const oauth = createOAuth({ doFetch: oauthFetch });
   const oauthReady = a => !!(a.clientId && db.read('secret:oauthSecret', '') && (a.oProvider === 'github' || a.issuer));
   // Admin-set integrations. Their secrets (API key, SMTP password) live under their own keys and are never sent out.
-  const AI0 = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true };
+  const AI0 = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, small: 'auto', ctx: 8192 };
   const SMTP0 = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, defaults: 'urgent' };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
   // The Cloudflare API token and the tunnel's run token are secrets too.
@@ -441,6 +441,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         { const lk = lockedIn('ai', b, ['apiKey', 'secret:aiKey']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...aiCfg(), ...pick(b, AI0) };
         if (!['anthropic', 'openai', 'ollama'].includes(nx.provider)) return send(res, 400, { error: 'Unknown provider.' });
+        if ('small' in b && !['auto', 'on', 'off'].includes(nx.small)) return send(res, 400, { error: 'Small model mode is auto, on or off.' });
+        if ('ctx' in b && (!Number.isInteger(nx.ctx) || nx.ctx < 2048 || nx.ctx > 262144)) return send(res, 400, { error: 'Context size should be between 2,048 and 262,144 tokens.' });
         db.write({ ai: nx, ...(typeof b.apiKey === 'string' ? { 'secret:aiKey': b.apiKey.trim() } : b.apiKey === null ? { 'secret:aiKey': '' } : {}) });
         if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} AI help`);
         if ('apiKey' in b) log(me.id, b.apiKey ? 'saved the AI API key' : 'removed the AI API key');
@@ -572,11 +574,24 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (path === '/api/ai' && req.method === 'POST') {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
-      const c = aiCfg(), b = await body(req), prompt = String(b.prompt || '');
+      const c = aiCfg(), b = await body(req);
       if (!c.enabled) return send(res, 400, { error: 'AI help is off. An admin can turn it on in Admin settings → AI help.' });
-      if (!prompt.trim() || prompt.length > 40000) return send(res, 400, { error: 'Ask something a bit shorter.' });
-      try { return send(res, 200, { text: await askAI(c, db.read('secret:aiKey', ''), prompt) }); }
-      catch (e) { return send(res, 502, { error: e.message }); }
+      // A prompt, or a chat of turns that ends with the owner's.
+      const msgs = Array.isArray(b.messages) ? b.messages.filter(m => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').map(m => ({ role: m.role, content: m.content })) : [{ role: 'user', content: String(b.prompt || '') }];
+      const size = msgs.reduce((a, m) => a + m.content.length, 0);
+      if (!msgs.length || msgs.at(-1).role !== 'user' || !msgs.at(-1).content.trim() || size > 60000) return send(res, 400, { error: 'Ask something a bit shorter.' });
+      const opts = { json: b.json === true, ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual'].includes(t)))] : [] };
+      const key = db.read('secret:aiKey', '');
+      if (!b.stream) {
+        try { return send(res, 200, { text: await askAI(c, key, msgs, {}, opts) }); }
+        catch (e) { return send(res, 502, { error: e.message }); }
+      }
+      // Streamed: one JSON object per line, { t } as the text arrives, then { text } or { error }.
+      res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+      const out = o => res.write(JSON.stringify(o) + '\n');
+      try { out({ text: await askAI(c, key, msgs, {}, { ...opts, onText: t => out({ t }) }) }); }
+      catch (e) { out({ error: e.message }); }
+      return res.end();
     }
 
     if (path === '/api/files' && req.method === 'POST') {
