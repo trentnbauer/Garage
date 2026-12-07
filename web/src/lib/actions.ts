@@ -23,7 +23,7 @@ export type Check = { text: string; done?: boolean; state?: 'pass' | 'fail'; not
 export type RecForm = {
   type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop'; by?: string; // by: a mechanic who did it, instead of whoever logs it
   gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed';
-  fromReminder?: string; linkTask?: string; fromCard?: string; labour?: string; costTouched?: boolean;
+  fromReminder?: string; linkTask?: string; fromCard?: string; labour?: string; costTouched?: boolean; notMine?: boolean;
   actions?: string[]; usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
   isCheck?: boolean; result?: 'pass' | 'fail'; passTitle?: string; checks?: Check[];
   tpl?: { cost: boolean; odo: boolean; notes: boolean };
@@ -76,6 +76,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0;
   const rec: Rec = { id: uid(), by: f.by || by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
   if (+(f.labour || 0)) rec.labour = +f.labour!;
+  if (f.notMine) rec.notMine = true;
   const actions = (f.actions || []).map(x => x.trim()).filter(Boolean);
   if (actions.length) rec.actions = actions;
   if (f.fromCard) rec.cardId = f.fromCard;
@@ -132,12 +133,13 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
 
 // ---------- tasks ----------
 export type CardForm = {
+  notMine?: boolean;
   id?: string; pid?: string; title: string; type: string; priority: Task['priority']; col: Col; origCol?: Col; origIdx?: number;
   labour: string; drive: Task['drive']; note: string; assignee: string; due: string; activity: Activity[];
   createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault']; lane?: Lane; checklist?: CheckItem[];
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
-  id: c.id, title: c.title, type: areaOf(c.type), priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
+  id: c.id, title: c.title, notMine: c.notMine, type: areaOf(c.type), priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
   createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
   activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '', lane: laneOf(c), checklist: c.checklist?.map(x => ({ ...x })),
 });
@@ -153,7 +155,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   let activity = [...f.activity];
   if (!f.id) activity = [ev('Task created in ' + COLNAME[f.col], by), ...activity];
   else { if (changed.length) activity.push(ev('Edited ' + changed.join(', '), by)); if (f.origCol !== f.col) activity.push(ev(`Moved from ${COLNAME[f.origCol!]} to ${COLNAME[f.col]}`, by)); }
-  let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
+  let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, notMine: f.notMine || undefined, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
     photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
   card.lane = f.lane || laneOf(orig || card); // lane is stored now that type no longer implies it
   if (f.checklist) card.checklist = f.checklist;
@@ -161,11 +163,11 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
 
   let records = g.records, parts = g.parts.filter(p => !(p.cardId === id && !String(p.name || '').trim() && !+p.cost));
   const from = f.id ? f.origCol! : null;
-  if (card.autoRec && f.col === 'done') records = records.map(r => (r.id === card.autoRec ? { ...r, title: card.title, cost: card.est } : r));
+  if (card.autoRec && f.col === 'done') records = records.map(r => (r.id === card.autoRec ? { ...r, title: card.title, cost: card.est, ...(!!f.notMine !== !!orig?.notMine ? { notMine: card.notMine } : {}) } : r)); // the entry's own switch stands unless the task's is flipped
   if (f.col === 'done' && from !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee : by };
+      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee : by };
       records = [rec, ...records]; card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
     parts.filter(p => p.cardId === id && p.status === 'In stock').forEach(p => card.activity!.push(ev(`Marked “${p.name || 'a part'}” as installed`, by)));
@@ -326,5 +328,5 @@ export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = to
   const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
   const checks = t.checklist?.length ? t.checklist.map(x => ({ text: x.label, done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
   const actions = (t.activity || []).filter(a => a.dtype === 'repair').map(a => a.text.trim()).filter(Boolean);
-  return { ...base, ...(isMech(g, t.assignee) ? { by: t.assignee, where: 'shop' as const } : {}), title: r ? base.title : t.title, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
+  return { ...base, ...(isMech(g, t.assignee) ? { by: t.assignee, where: 'shop' as const } : {}), title: r ? base.title : t.title, notMine: t.notMine, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
 }

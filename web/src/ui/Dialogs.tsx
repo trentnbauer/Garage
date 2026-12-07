@@ -1,3 +1,4 @@
+import { NotMine } from './Dialog.tsx';
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -238,6 +239,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
           <input className="field" aria-label="Cost" type="number" step="0.01" style={mono} value={costShown} onChange={e => up({ cost: e.target.value, costTouched: e.target.value !== '' })} />
           {autoCost > 0 && <span style={{ fontSize: 12, color: 'var(--mut)', textTransform: 'none', letterSpacing: 0, fontFamily: 'Geist, sans-serif' }}>Parts {calc.money(autoCost - lb, true)} + labour {calc.money(lb, true)}. Type over it to set your own.</span>}
         </L>}
+        {!f.fuelMode && f.type !== 'Fuel' && <div style={{ gridColumn: '1/-1' }}><NotMine on={f.notMine} set={v => up({ notMine: v })} /></div>}
         {f.type === 'Fuel' && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span className="label">{byPpu ? `Price per ${vol} (${pu})` : `Fuel added (${vol})`}</span>
@@ -386,7 +388,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     cost: rec.cost == null ? '' : String(rec.cost), where: rec.where || '', notes: rec.notes || '',
     actions: rec.actions || [], usedParts: g.parts.filter(p => p.recId === rec.id).map(p => p.id),
     newParts: [] as NonNullable<RecForm['newParts']>, gallons: rec.gallons == null ? '' : String(rec.gallons),
-    partial: !!rec.partial, missed: !!rec.missed,
+    partial: !!rec.partial, missed: !!rec.missed, notMine: !!rec.notMine,
   });
   const [ed, setEd] = useState(() => d.edit && r ? editForm(r) : null);
   const [opened, setOpened] = useState<Record<string, boolean>>({}); // the edit form's folded sections that have been opened
@@ -416,7 +418,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       parts: fuel ? g2.parts : relinkParts(g2, r, ed.usedParts, ed.newParts, me.id),
       records: g2.records.map(x => x.id !== r.id ? x : fuel
         ? { ...x, ...patch, gallons: ed.gallons === '' ? undefined : +ed.gallons, partial: ed.partial, missed: ed.missed }
-        : { ...x, ...patch, actions: actions.length ? actions : undefined }),
+        : { ...x, ...patch, notMine: ed.notMine || undefined, actions: actions.length ? actions : undefined }),
     }, me.id, r.vid, fuel ? 'edited a fill-up' : `edited "${patch.title}" in service history`));
     stopEdit();
   };
@@ -437,6 +439,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
         <L label={`Odometer (${calc.u})`}><input className="field" type="number" min="0" placeholder="Unknown" style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
         <L label={`Cost (${calc.cur})`}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
       </div>
+      {!fuel && <NotMine on={ed.notMine} set={v => setEd({ ...ed, notMine: v })} />}
       {fuel && <Grid>
         <L label={`Fuel added (${calc.u === 'km' ? 'L' : 'gal'})`}><input className="field" type="number" min="0" step="any" style={mono} value={ed.gallons} onChange={e => setEd({ ...ed, gallons: e.target.value })} /></L>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
@@ -458,7 +461,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const cks = r.checks || [], pf = r.type === 'Inspection', by = person(g, r.by);
   const rems = recRems(r).map(id => g.reminders.find(x => x.id === id)).filter((x): x is Reminder => !!x), odoNow = calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo;
   const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto && !rems.includes(x)).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
-  const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
+  const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: r.notMine ? 'Cost (not mine)' : 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
   const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, fmtQty(p)].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
   return (
@@ -1110,6 +1113,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>or drop a receipt</span>
               </div>
             </div>
+            <NotMine on={f.notMine} set={v => up({ notMine: v })} />
           </div>
           <div style={{ display: showT('details') && onL('photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Photos and files</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>

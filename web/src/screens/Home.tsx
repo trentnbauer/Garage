@@ -45,7 +45,6 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
           <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
             {!narrow && <>{shelfBtn}{shopBtn}<span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)', margin: '0 4px' }} /></>}
             {fv && !narrow && <button className="btn-fuel" onClick={fillUp} style={{ height: 44, padding: '0 18px', fontSize: 14, gap: 8 }}><Icon n="fuel" />Add fill-up</button>}
-            <button className="plain dim" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} title="Add vehicle" aria-label="Add vehicle" style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} w={2.2} /></button>
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu big me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
@@ -90,8 +89,8 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
               </div>
             );
           })}
+          <button type="button" className="plain drop to-fg" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} style={{ boxSizing: 'border-box', minHeight: 200, borderRadius: 20, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={24} />Add vehicle</button>
         </div>
-        {!cars.length && <div style={{ color: 'var(--mut)', fontSize: 14 }}>No cars yet. Add your first one with the + button.</div>}
 
         {due.length > 0 && (
           <div className="card" style={{ gap: 4 }}>

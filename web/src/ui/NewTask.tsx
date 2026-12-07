@@ -7,6 +7,7 @@ import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Icon, type IconName } from './icons.tsx';
+import { NotMine } from './Dialog.tsx';
 
 const ICON: Record<Lane, IconName> = { maintenance: 'repeat', repairs: 'wrench', mods: 'sparkle' };
 const EX: Record<Lane, string> = { maintenance: 'Oil, fluids, tyres, checks', repairs: 'Leaks, noises, faults', mods: 'Wheels, suspension, interior' };
@@ -15,13 +16,13 @@ const DRV: [Drive, string, string, string][] = [['N/A', 'Yes', 'Yes', 'No limits
 const START = COLS.filter(c => c[0] !== 'done');
 
 type W = { lane: Lane | null; done: boolean; title: string; area: string; scheduleId?: string; chip?: string; symptom: string; budget: string; drive: Drive;
-  priority: Task['priority']; col: Col; assignee: string; due: string; labour: string; doneDate: string; odo: string };
+  priority: Task['priority']; col: Col; assignee: string; due: string; labour: string; doneDate: string; odo: string; cost: string; notMine: boolean };
 
 export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
   const g = calc.g, car = g.vehicles.find(v => v.id === vid)!, odoNow = calc.stats(car).odo;
   const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
   const t0 = views[vid]?.tab;
-  const [w, setW] = useState<W>({ lane: t0 && t0 !== 'all' ? t0 : null, done: false, title: '', area: 'General', symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', labour: '', doneDate: '', odo: '' });
+  const [w, setW] = useState<W>({ lane: t0 && t0 !== 'all' ? t0 : null, done: false, title: '', area: 'General', symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', labour: '', doneDate: calc.TODAY, odo: '', cost: '', notMine: false });
   const up = (p: Partial<W>) => setW(x => ({ ...x, ...p }));
   // A tap outside closes only before anything is typed, so a stray tap doesn't lose a half-made task.
   const outside = () => { if (!w.title.trim() && !att.length) close(); };
@@ -48,7 +49,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
     const hit = w.scheduleId ? OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === w.scheduleId) : undefined;
     const note = w.lane === 'mods' ? [w.symptom.trim(), w.budget.trim() ? 'Budget ' + calc.money(+w.budget.replace(/[^\d.]/g, '') || 0) : ''].filter(Boolean).join(' · ') : w.symptom.trim();
     const isPic = (x: FileRef) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(x.type);
-    const fields = { photos: att.filter(isPic).map(x => ({ id: x.id, src: x.src })), files: att.filter(x => !isPic(x)), title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: w.done ? '' : w.labour };
+    const fields = { photos: att.filter(isPic).map(x => ({ id: x.id, src: x.src })), files: att.filter(x => !isPic(x)), title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: w.done ? '' : w.labour, notMine: w.notMine };
     const hf = hit && cardForm(hit.c, hit.k, hit.i);
     const base = hf ? { ...hf, ...fields, photos: [...(hf.photos || []), ...fields.photos], files: [...(hf.files || []), ...fields.files], note: note || hf.note } : { ...newCardForm('backlog'), ...fields, note };
     const col: Col = w.done ? hit?.k || 'backlog' : w.col;
@@ -59,7 +60,7 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
       // Logging through History moves the card to Done and rolls a linked reminder forward.
       const t = g2.boards[vid][col].find(c => c.id === id)!;
       const lf = logForm(g2, vid, t, odoNow, T); // the job is done, so its schedule's checklist is too
-      const r = saveRecord(g2, vid, { ...lf, checks: lf.checks?.map(x => ({ ...x, done: true, state: x.state === 'fail' ? x.state : undefined })), result: undefined, date: w.doneDate || T, odo: w.odo || String(odoNow) }, me.id, T);
+      const r = saveRecord(g2, vid, { ...lf, checks: lf.checks?.map(x => ({ ...x, done: true, state: x.state === 'fail' ? x.state : undefined })), result: undefined, cost: w.cost || lf.cost, date: w.doneDate || T, odo: w.odo || String(odoNow) }, me.id, T);
       if ('g' in r) g2 = r.g;
     }
     store.update(() => g2);
@@ -134,7 +135,9 @@ export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: str
     {w.done && <div style={{ display: 'grid', gridTemplateColumns: two, gap: 12 }}>
       {fld('Date done', <input className="field" type="date" max={calc.TODAY} value={w.doneDate} onChange={e => up({ doneDate: e.target.value })} />)}
       {fld(`Odometer (${calc.u})`, <input className="field mono" type="number" inputMode="numeric" placeholder={String(odoNow)} value={w.odo} onChange={e => up({ odo: e.target.value })} />)}
+      {fld(`Cost (${calc.cur})`, <input className="field mono" type="number" inputMode="decimal" min={0} step="0.01" value={w.cost} onChange={e => up({ cost: e.target.value })} />)}
     </div>}
+    <NotMine on={w.notMine} set={v => up({ notMine: v })} />
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {lbl('Photos & files')}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>

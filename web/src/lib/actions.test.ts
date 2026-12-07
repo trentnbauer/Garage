@@ -263,3 +263,18 @@ test('a task mentioned in another task gets one "Linked from" note', () => {
   assert.equal(g2.boards.b.next[0].activity!.length, 0);
   assert.equal(linkBack(g2, 'taskB', '@taskA again', 'u1'), g2);
 });
+
+test('an entry marked not my cost keeps its cost but leaves the totals, and a task passes the mark on', () => {
+  const total = (g: Garage) => new Calc(g, T).stats(g.vehicles[0]).total;
+  const f: RecForm = { type: 'Service', title: 'Before I owned it', date: '2010-01-01', odo: '100', cost: '500', notes: '', notMine: true };
+  const g = ok(saveRecord(g0, 'v1', f, 'u1', T));
+  assert.equal(g.records[0].cost, 500);
+  assert.equal(total(g), total(g0));
+
+  const withCard = saveCard(g0, 'v1', { ...newCardForm('progress'), title: 'Old job', labour: '80', notMine: true }, 'u1', T);
+  const card = withCard.boards.v1.progress.find(c => c.title === 'Old job')!;
+  assert.equal(logForm(withCard, 'v1', card, 100, T).notMine, true);
+  const done = saveCard(g0, 'v1', { ...newCardForm('done'), title: 'Old job', labour: '80', notMine: true }, 'u1', T);
+  assert.equal(done.records[0].notMine, true);
+  assert.equal(total(done), total(g0));
+});
