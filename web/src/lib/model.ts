@@ -67,8 +67,8 @@ export interface CheckItem { id: string; label: string; result: null | 'pass' | 
 // Before areas, a task's type was its kind of job (Repair, Upgrade…); cards saved then still carry it and get their lane from it.
 export const laneOf = (t: Task): Lane => t.lane || (t.scheduleId || ['Inspection', 'Registration', 'Service'].includes(t.type) ? 'maintenance' : ['Upgrade', 'Bodywork', 'Electrical', 'Interior'].includes(t.type) ? 'mods' : 'repairs');
 /** Which part of the car a task is on. Inspection and Registration are kept for cards raised by those schedules. */
-export const AREAS = ['Engine', 'Cooling', 'Fuel & intake', 'Exhaust', 'Drivetrain', 'Brakes', 'Suspension & steering', 'Wheels & tyres', 'Electrical', 'Body & rust', 'Interior', 'General'];
-export const areaOf = (type: string) => (AREAS.includes(type) || type === 'Inspection' || type === 'Registration' ? type : type === 'Bodywork' ? 'Body & rust' : 'General');
+export const AREAS = ['Engine', 'Cooling', 'Fuel & intake', 'Exhaust', 'Drivetrain', 'Brakes', 'Suspension & steering', 'Wheels & tyres', 'Electrical', 'Paint, body & rust', 'Interior', 'General'];
+export const areaOf = (type: string) => (AREAS.includes(type) || type === 'Inspection' || type === 'Registration' ? type : type === 'Bodywork' || type === 'Body & rust' ? 'Paint, body & rust' : 'General');
 export type Board = Record<Col, Task[]>;
 
 export interface Part { // unit: '' or absent = counted; cost is per unit
@@ -129,7 +129,7 @@ export const emptyBoard = (): Board => ({ backlog: [], next: [], parts: [], prog
 export const COLNAME: Record<Col, string> = { backlog: 'Backlog', next: 'Do next', parts: 'On hold', progress: 'In progress', done: 'Done' };
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
 export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', 'Purchase of car': '#e8935b', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
-  Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Body & rust': '#e8935b', General: '#a3a6ad' };
+  Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Paint, body & rust': '#e8935b', 'Body & rust': '#e8935b', General: '#a3a6ad' };
 export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, hint: 'Not road-safe', color: '#f2685f' } };
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
 export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs' } as const;

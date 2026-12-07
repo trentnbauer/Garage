@@ -101,13 +101,13 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
 
   const boards: Record<string, Board> = {
     v1: { next: [],
-      backlog: [task('Install roll bar', 'Body & rust', 650, 'High', 'Needed before next track day.', 'mods'), task('Refresh hardtop seals', 'Body & rust', 180, 'Low', '', 'mods'), task('Retrofit LED headlights', 'Electrical', 220, 'Low', '', 'mods')],
+      backlog: [task('Install roll bar', 'Paint, body & rust', 650, 'High', 'Needed before next track day.', 'mods'), task('Refresh hardtop seals', 'Paint, body & rust', 180, 'Low', '', 'mods'), task('Retrofit LED headlights', 'Electrical', 220, 'Low', '', 'mods')],
       parts: [task('NB brake upgrade', 'Brakes', 420, 'High', 'Waiting on Goodwin order.', 'mods')],
       progress: [task('Fix fuel gauge sender', 'Fuel & intake', 90, 'Medium', 'Reads half when full.'), task('Coolant flush', 'Cooling', 40, 'Medium', '', 'maintenance')],
       done: [{ ...task('Front sway bar', 'Suspension & steering', 289, 'Medium', '', 'mods'), logged: true, doneAt: '2026-11-21' }, { ...task('Bilstein shocks + springs', 'Suspension & steering', 1120, 'High', '', 'mods'), logged: true, doneAt: '2026-08-20' }],
     },
-    v2: { next: [], backlog: [task('Rust repair — rear arches', 'Body & rust', 900, 'High'), task('Rebuild front suspension', 'Suspension & steering', 750, 'Medium')], parts: [], progress: [task('Rewire dash cluster', 'Electrical', 60, 'Medium')], done: [{ ...task('Cooling overhaul', 'Cooling', 540, 'High'), logged: true }] },
-    v3: { next: [], backlog: [task('Strip & paint engine bay', 'Body & rust', 1200, 'Medium', '', 'mods')], parts: [task('Floor pan replacement', 'Body & rust', 650, 'High')], progress: [], done: [{ ...task('Carb rebuild', 'Fuel & intake', 680, 'High', '', 'mods'), logged: true }] },
+    v2: { next: [], backlog: [task('Rust repair — rear arches', 'Paint, body & rust', 900, 'High'), task('Rebuild front suspension', 'Suspension & steering', 750, 'Medium')], parts: [], progress: [task('Rewire dash cluster', 'Electrical', 60, 'Medium')], done: [{ ...task('Cooling overhaul', 'Cooling', 540, 'High'), logged: true }] },
+    v3: { next: [], backlog: [task('Strip & paint engine bay', 'Paint, body & rust', 1200, 'Medium', '', 'mods')], parts: [task('Floor pan replacement', 'Paint, body & rust', 650, 'High')], progress: [], done: [{ ...task('Carb rebuild', 'Fuel & intake', 680, 'High', '', 'mods'), logged: true }] },
   };
 
   const parts: Part[] = [];
