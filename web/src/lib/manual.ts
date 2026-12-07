@@ -110,49 +110,86 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
 /** Words that find spec pages: torque, capacities, pressures, tune, alignment, brakes, electrics, dimensions. */
 export const SPEC_QUERY = 'specification torque nm ft-lb tightening capacity litres quarts oil coolant transmission differential brake fluid tyre tire pressure kpa psi spark plug gap ignition timing idle speed rpm valve clearance camber caster toe alignment ride height brake pad rotor disc minimum thickness battery alternator fuse weight wheelbase dimensions filter bulb belt size trailer roof load tow';
 
-/** The instruction for "Fill with AI": extract only what the excerpts state, as JSON shaped like the Specs tab. */
-export function specPrompt(car: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>, ex: Excerpt[]) {
-  const shape = Object.entries(def).map(([k, d]) => `"${k}": [{${d[2].map(c => `"${c[0]}": "${c[1]}"`).join(', ')}, "page": "manual page"}]  // ${d[0]}${d[5] ? ' (look for: ' + d[5].join(', ') + ')' : ''}`).join('\n');
-  return `You extract specifications for a ${car} from its workshop manual. Use ONLY values stated in the excerpts below — never guess or use general knowledge. Keep units exactly as written. Reply with JSON only, no prose, in this shape (omit groups with nothing found, keep each value short):\n{\n${shape}\n}\n\n--- WORKSHOP MANUAL EXCERPTS ---\n` + ex.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n') + '\n--- END ---';
+/**
+ * The instruction for "Fill with AI": extract only what the excerpts state, as JSON shaped like the Specs tab.
+ * Each column shows its example, so the AI puts a grade (5W-30) in Type rather than the kind of fluid, and amounts keep their units.
+ * have: the specs already recorded, whose row names the AI reuses so a match fills blanks instead of adding a near-duplicate row.
+ */
+export function specPrompt(car: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>, ex: Excerpt[], have: Record<string, unknown> = {}) {
+  const shape = Object.entries(def).map(([k, d]) => `"${k}": [{${d[2].map(c => `"${c[0]}": "${c[1]}${c[2] && /^e\.g\./.test(c[2]) ? ' (' + c[2] + ')' : c[2] ? ' (e.g. ' + c[2] + ')' : ''}"`).join(', ')}, "src": "the excerpt header it came from, e.g. ${ex[0] ? ex[0].name + ' p.' + ex[0].page : 'Haynes p.12'}"}]  // ${d[0]}${d[5] ? ' (look for: ' + d[5].join(', ') + ')' : ''}`).join('\n');
+  const named = Object.keys(def).map(k => [def[k][0], ((Array.isArray(have[k]) ? have[k] : []) as Record<string, string>[]).map(r => r?.[def[k][2][0][0]]).filter(Boolean)] as const).filter(([, n]) => n.length);
+  return `You extract specifications for a ${car} from its workshop manual. Use ONLY values stated in the excerpts below — never guess or use general knowledge. Fill each field with what its example shows: a type is a grade or specification (5W-30, DOT 4), not just the kind of fluid. Every amount keeps its unit exactly as written (4.5 L, 88 Nm, 30 psi); if the manual gives the unit only in a heading, add it. Reply with JSON only, no prose, in this shape (omit groups with nothing found, keep each value short):\n{\n${shape}\n}\n` +
+    (named.length ? `\nAlready recorded — when the manual gives the same item, use exactly this name:\n${named.map(([t, n]) => `${t}: ${n.join('; ')}`).join('\n')}\n` : '') +
+    '\n--- WORKSHOP MANUAL EXCERPTS ---\n' + ex.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n') + '\n--- END ---';
 }
 
-/** Merge the AI's specs in: new rows are added, blank values in matching rows are filled, nothing entered is changed. A row's _ai lists the fields AI filled. */
+// Placeholders models write when the manual doesn't say: never worth a cell.
+const JUNK = /^(unknown|n\/?a|none|nil|tb[ac]|varies|-+|\?+|…|\.+|see (the )?manual.*|refer to.*|check .*|not (specified|stated|given|listed|available|found|applicable).*)$/i;
+// A type that only names the kind of fluid ("Oil"), not its grade.
+const GENERIC = /^(engine |gear(box)? |transmission |brake |hydraulic )?(oil|fluid|coolant|antifreeze|grease|lubricant|liquid|water)$/i;
+const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(n => String(+n.replace(',', '.')));
+// Names match whatever their case, spacing or bracketed note: "Engine oil" is the row "Engine Oil (-15c to 30c+)".
+const key = (s: unknown) => String(s ?? '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]/g, '');
+/**
+ * Why an AI value isn't kept, or '' to keep it. col: the column's [field, label, example]. source: the manual text the AI was given, when known.
+ * Amount columns (their example is a number and unit) need a unit; every number must be in the manual, so nothing is made up or converted.
+ */
+export function junk(v: string, col: [string, string, string, number?], source?: string) {
+  if (!v || JUNK.test(v)) return 'blank';
+  if (v.length > 60) return 'too long';
+  if (col[0] === 'type' && GENERIC.test(v)) return 'not a grade';
+  if (/^e\.g\. -?[\d.]+(?:–[\d.]+)?\s*[a-wyz°%]/i.test(col[2]) && !(/\d/.test(v) && /[a-z°%]/i.test(v))) return 'no unit';
+  if (source) { const have = new Set(nums(source)); if (nums(v).some(n => !have.has(n))) return 'not in the manual'; }
+  return '';
+}
+
+/**
+ * Merge the AI's specs in: new rows are added, blank values in matching rows are filled, nothing entered is changed. A row's _ai lists the fields AI filled.
+ * Values that fail junk() are skipped (counted in skipped), and a new row with nothing left but its name isn't added.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function mergeSpecs(specs: Record<string, any>, reply: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>) {
+export function mergeSpecs(specs: Record<string, any>, reply: string, def: Record<string, [string, string, [string, string, string, number][], boolean, string, string[]?]>, source?: string) {
   const m = String(reply || '').match(/\{[\s\S]*\}/);
   let data: Record<string, unknown>;
   try { data = JSON.parse(m ? m[0] : ''); } catch { throw new Error('The AI reply wasn’t in a format Garage could read. Try again.'); }
-  const sp = structuredClone(specs || {}), pages = new Set<number>(); let added = 0, filled = 0;
+  const sp = structuredClone(specs || {}), pages = new Set<number>(); let added = 0, filled = 0, skipped = 0;
   for (const [k, d] of Object.entries(def)) {
     const rows = Array.isArray(data[k]) ? (data[k] as Record<string, unknown>[]) : []; if (!rows.length) continue;
     const f0 = d[2][0][0], fields = d[2].map(c => c[0]); sp[k] = sp[k] || [];
     for (const r of rows) {
-      if (!r || !r[f0]) continue;
-      const pg = parseInt(String(r.page ?? '').replace(/\D/g, ''), 10); if (pg) pages.add(pg);
-      const same = sp[k].find((x: Record<string, string>) => (x[f0] || '').trim().toLowerCase() === String(r[f0]).trim().toLowerCase());
-      if (same) { for (const f of fields.slice(1)) if (!same[f] && r[f]) { same[f] = String(r[f]); same._ai = [same._ai, f].filter(Boolean).join(' '); filled++; } continue; }
-      const row: Record<string, string> = Object.fromEntries(fields.map(f => [f, r[f] ? String(r[f]) : '']));
+      if (!r || !r[f0] || String(r[f0]).length > 60 || JUNK.test(String(r[f0]).trim())) continue;
+      const ok = (f: string) => { const v = String(r[f] ?? '').trim(), why = junk(v, d[2].find(c => c[0] === f)!, source); if (why && why !== 'blank') skipped++; return why ? '' : v; };
+      // src: "Haynes p.43" (older replies: page "43"). Kept on the row so the value links to its page.
+      const sm = String(r.src ?? r.page ?? '').trim().match(/^(.*?)\s*(?:p(?:age)?\.?\s*)?(\d+)$/i), pg = sm ? +sm[2] : 0, src = pg ? (sm![1] ? sm![1] + ' p.' : 'p.') + pg : '';
+      if (pg) pages.add(pg);
+      const same = sp[k].find((x: Record<string, string>) => key(x[f0]) && key(x[f0]) === key(r[f0]));
+      if (same) { for (const f of fields.slice(1)) { if (same[f]) continue; const v = ok(f); if (!v) continue; same[f] = v; same._ai = [same._ai, f].filter(Boolean).join(' '); if (src) same._src = src; filled++; } continue; }
+      const row: Record<string, string> = Object.fromEntries(fields.map((f, i) => [f, i ? ok(f) : String(r[f]).trim()]));
+      if (!fields.slice(1).some(f => row[f])) continue;
       row._ai = fields.filter(f => row[f]).join(' ');
+      if (src) row._src = src;
       const blank = sp[k].findIndex((x: Record<string, string>) => !Object.values(x || {}).some(Boolean));
       if (blank > -1) sp[k][blank] = row; else sp[k].push(row); added++;
     }
-    if (!d[3]) sp._shown = [...new Set([...(sp._shown || []), k])];
+    if (!d[3] && sp[k].length) sp._shown = [...new Set([...(sp._shown || []), k])];
   }
-  return { specs: sp, added, filled, pages: [...pages].sort((a, b) => a - b) };
+  return { specs: sp, added, filled, skipped, pages: [...pages].sort((a, b) => a - b) };
 }
 
 type Ask = (req: { prompt: string; json?: boolean; temperature?: number }) => Promise<{ text?: string; error?: string }>;
 /**
  * Asks the AI for the specs on the manual's spec pages; the reply goes to mergeSpecs. books: pages already in hand, e.g. a manual just read.
+ * Returns the reply and the manual text it was read from, for mergeSpecs to check values against.
  * small: one spec group per request, from that group's own pages, which small models get right far more often than the whole lot at once.
  */
 export async function askSpecs(car: Vehicle, ai: Ask, books?: { name: string; pages: string[] }[], small = false, step?: (title: string) => void) {
   const bk = books || await booksOf(car), name = [car.year, car.make, car.model, car.engine].filter(Boolean).join(' ');
-  const ask = async (def: typeof SPEC_DEF, ex: Excerpt[]) => { const r = await ai({ prompt: specPrompt(name, def, ex), json: true, temperature: 0 }); if (r.error) throw new Error(r.error); return r.text || ''; };
+  const seen: string[] = [];
+  const ask = async (def: typeof SPEC_DEF, ex: Excerpt[]) => { seen.push(...ex.map(x => x.text)); const r = await ai({ prompt: specPrompt(name, def, ex, car.specs || {}), json: true, temperature: 0 }); if (r.error) throw new Error(r.error); return r.text || ''; };
   if (!small) {
     const ex = bestPages(bk, SPEC_QUERY);
     if (!ex.length) throw new Error('Couldn’t find spec pages in the manual. Check its text is searchable on the Manual tab.');
-    return ask(SPEC_DEF, ex);
+    return { reply: await ask(SPEC_DEF, ex), source: seen.join('\n') };
   }
   const all: Record<string, unknown> = {};
   for (const [k, d] of Object.entries(SPEC_DEF)) {
@@ -163,7 +200,16 @@ export async function askSpecs(car: Vehicle, ai: Ask, books?: { name: string; pa
     try { const o = JSON.parse(m ? m[0] : ''); if (Array.isArray(o?.[k])) all[k] = o[k]; } catch { /* a group the model garbled is skipped; the rest still count */ }
   }
   if (!Object.keys(all).length) throw new Error('Couldn’t find specs in the manual. Check its text is searchable on the Manual tab.');
-  return JSON.stringify(all);
+  return { reply: JSON.stringify(all), source: seen.join('\n') };
 }
+/** The note on a Fill with AI message for values left out by junk(). */
+export const skip = (n: number) => n ? ` Skipped ${n} value${n === 1 ? '' : 's'} that didn’t look right (no unit, not a grade, or not in the manual).` : '';
 /** Whether AI filled this cell, for its marker. */
 export const byAi = (row: Record<string, string> | undefined, f: string) => !!row?._ai?.split(' ').includes(f);
+/** Where an AI-filled row came from: the PDF page to open, if its manual is still there and is a PDF. */
+export function srcLink(src: string | undefined, manuals: Manual[]) {
+  const m = String(src || '').match(/^(.*) p\.(\d+)$/), names = manuals.map(x => [x, manualName(x).replace(/\.[a-z0-9]+$/i, '')] as const);
+  const man = m ? names.find(([, n]) => n === m[1])?.[0] : names.length === 1 && /^p\.\d+$/.test(String(src)) ? names[0][0] : undefined;
+  const pg = String(src || '').match(/(\d+)$/)?.[1];
+  return man && pg && /\.pdf$/i.test(man.name) ? `${man.src}#page=${pg}` : '';
+}
