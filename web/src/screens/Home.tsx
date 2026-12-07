@@ -53,34 +53,6 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
 
         {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{shelfBtn}{shopBtn}</div>}
 
-        {due.length > 0 && (
-          <div className="card" style={{ gap: 4 }}>
-            <div className="card-h" style={{ marginBottom: 8 }}>
-              <span className="card-t">Due</span>
-              <span className="mono mut" style={{ fontSize: 11, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`].filter(Boolean).join(' · ')}</span>
-                <span title="Tasks not in Done, across every car's board. The Due list only shows the ones that block driving or have a target date." style={{ padding: '3px 9px', borderRadius: 999, background: 'rgba(63,207,142,.12)', color: 'var(--up)', cursor: 'help' }}>{tasks} task{tasks === 1 ? '' : 's'} on boards</span>
-              </span>
-            </div>
-            {due.map(x => {
-              const t = x.kind === 'rem'
-                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Open task', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => openSchedule(g, nav, x.v.id, x.r, store.update) }
-                : (() => { const open = () => { nav.go({ view: 'car', activeId: x.v.id, sec: 'board' }); nav.open({ kind: 'card', vid: x.v.id, form: cardForm(x.c, x.k, (g.boards[x.v.id]?.[x.k] || []).findIndex(c => c.id === x.c.id)) }); };
-                    return { key: x.c.id, title: x.c.title, status: x.status, bg: x.blk ? x.color : tint(x.color, '22'), fg: x.blk ? '#140f05' : x.color, due: x.due, btn: 'View task', go: open, act: open }; })();
-              return (
-                <div key={t.key} className="row" style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '10px 0' }}>
-                  <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: t.bg, color: t.fg }}>{t.status}</span>
-                  <button className="plain dim" onClick={t.go} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <span style={{ fontSize: 14, fontWeight: 500 }}>{t.title} <span style={{ fontWeight: 400, color: 'var(--mut)' }}>· {vLabel(x.v)}</span></span>
-                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{t.due}</span>
-                  </button>
-                  <button className="btn" onClick={t.act} style={{ boxSizing: 'border-box', height: 32, padding: '0 12px', fontSize: 12 }}><Icon n="check" s={14} w={2.2} />{t.btn}</button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {
             const urgent = n && n.i.rank < 2;
@@ -120,6 +92,34 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
           })}
         </div>
         {!cars.length && <div style={{ color: 'var(--mut)', fontSize: 14 }}>No cars yet. Add your first one with the + button.</div>}
+
+        {due.length > 0 && (
+          <div className="card" style={{ gap: 4 }}>
+            <div className="card-h" style={{ marginBottom: 8 }}>
+              <span className="card-t">Due</span>
+              <span className="mono mut" style={{ fontSize: 11, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`].filter(Boolean).join(' · ')}</span>
+                <span title="Tasks not in Done, across every car's board. The Due list only shows the ones that block driving or have a target date." style={{ padding: '3px 9px', borderRadius: 999, background: 'rgba(63,207,142,.12)', color: 'var(--up)', cursor: 'help' }}>{tasks} task{tasks === 1 ? '' : 's'} on boards</span>
+              </span>
+            </div>
+            {due.map(x => {
+              const t = x.kind === 'rem'
+                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Open task', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => openSchedule(g, nav, x.v.id, x.r, store.update) }
+                : (() => { const open = () => { nav.go({ view: 'car', activeId: x.v.id, sec: 'board' }); nav.open({ kind: 'card', vid: x.v.id, form: cardForm(x.c, x.k, (g.boards[x.v.id]?.[x.k] || []).findIndex(c => c.id === x.c.id)) }); };
+                    return { key: x.c.id, title: x.c.title, status: x.status, bg: x.blk ? x.color : tint(x.color, '22'), fg: x.blk ? '#140f05' : x.color, due: x.due, btn: 'View task', go: open, act: open }; })();
+              return (
+                <div key={t.key} className="row" style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '10px 0' }}>
+                  <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: t.bg, color: t.fg }}>{t.status}</span>
+                  <button className="plain dim" onClick={t.go} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <span style={{ fontSize: 14, fontWeight: 500 }}>{t.title} <span style={{ fontWeight: 400, color: 'var(--mut)' }}>· {vLabel(x.v)}</span></span>
+                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{t.due}</span>
+                  </button>
+                  <button className="btn" onClick={t.act} style={{ boxSizing: 'border-box', height: 32, padding: '0 12px', fontSize: 12 }}><Icon n="check" s={14} w={2.2} />{t.btn}</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {sold.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
