@@ -5,7 +5,7 @@ import { WHATS_NEW } from './Releases.tsx';
 import { DEMO } from '../lib/store.ts';
 
 /** Avatar pill with the account menu. `big` is the home-page size (44px), otherwise the car header size (36px). `bare` shows the avatar alone. */
-export function AccountMenu({ me, big, bare, onSwitch, onSignOut, go }: { me: User; big?: boolean; bare?: boolean; onSwitch: () => void; onSignOut: () => void; go: (view: 'settings' | 'admin') => void }) {
+export function AccountMenu({ me, big, bare, onSwitch, onSignOut, go }: { me: User; big?: boolean; bare?: boolean; onSwitch: () => void; onSignOut: () => void; go: (view: 'settings' | 'admin' | 'mechanics') => void }) {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState<string>(() => import.meta.env.VITE_DEMO_VERSION || '');
   useEffect(() => {
@@ -34,6 +34,7 @@ export function AccountMenu({ me, big, bare, onSwitch, onSignOut, go }: { me: Us
           </div>
           {me.role === 'admin' && <button className="menu-i" onClick={() => { setOpen(false); go('admin'); }}><Icon n="shield" />Admin settings</button>}
           <button className="menu-i" onClick={() => { setOpen(false); go('settings'); }}><Icon n="gear" />Settings</button>
+          <button className="menu-i" onClick={() => { setOpen(false); go('mechanics'); }}><Icon n="wrench" />Mechanics</button>
           {!DEMO && <button className="menu-i" onClick={() => { setOpen(false); window.dispatchEvent(new Event(WHATS_NEW)); }}><Icon n="sparkle" />What’s new</button>}
           <button className="menu-i" onClick={() => { setOpen(false); onSwitch(); }}><Icon n="users" />Switch person</button>
           <button className="menu-i danger" onClick={() => { setOpen(false); onSignOut(); }}><Icon n="logout" />Sign out of this device</button>
