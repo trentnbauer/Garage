@@ -188,7 +188,7 @@ function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc:
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: `minmax(0,1fr) ${narrow ? 64 : 90}px ${narrow ? 64 : 90}px`, gap: '0 12px', alignItems: 'center' }}>
         <span /><span className="label" style={{ textAlign: 'center', paddingBottom: 8 }}>In app</span><span className="label" style={{ textAlign: 'center', paddingBottom: 8, ...(ready ? {} : off) }}>Email</span>
-        {NROWS.map(([k, label, hint]) => <Fragment key={k}>
+        {NROWS.filter(r => r[0] !== 'update' || me.role === 'admin').map(([k, label, hint]) => <Fragment key={k}>
           <div style={{ ...cell, minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div></div>
           <div style={{ ...cell, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}><Toggle on={p.app[k]} label={`${label} in app`} onClick={() => save({ ...p, app: { ...p.app, [k]: !p.app[k] } })} /></div>
           <div style={{ ...cell, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', ...(ready ? {} : off) }}><Toggle on={p.email[k]} label={`${label} by email`} onClick={() => save({ ...p, email: { ...p.email, [k]: !p.email[k] } })} /></div>

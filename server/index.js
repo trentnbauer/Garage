@@ -79,6 +79,7 @@ const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
 export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch } = {}) {
   const releases = createReleases(db, ghFetch);
+  let latest = null; // the newest release, when newer than this server (checkUpdate)
   const filesDir = join(dataDir, 'files');
   // Lock a profile for a minute after 5 wrong PINs. In memory: a restart clears it.
   const fails = new Map();
@@ -134,6 +135,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.tunnel = tunView();
     g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
     g.envLocked = lockedVars(env);
+    if (latest) g.update = latest;
     return g;
   };
   // Signed out: only what the sign-in screen needs. The garage, emails and admin settings wait for a session.
@@ -659,6 +661,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
   const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, version: version() + 1 }); };
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
+  // The newest Garage release while this server runs an older one, for the admins' update notification. GitHub is asked at most hourly.
+  const checkUpdate = () => releases(process.env.GARAGE_VERSION || 'dev').then(r => { latest = r.releases[0] || null; }, () => {});
+  if (mail) { setTimeout(checkUpdate, 20_000).unref(); setInterval(checkUpdate, 60 * 60_000).unref(); }
   // Ask AI chats idle for an hour get their short summary for the task notes, one at a time.
   const summarise = async () => {
     const c = aiCfg();

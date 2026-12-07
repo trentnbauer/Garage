@@ -36,3 +36,5 @@ Verify ownership, sign-in, vehicles and attachments. Do not run docker compose d
 ## Update
 
 Back up first. Change GARAGE_IMAGE_TAG in .env to the desired published version, then run docker compose pull && docker compose up -d. Check health and logs. Database changes may require restoring a matching backup to roll back safely.
+
+Garage checks its GitHub releases hourly. When a newer version is out, admins get a "Garage updates" notification in the bell, and by email if email is set up. Each admin can turn it off in Settings → Notifications.

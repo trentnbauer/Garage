@@ -140,3 +140,15 @@ test('fuel price in dollars or cents', () => {
   assert.equal(c(false).ppu(1.899), '$1.899');
   assert.equal(c(true).ppu(1.899), '189.9¢');
 });
+
+test('A newer Garage release notifies admins only, and opens the update notice', async () => {
+  const { notifications, NROWS } = await import('./notify.ts');
+  const { seed } = await import('./seed.ts');
+  const g = { ...seed('u1', '2026-12-07'), update: { name: 'v2.0.0', date: '2026-12-05', url: 'https://x', items: ['Faster AI'] } };
+  g.users = [...g.users, { id: 'u2', name: 'Sam', color: '#3fcf8e', role: 'member' }];
+  const n = notifications(g, 'u1', '2026-12-07').find(x => x.key === 'update')!;
+  assert.deepEqual([n.title.map(x => x[0]).join(''), n.excerpt, n.open, n.at], ['Garage v2.0.0 is available', 'Faster AI', { kind: 'update' }, '2026-12-05T00:00:00']);
+  assert.equal(notifications(g, 'u2', '2026-12-07').some(x => x.key === 'update'), false);
+  assert.equal(notifications({ ...g, update: undefined }, 'u1', '2026-12-07').some(x => x.key === 'update'), false);
+  assert.ok(NROWS.some(r => r[0] === 'update'));
+});
