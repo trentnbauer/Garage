@@ -1,5 +1,6 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
 import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN } from './model.ts';
+import { mentions } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -176,7 +177,18 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   const target = b[f.col];
   if (f.id && f.origCol === f.col) target.splice(Math.min(f.origIdx ?? 0, target.length), 0, card); else target.unshift(card);
   const text = f.id ? (f.origCol !== f.col ? `moved "${card.title}" to ${COLNAME[f.col]}` : changed.length ? `edited ${changed.join(', ')} on "${card.title}"` : '') : `added task "${card.title}" to ${COLNAME[f.col]}`;
-  return track({ ...g, boards: { ...g.boards, [vid]: b }, records, parts }, by, vid, text);
+  const g2 = linkBack({ ...g, boards: { ...g.boards, [vid]: b }, records, parts }, id, [card.note, ...activity.map(a => a.text)].join('\n'), by);
+  return track(g2, by, vid, text);
+}
+
+/** Each task mentioned (@id) in text from task `from` gets a note saying it's linked there, once. */
+export function linkBack(g: Garage, from: string, text: string, by: string | null): Garage {
+  const note = `Linked from @${from}`;
+  const hits = mentions(text, g).flatMap(m => (m.task && m.task.task.id !== from && !(m.task.task.activity || []).some(a => a.text === note) ? [m.task] : []));
+  if (!hits.length) return g;
+  const boards = { ...g.boards };
+  for (const h of new Map(hits.map(h => [h.task.id, h])).values()) boards[h.vid] = { ...boards[h.vid], [h.col]: boards[h.vid][h.col].map(c => (c.id === h.task.id ? { ...c, activity: [...(c.activity || []), ev(note, by)] } : c)) };
+  return { ...g, boards };
 }
 
 export function deleteCard(g: Garage, vid: string, id: string): Garage {

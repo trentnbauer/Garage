@@ -52,6 +52,12 @@ For OAuth2, add the redirect URI shown in Admin settings (`<your address>/api/oa
 
 Type `@` in a task’s Diagnosis entry and search for a task title or a person’s name. Choose a result to link the task or notify the person. The arrow keys and Enter also select a result.
 
+A task you link this way gets a “Linked from” entry pointing back to the task that mentioned it (once per task).
+
+### Task links
+
+Each task has its own address, `<your address>/task/<id>`, where the id is the task's `@` number. The address bar shows it while the task is open, and **Copy link** in the task's ⋯ menu copies it. Opening the link signs you in if needed, then opens the task on its car.
+
 ### Task photos in Ask AI
 
 When you ask about a to-do item, Garage sends up to eight photos from the task and its diagnosis notes to the selected AI provider. Garage resizes the images before sending and shows how many were included. The model must support image input.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
 
@@ -244,4 +244,12 @@ test('saving a service drops its checklist; a check keeps it', () => {
   const s = saveReminder(g0, 'v1', f, null, T).reminders.find(r => r.title === 'S')!;
   assert.deepEqual([s.checklist, s.parts], [[], [{ name: 'Filter', partNo: '', qty: 1 }]]);
   assert.deepEqual(saveReminder(g0, 'v1', { ...f, title: 'C', isCheck: true }, null, T).reminders.find(r => r.title === 'C')!.checklist, ['a']);
+});
+
+test('a task mentioned in another task gets one "Linked from" note', () => {
+  const g = { users: [], boards: { a: { backlog: [{ id: 'taskA', title: 'A', activity: [] }] }, b: { next: [{ id: 'taskB', title: 'B', activity: [] }] } } } as unknown as Garage;
+  const g2 = linkBack(g, 'taskB', 'Needs @taskA first. Not @taskB.', 'u1');
+  assert.deepEqual(g2.boards.a.backlog[0].activity!.map(x => x.text), ['Linked from @taskB']);
+  assert.equal(g2.boards.b.next[0].activity!.length, 0);
+  assert.equal(linkBack(g2, 'taskB', '@taskA again', 'u1'), g2);
 });

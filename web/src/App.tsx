@@ -1,5 +1,7 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import { accentTheme, Calc, has2fa, type Sec } from './lib/model.ts';
+import { cardForm } from './lib/actions.ts';
+import { tasks } from './lib/mentions.ts';
 import { DEMO, useStore } from './lib/store.ts';
 import { fromPath, toPath } from './lib/route.ts';
 import { Onboarding, Welcome } from './screens/Onboarding.tsx';
@@ -13,8 +15,8 @@ import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string };
-export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string; task?: string };
+export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
 
 export function App() {
   const store = useStore();
@@ -36,6 +38,22 @@ export function App() {
   useEffect(() => { const h = () => setNarrow(window.innerWidth < 760); window.addEventListener('resize', h); return () => window.removeEventListener('resize', h); }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
 
+  // A /task/<id> link opens that task on its car; while a saved task is open, the address bar shows its link.
+  useEffect(() => {
+    const g = store.g;
+    if (!ui.task || !g) return;
+    const { task, ...rest } = ui;
+    const hit = tasks(g).find(x => x.task.id === task);
+    const next: Ui = hit ? { ...rest, activeId: hit.vid } : { ...rest, view: 'home' };
+    window.history.replaceState({ garageUi: next }, '', toPath(next));
+    setUi(next);
+    if (hit) setDlg({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i) }); else setToast('That task isn’t here any more.');
+  }, [ui.task, !!store.g]);
+  useEffect(() => {
+    if (DEMO) return;
+    const path = dlg?.kind === 'card' && dlg.form.id ? '/task/' + encodeURIComponent(dlg.form.id) : toPath(ui);
+    if (location.pathname !== path) window.history.replaceState(window.history.state, '', path);
+  }, [dlg, ui]);
   const { g, me } = store;
   const t = accentTheme(g?.settings.accent);
   const rootStyle = { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg, minHeight: '100vh', display: 'flow-root' } as CSSProperties;
@@ -44,7 +62,7 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), ask: setAsk, open: setDlg, view: setPhoto };
+  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: setPhoto };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
