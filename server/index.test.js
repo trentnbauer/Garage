@@ -192,6 +192,7 @@ test('sign-in, saving and PIN rules', async t => {
   // Every request is counted per month, failed ones too, for Admin › AI help.
   assert.equal((await call('PUT', '/api/admin/ai', { provider: 'ollama', baseUrl: 'http://127.0.0.1:9' }, alexAdmin.cookie)).status, 200);
   assert.equal((await call('POST', '/api/ai', { prompt: 'q' }, sam.cookie)).status, 502);
+  assert.equal((await call('POST', '/api/ai', { prompt: 'q', image: 'data:text/html;base64,AAAA' }, sam.cookie)).status, 400); // only photos
   assert.deepEqual(Object.values((await call('GET', '/api/state', null, sam.cookie)).json.garage.aiUsage), [{ req: 1, fail: 1, inTok: 0, outTok: 0 }]);
   assert.equal((await call('PUT', '/api/admin/ai', { provider: 'anthropic', baseUrl: '' }, alexAdmin.cookie)).status, 200);
 

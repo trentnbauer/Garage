@@ -17,7 +17,7 @@ export function shrink(file: File, max = 1800, q = 0.82): Promise<Blob> {
   });
 }
 
-const dataUrl = (b: Blob) => new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(r.error); r.readAsDataURL(b); });
+export const dataUrl = (b: Blob) => new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(r.error); r.readAsDataURL(b); });
 
 /** Upload a file (images are resized first). Throws an Error with a message fit to show. */
 export async function upload(file: File, maxPx = 1800): Promise<FileRef> {

@@ -120,3 +120,18 @@ test('AI: token usage is reported where the provider gives it', async () => {
   await askAI({ provider: 'ollama' }, '', 'q', { fetch: ol }, { ...on, onText: () => {} });
   assert.deepEqual(seen, [{ in: 120, out: 8 }, { in: 50, out: 5 }, { in: 30, out: 3 }, { in: 40, out: 2 }]);
 });
+
+test('AI: a photo goes with the last turn in each provider’s shape', async () => {
+  const image = 'data:image/jpeg;base64,QUJD';
+  let sent;
+  const anthropic = { beta: { messages: { create: async p => { sent = p; return { stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }] }; } } } };
+  await askAI({ provider: 'anthropic' }, 'k', 'read it', { anthropic }, { image });
+  assert.deepEqual(sent.messages[0].content, [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } }, { type: 'text', text: 'read it' }]);
+  const bodies = [], fetch = async (url, o) => { bodies.push(JSON.parse(o.body)); return { ok: true, json: async () => ({ message: { content: '{}' }, choices: [{ message: { content: '{}' } }] }) }; };
+  await askAI({ provider: 'ollama' }, '', 'read it', { fetch }, { image });
+  await askAI({ provider: 'openai' }, 'k', 'read it', { fetch }, { image });
+  assert.deepEqual(bodies[0].messages.at(-1), { role: 'user', content: 'read it', images: ['QUJD'] });
+  assert.deepEqual(bodies[1].messages.at(-1).content, [{ type: 'text', text: 'read it' }, { type: 'image_url', image_url: { url: image } }]);
+  await askAI({ provider: 'ollama' }, '', 'q', { fetch }, { image: 'javascript:alert(1)' });
+  assert.deepEqual(bodies[2].messages.at(-1), { role: 'user', content: 'q' }); // not a photo: left out
+});

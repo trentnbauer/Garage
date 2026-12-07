@@ -604,7 +604,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const msgs = Array.isArray(b.messages) ? b.messages.filter(m => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').map(m => ({ role: m.role, content: m.content })) : [{ role: 'user', content: String(b.prompt || '') }];
       const size = msgs.reduce((a, m) => a + m.content.length, 0);
       if (!msgs.length || msgs.at(-1).role !== 'user' || !msgs.at(-1).content.trim() || size > 60000) return send(res, 400, { error: 'Ask something a bit shorter.' });
-      const opts = { json: b.json === true, ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual'].includes(t)))] : [] };
+      if (b.image !== undefined && !(typeof b.image === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(b.image) && b.image.length < 4_000_000)) return send(res, 400, { error: 'Send the photo as a JPEG, PNG or WebP under 3 MB.' });
+      const opts = { json: b.json === true, ...(b.image ? { image: b.image } : {}), ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual'].includes(t)))] : [] };
       const key = db.read('secret:aiKey', '');
       let use; opts.onUsage = u => { use = u; };
       if (!b.stream) {

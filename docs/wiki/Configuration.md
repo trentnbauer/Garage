@@ -23,6 +23,7 @@ Uploading a workshop manual while AI help is on also reads its spec pages and fi
 - **Reminders → From the manual**: AI reads the manual's maintenance schedule and lists the intervals it found. Tick which to add as reminders. Intervals whose numbers aren't in the manual pages are skipped.
 - **Task → Suggest parts**: AI lists the parts and consumables a job needs, from the manual and the car's specs. Tick which to add as Needed. A part number is kept only if it's in the manual or specs.
 - **Receipts**: when a dropped receipt isn't in a layout Garage knows, AI reads its items. An item is kept only if its price is printed on the receipt.
+- **Add fill-up → Scan pump or receipt**: take a photo of the pump display or the receipt. Garage reads the text in your browser and fills the cost, fuel added and grade; when it can't find them, AI reads the photo. This needs a model that can see images (for example Claude, GPT-4o, or llava on Ollama). Figures that don't add up (amount × price ≠ total) are left out. Scanning works without AI help too, as far as the browser's text reading gets.
 - **Export paperwork → Write history summary**: AI writes a short summary of the service history into the note to the new owner, for you to edit. Shown only while sharing the service history is on.
 
 Admin settings → AI help shows requests, failures and tokens per month for the last few months. Tokens show where the provider reports them.
