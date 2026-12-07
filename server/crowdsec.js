@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 
 const normal = ip => ip?.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
 /** Exact proxy IPs from a comma or space separated list; anything that isn't an IP is dropped. */
@@ -6,7 +7,7 @@ export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.
 
 /**
  * CrowdSec bouncer and auth-event logger. cfg() is read on every request, so Admin changes apply at once:
- * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban', logAuth, banAfter, rateLimit, banScanners, machineId, machinePass,
+ * { enabled, lapiUrl, key, proxies, failure: 'pass' | 'ban' | 'captcha', logAuth, banAfter, rateLimit, banScanners, machineId, machinePass,
  *   turnstileSite, turnstileSecret }.
  * The bouncer key can only read decisions; adding and removing them needs a machine login (cscli machines add).
  */
@@ -33,7 +34,7 @@ export function crowdsec(cfg, request = fetch) {
     const j = await r.json(), d = Array.isArray(j) ? j : [];
     return d.some(x => x.type === 'ban') ? 'ban' : d.some(x => x.type === 'captcha') ? 'captcha' : false;
   };
-  /** 'ban', 'captcha' (a CrowdSec captcha decision) or false. */
+  /** A CrowdSec decision, an outage challenge, or false. */
   async function banned(ip) {
     const c = cfg();
     if (!c.enabled || !c.lapiUrl || !c.key || !ip) return false;
@@ -44,7 +45,10 @@ export function crowdsec(cfg, request = fetch) {
       if (cache.size >= 10000) cache.delete(cache.keys().next().value);
       cache.set(ip, { ban, until: Date.now() + 1000 });
       return ban;
-    } catch { return c.failure === 'ban' && 'ban'; }
+    } catch {
+      if (c.failure === 'captcha') return turnstile() ? 'outage' : 'ban';
+      return c.failure === 'ban' && 'ban';
+    }
   }
   /** For Admin → Test connection: '' if the LAPI answers with this key, else the reason. */
   async function check() {
@@ -118,11 +122,12 @@ export function crowdsec(cfg, request = fetch) {
     return { duration, reason };
   }
   // Turnstile: a captcha before a ban. ip → { duration, reason, n (tries without solving it), at }; ip → when it passed.
-  const DAY = 86_400_000, challenges = new Map(), passed = new Map();
+  const DAY = 86_400_000, challenges = new Map(), passed = new Map(), outagePassed = new Map();
   const keep = (m, k, v) => { if (!m.has(k) && m.size >= 10000) m.delete(m.keys().next().value); m.set(k, v); };
   const turnstile = () => { const c = cfg(); return c.turnstileSite && c.turnstileSecret ? c.turnstileSite : ''; };
   /** The Turnstile site key when this IP has to pass a captcha first, else ''. decision: what banned() said. */
   function challenged(ip, decision) {
+    if (decision === 'outage') return Date.now() - (outagePassed.get(ip) || 0) < DAY ? '' : turnstile();
     if (!turnstile() || exempt(ip)) return '';
     const x = challenges.get(ip);
     if (x && Date.now() - x.at > DAY) challenges.delete(ip);
@@ -139,15 +144,21 @@ export function crowdsec(cfg, request = fetch) {
     return { duration: x.duration, reason };
   }
   /** Checks a Turnstile token with Cloudflare. '' when it passed (strikes cleared), else what to show. */
-  async function solve(ip, token) {
+  async function solve(ip, token, decision) {
     const c = cfg();
-    if (!challenges.has(ip)) return '';
-    let ok = false;
-    try {
-      const r = await request(new URL('https://challenges.cloudflare.com/turnstile/v0/siteverify'), { method: 'POST', body: new URLSearchParams({ secret: c.turnstileSecret, response: String(token || '').slice(0, 2048), remoteip: ip }), signal: AbortSignal.timeout(5000) });
-      ok = (await r.json())?.success === true;
-    } catch { return 'Couldn’t reach Cloudflare to check it. Try again.'; }
-    if (!ok) { await stuck(ip, 10).catch(() => {}); return 'That didn’t check out. Try again.'; }
+    const outage = decision === 'outage';
+    if (!outage && !challenges.has(ip)) return '';
+    if (outage && !challenged(ip, decision)) return '';
+    const error = await verifyTurnstile(request, c.turnstileSecret, ip, token);
+    if (error) {
+      if (!outage && error === INVALID_TURNSTILE) await stuck(ip, 10).catch(() => {});
+      return error;
+    }
+    if (outage) {
+      keep(outagePassed, ip, Date.now());
+      hits.delete(ip);
+      return '';
+    }
     challenges.delete(ip); keep(passed, ip, Date.now());
     for (const k of strikes.keys()) if (k.endsWith(' ' + ip)) strikes.delete(k);
     hits.delete(ip);

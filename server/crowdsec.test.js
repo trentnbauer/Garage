@@ -99,3 +99,28 @@ test('turnstile: a captcha before the first ban; passing clears strikes; a secon
   c = { ...c, turnstileSecret: '' }; assert.equal(cs.challenged('2.2.2.2', 'captcha'), '');
   assert.deepEqual(bans, ['6.6.6.6', '5.5.5.5']);
 });
+
+test('Captcha all verifies clients during a CrowdSec outage and respects decisions after recovery', async () => {
+  const config = { enabled: true, lapiUrl: 'http://cs:8080', key: 'key', failure: 'captcha', turnstileSite: 'site', turnstileSecret: 'secret' };
+  const ip = '192.0.2.10', other = '192.0.2.11';
+  let outage = true;
+  const cs = crowdsec(() => config, async (url, opts) => {
+    if (url.hostname === 'challenges.cloudflare.com') return { json: async () => ({ success: opts.body.get('response') === 'valid' }) };
+    if (outage) throw Error('CrowdSec unavailable');
+    return { ok: true, json: async () => url.searchParams.get('ip') === ip ? [{ type: 'ban' }] : [] };
+  });
+  assert.equal(await cs.banned(ip), 'outage');
+  assert.equal(cs.challenged(ip, 'outage'), 'site');
+  assert.match(await cs.solve(ip, 'incorrect', 'outage'), /didn’t check out/);
+  assert.equal(cs.challenged(ip, 'outage'), 'site');
+  assert.equal(await cs.solve(ip, 'valid', 'outage'), '');
+  assert.equal(cs.challenged(ip, 'outage'), '');
+  assert.equal(cs.challenged(other, 'outage'), 'site');
+  config.turnstileSecret = '';
+  assert.equal(await cs.banned(other), 'ban');
+  config.turnstileSecret = 'secret';
+  outage = false;
+  assert.equal(await cs.banned(ip), 'ban');
+  assert.equal(await cs.banned(other), false);
+  assert.equal(cs.challenged(other, false), '');
+});

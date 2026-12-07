@@ -18,6 +18,7 @@ function address(ip) {
 
 export function fail2ban(dir) {
   const log = dir && join(dir, 'log', 'auth.log');
+  const challenges = new Map();
   let lastError = 0;
   function warn(error) {
     if (Date.now() - lastError < 60_000) return;
@@ -26,15 +27,29 @@ export function fail2ban(dir) {
   }
 
   return {
-    async banned(ip) {
+    async decision(ip, captchaEnabled) {
       const client = dir && address(ip);
-      if (!client) return false;
+      if (!client) return null;
       try {
-        const expires = Number(await readFile(join(dir, 'bans', client), 'utf8'));
-        return Number.isFinite(expires) && expires * 1000 > Date.now();
+        const [timestamp, source] = (await readFile(join(dir, 'bans', client), 'utf8')).trim().split(' ');
+        const expires = Number(timestamp);
+        if (!Number.isFinite(expires) || expires * 1000 <= Date.now()) return null;
+        if (!captchaEnabled || source !== 'auth') return { status: 'blocked' };
+        const existing = challenges.get(client);
+        if (existing?.expires === expires) return existing;
+        if (challenges.size >= 10_000) {
+          for (const [key, challenge] of challenges) {
+            if (challenge.expires * 1000 <= Date.now()) challenges.delete(key);
+          }
+          if (challenges.size >= 10_000) return { status: 'blocked' };
+        }
+        const challenge = { expires, status: 'pending', misses: 0, busy: false };
+        challenges.set(client, challenge);
+        return challenge;
       } catch (error) {
         if (error.code !== 'ENOENT') warn(error);
-        return false;
+        else challenges.delete(client);
+        return null;
       }
     },
     failure(ip) {

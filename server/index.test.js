@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from './db.js';
@@ -280,4 +280,42 @@ test('the environment wins on start, locks its fields, and exports back', async 
   assert.match(ex.text, /^AI_PROVIDER=ollama$/m); assert.match(ex.text, /^SMTP_PASSWORD=change-me-smtp-password$/m);
   assert.equal((await call('GET', '/api/admin/env?secrets=1', null, me.cookie)).json.text.includes(`\nSMTP_PASSWORD=${fakePass}\n`), true);
   app.close(); db.close(); rmSync(dir, { recursive: true, force: true });
+});
+
+test('Fail2Ban challenges automatic bans, keeps manual bans and reblocks after a failed retry', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-'));
+  const db = openDb(dir);
+  mkdirSync(join(dir, 'bans'));
+  mkdirSync(join(dir, 'log'));
+  const app = createApp(db, dir, {
+    env: { GARAGE_FAIL2BAN_DIR: dir, CROWDSEC_TRUSTED_PROXIES: '127.0.0.1', TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' },
+    mail: false,
+    csFetch: async (url, opts) => {
+      assert.equal(url.hostname, 'challenges.cloudflare.com');
+      assert.equal(opts.body.get('secret'), 'secret');
+      assert.equal(opts.body.get('remoteip'), '192.0.2.10');
+      return { json: async () => ({ success: opts.body.get('response') === 'valid' }) };
+    },
+  });
+  await new Promise(r => app.listen(0, '127.0.0.1', r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const call = (ip, path = '/api/state', payload) => fetch(`http://127.0.0.1:${app.address().port}${path}`, {
+    headers: { 'x-forwarded-for': ip, 'content-type': 'application/json' },
+    ...(payload ? { method: 'POST', body: JSON.stringify(payload) } : {}),
+  });
+  const expires = Math.floor(Date.now() / 1000) + 60;
+  writeFileSync(join(dir, 'bans', '192.0.2.10'), `${expires} auth`);
+  writeFileSync(join(dir, 'bans', '192.0.2.11'), `${expires} manual`);
+  writeFileSync(join(dir, 'bans', '192.0.2.12'), String(expires));
+  assert.equal((await call('192.0.2.11')).status, 403);
+  assert.equal((await call('192.0.2.12')).status, 403);
+  assert.equal((await (await call('192.0.2.10')).json()).challenge, 'site');
+  assert.equal((await call('192.0.2.10', '/api/login/totp', {})).status, 403);
+  assert.equal((await call('192.0.2.10', '/api/challenge', { token: 'invalid' })).status, 400);
+  assert.equal((await call('192.0.2.10', '/api/challenge', { token: 'valid' })).status, 200);
+  assert.equal((await (await call('192.0.2.10')).json()).challenge, undefined);
+  assert.equal((await call('192.0.2.10', '/api/login/totp', {})).status, 401);
+  assert.equal((await call('192.0.2.10')).status, 403);
+  rmSync(join(dir, 'bans', '192.0.2.10'));
+  assert.equal((await call('192.0.2.10')).status, 200);
 });

@@ -8,7 +8,7 @@ Set it up in **Admin settings → CrowdSec**: the LAPI URL, the bouncer key, tru
 - BOUNCER_KEY_garage: generate with cscli bouncers add garage
 - CROWDSEC_LOG_AUTH=true
 - CROWDSEC_TRUSTED_PROXIES: comma-separated exact proxy IPs, only if using a reverse proxy
-- CROWDSEC_FAILURE_ACTION=ban: optional fail-closed mode; default is passthrough
+- `CROWDSEC_FAILURE_ACTION` accepts `pass` (default), `ban` or `captcha`. **Captcha all** requires clients to pass Turnstile during an outage. A successful check is remembered for 24 hours. If either Turnstile key is missing, Garage blocks access during the outage.
 - CROWDSEC_MACHINE_ID and CROWDSEC_MACHINE_PASSWORD: optional, from cscli machines add garage-admin --password <pw>; lets Admin › CrowdSec block and unblock IPs (the bouncer key alone can only list them)
 - CROWDSEC_BAN_AFTER=10: with the machine login set, Garage bans an IP for 24 hours itself after this many failed sign-ins (wrong PINs, codes, setup codes or passkeys) with no 15-minute break; 0 turns it off. Trusted proxies and 127.0.0.1/::1 are never banned, so list your reverse proxy (or 127.0.0.1 behind the Cloudflare tunnel) as a trusted proxy or every visitor shares one address that can't be banned.
 - CROWDSEC_RATE_LIMIT=600: requests per IP per minute (0 turns it off). Past it the IP gets 429 for the rest of the minute, with or without CrowdSec; past 3× it, Garage bans the IP for 4 hours through the machine login.
@@ -22,3 +22,5 @@ Acquire Garage's Docker stdout in CrowdSec with label type: garage. Install the 
 Test with a disposable IP and cscli decisions add --ip IP --duration 2m. Confirm Garage returns 403, then remove the decision. Test failed sign-ins and inspect cscli metrics, alerts and decisions. Avoid banning your own management address.
 
 The bouncer uses live decisions with a one-second cache and a one-second timeout. Only ban decisions are enforced. Logging and blocking can be enabled independently.
+
+The Turnstile fields are disabled individually when their corresponding environment variables are set. Edit the environment and restart Garage to change those values.

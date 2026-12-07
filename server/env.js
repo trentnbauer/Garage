@@ -51,7 +51,7 @@ export const VARS = [
   ['CROWDSEC_LAPI_URL', 'crowdsec', 'lapiUrl', 'str'],
   ['BOUNCER_KEY_garage', 'secret:crowdsecKey', null, 'secret'],
   ['CROWDSEC_TRUSTED_PROXIES', 'crowdsec', 'proxies', 'list'],
-  ['CROWDSEC_FAILURE_ACTION', 'crowdsec', 'failure', 'enum', ['pass', 'ban']],
+  ['CROWDSEC_FAILURE_ACTION', 'crowdsec', 'failure', 'enum', ['pass', 'ban', 'captcha']],
   ['CROWDSEC_LOG_AUTH', 'crowdsec', 'logAuth', 'bool'],
   ['CROWDSEC_BAN_AFTER', 'crowdsec', 'banAfter', 'num'],
   ['CROWDSEC_RATE_LIMIT', 'crowdsec', 'rateLimit', 'num'],

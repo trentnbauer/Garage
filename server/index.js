@@ -1,4 +1,5 @@
 import { crowdsec, proxyList } from './crowdsec.js';
+import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 import { fail2ban } from './fail2ban.js';
 import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
@@ -162,7 +163,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.aiUsage = db.read('aiUsage', {});
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.tunnel = tunView();
-    g.crowdsec = { ...csCfg(), hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
+    g.crowdsec = { ...csCfg(), fail2ban: !!fail2banDir, hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
     g.envLocked = lockedVars(env);
     if (latest) g.update = latest;
     return g;
@@ -206,10 +207,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+    if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
 
     // Turnstile: a held IP sends its token here; passing clears its strikes.
-    if (path === '/api/challenge' && req.method === 'POST') { const err = await security.solve(req.clientIp, (await body(req)).token); return err ? send(res, 400, { error: err, challenge: req.challenge }) : send(res, 200, {}); }
+    if (path === '/api/challenge' && req.method === 'POST') { const err = await req.solveChallenge((await body(req)).token); return err ? send(res, 400, { error: err, challenge: req.challenge }) : send(res, 200, {}); }
 
     if (path === '/api/state' && req.method === 'PUT') {
       const b = await body(req), empty = db.read('users', null) == null;
@@ -514,7 +515,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         { const lk = lockedIn('crowdsec', b, ['key', 'secret:crowdsecKey']) || lockedIn('crowdsec', 'machinePass' in b ? { machinePass: 1 } : {}, ['machinePass', 'secret:crowdsecMachinePass']) || lockedIn('crowdsec', 'turnstileSecret' in b ? { turnstileSecret: 1 } : {}, ['turnstileSecret', 'secret:turnstileSecret']); if (lk) return send(res, 400, { error: lk }); }
         const nx = { ...csCfg(), ...pick(b, CS0) };
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
-        if (!['pass', 'ban'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
+        if (!['pass', 'ban', 'captcha'].includes(nx.failure)) return send(res, 400, { error: 'Unknown failure action.' });
         if (![0, 5, 10, 20].includes(nx.banAfter)) return send(res, 400, { error: 'Pick off, 5, 10 or 20 failed sign-ins.' });
         if (![0, 300, 600, 1200].includes(nx.rateLimit)) return send(res, 400, { error: 'Pick off, 300, 600 or 1200 requests a minute.' });
         const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
@@ -528,7 +529,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if ('rateLimit' in b) log(me.id, nx.rateLimit ? `limited each IP to ${nx.rateLimit} requests a minute` : 'turned off the request limit');
         if ('banScanners' in b) log(me.id, `turned ${nx.banScanners ? 'on' : 'off'} CrowdSec blocks for scanners`);
         if ('banAfter' in b) log(me.id, nx.banAfter ? `set CrowdSec to block an IP after ${nx.banAfter} failed sign-ins` : 'turned off CrowdSec blocks for failed sign-ins');
-        if ('failure' in b) log(me.id, `set CrowdSec to ${nx.failure === 'ban' ? 'block everyone' : 'let traffic through'} when it can’t be reached`);
+        if ('failure' in b) log(me.id, `set CrowdSec to ${({ ban: 'block everyone', pass: 'let traffic through', captcha: 'require a captcha' })[nx.failure]} when it can’t be reached`);
         if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
         if ('turnstileSecret' in b) log(me.id, b.turnstileSecret ? 'saved the Turnstile secret key' : 'removed the Turnstile secret key');
         if ('machinePass' in b) log(me.id, b.machinePass ? 'saved the CrowdSec machine password' : 'removed the CrowdSec machine password');
@@ -734,7 +735,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   return createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);
-    if (fail2banDir && await localBans.banned(ip)) return send(res, 403, { error: 'Access denied.' });
+    const secret = fail2banDir ? db.read('secret:turnstileSecret', '') : '';
+    const turnstileSite = secret && csCfg().turnstileSite;
+    const localDecision = fail2banDir ? await localBans.decision(ip, !!turnstileSite) : null;
+    if (localDecision?.status === 'blocked') return send(res, 403, { error: 'Access denied.' });
     const decision = await security.banned(ip);
     if (decision === 'ban') return send(res, 403, { error: 'Access denied.' });
     const logBan = b => b && !b.challenge && log('crowdsec', `blocked ${ip} for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`);
@@ -745,15 +749,38 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     // Bots looking for other apps' secrets and admin pages: never a Garage address, so a few of them earn a ban.
     if (SCAN.test(path)) { security.event(ip, 'garage_scan'); ban('scan'); return send(res, 404, { error: 'Not found' }); }
     // Held for a captcha: the page, its state and the answer go through; everything else waits (and too many tries is a ban).
-    req.clientIp = ip; req.challenge = security.challenged(ip, decision);
+    const localChallenge = localDecision?.status === 'pending' ? localDecision : null;
+    const missed = weight => {
+      if (localChallenge && (localChallenge.misses += weight) >= 60) localChallenge.status = 'blocked';
+    };
+    req.clientIp = ip;
+    req.challenge = localChallenge ? turnstileSite : security.challenged(ip, decision);
+    req.unverifiedClient = !!req.challenge && (!!localChallenge || decision === 'outage');
+    req.solveChallenge = async token => {
+      if (!localChallenge) return security.solve(ip, token, decision);
+      if (localChallenge.busy) return 'A check is already in progress.';
+      localChallenge.busy = true;
+      const error = await verifyTurnstile(csFetch, secret, ip, token);
+      localChallenge.busy = false;
+      if (error === INVALID_TURNSTILE) missed(10);
+      if (!error && localChallenge.status === 'pending') localChallenge.status = 'passed';
+      return localChallenge.status === 'blocked' ? 'Access denied.' : error;
+    };
     if (req.challenge && path.startsWith('/api/') && path !== '/api/challenge' && !(path === '/api/state' && req.method === 'GET')) {
-      security.stuck(ip).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
+      if (localChallenge) missed(1);
+      else if (decision !== 'outage') security.stuck(ip).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
       return send(res, 403, { error: 'Confirm you’re a person first.', challenge: req.challenge });
+    }
+    const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
+    if (authRoute && localDecision?.status === 'passed') {
+      if (localDecision.busy) return send(res, 429, { error: 'A sign-in request is already in progress.' });
+      localDecision.busy = true;
+      res.once('close', () => { localDecision.busy = false; });
     }
     res.once('finish', () => {
       const status = res.statusCode;
-      const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
       if (authRoute && [400, 401, 403, 404, 429].includes(status)) {
+        if (localDecision?.status === 'passed') localDecision.status = 'blocked';
         if (fail2banDir && !proxyList(csCfg().proxies).includes(ip)) localBans.failure(ip);
         security.event(ip, 'garage_auth_failed');
         ban('auth');

@@ -11,6 +11,13 @@ export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, .
 
 export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
   const c = { ...CS0, ...g.crowdsec };
+  const siteLocked = g.envLocked?.includes('TURNSTILE_SITE_KEY');
+  const secretLocked = g.envLocked?.includes('TURNSTILE_SECRET_KEY');
+  const outageHint = {
+    pass: 'Requests are let through until CrowdSec answers again.',
+    ban: 'Everyone is blocked, you included, until CrowdSec answers again.',
+    captcha: 'Clients must pass Turnstile once per day during an outage. Without both keys, access is blocked.',
+  };
   const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
   const put = async (p: Partial<CsCfg> & { key?: string | null; machinePass?: string | null; turnstileSecret?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/crowdsec', p); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t save.' }); return r.ok; };
   const test = async () => {
@@ -31,8 +38,8 @@ export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: N
       <label style={lab}><span className="label">Trusted proxies</span><Field value={c.proxies} placeholder="Only if Garage sits behind a reverse proxy, e.g. 172.18.0.2" style={mono} onSave={v => put({ proxies: v })} />
         <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Exact proxy IPs, comma separated. Garage reads X-Forwarded-For only from these, so never list an address anyone else can connect from.</span></label>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
-        <div style={{ minWidth: 0, flex: '1 1 260px' }}><div style={{ fontSize: 14 }}>If CrowdSec can't be reached</div><div style={{ fontSize: 12, color: c.failure === 'ban' ? 'var(--warn)' : 'var(--mut)' }}>{c.failure === 'ban' ? 'Everyone is blocked, you included, until it answers again.' : 'Requests are let through. Safer for staying signed in.'}</div></div>
-        <Seg value={c.failure} opts={[['pass', 'Let through'], ['ban', 'Block']]} onPick={v => put({ failure: v })} />
+        <div style={{ minWidth: 0, flex: '1 1 260px' }}><div style={{ fontSize: 14 }}>If CrowdSec can't be reached</div><div style={{ fontSize: 12, color: c.failure === 'pass' ? 'var(--mut)' : 'var(--warn)' }}>{outageHint[c.failure]}</div></div>
+        <Seg value={c.failure} opts={[['pass', 'Let through'], ['captcha', 'Captcha all'], ['ban', 'Block']]} onPick={v => put({ failure: v })} />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 260px' }}><div style={{ fontSize: 14 }}>Block an IP after failed sign-ins</div><div style={{ fontSize: 12, color: c.banAfter && !(c.machineId && c.hasMachinePass) ? 'var(--warn)' : 'var(--mut)' }}>{!c.banAfter ? 'Off. Wrong PINs only lock the profile for a while.' : c.machineId && c.hasMachinePass ? `Wrong PINs, codes or passkeys from one IP, ${c.banAfter} with no 15-minute break: CrowdSec blocks it for a day. Trusted proxies and this machine are never blocked.` : 'Needs the machine ID and password below.'}</div></div>
@@ -44,11 +51,12 @@ export function CrowdSecTab({ store, g, nav }: { store: Store; g: Garage; nav: N
       </div>
       <Line label="Block scanners" hint={`Bots probing for .env, .git, wp-admin or .php files: 3 in an hour and CrowdSec blocks the IP for a day${c.machineId && c.hasMachinePass ? '' : ' (needs the machine login)'}`} on={c.banScanners} flip={() => put({ banScanners: !c.banScanners })} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-        <div><div style={{ fontSize: 14 }}>Captcha before a ban (Cloudflare Turnstile)</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{c.turnstileSite && c.hasTurnstileSecret ? 'On. The first time an IP would be blocked in a day, it gets a Turnstile check instead; passing clears its count. A second time, or no answer, is the block. CrowdSec captcha decisions use it too.' : 'Optional. Add a widget in Cloudflare → Turnstile for your Garage address and paste its keys here, so a person who mistypes their PIN gets a captcha instead of a block.'}</div></div>
+        <div><div style={{ fontSize: 14 }}>Captcha before a ban (Cloudflare Turnstile)</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{c.turnstileSite && c.hasTurnstileSecret ? c.fail2ban ? 'On for Fail2Ban. After a captcha, the client can retry sign-in. Another failed sign-in restores the block.' : 'On. The first time an IP would be blocked in a day, it gets a Turnstile check instead; passing clears its count. A second time, or no answer, is the block. CrowdSec captcha decisions use it too.' : 'Optional. Add a widget in Cloudflare → Turnstile for your Garage address and paste its keys here, so a person who mistypes their PIN gets a captcha instead of a block.'}</div></div>
+        <Locked g={g} re={/^TURNSTILE_(SITE|SECRET)_KEY$/} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
-          <label style={lab}><span className="label">Site key</span><Field value={c.turnstileSite} placeholder="0x4AAAAAAA…" style={mono} onSave={v => put({ turnstileSite: v.trim() })} /></label>
-          <Secret label="Secret key" saved={c.hasTurnstileSecret} ph="0x4AAAAAAA…" keep="Kept on this server only, never shown again." onSave={v => put({ turnstileSecret: v.trim() })}
-            onRemove={() => nav.ask({ title: 'Remove the Turnstile secret key?', body: 'IPs go straight to a block again, without a captcha first.', label: 'Remove key', fn: () => { put({ turnstileSecret: null }); } })} />
+          <label style={{ ...lab, opacity: siteLocked ? 0.55 : 1 }}><span className="label">Site key</span><Field disabled={siteLocked} value={c.turnstileSite} placeholder="0x4AAAAAAA…" style={mono} onSave={v => put({ turnstileSite: v.trim() })} /></label>
+          <div style={{ opacity: secretLocked ? 0.55 : 1 }}><Secret disabled={secretLocked} label="Secret key" saved={c.hasTurnstileSecret} ph="0x4AAAAAAA…" keep="Kept on this server only, never shown again." onSave={v => put({ turnstileSecret: v.trim() })}
+            onRemove={() => nav.ask({ title: 'Remove the Turnstile secret key?', body: 'IPs go straight to a block again, without a captcha first.', label: 'Remove key', fn: () => { put({ turnstileSecret: null }); } })} /></div>
         </div>
       </div>
       <Line label="Log failed sign-ins" hint="JSON lines on stdout for CrowdSec's garage parser: only the IP, the event and the time" on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
