@@ -121,6 +121,16 @@ test('new tasks: estimate is parts + labour; saving to Done logs it', () => {
   assert.equal(g2.records[0].title, 'Seat covers');
 });
 
+test('a task assigned to a mechanic is logged as theirs when completed', () => {
+  const g1 = { ...g0, settings: { ...g0.settings, mechanics: [{ id: 'm-dave', name: 'Dave' }] } };
+  const f = { ...newCardForm('backlog'), title: 'Clutch', assignee: 'm-dave' };
+  assert.equal(saveCard(g1, 'v1', { ...f, col: 'done' }, 'u1', T).records[0].by, 'm-dave');
+  assert.equal(saveCard(g1, 'v1', { ...f, assignee: 'u2', col: 'done' }, 'u1', T).records[0].by, 'u1');
+  const t = saveCard(g1, 'v1', f, 'u1', T).boards.v1.backlog[0];
+  const lf = logForm(g1, 'v1', t, 1000, T);
+  assert.deepEqual([lf.by, lf.where], ['m-dave', 'shop']);
+});
+
 test('ordering a part for a Backlog task moves it to On hold', () => {
   const roll = g0.parts.find(p => p.name === 'Sport roll bar')!;
   const { g, moved } = setPartStatus(g0, roll.id, 'Ordered', 'u1');

@@ -1,5 +1,5 @@
 // Notifications (#42): what each person hears about, in the app and by email. Pure, so the server's mailer uses it too.
-import { Calc, days, DRIVE, type Garage, type SmtpCfg, type User } from './model.ts';
+import { person, Calc, days, DRIVE, type Garage, type SmtpCfg, type User } from './model.ts';
 import { mentions, mentionText } from './mentions.ts';
 
 export type NKey = 'mention' | 'assigned' | 'overdue' | 'soon' | 'blocker' | 'parts' | 'done' | 'signin' | 'update';
@@ -35,7 +35,7 @@ const quote = (t: string) => `“${t}”`;
 /** Everything from the last 30 days that concerns `me`, newest first. Sold cars are left out. */
 export function notifications(g: Garage, me: string, TODAY: string): Note[] {
   const c = new Calc(g, TODAY), out: Note[] = [], soon = +g.settings.soonDays || 14;
-  const name = (id?: string | null) => g.users.find(u => u.id === id)?.name || 'Someone';
+  const name = (id?: string | null) => person(g, id)?.name || 'Someone';
   for (const v of g.vehicles.filter(x => !x.sold)) {
     const car = v.nickname || v.model, b = g.boards[v.id];
     for (const { r, i } of c.activeRems(v)) {

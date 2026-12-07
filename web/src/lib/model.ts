@@ -101,7 +101,7 @@ export interface User {
 
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
-  showTotals: boolean; fuelCents?: boolean; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
+  showTotals: boolean; fuelCents?: boolean; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
 }
 
 export interface Garage {
@@ -119,6 +119,17 @@ export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allo
 export type AiCfg = { enabled: boolean; provider: 'anthropic' | 'openai' | 'ollama'; model: string; baseUrl: string; shareSpecs: boolean; shareHistory: boolean; shareNotes: boolean; shareManual: boolean; hasKey: boolean; small: 'auto' | 'on' | 'off'; ctx: number }; // small: small-model mode, auto = on for Ollama; ctx: Ollama's context size in tokens
 export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean; defaults?: 'app' | 'urgent' }; // digest/overdue/blockers/signin/to: before per-person settings
 
+/** A mechanic: a name to assign tasks and history to. Not a user: no sign-in, no notifications. */
+export type Mechanic = { id: string; name: string; removed?: boolean };
+/** Signed-in people plus mechanics, for "assign to" lists. */
+export const people = (g: Garage) => [...g.users.filter(u => !u.removed).map(u => ({ id: u.id, name: u.name, color: u.color, mech: false })), ...(g.settings.mechanics || []).filter(m => !m.removed).map(m => ({ id: m.id, name: m.name, color: '#8d9099', mech: true }))];
+/** Name and colour for a user or mechanic id, removed ones included so history keeps its names. */
+export const person = (g: Garage, id?: string | null): { name: string; color: string } | undefined => {
+  if (!id) return undefined;
+  const u = g.users.find(x => x.id === id); if (u) return u;
+  const m = (g.settings.mechanics || []).find(x => x.id === id); return m && { name: m.name, color: '#8d9099' };
+};
+export const isMech = (g: Garage, id?: string | null) => !!id && !!(g.settings.mechanics || []).some(m => m.id === id);
 export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, soonDist: 500, accent: '', fullWidth: false, showTotals: true, defaultSec: 'overview', showDoneCol: true, hideDoneDays: 7 };
 
 // ---------- constants ----------
@@ -388,7 +399,7 @@ export function moveCard(g: Garage, vid: string, id: string, toCol: Col, idx: nu
   if (toCol === 'done' && f !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: +card.est || 0, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by };
+      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: +card.est || 0, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee! : by };
       records = [rec, ...records];
       card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
