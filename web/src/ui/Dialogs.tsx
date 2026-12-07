@@ -547,7 +547,7 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
           <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr) auto', gap: 10, alignItems: 'start' }}>
             <L label="First noticed"><input placeholder={'Odometer, ' + u} value={fd.since || ''} onChange={e => put({ since: e.target.value })} style={{ ...inner, height: 40, padding: '0 12px', fontFamily: 'var(--mono)' }} /></L>
             <L label="Suspect"><input placeholder="e.g. Vacuum leak" value={fd.suspect || ''} onChange={e => put({ suspect: e.target.value })} style={{ ...inner, height: 40, padding: '0 12px' }} /></L>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">How often</span><div className="seg-full seg-card"><Seg value={fd.freq || ''} opts={[['always', 'Always'], ['often', 'Often'], ['once', 'Once']]} onPick={x => put({ freq: (x === fd.freq ? undefined : x) as Fault['freq'] })} /></div></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">How often</span><div className="seg-full seg-card"><Seg value={fd.freq === 'once' ? 'rare' : fd.freq || ''} opts={[['always', 'Always'], ['often', 'Often'], ['rare', 'Rare']]} onPick={x => put({ freq: (x === (fd.freq === 'once' ? 'rare' : fd.freq) ? undefined : x) as Fault['freq'] })} /></div></div>
           </div>
         </>}
       </div>
@@ -1056,7 +1056,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 {f.fault.conditions.map(c => <span key={c} style={{ height: 22, padding: '0 9px', borderRadius: 999, border: '1px solid var(--line2)', display: 'inline-flex', alignItems: 'center' }}>{c}</span>)}
                 {f.fault.since && <span>Since <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{f.fault.since}</b></span>}
                 {f.fault.suspect && <span>Suspect <span style={{ color: 'var(--fg)' }}>{f.fault.suspect}</span></span>}
-                {f.fault.freq && <span style={{ color: 'var(--fg)' }}>{f.fault.freq[0].toUpperCase() + f.fault.freq.slice(1)}</span>}
+                {f.fault.freq && <span style={{ color: 'var(--fg)' }}>{f.fault.freq === 'once' ? 'Rare' : f.fault.freq[0].toUpperCase() + f.fault.freq.slice(1)}</span>}
               </div>}
             </div>
           ) : <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
