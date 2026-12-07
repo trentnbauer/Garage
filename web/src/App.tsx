@@ -11,11 +11,12 @@ import { Home } from './screens/Home.tsx';
 import { Car } from './screens/Car.tsx';
 import { Settings, TwoFactorGate } from './screens/Settings.tsx';
 import { Admin } from './screens/Admin.tsx';
+import { Mechanics } from './screens/Mechanics.tsx';
 import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string; task?: string };
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string; task?: string };
 export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
 
 export function App() {
@@ -77,6 +78,7 @@ export function App() {
         : ui.welcome ? <Welcome store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'admin' && meU.role === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
+        : ui.view === 'mechanics' ? <Mechanics store={store} g={calc.g} nav={nav} narrow={narrow} />
         : ui.view === 'car' && car ? <Car store={store} me={meU} calc={calc} car={car} nav={nav} narrow={narrow} />
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
       </div>
