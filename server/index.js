@@ -39,6 +39,7 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scheduleBackups } from './backups.js';
 import { openDb } from './db.js';
 import { newSecret, verify as totpOk } from './totp.js';
 import { askAI } from './ai.js';
@@ -804,5 +805,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const db = openDb(DATA_DIR);
-  createApp(db).listen(PORT, () => console.log(`Garage on http://localhost:${PORT} (data in ${DATA_DIR})`));
+  createApp(db).listen(PORT, () => {
+    console.log(`Garage on http://localhost:${PORT} (data in ${DATA_DIR})`);
+    if (process.env.BACKUP_DIR) scheduleBackups(db, DATA_DIR, resolve(process.env.BACKUP_DIR));
+  });
 }

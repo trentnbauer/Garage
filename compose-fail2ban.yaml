@@ -5,11 +5,14 @@ services:
     environment:
       PORT: "3000"
       DATA_DIR: /data
+      BACKUP_DIR: /backups
+      TZ: ${TZ:-UTC}
       GARAGE_FAIL2BAN_DIR: /fail2ban
     ports:
       - "${GARAGE_BIND_ADDRESS:-0.0.0.0}:${GARAGE_HOST_PORT:-4000}:3000"
     volumes:
       - garage-data:/data
+      - garage-backups:/backups
       - fail2ban-exchange:/fail2ban
     depends_on:
       fail2ban:
@@ -33,5 +36,6 @@ services:
 
 volumes:
   garage-data:
+  garage-backups:
   fail2ban-exchange:
   fail2ban-state:

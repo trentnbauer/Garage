@@ -1,6 +1,6 @@
 // SQLite storage. The garage is kept as one JSON document per top-level collection, plus
 // tables for PIN hashes and sessions, which never go to the browser.
-import { DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,6 +32,7 @@ export function openDb(dataDir) {
     dropSession: token => db.prepare('DELETE FROM sessions WHERE token = ?').run(token),
     addFile: f => db.prepare('INSERT INTO files (id, name, type, size, at, by) VALUES (?, ?, ?, ?, ?, ?)').run(f.id, f.name, f.type, f.size, f.at, f.by),
     file: id => db.prepare('SELECT * FROM files WHERE id = ?').get(id) || null,
+    backupTo: destination => backup(db, destination),
     close: () => db.close(),
   };
 }
