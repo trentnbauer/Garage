@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto';
 import { CronExpressionParser } from 'cron-parser';
 import { extract } from 'tar';
 import { DatabaseSync } from 'node:sqlite';
-import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -160,7 +159,8 @@ async function stageRestore(db, dataDir, backupDir, name) {
     await mkdir(incoming);
     let invalid = false;
     const seen = new Set();
-    const unpack = extract({
+    await extract({
+      input: archive.createReadStream(),
       cwd: incoming,
       strict: true,
       filter(path, entry) {
@@ -171,7 +171,6 @@ async function stageRestore(db, dataDir, backupDir, name) {
         return true;
       },
     });
-    await pipeline(archive.createReadStream(), unpack);
     if (invalid || !seen.has('garage.db')) throw BAD_REQUEST('The archive is not a valid Garage backup.');
     const snapshot = new DatabaseSync(join(incoming, 'garage.db'));
     try {
