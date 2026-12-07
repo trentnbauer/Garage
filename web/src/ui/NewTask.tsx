@@ -13,7 +13,7 @@ const PH: Record<Lane, string> = { maintenance: 'Oil and filter change', repairs
 // Suggestion chips: [title, area, colour].
 const SUGG: Record<'repairs' | 'mods', [string, string, string][]> = {
   repairs: [['Check engine light', 'Electrical', '#f2685f'], ['Oil leak', 'Engine', '#f2685f'], ['Squealing brakes', 'Brakes', '#f2685f'], ["Won't start", 'Electrical', '#e8b04b']],
-  mods: [['Lowering springs', 'Suspension & steering', '#5b84ff'], ['New wheels', 'Wheels & tyres', '#5b84ff'], ['Seat covers', 'Interior', '#b48cff'], ['Window tint', 'Body & rust', '#e8935b']],
+  mods: [['Lowering springs', 'Suspension & steering', '#5b84ff'], ['New wheels', 'Wheels & tyres', '#5b84ff'], ['Seat covers', 'Interior', '#b48cff'], ['Window tint', 'Paint, body & rust', '#e8935b']],
 };
 const DRV: [Drive, string, string, string][] = [['N/A', 'Yes', 'Yes', 'No limits'], ['Around the block', 'Around town', 'Town only', 'Short trips / no highway'], ['Moving in garage', 'No', 'Not safe', 'Not road-safe']];
 const START = COLS.filter(c => c[0] !== 'done');

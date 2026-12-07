@@ -149,7 +149,7 @@ test('odometer only goes up; vehicles get a board and rego reminder', () => {
 test('cards saved before areas keep their lane and history type', () => {
   const old = (type: string) => ({ id: 'x', title: 't', type, priority: 'Medium' as const, est: 0, note: '' });
   assert.deepEqual(['Repair', 'Maintenance', 'Upgrade', 'Bodywork', 'Electrical'].map(t => [laneOf(old(t)), areaOf(t), recTypeFor(old(t))]),
-    [['repairs', 'General', 'Repair'], ['repairs', 'General', 'Repair'], ['mods', 'General', 'Upgrade'], ['mods', 'Body & rust', 'Upgrade'], ['mods', 'Electrical', 'Upgrade']]);
+    [['repairs', 'General', 'Repair'], ['repairs', 'General', 'Repair'], ['mods', 'General', 'Upgrade'], ['mods', 'Paint, body & rust', 'Upgrade'], ['mods', 'Electrical', 'Upgrade']]);
   assert.equal(laneOf(old('Brakes')), 'repairs'); // a new area with no lane set
 });
 

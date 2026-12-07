@@ -1,6 +1,6 @@
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
-import { type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
   cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm,
@@ -9,6 +9,7 @@ import { type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmt
 import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
+const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
@@ -887,23 +888,25 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const remCl = useState(() => (rem?.checklist || []).filter(Boolean).map(label => ({ id: uid(), label, result: null } as CheckItem)))[0];
   const cl = f.checklist?.length ? f.checklist : f.origCol !== 'done' ? remCl : [], insp = cl.length > 0;
   // A pass/fail check (inspection) or a service's steps, ticked off as you go.
-  const steps = insp && !rem?.isCheck && f.type !== 'Inspection';
+  const steps = insp && !rem?.isCheck && f.type !== 'Inspection', pf = insp && !steps; // pf: a pass/fail inspection, which keeps its own layout
   const [title0] = useState(f.title), [editTitle, setEditTitle] = useState(!f.id);
   const [ww0, setWw0] = useState<{ note: string; fault?: Fault } | null>(null); // What's wrong as it was, while editing it
   const [io, setIo] = useState({ odo: String(odoNow), date: T }), [finishing, setFinishing] = useState(false);
   // Phone: the task is full screen with Details / Parts / Diagnosis tabs and its two likely next moves at the bottom.
-  const [mtab, setMtab] = useState<'details' | 'parts' | 'diag'>('details'), showT = (k: typeof mtab) => !narrow || insp || k === mtab;
-  const full = narrow && !!f.id && f.origCol !== 'done' && !insp;
+  const [mtab, setMtab] = useState<'details' | 'parts' | 'check' | 'diag' | 'board'>('details'), showT = (k: typeof mtab) => !narrow || pf || k === mtab;
+  // Desktop: the left side's tabs. Diagnosis is always open on the right.
+  const [ltab, setLtab] = useState<'parts' | 'check' | 'photos' | 'board'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
+  const [wbAdd, setWbAdd] = useState<string[]>([]), drawOn = (src: string) => { setWbAdd([src]); setLtab('board'); setMtab('board'); };
+  const job = !!f.id && f.origCol !== 'done' && !pf; // an open task: Update and Complete in the footer
+  const [confirm, setConfirm] = useState(''); // '' closed; ' ' open; otherwise the odometer problem
   const [meta, setMeta] = useState(false), fold = narrow && !meta;
   const delTask = () => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } });
-  const nextCol: Col | null = f.origCol === 'backlog' || f.origCol === 'next' ? 'progress' : f.origCol === 'progress' ? 'parts' : f.origCol === 'parts' ? 'progress' : null;
-  const moveTo = (col: Col) => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, { ...f, col }, me.id, T)); done(); };
   const closeX = () => (dirty && f.title.trim() ? save() : close());
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
   const finishIt = () => {
     const g2 = saveCard(g, vid, { ...f, checklist: cl, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, T), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
     const r = saveRecord(g2, vid, { ...logForm(g2, vid, t, odoNow, T), odo: io.odo, date: io.date || T }, me.id, T);
-    if ('odoErr' in r) return;
+    if ('odoErr' in r) { setConfirm(r.odoErr); return; }
     store.update(() => r.g); done();
   };
 
@@ -981,13 +984,17 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   );
 
   return <>
-    <Shell bare full={narrow} noCta={full} head={head} title={f.id ? 'Edit task' : 'New task'} width={1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
-      after={steps ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button>
-        : insp ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? 'Mark every item pass or fail first' : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />Finish inspection</button>
+    <Shell bare full={narrow} noCta={job} head={head} title={f.id ? 'Edit task' : 'New task'} width={1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? 'Save for later' : f.id ? 'Save task' : 'Add task'} ctaOff={insp || (sched && f.origCol !== 'done')}
+      after={job ? undefined : steps ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button>
+        : pf ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? 'Mark every item pass or fail first' : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />Finish inspection</button>
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />Done · log it</button> : undefined}
-      footer={full ? <>
-        {nextCol && <button type="button" className="btn" onClick={() => moveTo(nextCol)} style={{ ...btn, flex: 1, justifyContent: 'center', boxSizing: 'border-box' }}>{COLNAME[nextCol]}</button>}
-        <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, flex: 1, justifyContent: 'center' }}><Icon n="check" s={16} w={2.2} />Done</button>
+      footer={job ? <>
+        <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
+          {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" aria-label="Ask AI" style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && 'Ask AI'}</button>}
+          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} />
+        </span>
+        <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={() => setConfirm(' ')} style={{ ...btn, background: 'var(--up)', color: '#0d0e10', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}><Icon n="check" s={16} w={2.2} />{narrow ? 'Complete' : 'Complete job'}</button>
+        <button type="submit" className="btn" disabled={!f.title.trim()} style={{ ...btn, boxSizing: 'border-box', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}>{narrow ? 'Update' : 'Update job'}</button>
       </> : <>
         {sched && f.origCol !== 'done' && <span style={{ display: 'flex', gap: 16 }}>
           <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
@@ -998,7 +1005,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {!insp && <button type="button" className="btn" onClick={close} style={btn}>Cancel</button>}
         {f.id && f.origCol !== 'done' && !sched && !insp && <button type="button" className="btn" disabled={!f.title.trim()} onClick={saveDone} style={{ ...btn, display: 'flex', alignItems: 'center', gap: 8 }}><Icon n="check" s={16} w={2.2} />Done · log it</button>}
       </>}>
-      {insp ? <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: narrow ? '18px 16px' : '20px 22px' }}>
+      {pf ? <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: narrow ? '18px 16px' : '20px 22px' }}>
         <Head label="Checklist" count={steps ? `${cl.filter(x => x.result === 'pass').length} of ${cl.length} done` : [['pass', 'pass'], ['fail', 'fail']].map(([k, l]) => { const n = cl.filter(x => x.result === k).length; return n ? `${n} ${l}` : ''; }).concat(cl.some(x => !x.result) ? [`${cl.filter(x => !x.result).length} to check`] : []).filter(Boolean).join(' · ')} />
         {cl.map(x => steps ? (
           <button key={x.id} type="button" className="plain" aria-pressed={x.result === 'pass'} onClick={() => setItem(x.id, { result: x.result === 'pass' ? null : 'pass' })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 12px', borderRadius: 12, background: 'var(--card2)' }}>
@@ -1020,7 +1027,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
         {narrow && <div role="tablist" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)' }}>
-          {([['details', 'Details', 0], ['parts', 'Parts', ps.length], ['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length], ['board', 'Whiteboard', 0]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
         </div>}
         {/* Desktop: each column scrolls on its own, without a scrollbar. */}
         <div className="noscroll" style={{ ...(narrow ? {} : { overflowY: 'auto' }), display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', [narrow ? 'borderBottom' : 'borderRight']: '1px solid var(--line)' }}>
@@ -1043,7 +1050,23 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           {showT('details') && sched && narrow && f.origCol !== 'done' && <div style={{ display: 'flex', gap: 18 }}>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button></div>}
-          <div style={{ display: showT('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
+          {!narrow && <div role="tablist" aria-label="Task sections" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--line)', margin: '-6px 0 -8px' }}>
+            {([['parts', 'Parts', ps.length ? `${ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length}/${ps.length}` : ''], ['check', 'Checklist', cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', 'Photos & files', String(photos.length + (f.files?.length || 0) || '')], ['board', 'Whiteboard', '']] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
+          </div>}
+          {(narrow ? mtab === 'check' : ltab === 'check') && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {cl.length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{cl.filter(x => x.result === 'pass').length} of {cl.length} done</span>}
+            {cl.map(x => <span key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4, borderRadius: 12, background: 'var(--card2)' }}>
+              <button type="button" className="plain" aria-pressed={x.result === 'pass'} onClick={() => up({ checklist: cl.map(y => (y.id === x.id ? { ...y, result: y.result === 'pass' ? null : 'pass' } : y)) })} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px' }}>
+                <span style={{ width: 20, height: 20, flex: 'none', borderRadius: 6, border: `2px solid ${x.result === 'pass' ? 'var(--up)' : 'var(--line2)'}`, background: x.result === 'pass' ? 'var(--up)' : 'transparent', color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{x.result === 'pass' && <Icon n="check" s={12} w={3} />}</span>
+                <span style={{ fontSize: 14, textAlign: 'left', color: x.result === 'pass' ? 'var(--mut)' : 'var(--fg)', textDecoration: x.result === 'pass' ? 'line-through' : 'none' }}>{x.label}</span>
+              </button>
+              <button type="button" className="plain ghost-del" aria-label={`Remove step ${x.label}`} title="Remove step" onClick={() => up({ checklist: cl.filter(y => y.id !== x.id) })} style={{ width: 28, height: 28, flex: 'none', marginRight: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
+            </span>)}
+            <input className="field" aria-label="Add a step" placeholder="+ Add a step, then Enter" maxLength={80} onKeyDown={e => { const v = e.currentTarget.value.trim(); if (e.key === 'Enter') { e.preventDefault(); if (v) { up({ checklist: [...cl, { id: uid(), label: v, result: null }] }); e.currentTarget.value = ''; } } }} style={{ height: 40 }} />
+          </div>}
+          {(narrow ? mtab === 'board' : ltab === 'board') && (f.id ? <Suspense fallback={<span style={{ fontSize: 13, color: 'var(--mut)' }}>Loading the whiteboard…</span>}><Whiteboard store={store} vid={vid} taskId={f.id} add={wbAdd} onAdded={() => setWbAdd([])} /></Suspense>
+            : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Add the task first, then draw on its whiteboard.</span>)}
+          <div style={{ display: showT('parts') && onL('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Parts</span><span className="mono" style={{ fontSize: 11 }}>{ps.length || ''}</span>
               {needN > 0 && <button type="button" className="plain" onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); nav.open({ kind: 'shop', cardId: cid }); }} style={{ marginLeft: 'auto', color: 'var(--acc)', fontSize: 13, fontWeight: 500 }}>Order {needN} needed</button>}
             </div>
@@ -1070,12 +1093,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               </div>
             </div>
           </div>
-          <div style={{ display: showT('details') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: showT('details') && onL('photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Photos and files</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(100px,108px))', gap: 8 }}>
               {photos.map((p, i) => (
                 <div key={p.id} style={{ position: 'relative', height: 96, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)' }}>
                   <button type="button" className="plain" aria-label={`View photo ${i + 1}`} onClick={() => nav.view(p.src)} style={{ width: '100%', height: '100%', backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
+                  {f.id && <button type="button" className="plain" title="Draw on this photo in the whiteboard" aria-label={`Draw on photo ${i + 1}`} onClick={() => drawOn(p.src)} style={{ position: 'absolute', right: 4, bottom: 4, width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="pencil" s={11} /></button>}
                   <button type="button" className="plain" title="Tag as before or after" onClick={() => patchCard({ photos: photos.map(x => (x.id === p.id ? { ...x, phase: !x.phase ? 'before' : x.phase === 'before' ? 'after' : undefined } : x)) })} style={{ position: 'absolute', left: 4, bottom: 4, height: 20, padding: '0 7px', borderRadius: 999, fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', background: p.phase ? 'var(--acc)' : 'rgba(0,0,0,.65)', color: p.phase ? 'var(--accfg)' : '#fff' }}>{p.phase === 'before' ? 'Before' : p.phase === 'after' ? 'After' : '+ Tag'}</button>
                   <button type="button" className="plain" title="Remove photo" aria-label={`Remove photo ${i + 1}`} onClick={() => nav.ask({ title: 'Delete this photo?', body: 'The photo will be removed from the task.', label: 'Delete photo', fn: () => patchCard({ photos: photos.filter(x => x.id !== p.id) }) })} style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
                 </div>
@@ -1097,6 +1121,22 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </div>
       </div>}
     </Shell>
+    {confirm && <div onClick={() => setConfirm('')} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div role="dialog" aria-modal="true" aria-label="Complete job" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setConfirm(''); } }} style={{ width: 'min(440px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+          <span style={{ width: 36, height: 36, flex: 'none', borderRadius: '50%', background: 'rgba(63,207,142,.16)', color: 'var(--up)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="check" s={16} w={2.4} /></span>
+          <div><div style={{ fontWeight: 600, fontSize: 16 }}>Complete “{f.title}”?</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>Moves it to Done and saves it to Service history. Parts are marked Installed.</div></div>
+        </div>
+        <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" autoFocus style={mono} value={io.odo} onChange={e => { setIo({ ...io, odo: e.target.value }); setConfirm(' '); }} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--card2)', fontSize: 13 }}><span className="mut">Cost · parts + labour</span><span className="mono">{calc.money(ptot + lb, true)}</span></div>
+        {confirm.trim() && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{confirm}</span>}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+          <button type="button" className="plain" onClick={() => { setConfirm(''); saveDone(); }} style={{ marginRight: 'auto', fontSize: 13, color: 'var(--acc)' }}>More details…</button>
+          <button type="button" className="btn" onClick={() => setConfirm('')} style={{ height: 40, padding: '0 16px', boxSizing: 'border-box' }}>Cancel</button>
+          <button type="button" className="btn-p" onClick={finishIt} style={{ height: 40, padding: '0 16px', background: 'var(--up)', color: '#0d0e10' }}>Complete and log</button>
+        </div>
+      </div>
+    </div>}
     {finishing && <FinishInspection title={f.title} date={io.date} items={cl} next={rem} onBack={() => setFinishing(false)} onFinish={finishIt} />}
       {ideas && <div role="dialog" aria-label="Suggested parts" onClick={() => !ideas.busy && setIdeas(null)} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.65)', display: 'grid', placeItems: 'center', padding: 16 }}>
         <div onClick={e => e.stopPropagation()} style={{ background: 'var(--card)', borderRadius: 20, padding: 22, width: 'min(560px,100%)', maxHeight: '85vh', overflow: 'auto', display: 'grid', gap: 10 }}>
