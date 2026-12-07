@@ -73,7 +73,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   };
   const title = (n: Note) => n.title.map(([t, b], i) => (b ? <b key={i} style={{ fontWeight: 600 }}>{t}</b> : <span key={i}>{t}</span>));
   const tabs = (h: number) => (
-    <div style={{ display: 'flex', gap: narrow ? 6 : 4, padding: narrow ? '0 16px 12px' : '4px 6px 8px', overflowX: 'auto' }} className="noscroll">
+    <div style={{ display: 'flex', gap: narrow ? 6 : 4, padding: narrow ? '0 16px 12px' : '4px 6px 8px', overflowX: 'auto', flexShrink: 0 }} className="noscroll">
       {TABS.filter(t => !narrow || t[0] !== 'board').map(([k, l, ks]) => { const on = tab === k, n = k === 'all' ? all.length : all.filter(x => ks.includes(x.key)).length; return (
         <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setTab(k)} style={{ height: h, padding: narrow ? '0 14px' : '0 10px', borderRadius: 999, fontSize: narrow ? 13 : 12, display: 'flex', alignItems: 'center', gap: 6, flex: 'none', background: on && !narrow ? 'var(--accs)' : 'transparent', border: narrow ? `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}` : undefined, color: on ? 'var(--fg)' : 'var(--mut)' }}>
           {l}{!narrow && <span className="mono" style={{ fontSize: 10, color: 'var(--mut)' }}>{n}</span>}
@@ -121,7 +121,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
     </div>, document.getElementById('root')?.firstElementChild || document.body); // inside the app root, which carries the accent
   else if (open) panel = createPortal(<>
     <div className="scrim" onClick={() => setOpen(false)} />
-    <div className="menu" style={{ position: 'fixed', right: panelPos.right, top: panelPos.top, width: 'min(420px, calc(100vw - 16px))', maxHeight: panelPos.maxHeight, overflowY: 'auto' }}>
+    <div className="menu notifications-menu" style={{ position: 'fixed', right: panelPos.right, top: panelPos.top, width: 'min(420px, calc(100vw - 16px))', maxHeight: panelPos.maxHeight, overflowY: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px 10px', borderBottom: '1px solid var(--line)', marginBottom: 4 }}>
         <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>Notifications</span>
         <button type="button" className="link" onClick={() => mark(all.map(n => n.id))}>Mark all read</button>
