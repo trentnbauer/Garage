@@ -143,7 +143,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // One-time setup codes: 8 letters and digits (no 0/O/1/I), hashed like a PIN, good for a week.
   const newSetupCode = id => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = [...randomBytes(8)].map(x => A[x % 32]).join(''); db.write({ ['setup:' + id]: { hash: hashPin(c), at: Date.now() } }); return c.slice(0, 4) + '-' + c.slice(4); };
   const setupOk = (id, code) => { const s = db.read('setup:' + id, null); return !!s && Date.now() - s.at < 7 * 86_400_000 && checkPin(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), s.hash); };
-  const has2 = id => { const a = auth(); return !!((a.tfaTotp && totpOf(id)) || (a.tfaPasskey && keysOf(id).length)); };
+  // After a PIN or OAuth2: a second step for an authenticator app, and for a passkey only where two-factor is required (by an admin, or by the person in Settings).
+  // Otherwise a passkey is its own way in, so the PIN alone is enough.
+  const must2 = u => { const a = auth(); return !!u.mfa || a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && u.role === 'admin'); };
+  const step2 = u => { const a = auth(); return !!((a.tfaTotp && totpOf(u.id)) || (must2(u) && a.tfaPasskey && keysOf(u.id).length)); };
   const state = () => {
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
     g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })) }));
@@ -159,7 +162,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
   // Signed out: only what the sign-in screen needs. The garage, emails and admin settings wait for a session.
   const signInView = () => ({
-    users: db.read('users', []).map(u => ({ id: u.id, name: u.name, color: u.color, role: u.role, removed: u.removed, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id })) })),
+    users: db.read('users', []).map(u => ({ id: u.id, name: u.name, color: u.color, role: u.role, removed: u.removed, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), must2: must2(u), passkeys: keysOf(u.id).map(k => ({ id: k.id })) })),
     auth: (({ signins, google, oName, tfaTotp, tfaPasskey }) => ({ signins, google, oName, tfaTotp, tfaPasskey }))(auth()),
     settings: (({ accent = '', fullWidth }) => ({ accent, fullWidth }))(db.read('settings', null) || {}),
   });
@@ -250,8 +253,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (a.signins && a.google && u.role !== 'admin') return send(res, 403, { error: `Sign in with ${a.oName || 'OAuth2'} instead.` });
       if (locked(u.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
       const stored = db.pinHash(u.id), secret = auth().tfaTotp ? totpOf(u.id) : '';
-      // An authenticator code can stand in for the PIN.
-      if (b.code != null && secret) {
+      // An authenticator code can stand in for the PIN, unless two-factor is required: then it's PIN and code.
+      if (b.code != null && secret && !must2(u)) {
         if (!totpOk(secret, b.code)) { failed(u.id); return send(res, 401, { error: 'That code didn’t match. Try the newest one.' }); }
         fails.delete(u.id);
         return send(res, 200, { me: u.id }, startSession(res, u.id, req));
@@ -269,7 +272,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         db.setPin(u.id, hashPin(b.newPin)); db.write({ ['setup:' + u.id]: null });
       }
       fails.delete(u.id);
-      if (has2(u.id)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
+      if (step2(u)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
       return send(res, 200, { me: u.id }, startSession(res, u.id, req));
     }
 
@@ -301,7 +304,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: a.googleRole === 'admin' ? 'admin' : 'member' };
         users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, `joined through ${a.oName || 'OAuth2'}`);
       }
-      if (has2(u.id)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
+      if (step2(u)) { const t = randomBytes(24).toString('hex'); tickets.set(t, { id: u.id, at: Date.now() }); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
       return go('/', startSession(res, u.id, req));
     }
 
@@ -333,6 +336,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const patch = {};
         if (b.name != null) { const n = String(b.name).trim().slice(0, 60); if (!n) return send(res, 400, { error: 'Enter a name.' }); patch.name = n; }
         if (b.color != null && /^#[0-9a-f]{6}$/i.test(b.color)) patch.color = b.color;
+        if (typeof b.mfa === 'boolean') patch.mfa = b.mfa; // always ask for the second step, even where admins don't require it
         if (typeof b.email === 'string') {
           const email = b.email.trim().toLowerCase();
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });

@@ -166,6 +166,18 @@ test('sign-in, saving and PIN rules', async t => {
   assert.ok(s2.cookie.startsWith('garage_session='));
   const s3 = await call('POST', '/api/login', { userId: admin.json.me, code: codeAt(samStart.json.secret, Date.now() / 1000) });
   assert.equal(s3.status, 200);
+  // A passkey is its own way in: with two-factor not required, the PIN alone still signs in. Always use two steps (or a requirement) asks for it after the PIN.
+  db.write({ ['passkeys:' + alexId]: [{ id: 'k1', name: 'Phone', at: '' }] });
+  assert.ok((await call('POST', '/api/login', { userId: alexId, pin: '5555' })).cookie);
+  assert.equal((await call('POST', '/api/me', { mfa: true }, alexAdmin.cookie)).status, 200);
+  const a2 = await call('POST', '/api/login', { userId: alexId, pin: '5555' });
+  assert.deepEqual([a2.json.tfa, a2.json.passkey, a2.cookie], [true, true, '']);
+  assert.equal((await call('GET', '/api/state')).json.garage.users.find(x => x.id === alexId).must2, true); // the sign-in screen knows not to offer the code instead of the PIN
+  await call('POST', '/api/me', { mfa: false }, alexAdmin.cookie); db.write({ ['passkeys:' + alexId]: [] });
+  // With two steps on, the authenticator code no longer stands in for the PIN.
+  await call('POST', '/api/me', { mfa: true }, s2.cookie);
+  assert.equal((await call('POST', '/api/login', { userId: admin.json.me, code: codeAt(samStart.json.secret, Date.now() / 1000) })).status, 401);
+  await call('POST', '/api/me', { mfa: false }, s2.cookie);
   // Requiring two-factor stops people turning their app off.
   assert.equal((await call('PUT', '/api/admin/auth', { tfaRequire: 'all' }, alexAdmin.cookie)).status, 200);
   assert.equal((await call('DELETE', '/api/totp', null, sam.cookie)).status, 400);

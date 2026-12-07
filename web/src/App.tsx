@@ -7,7 +7,7 @@ import { Login } from './screens/Login.tsx';
 import { Challenge } from './ui/Challenge.tsx';
 import { Home } from './screens/Home.tsx';
 import { Car } from './screens/Car.tsx';
-import { Settings } from './screens/Settings.tsx';
+import { Settings, TwoFactorGate } from './screens/Settings.tsx';
 import { Admin } from './screens/Admin.tsx';
 import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
@@ -46,19 +46,23 @@ export function App() {
   const meU = g.users.find(u => u.id === me && !u.removed);
   const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), ask: setAsk, open: setDlg, view: setPhoto };
   const calc = new Calc(g);
-  // Two-factor required but not set up: Settings until it is.
+  // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
   const car = g.vehicles.find(v => v.id === ui.activeId) || g.vehicles[0];
 
   return (
     <div className={cls} style={rootStyle}>
+      {/* inert: the page under the two-factor prompt can't be clicked or tabbed to */}
+      <div style={{ display: 'contents' }} {...(nag ? { inert: '' } : {})}>
       {!DEMO && !g.users.some(u => !u.removed) ? <Onboarding store={store} onDone={() => nav.go({ view: 'home', welcome: true })} />
         : !meU ? <Login store={store} />
         : ui.welcome ? <Welcome store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
-        : nag || ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} nag={nag} />
+        : ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'admin' && meU.role === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'car' && car ? <Car store={store} me={meU} calc={calc} car={car} nav={nav} narrow={narrow} />
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
+      </div>
+      {nag && <TwoFactorGate store={store} me={meU} a={g.auth} nav={nav} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
       {meU && !DEMO && !ui.welcome && <Releases admin={meU.role === 'admin'} />}
       {store.challenge && !DEMO && <Challenge store={store} />}
