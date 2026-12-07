@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { track } from '../lib/actions.ts';
-import { askSpecs, byAi, mergeSpecs } from '../lib/manual.ts';
+import { askSpecs, byAi, mergeSpecs, skip, srcLink } from '../lib/manual.ts';
 import { AI0, isSmall } from '../lib/ai.ts';
 import { fluidRows, SPEC_DEF, type SpecRow, type Specs as SpecsT, uid } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -44,10 +44,10 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
     if (!can) { if (!hasManual) nav.go({ sec: 'details' }); return; }
     setAi({ busy: true });
     try {
-      const reply = await askSpecs(car, store.ai, undefined, isSmall({ ...AI0, ...calc.g.ai }), t => setAi({ busy: true, ok: true, msg: `Reading ${t.toLowerCase()}…` }));
-      const before = structuredClone(car.specs || {}), m = mergeSpecs(before, reply, SPEC_DEF), n = m.added + m.filled;
+      const { reply, source } = await askSpecs(car, store.ai, undefined, isSmall({ ...AI0, ...calc.g.ai }), t => setAi({ busy: true, ok: true, msg: `Reading ${t.toLowerCase()}…` }));
+      const before = structuredClone(car.specs || {}), m = mergeSpecs(before, reply, SPEC_DEF, source), n = m.added + m.filled;
       if (n) store.update(g => track({ ...g, vehicles: g.vehicles.map(x => (x.id === car.id ? { ...x, specs: m.specs } : x)) }, me.id, car.id, `filled ${n} specs from the manual with AI`));
-      setAi({ ok: true, undo: n ? before : null, msg: n ? `Added ${m.added} spec${m.added === 1 ? '' : 's'}${m.filled ? ` and filled ${m.filled} blank value${m.filled === 1 ? '' : 's'}` : ''} from the manual${m.pages.length ? ' (p. ' + m.pages.slice(0, 8).join(', ') + (m.pages.length > 8 ? '…' : '') + ')' : ''}. Check them against the page before relying on them.` : 'Nothing new found — everything the manual covers is already filled in.' });
+      setAi({ ok: true, undo: n ? before : null, msg: n ? `Added ${m.added} spec${m.added === 1 ? '' : 's'}${m.filled ? ` and filled ${m.filled} blank value${m.filled === 1 ? '' : 's'}` : ''} from the manual${m.pages.length ? ' (p. ' + m.pages.slice(0, 8).join(', ') + (m.pages.length > 8 ? '…' : '') + ')' : ''}.${skip(m.skipped)} Check them against the page before relying on them.` : `Nothing new found — everything the manual covers is already filled in.${skip(m.skipped)}` });
     } catch (e) { setAi({ ok: false, msg: (e as Error).message || 'The AI request failed.' }); }
   };
 
@@ -60,7 +60,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
         style={{ cursor: can ? 'pointer' : 'not-allowed', height: 36, padding: '0 16px', borderRadius: 999, background: can ? 'var(--acc)' : 'var(--card2)', color: can ? 'var(--accfg)' : 'var(--mut)', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" s={15} />{ai.busy ? 'Reading the manual…' : 'Fill with AI'}</button>
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type. A value you change is no longer marked as AI’s.' : <>AI help reads these specs, and they’re included in the paperwork pack.{anyAi && <> <Icon n="sparkle" s={12} style={{ color: 'var(--acc)', verticalAlign: -2 }} /> marks values AI read from the manual.</>}</>}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{edit ? 'Changes save as you type. A value you change is no longer marked as AI’s.' : <>AI help reads these specs, and they’re included in the paperwork pack.{anyAi && <> <Icon n="sparkle" s={12} style={{ color: 'var(--acc)', verticalAlign: -2 }} /> marks values AI read from the manual. Click one to open its page.</>}</>}</span>
       <button type="button" className={edit ? 'btn-p' : 'btn'} onClick={() => setEdit(!edit)}>{edit ? 'Done' : <><Icon n="pencil" s={14} />Edit specs</>}</button>
     </div>
     <div style={{ columns: '2 420px', columnGap: 12 }}>
@@ -75,7 +75,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
             <div style={{ display: 'flex', gap: 6, paddingRight: 34 }}>{gr.cols.map(c => <span key={c[0]} className="label" style={{ flex: c[3], minWidth: 0 }}>{c[1]}</span>)}</div>
             {!edit && gr.rows.filter(r => Object.values(r || {}).some(Boolean)).map((row, i) => (
               <div key={i} style={{ display: 'flex', gap: 6, paddingRight: 34, fontSize: 13, padding: '6px 34px 6px 0', borderTop: i ? '1px solid var(--line)' : undefined }}>
-                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}{row[f] && byAi(row, f) && <span title="Filled by AI from the workshop manual. Check it against the page." aria-label="Filled by AI" role="img" style={{ color: 'var(--acc)', marginLeft: 5, verticalAlign: -2 }}><Icon n="sparkle" s={12} /></span>}</span>)}
+                {gr.cols.map(([f, , , flex], ci) => <span key={f} className={ci ? 'mono' : undefined} style={{ flex, width: 0, minWidth: 0, overflowWrap: 'anywhere', color: row[f] ? 'var(--fg)' : 'var(--mut)' }}>{row[f] && byAi(row, f) ? <AiVal v={row[f]} src={row._src} manuals={car.manuals || []} /> : row[f] || (gr.key === 'fluids' && ci === 0 && i === 0 ? 'Fuel tank' : '—')}</span>)}
               </div>
             ))}
             {edit && gr.rows.map((row, i) => {
@@ -111,4 +111,13 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
       {avail.map(a => <button key={a.label} type="button" className="btn" onClick={a.add} style={{ height: 32 }}>{a.label}</button>)}
     </div>}
   </>;
+}
+
+/** A value AI read from the manual: the sparkle, and a link to its page when the manual is a PDF that's still here. */
+function AiVal({ v, src, manuals }: { v: string; src?: string; manuals: NonNullable<Parameters<typeof srcLink>[1]> }) {
+  const href = srcLink(src, manuals), tip = `Filled by AI from ${src ? 'the manual, ' + src : 'the workshop manual'}. Check it against the page.`;
+  const mark = <span aria-hidden="true" style={{ color: 'var(--acc)', marginLeft: 5, verticalAlign: -2 }}><Icon n="sparkle" s={12} /></span>;
+  return href
+    ? <a href={href} target="_blank" rel="noopener noreferrer" title={tip} aria-label={`${v}, filled by AI from ${src}. Opens the manual page.`} style={{ color: 'inherit', textDecoration: 'underline dotted', textUnderlineOffset: 3 }}>{v}{mark}</a>
+    : <span title={tip} aria-label={`${v}, filled by AI`}>{v}{mark}</span>;
 }

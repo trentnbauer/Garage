@@ -17,7 +17,7 @@ test('Fill with AI: adds new rows, fills blanks only, keeps what was typed, and 
   const before = { torque: [{ item: 'Wheel nuts', value: '' }, { item: 'Sump plug', value: '30 Nm (mine)' }] };
   const reply = 'Here you go:\n{"torque":[{"item":"wheel nuts","value":"88-118 Nm","page":"12"},{"item":"Sump plug","value":"29-41 Nm","page":"40"},{"item":"Head bolts","value":"76-81 Nm","page":"p.55"}],"tune":[{"item":"Spark plug gap","value":"1.0-1.1 mm","page":"60"}]}';
   const r = mergeSpecs(before, reply, SPEC_DEF);
-  assert.deepEqual(r.specs.torque, [{ item: 'Wheel nuts', value: '88-118 Nm', _ai: 'value' }, { item: 'Sump plug', value: '30 Nm (mine)' }, { item: 'Head bolts', value: '76-81 Nm', _ai: 'item value' }]); // _ai marks what AI filled
+  assert.deepEqual(r.specs.torque, [{ item: 'Wheel nuts', value: '88-118 Nm', _ai: 'value', _src: 'p.12' }, { item: 'Sump plug', value: '30 Nm (mine)' }, { item: 'Head bolts', value: '76-81 Nm', _ai: 'item value', _src: 'p.55' }]); // _ai marks what AI filled, _src where from
   assert.deepEqual([r.added, r.filled, r.pages], [2, 1, [12, 40, 55, 60]]);
   assert.ok(r.specs._shown.includes('tune')); // optional groups appear once filled
   assert.deepEqual(before.torque[0].value, ''); // the original isn't changed
@@ -41,8 +41,49 @@ test('Small models read specs one group at a time, as JSON, cold; a garbled grou
   const car = { year: 1991, make: 'Mazda', model: 'MX-5', engine: 'B6' } as never, asks: { prompt: string; json?: boolean; temperature?: number }[] = [];
   const books = [{ name: 'Haynes', pages: ['Wheel nut torque 88-118 Nm. Fastener tightening torque.', 'Tyre size 185/60R14, tyre pressure 180 kPa front.'] }];
   const ai = async (r: { prompt: string; json?: boolean; temperature?: number }) => { asks.push(r); return { text: r.prompt.includes('"torque"') ? '{"torque":[{"item":"Wheel nuts","value":"88-118 Nm","page":"1"}]}' : 'not json' }; };
-  const out = JSON.parse(await askSpecs(car, ai, books, true));
+  const { reply, source } = await askSpecs(car, ai, books, true), out = JSON.parse(reply);
+  assert.ok(source.includes('88-118 Nm')); // what the values are checked against
   assert.deepEqual(Object.keys(out), ['torque']);
   assert.ok(asks.length > 1 && asks.every(a => a.json && a.temperature === 0));
   assert.ok(asks.every(a => (a.prompt.match(/^ {0}"\w+": \[/gm) || []).length === 1)); // one group per request
+});
+
+test('Fill with AI: the prompt shows each column\'s example and the names already recorded; values remember their page', async () => {
+  const { specPrompt, mergeSpecs, srcLink } = await import('./manual.ts');
+  const { SPEC_DEF } = await import('./model.ts');
+  const p = specPrompt('1990 Mercedes 190E', { fluids: SPEC_DEF.fluids }, [{ name: 'm102 engine manual', page: 43, score: 9, text: 'Engine oil 5.0' }], { fluids: [{ system: 'Engine Oil (0c to 30c+)', type: '20W40', capacity: '4.5L' }] });
+  assert.match(p, /"type": "Type \(e\.g\. 5W-30\)", "capacity": "Capacity \(e\.g\. 3\.8 L\)", "src": "the excerpt header it came from, e\.g\. m102 engine manual p\.43"/);
+  assert.match(p, /use exactly this name:\nFluids & capacities: Engine Oil \(0c to 30c\+\)/);
+  const r = mergeSpecs({}, '{"fluids":[{"system":"Coolant","type":"G05","capacity":"8.5 L","src":"m102 engine manual p.43"}]}', SPEC_DEF);
+  assert.equal(r.specs.fluids[0]._src, 'm102 engine manual p.43');
+  const ms = [{ id: 'a', name: 'm102 engine manual.pdf', pages: 900, size: 1, at: '', src: '/api/files/a', text: '' }, { id: 'b', name: 'notes.txt', pages: 3, size: 1, at: '', src: '/api/files/b', text: '' }];
+  assert.equal(srcLink('m102 engine manual p.43', ms), '/api/files/a#page=43');
+  assert.equal(srcLink('notes p.2', ms), ''); // not a PDF
+  assert.equal(srcLink('p.12', [ms[0]]), '/api/files/a#page=12'); // the one manual
+  assert.equal(srcLink(undefined, ms), '');
+});
+
+test('Fill with AI: junk is skipped — placeholders, bare numbers, fluid kinds as types, numbers not in the manual', async () => {
+  const { mergeSpecs, junk } = await import('./manual.ts');
+  const { SPEC_DEF } = await import('./model.ts');
+  const source = 'Engine oil 20W-40, 4,5 litres with filter. Coolant 8.5 litres. Wheel nuts 110 Nm.';
+  const have = { fluids: [{ system: 'Engine Oil (-15c to 30c+)', type: '15W50', capacity: '' }] };
+  const reply = JSON.stringify({
+    fluids: [
+      { system: 'Engine', type: 'Oil', capacity: '5.0' }, // the screenshot: kind as type, no unit, a number the manual doesn't give
+      { system: 'engine oil', type: '20W-40', capacity: '4.5 L' }, // the user's row, by its plain name: fills the blank capacity only
+      { system: 'Coolant', type: 'Unknown', capacity: '8.5 L' },
+      { system: 'Brake fluid', type: 'N/A', capacity: 'not specified' }, // nothing left: not added
+    ],
+    torque: [{ item: 'Wheel nuts', value: '120 Nm' }], // not what the manual says
+  });
+  const r = mergeSpecs(have, reply, SPEC_DEF, source);
+  assert.deepEqual(r.specs.fluids.map((x: Record<string, string>) => [x.system, x.type, x.capacity]), [['Engine Oil (-15c to 30c+)', '15W50', '4.5 L'], ['Coolant', '', '8.5 L']]);
+  assert.ok(!r.specs.torque?.length && !r.specs._shown?.includes('torque')); // an optional group with nothing kept stays hidden
+  assert.deepEqual([r.added, r.filled, r.skipped], [1, 1, 3]); // Oil, 5.0 and 120 Nm; placeholders are just blanks
+  const cap = SPEC_DEF.fluids[2][2];
+  assert.equal(junk('-1.0', SPEC_DEF.alignment[2][1]), 'no unit');
+  assert.equal(junk('4.5L', cap), '');
+  assert.equal(junk('Wix 51358', SPEC_DEF.parts[2][1]), ''); // not an amount
+  assert.equal(junk('x'.repeat(61), cap), 'too long');
 });
