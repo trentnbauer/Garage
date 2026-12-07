@@ -82,7 +82,7 @@ export function aiGuess(q: string): AiFetch[] {
 }
 
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
-export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[]; image?: string }; // image: a data: URL, for models that can see
+export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[]; image?: string; images?: string[] }; // image: a data: URL, for models that can see
 export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[]) =>

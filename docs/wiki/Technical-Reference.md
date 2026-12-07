@@ -48,6 +48,14 @@ A passkey signs you in on its own. Your PIN does too, unless two-factor is requi
 
 For OAuth2, add the redirect URI shown in Admin settings (`<your address>/api/oauth/callback`) to your provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`. Everyone, including admins, signs in through the provider in OAuth2 mode. Garage can still ask for an authenticator code or passkey as a second step. Existing local PINs are available again if you switch back to local sign-in.
 
+### Diagnosis mentions
+
+Type `@` in a task’s Diagnosis entry and search for a task title or a person’s name. Choose a result to link the task or notify the person. The arrow keys and Enter also select a result.
+
+### Task photos in Ask AI
+
+When you ask about a to-do item, Garage sends up to eight photos from the task and its diagnosis notes to the selected AI provider. Garage resizes the images before sending and shows how many were included. The model must support image input.
+
 ### Task whiteboard API
 
 An authenticated Garage user can read, save or clear an Excalidraw scene at `/api/vehicles/:vehicleId/tasks/:taskId/whiteboard`. The same endpoint applies to active and completed tasks.
