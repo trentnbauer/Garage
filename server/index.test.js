@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -376,4 +377,29 @@ test('task whiteboards are authenticated, retain Excalidraw data and follow comp
   assert.deepEqual((await call(path)).json, { scene: null });
   db.write({ boards: { car: { done: [] } } });
   assert.equal((await call(path, 'PUT', scene)).status, 404);
+});
+
+
+test('setup issues one admin, cross-site changes are rejected, and old session tokens expire', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-security-')), db = openDb(dir);
+  const app = createApp(db, dir, { env: {}, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const setup = name => fetch(base + '/api/setup', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pin: '1234' }),
+  });
+  const results = await Promise.all([setup('One'), setup('Two')]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 403]);
+  const cookie = results.find(r => r.ok).headers.get('set-cookie').split(';')[0];
+  assert.equal(db.read('users', []).length, 1);
+
+  const crossSite = await fetch(base + '/api/logout', { method: 'POST', headers: { cookie, 'sec-fetch-site': 'cross-site' } });
+  assert.equal(crossSite.status, 403);
+  const state = () => fetch(base + '/api/state', { headers: { cookie } }).then(r => r.json());
+  assert.ok((await state()).me);
+  const raw = new DatabaseSync(join(dir, 'garage.db'));
+  try { raw.prepare('UPDATE sessions SET created = ?').run('2000-01-01T00:00:00.000Z'); }
+  finally { raw.close(); }
+  assert.equal((await state()).me, null);
 });

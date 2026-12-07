@@ -24,10 +24,10 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
     setForm({ cron: result.settings.cron, maxCount: String(result.settings.maxCount), maxGb: String(result.settings.maxBytes / gb) });
   }
 
-  async function load() {
+  async function load({ keepForm = false } = {}) {
     try {
       const response = await store.api('GET', endpoint);
-      if (response.ok) { show(response.json); setError(''); }
+      if (response.ok) { if (keepForm) setList(response.json as unknown as BackupList); else show(response.json); setError(''); }
       else setError(response.json.error || 'Backups are unavailable.');
     } catch { setError('Backups are unavailable.'); }
   }
@@ -45,6 +45,27 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
       else { show(response.json); setStatus('Backup settings saved.'); }
     } catch { setError('Couldn’t save backup settings.'); }
     finally { setBusy(false); }
+  }
+
+  async function runBackupAction(method: 'POST' | 'DELETE', path: string, success: string) {
+    setBusy(true); setError(''); setStatus('');
+    try {
+      const response = await store.api(method, path);
+      if (!response.ok) throw Error(response.json.error || 'Couldn’t complete the backup action.');
+      await load({ keepForm: true });
+      setStatus(success);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Couldn’t complete the backup action.');
+    } finally { setBusy(false); }
+  }
+
+  function remove(backup: Backup) {
+    nav.ask({
+      title: 'Delete this backup?',
+      body: `“${backup.name}” will be permanently removed from the server.`,
+      label: 'Delete backup',
+      fn: () => runBackupAction('DELETE', `${endpoint}/${encodeURIComponent(backup.name)}`, 'Backup deleted.'),
+    });
   }
 
   function restore(backup: Backup) {
@@ -76,7 +97,10 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
 
   const total = list?.files.reduce((sum, file) => sum + file.size, 0) ?? 0;
   return <section style={card}>
-    <div className="card-t">Server backups</div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+      <div className="card-t">Server backups</div>
+      {list && <button type="button" className="btn-p" disabled={busy} onClick={() => void runBackupAction('POST', endpoint, 'Backup created.')}>Backup now</button>}
+    </div>
     {list && <>
       <form onSubmit={e => { e.preventDefault(); void save(); }} style={{ display: 'grid', gap: 10 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
@@ -94,9 +118,10 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
       {list.files.length === 0 && <span style={{ fontSize: 13, color: 'var(--mut)' }}>No server backups yet.</span>}
       {list.files.map(file => <div key={file.name} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--line)' }}>
         <div style={{ minWidth: 0 }}><div style={{ overflowWrap: 'anywhere' }}>{file.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{new Date(file.createdAt).toLocaleString()} · {formatSize(file.size)}</div></div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <a className="btn" href={`${endpoint}/${encodeURIComponent(file.name)}`}>Download</a>
           <button type="button" className="btn" disabled={busy} onClick={() => restore(file)}>Restore</button>
+          <button type="button" className="btn ghost-del" disabled={busy} onClick={() => remove(file)}>Delete</button>
         </div>
       </div>)}
     </>}

@@ -65,7 +65,7 @@ export async function writeBackup(db, dataDir, backupDir, date = new Date(), nam
 }
 
 const SETTINGS = { cron: '0 0 * * *', maxCount: 0, maxBytes: 0 };
-const ARCHIVE = /^garage-(?:pre-restore-)?\d{4}-\d{2}-\d{2}(?:T\d{2}-\d{2}(?:-\d{2}-[a-f0-9-]{36})?Z?)?\.tar\.gz$/;
+const ARCHIVE = /^garage-(?:(?:pre-restore|manual)-)?\d{4}-\d{2}-\d{2}(?:T\d{2}-\d{2}(?:-\d{2}-[a-f0-9-]{36})?Z?)?\.tar\.gz$/;
 const ATTACHMENT = /^[a-f0-9]{24}$/;
 const BAD_REQUEST = message => Object.assign(Error(message), { code: 400 });
 
@@ -107,9 +107,9 @@ export async function pruneBackups(dir, { maxCount, maxBytes }) {
   }
 }
 
-function archiveName(date, beforeRestore = false) {
-  const stamp = date.toISOString().slice(0, beforeRestore ? 19 : 16).replaceAll(':', '-');
-  return beforeRestore ? `garage-pre-restore-${stamp}-${randomUUID()}Z.tar.gz` : `garage-${stamp}Z.tar.gz`;
+function archiveName(date, kind = '') {
+  const stamp = date.toISOString().slice(0, kind ? 19 : 16).replaceAll(':', '-');
+  return kind ? `garage-${kind}-${stamp}-${randomUUID()}Z.tar.gz` : `garage-${stamp}Z.tar.gz`;
 }
 
 async function moveIfPresent(from, to) {
@@ -186,7 +186,7 @@ async function stageRestore(db, dataDir, backupDir, name) {
       snapshot.close();
     }
     await mkdir(join(incoming, 'files'), { recursive: true });
-    const safetyName = archiveName(new Date(), true);
+    const safetyName = archiveName(new Date(), 'pre-restore');
     await writeBackup(db, dataDir, backupDir, new Date(), safetyName);
     await rename(stage, join(dataDir, '.restore-pending'));
     return safetyName;
@@ -266,6 +266,28 @@ export async function backupManager(db, dataDir, dir, { start = true } = {}) {
         settings = updated;
         schedule();
         await pruneBackups(dir, settings);
+      });
+    },
+    create() {
+      return serialize(async () => {
+        if (restoring) throw BAD_REQUEST('A restore is in progress.');
+        const now = new Date(), name = archiveName(now, 'manual');
+        const path = await writeBackup(db, dataDir, dir, now, name);
+        if (!path) throw BAD_REQUEST('A backup with that name already exists.');
+        if (settings.maxBytes && (await stat(path)).size > settings.maxBytes) {
+          await rm(path);
+          throw BAD_REQUEST('This backup exceeds the maximum total size. Increase the limit before backing up.');
+        }
+        await pruneBackups(dir, settings);
+        return name;
+      });
+    },
+    delete(name) {
+      return serialize(async () => {
+        if (restoring) throw BAD_REQUEST('A restore is in progress.');
+        const handle = await openArchive(dir, name);
+        await handle.close();
+        await rm(join(dir, name));
       });
     },
     download: name => openArchive(dir, name),

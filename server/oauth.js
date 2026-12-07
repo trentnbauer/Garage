@@ -10,11 +10,13 @@ export function allowedBy(list, email) {
   return items.some(x => (x.startsWith('@') ? e.endsWith(x) : e === x));
 }
 
+export const providerKey = cfg => JSON.stringify([cfg.oProvider, cfg.issuer, cfg.clientId]);
+
 export function createOAuth({ doFetch = fetch } = {}) {
   const states = new Map(), found = new Map(); // state → { verifier, redirect, at }; issuer → discovery
   const json = async (url, opts, what) => {
     let r, j;
-    try { r = await doFetch(url, opts); j = await r.json(); } catch { throw new Error(`Couldn’t reach the sign-in provider (${what}). Check the issuer URL.`); }
+    try { r = await doFetch(url, { ...opts, signal: AbortSignal.timeout(10_000) }); j = await r.json(); } catch { throw new Error(`Couldn’t reach the sign-in provider (${what}). Check the issuer URL.`); }
     if (!r.ok) throw new Error(`The sign-in provider refused (${what}): ${j?.error_description || j?.error || r.status}`);
     return j;
   };
@@ -33,17 +35,19 @@ export function createOAuth({ doFetch = fetch } = {}) {
     /** Where to send the browser to sign in. */
     async start(cfg, redirect) {
       const d = await endpoints(cfg), state = randomBytes(16).toString('base64url'), verifier = randomBytes(32).toString('base64url');
-      states.set(state, { verifier, redirect, at: Date.now() });
+      if (states.size >= 1_000) states.delete(states.keys().next().value);
+      states.set(state, { verifier, redirect, at: Date.now(), provider: providerKey(cfg) });
       for (const [k, v] of states) if (Date.now() - v.at > 600_000) states.delete(k);
       const u = new URL(d.authorization_endpoint);
       u.search = new URLSearchParams({ response_type: 'code', client_id: cfg.clientId, redirect_uri: redirect, scope: cfg.scopes || 'openid email profile', state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).toString();
       return u.toString();
     },
     /** After the provider sends the browser back: { email, name } of a verified account. */
-    async finish(cfg, secret, { code, state, error }) {
+    async finish(cfg, secret, { code, state, error }, browserState) {
+      if (!state || state !== browserState) throw new Error('That sign-in took too long, or started in another browser. Try again.');
       if (error) throw new Error(`The sign-in provider said: ${error}`);
       const s = states.get(String(state || '')); states.delete(String(state || ''));
-      if (!s || Date.now() - s.at > 600_000) throw new Error('That sign-in took too long, or started somewhere else. Try again.');
+      if (!s || s.provider !== providerKey(cfg) || Date.now() - s.at > 600_000) throw new Error('That sign-in took too long, or started somewhere else. Try again.');
       const d = await endpoints(cfg);
       const tok = await json(d.token_endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
         body: new URLSearchParams({ grant_type: 'authorization_code', code: String(code || ''), redirect_uri: s.redirect, client_id: cfg.clientId, client_secret: secret, code_verifier: s.verifier }) }, 'token');
