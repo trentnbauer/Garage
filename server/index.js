@@ -1,4 +1,5 @@
 import { crowdsec, proxyList } from './crowdsec.js';
+import { fail2ban } from './fail2ban.js';
 import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
 //   GET  /api/state          the garage (PINs left out) and who this browser is signed in as; signed out, only the sign-in screen's view
@@ -108,7 +109,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '', turnstileSite: '' };
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
   // Signing in without Enter tells the sign-in screen each PIN's length, so it's only allowed while CrowdSec blocks IPs after failed sign-ins.
-  const csGuards = () => { const c = csCfg(); return !!(c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter); };
+  const fail2banDir = env.GARAGE_FAIL2BAN_DIR;
+  const localBans = fail2ban(fail2banDir);
+  const csGuards = () => { const c = csCfg(); return !!(!fail2banDir && c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter); };
   const pinAuto = () => !!auth().pinAuto && csGuards();
   const savePin = (id, pin) => { db.setPin(id, hashPin(pin)); db.write({ ['pinLen:' + id]: pin.length }); };
   const tunView = () => { const c = tunCfg(), r = tunnel.state(); return { ...c, hasToken: !!db.read('secret:cfToken', ''), service: `http://localhost:${PORT}`, status: r.status, since: r.since, runError: r.error }; };
@@ -727,10 +730,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
-  const security = crowdsec(() => ({ ...csCfg(), key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
+  const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
   return createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
     const ip = security.ipOf(req);
+    if (fail2banDir && await localBans.banned(ip)) return send(res, 403, { error: 'Access denied.' });
     const decision = await security.banned(ip);
     if (decision === 'ban') return send(res, 403, { error: 'Access denied.' });
     const logBan = b => b && !b.challenge && log('crowdsec', `blocked ${ip} for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`);
@@ -750,6 +754,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const status = res.statusCode;
       const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
       if (authRoute && [400, 401, 403, 404, 429].includes(status)) {
+        if (fail2banDir && !proxyList(csCfg().proxies).includes(ip)) localBans.failure(ip);
         security.event(ip, 'garage_auth_failed');
         ban('auth');
       }
