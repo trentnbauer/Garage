@@ -84,7 +84,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   // Do next is optional; it stays visible while it holds cards so they can't go missing.
   const shown = (k: Col) => (k !== 'done' || set.showDoneCol !== false) && (k !== 'next' || !!set.showNextCol || board.next.length > 0);
   // Desktop columns run from what's happening now to what's finished.
-  const colsShown = (['progress', 'next', 'parts', 'backlog', 'done'] as Col[]).map(k => COLS.find(c => c[0] === k)!).filter(([k]) => shown(k));
+  const colsShown = COLS.filter(([k]) => shown(k));
   const setLane = (id: string, lane: Lane) => store.update(g2 => ({ ...g2, boards: { ...g2.boards, [car.id]: Object.fromEntries(Object.entries(g2.boards[car.id]).map(([k, l]) => [k, l.map(t => (t.id === id ? { ...t, lane } : t))])) as typeof board } }));
   const ctx: LaneCtx = { calc, car, nav, T, board, vis, pBy, cols: colsShown.map(c => c[0]), lanes, tab, move, setLane };
   const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(shown) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)) };
