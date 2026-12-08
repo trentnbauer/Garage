@@ -38,7 +38,7 @@ The first admin sets up their account and the garage, then adds a first car (or 
 
 ### Logging from anywhere
 
-The **+** at the bottom right of Home opens Fill-up, New task and Update odometer. From Home each one asks which car first when you have more than one; inside a car it uses that car. **Add a car** is the dashed card at the end of the car list, and asks for identity, registration (plate, rego expiry, insurance renewal) and the last oil, air filter and brake fluid changes. A last-service date starts that reminder from it; **Not sure** starts it from today.
+The **+** at the bottom right of Home opens Fill-up, New task and Update odometer. From Home each one asks which car first when you have more than one. Inside a car, New task and Update odometer use that car; Fill-up from the car's **Log** button still asks, with that car already picked, because Garage often opens on the car you last looked at rather than the one you're filling. A task's assignee is the circle at the top right of the task: it opens a list with **Assign to me** first, everyone else below and a search box to find a person. **Add a car** is the dashed card at the end of the car list, and asks for identity, registration (plate, rego expiry, insurance renewal) and the last oil, air filter and brake fluid changes. A last-service date starts that reminder from it; **Not sure** starts it from today.
 
 **New task** asks whether the job is done. **Already done — log it** saves straight to service history with its parts (the entry cost is the sum of the parts); **Still to do** puts it on the board. Repairs ask for a photo, what's happening and whether the car can still be driven; mods ask for the idea and a budget.
 
