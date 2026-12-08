@@ -70,7 +70,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
           <input type="file" accept="image/*" capture="environment" disabled={scan?.busy} onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) void scanPhoto(fl); }} style={{ display: 'none' }} />
         </label>
         {scan && <span role="status" style={{ fontSize: 12, lineHeight: 1.45, color: scan.busy ? 'var(--mut)' : scan.ok ? 'var(--up)' : 'var(--down)' }}>{scan.msg}</span>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'end' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Date</span><DateField label="Date" value={f.date} onChange={x => up({ date: x })} /></label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Odometer ({u})</span>
             <input className="field mono" type="number" inputMode="numeric" aria-label={`Odometer (${u})`} placeholder={odo.toLocaleString()} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} /></label>
@@ -79,7 +79,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
             <input className="field mono" type="number" inputMode="decimal" step="0.01" aria-label="Cost" placeholder={calc.cur + ' 0.00'} value={f.cost} onChange={e => up({ cost: e.target.value })} /></label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-              <span className="label">{byPpu ? `Price (${pu}/${vol})` : `Fuel added (${vol})`}</span>
+              <span className="label" style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{byPpu ? `Price (${pu}/${vol})` : `Fuel (${vol})`}</span>
               <div role="tablist" aria-label="Enter fuel as" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--card2)', borderRadius: 8 }}>
                 {([['vol', vol], ['ppu', pu + '/' + vol]] as const).map(([k, l]) => { const on = (f.fuelBy || 'vol') === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain mono" onClick={() => up({ fuelBy: k })} style={{ padding: '2px 8px', borderRadius: 6, fontSize: 11, background: on ? 'var(--acc)' : 'transparent', color: on ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>; })}
               </div>
