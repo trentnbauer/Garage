@@ -76,7 +76,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
 
   return (
     <>
-      {narrow && <LogFab calc={calc} car={car} nav={nav} store={store} me={me} />}
+      {narrow && me.role !== 'viewer' && <LogFab calc={calc} car={car} nav={nav} store={store} me={me} />}
 
       <div className="frame" style={{ display: 'flex', overflow: 'clip' }}>
         <nav className="noscroll" aria-label="Car sections" style={{ width: 88, flex: 'none', borderRight: '1px solid var(--line)', display: narrow ? 'none' : 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '16px 0', height: '100%', overflowY: 'auto', background: 'var(--bg)' }}>
@@ -133,11 +133,13 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             {limBar}
             {/* One group, so the actions wrap together instead of leaving one button alone on a row. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
+            {me.role !== 'viewer' && <>
             <div style={{ position: 'relative' }}>
               <button className="btn-p" onClick={() => setLogMenu(!logMenu)} aria-expanded={logMenu} title="Log a fill-up, a task or the odometer"><Icon n="plus" w={2.2} />Log<Icon n="chevron" s={14} style={{ opacity: 0.7 }} /></button>
               {logMenu && <LogMenu calc={calc} car={car} nav={nav} close={() => setLogMenu(false)} />}
             </div>
             <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
+            </>}
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu bare me={me} update={calc.g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>

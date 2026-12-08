@@ -94,7 +94,7 @@ export const toQty = (v: unknown) => (+(v as number) > 0 ? Math.round(+(v as num
 export interface ShelfItem { id: string; name: string; partNo: string; qty: number; fits: string; at: string; src?: string }
 
 export interface User {
-  id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member'; removed?: boolean;
+  id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
   seenTour?: boolean; // the quick tour has been shown (or skipped)

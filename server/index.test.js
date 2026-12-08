@@ -473,3 +473,38 @@ test('admin sign-in history stores the trusted client IP, device and PIN method'
   assert.equal(bans[0].ip, '192.0.2.99');
   assert.equal(bans[0].text, 'matched an active ban');
 });
+
+test('view-only people can read and manage their own sign-in but change no garage data', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-viewer-')), db = openDb(dir);
+  const app = createApp(db, dir, { env: {}, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const call = async (method, path, body, cookie) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, json: await r.json().catch(() => ({})), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  await call('PUT', '/api/state', { garage: { users: [{ id: 'u1', name: 'Admin', color: '#5b84ff', role: 'admin' }], vehicles: [{ id: 'v1' }], settings: {} } });
+  const admin = (await call('POST', '/api/login', { userId: 'u1', newPin: '4321' })).cookie;
+  const vi = await call('POST', '/api/users', { name: 'Vi', pin: '2468' });
+  assert.equal((await call('PATCH', '/api/admin/users/' + vi.json.me, { role: 'viewer' }, admin)).status, 200);
+
+  const st = await call('GET', '/api/state', null, vi.cookie);
+  assert.deepEqual([st.status, st.json.me, st.json.garage.users.find(u => u.id === vi.json.me).role], [200, vi.json.me, 'viewer']);
+  assert.equal((await call('PUT', '/api/state', { version: st.json.version, garage: { vehicles: [] } }, vi.cookie)).status, 403);
+  assert.equal((await call('POST', '/api/files', {}, vi.cookie)).status, 403);
+  assert.equal((await call('POST', '/api/ai', { messages: [{ role: 'user', content: 'hi' }] }, vi.cookie)).status, 403);
+  assert.equal((await call('PUT', '/api/vehicles/v1/tasks/t1/whiteboard', { elements: [] }, vi.cookie)).status, 403);
+  assert.equal((await call('POST', '/api/me', { color: '#3fcf8e' }, vi.cookie)).status, 200); // their own profile is still theirs
+  assert.equal((await call('GET', '/api/state', null, admin)).json.garage.vehicles.length, 1);
+
+  // Made a member again, they can save.
+  assert.equal((await call('PATCH', '/api/admin/users/' + vi.json.me, { role: 'member' }, admin)).status, 200);
+  const st2 = await call('GET', '/api/state', null, vi.cookie);
+  assert.equal((await call('PUT', '/api/state', { version: st2.json.version, garage: { vehicles: [] } }, vi.cookie)).status, 200);
+  // Admins can add someone as view-only directly; any other role is refused.
+  const added = await call('POST', '/api/admin/users', { name: 'Gran', role: 'viewer' }, admin);
+  assert.equal((await call('GET', '/api/state', null, admin)).json.garage.users.find(u => u.id === added.json.id).role, 'viewer');
+  await call('PATCH', '/api/admin/users/' + added.json.id, { role: 'owner' }, admin);
+  assert.equal((await call('GET', '/api/state', null, admin)).json.garage.users.find(u => u.id === added.json.id).role, 'viewer');
+});

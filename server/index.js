@@ -64,6 +64,7 @@ const PORT = +(process.env.PORT || 3000);
 const DATA_DIR = resolve(process.env.DATA_DIR || join(here, '..', 'data'));
 const STATIC_DIR = resolve(process.env.STATIC_DIR || join(here, '..', 'web', 'dist'));
 const MAX_BODY = 5 * 1024 * 1024;
+const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: 'an admin', member: 'a member', viewer: 'view-only' };
 const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
@@ -244,6 +245,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   async function api(req, res, path) {
     if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+
+    // View-only people can read everything but change no garage data; their own profile, PIN and sign-in settings stay theirs.
+    const own = ['/api/logout', '/api/challenge', '/api/me', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify'].includes(path) || /^\/api\/(login|passkey\/login|passkeys)(\/|$)/.test(path);
+    if (!['GET', 'HEAD'].includes(req.method) && !own && userOf(req)?.role === 'viewer') return send(res, 403, { error: 'You have view-only access, so changes aren’t saved.' });
 
     // Turnstile: a held IP sends its token here; passing clears its strikes.
     if (path === '/api/challenge' && req.method === 'POST') { const err = await req.solveChallenge((await body(req)).token); return err ? send(res, 400, { error: err, challenge: req.challenge }) : send(res, 200, {}); }
@@ -557,8 +562,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const email = String(b.email || '').trim().toLowerCase();
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
         if (email && users.some(x => !x.removed && x.email === email)) return send(res, 400, { error: 'Someone already has that email.' });
-        const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: b.role === 'admin' ? 'admin' : 'member', ...(email ? { email } : {}) };
-        db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${u.role === 'admin' ? 'an admin' : 'a member'}`);
+        const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', ...(email ? { email } : {}) };
+        db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${ROLE_NAME[u.role]}`);
         if (email) await allowSync(email);
         return send(res, 200, { id: u.id, ...(!oauthMode(a) ? { code: newSetupCode(u.id) } : {}) });
       }
@@ -571,7 +576,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (losesAdmin && admins.length <= 1) return send(res, 400, { error: 'Garage needs at least one admin.' });
         if (b.removed && u.id === me.id) return send(res, 400, { error: 'You can’t remove yourself.' });
         const patch = {};
-        if (b.role === 'admin' || b.role === 'member') patch.role = b.role;
+        if (ROLES.includes(b.role)) patch.role = b.role;
         if (b.removed) patch.removed = true;
         if (typeof b.email === 'string') {
           const email = b.email.trim().toLowerCase();
@@ -588,7 +593,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
         if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: `${u.name} already has a PIN. Reset their sign-in first.` });
         const code = !oauthMode(a) && !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
-        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s ${oauthMode(a) ? 'two-factor' : 'PIN and two-factor'}` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${patch.role === 'admin' ? 'an admin' : 'a member'}`);
+        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s ${oauthMode(a) ? 'two-factor' : 'PIN and two-factor'}` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${ROLE_NAME[patch.role || u.role]}`);
         return send(res, 200, code ? { code } : {});
       }
       if (path === '/api/admin/ai' && req.method === 'PUT') {
