@@ -12,6 +12,14 @@ docker compose restart app
 
 In **Admin settings → People**, add a person by name (and optionally an email address). Unless OAuth2 sign-in is on, Garage shows a one-time setup code that they use to create their PIN. The code works once and expires after 7 days. **Copy invite link** copies a link that opens the sign-in screen on their profile with the code already filled in, so they only choose a PIN. Send it to them privately: anyone who has the link can set that profile's PIN. **Setup code** and **Reset sign-in** on a person show a new code and link the same way.
 
+### Roles
+
+Each person is an **Admin**, a **Member** or **View only**; pick it when you add them, or change it later with the role menu beside their name.
+
+- **Admin**: everything a member can do, plus Admin settings (people, sign-in, AI, email, backups). Garage always keeps at least one admin.
+- **Member**: can add and change cars, tasks, fill-ups, history, parts and photos.
+- **View only**: can open and read everything, but can't change garage data. The add, log and Done buttons and a task's entry box are hidden, and the server refuses any change they try. They can still change their own profile, PIN, two-factor and notification settings. Ask AI is off for them.
+
 ## Mechanics
 
 **Mechanics**, in the account menu (your name or avatar), is open to admins and members. It lists people who work on your cars but don't use Garage, for example a workshop or a mobile mechanic. They are names only: they can't sign in and get no notifications.

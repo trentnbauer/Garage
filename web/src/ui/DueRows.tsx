@@ -40,7 +40,7 @@ export function DueRows({ items, calc, nav, store, me, narrow, showCar }: { item
       go = () => openCard(); open = null;
       done = () => nav.open({ kind: 'record', vid: x.v.id, form: logForm(g, x.v.id, x.c, calc.stats(x.v).odo, calc.TODAY) });
     }
-    const doneBtn = (primary: boolean) => <button className={primary ? 'btn-p' : 'btn'} onClick={done} style={small}><Icon n="check" s={13} w={2.4} />Done</button>;
+    const doneBtn = (primary: boolean) => me.role === 'viewer' ? null : <button className={primary ? 'btn-p' : 'btn'} onClick={done} style={small}><Icon n="check" s={13} w={2.4} />Done</button>;
     return (
       <div key={key} className="row" style={{ display: 'flex', flexWrap: narrow ? 'wrap' : 'nowrap', gap: narrow ? 10 : 14, alignItems: narrow ? 'flex-start' : 'center', padding: '12px 0' }}>
         <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: solid ? color : tint(color, '22'), color: solid ? '#140f05' : color }}>{pill}</span>

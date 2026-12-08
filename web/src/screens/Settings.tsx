@@ -97,7 +97,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
   const profile = <div style={{ ...card, maxWidth: 720 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <span style={{ width: 44, height: 44, borderRadius: '50%', flex: 'none', background: me.color, color: '#0b0b0b', fontWeight: 700, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(me.name[0] || '?').toUpperCase()}</span>
-      <div><div style={{ fontSize: 15, fontWeight: 600 }}>{me.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admin' : 'Member'} · this device</div></div>
+      <div><div style={{ fontSize: 15, fontWeight: 600 }}>{me.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admin' : me.role === 'viewer' ? 'View only' : 'Member'} · this device</div></div>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 12, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your name</span><input className="field" placeholder="Shown in the greeting" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>

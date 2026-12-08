@@ -97,7 +97,10 @@ export function useStore(): Store {
     return () => { chan.onmessage = null; };
   }, [chan, load]);
 
+  // View-only people can look but not change anything: the server refuses their saves, so the app doesn't try.
+  const ro = useRef(false); ro.current = !!s && s.garage.users?.find(u => u.id === s.me)?.role === 'viewer';
   const update = useCallback((fn: (g: Garage) => Garage) => {
+    if (ro.current) { setError('You have view-only access, so changes aren’t saved.'); window.setTimeout(() => setError(e => (e.startsWith('You have view-only') ? '' : e)), 4000); return; }
     setS(cur => {
       if (!cur) return cur;
       const garage = raiseDue(fn(cur.garage)); mine.current = garage; dirty.current = true; // a change (odometer, new schedule) can bring a job due

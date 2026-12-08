@@ -75,8 +75,9 @@ export function Tour({ store, me, calc, nav, narrow, replay }: { store: Store; m
   useEffect(() => { const h = () => setCanPrompt(true); window.addEventListener('beforeinstallprompt', h); return () => window.removeEventListener('beforeinstallprompt', h); }, []);
 
   const done = () => { if (!me.seenTour) void store.api('POST', '/api/me', { seenTour: true }); nav.go({ tour: false }); };
+  const pickCar = live.length > 0 && me.role !== 'viewer'; // a view-only person can't change which car is the daily
   const saveDefaults = () => {
-    if (daily && live.find(v => v.id === daily)?.usage !== 'daily')
+    if (pickCar && daily && live.find(v => v.id === daily)?.usage !== 'daily')
       store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(v => (v.id === daily ? { ...v, usage: 'daily' } : v.usage === 'daily' && !v.sold ? { ...v, usage: 'weekend' } : v)) }));
     if (units !== units0 || !me.partUnits) void store.api('POST', '/api/me', { partUnits: partUnits(units) });
     setI(0);
@@ -103,9 +104,9 @@ export function Tour({ store, me, calc, nav, narrow, replay }: { store: Store; m
 
   const slides = SLIDES(installVisual), last = i === slides.length - 1;
   const s: Slide = i < 0 ? {
-    kicker: 'Your preferences', title: live.length > 1 ? 'Which car do you drive most?' : 'Your driving defaults', body: 'Sets which car Fill-up and quick-log start on when you’re on Home, and your part units.', points: ['Change any time in Settings', 'Asked of every new person, admin or invited', 'Cars you add later can be set as daily'],
+    kicker: 'Your preferences', ...(pickCar ? { title: live.length > 1 ? 'Which car do you drive most?' : 'Your driving defaults', body: 'Sets which car Fill-up and quick-log start on when you’re on Home, and your part units.' } : { title: 'Your part units', body: 'How part sizes and quantities are shown to you.' }), points: ['Change any time in Settings', 'Asked of every new person, admin or invited', 'Cars you add later can be set as daily'],
     visual: <div style={box}>
-      {live.length > 0 && <>
+      {pickCar && <>
         <span className="label">Which car do you drive most?</span>
         <div role="radiogroup" aria-label="Car you drive most" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {live.map(v => <Choice key={v.id} on={daily === v.id} onClick={() => setDaily(v.id)} title={<span style={{ fontFamily: 'var(--serif)', fontSize: 18 }}>{v.nickname || v.model}</span>} sub={daily === v.id ? 'Daily' : USE[v.usage || 'weekend'] || 'Weekend'} right={daily === v.id ? <Icon n="check" s={16} style={{ color: 'var(--up)' }} /> : undefined} />)}

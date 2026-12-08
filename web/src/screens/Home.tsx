@@ -32,7 +32,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
 
   return (
     <div className="frame" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)}>
-      {fv && <QuickLog calc={calc} nav={nav} vid={fv} narrow={narrow} />}
+      {fv && me.role !== 'viewer' && <QuickLog calc={calc} nav={nav} vid={fv} narrow={narrow} />}
       <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 112px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: `${narrow ? 20 : 40}px 0 16px`, marginBottom: -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
           <div>
@@ -85,7 +85,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
               </div>
             );
           })}
-          {narrow ? <button className="plain dashed-add" onClick={addCar} style={{ height: 64, borderRadius: 18, border: '1px dashed var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 15 }}><Icon n="plus" s={18} />Add a car</button>
+          {me.role === 'viewer' ? null : narrow ? <button className="plain dashed-add" onClick={addCar} style={{ height: 64, borderRadius: 18, border: '1px dashed var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 15 }}><Icon n="plus" s={18} />Add a car</button>
             : <button className="plain dashed-add" onClick={addCar} style={{ minHeight: 280, borderRadius: 20, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20, textAlign: 'center' }}>
               <span style={{ width: 46, height: 46, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} /></span>
               <span style={{ fontSize: 15, fontWeight: 600 }}>Add a car</span>
