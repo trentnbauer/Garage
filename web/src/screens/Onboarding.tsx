@@ -9,7 +9,7 @@ import { vehicleForm } from '../ui/Dialogs.tsx';
 import { ACC, Seg } from './Settings.tsx';
 
 // Part units for the chosen system, plus the count units (each, pair, set, kit).
-const partUnits = (sys: string) => UNITS.filter(x => x.u && (x.sys === 'count' || sys === 'both' || x.sys === sys)).map(x => x.u);
+export const partUnits = (sys: string) => UNITS.filter(x => x.u && (x.sys === 'count' || sys === 'both' || x.sys === sys)).map(x => x.u);
 
 const STEPS: [string, string][] = [['Admin account', 'You, with a PIN. Admins manage people and settings.'], ['Your garage', 'Units, currency, fuel price and accent colour.'], ['First car', 'Add one now, or import from LubeLogger.']];
 const vars = (hex: string) => { const t = accentTheme(hex); return { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg } as CSSProperties; };

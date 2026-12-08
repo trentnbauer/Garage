@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, OPEN } from '../lib/model.ts';
+import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isLabour, OPEN, taskCounts } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -49,7 +49,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
   const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
-    && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => p.status === 'Needed' || p.status === 'Ordered'))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
+    && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => !isLabour(p) && (p.status === 'Needed' || p.status === 'Ordered')))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
   // Open columns show High first; the stable sort keeps the dragged order within each priority.
   const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
   COLS.forEach(([k]) => { visIdx[k] = board[k].map((_, i) => i).filter(i => (k !== 'done' || showOld || !isOld(board[k][i])) && match(board[k][i])); if (k !== 'done') visIdx[k].sort((a, b) => pr(board[k][a]) - pr(board[k][b])); });
@@ -63,8 +63,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   };
 
 
-  const open = [...board.backlog, ...board.parts, ...board.progress];
-  const total = open.length + board.done.length;
+  const open = [...board.backlog, ...board.next, ...board.parts, ...board.progress];
+  const counts = taskCounts(board);
   const remaining = calc.money(open.reduce((a, x) => a + (+x.est || 0), 0)), remShown = calc.money(open.filter(match).reduce((a, x) => a + (+x.est || 0), 0));
   const typeCol = (t: string) => TCOL[t] || '#c8c8c8';
   const search = (w: number | string, h: number, ph: string, r: number) => (
@@ -83,7 +83,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   ];
   // Do next is optional; it stays visible while it holds cards so they can't go missing.
   const shown = (k: Col) => (k !== 'done' || set.showDoneCol !== false) && (k !== 'next' || !!set.showNextCol || board.next.length > 0);
-  const colsShown = COLS.filter(([k]) => shown(k));
+  // Desktop columns run from what's happening now to what's finished.
+  const colsShown = (['progress', 'next', 'parts', 'backlog', 'done'] as Col[]).map(k => COLS.find(c => c[0] === k)!).filter(([k]) => shown(k));
   const setLane = (id: string, lane: Lane) => store.update(g2 => ({ ...g2, boards: { ...g2.boards, [car.id]: Object.fromEntries(Object.entries(g2.boards[car.id]).map(([k, l]) => [k, l.map(t => (t.id === id ? { ...t, lane } : t))])) as typeof board } }));
   const ctx: LaneCtx = { calc, car, nav, T, board, vis, pBy, cols: colsShown.map(c => c[0]), lanes, tab, move, setLane };
   const phone = { ...ctx, cols: (narrow ? COLS.map(c => c[0]).filter(shown) : ctx.cols), setTab: (l: Lane) => setVw({ tab: l }), snooze: (id: string) => store.update(g2 => snoozeCard(g2, car.id, id, me.id, T)), skip: (id: string) => store.update(g2 => skipCard(g2, car.id, id, me.id, T)) };
@@ -107,7 +108,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
       ))}
       {pills.length > 1 && <button type="button" className="link" onClick={() => setF(F0)}>Clear all</button>}
       {!narrow && <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span><b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b> to go · <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{board.done.length}/{total}</b> done</span>
+        <span style={{ whiteSpace: 'nowrap' }}><b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b> to go · <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{counts.done} of {counts.total}</b> done</span>
         <span style={{ position: 'relative' }}>
           <button type="button" className="plain" aria-label="View options" title="View options" aria-expanded={viewMenu} onClick={() => setViewMenu(!viewMenu)} style={{ width: 36, height: 36, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg)', fontSize: 16, letterSpacing: 1 }}>⋯</button>
           {viewMenu && <>

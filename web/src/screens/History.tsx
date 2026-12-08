@@ -15,6 +15,10 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
   const thisY = +calc.TODAY.slice(0, 4), oldest = Math.min(thisY, ...recs.map(r => +r.date.slice(0, 4) || thisY));
   const yRecs = recs.filter(r => !year || +r.date.slice(0, 4) > thisY - +year);
   const ql = q.trim().toLowerCase();
+  // Same type, date and odometer: probably logged twice (often an import plus a hand entry).
+  const seen = new Map<string, number>(); recs.forEach(r => { const k = [r.type, r.date, r.odo, r.title.trim().toLowerCase()].join('|'); seen.set(k, (seen.get(k) || 0) + 1); });
+  const dup = (r: (typeof recs)[0]) => r.type !== 'Fuel' && (seen.get([r.type, r.date, r.odo, r.title.trim().toLowerCase()].join('|')) || 0) > 1;
+  const dupTag = <span title="Another entry has the same type, date and odometer. Delete one if it was logged twice." style={{ flex: 'none', fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999, background: 'rgba(232,176,75,.14)', color: 'var(--warn)', whiteSpace: 'nowrap' }}>Possible duplicate</span>;
   const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && (!ql || [r.title, r.notes, ...(r.actions || [])].join(' ').toLowerCase().includes(ql))).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
   const spans = [1, 2, 5, 10, 20].filter(n => n <= thisY - oldest);
   const types = RTYPES.map(t => [t, yRecs.filter(r => r.type === t).length] as const).filter(([t, n]) => n || t === filter).sort((a, b) => b[1] - a[1]);
@@ -59,6 +63,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
               <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999, background: tint(TCOL[r.type], '22'), color: TCOL[r.type] }}>{r.type}</span>
+              {dup(r) && dupTag}
               <span className="mono" style={{ marginLeft: 'auto', fontSize: 14, fontWeight: 600 }}>{calc.money(r.cost, true)}</span>
             </div>
             <div style={{ fontWeight: 600, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
@@ -71,7 +76,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
             <span style={{ fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
             <span><span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999, background: tint(TCOL[r.type], '22'), color: TCOL[r.type] }}>{r.type}</span></span>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
+              <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}{dup(r) && dupTag}</div>
               <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>
             </div>
             <span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{+r.odo > 0 ? calc.dist(r.odo) : '—'}</span>

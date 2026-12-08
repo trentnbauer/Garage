@@ -3,9 +3,9 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack,
+  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL,
 } from '../lib/actions.ts';
-import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
+import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -13,17 +13,20 @@ const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big:
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
+import { FuelDialog } from './FuelDialog.tsx';
+import { PhotoGrid } from './PhotoGrid.tsx';
+import { DateField, Stepped } from './Stepped.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
-import { Seg } from '../screens/Settings.tsx';
+import { Seg, Toggle } from '../screens/Settings.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
 export type OdoForm = { cur: number; add: string; reading: string; fix: boolean };
 export type Dlg =
   | { kind: 'record'; vid: string; form: RecForm; pick?: boolean }
   | { kind: 'card'; vid: string; form: CardForm }
-  | { kind: 'newtask'; vid: string }
+  | { kind: 'newtask'; vid: string; pick?: boolean; rem?: string } // pick: ask which car first. rem: a due reminder being marked done
   | { kind: 'reminder'; vid: string; form: RemForm }
-  | { kind: 'odo'; vid: string; form: OdoForm }
+  | { kind: 'odo'; vid: string; form: OdoForm; pick?: boolean }
   | { kind: 'vehicle'; form: VehForm }
   | { kind: 'entry'; vid: string; id: string; edit?: boolean }
   | { kind: 'part'; vid: string; form: PartForm }
@@ -107,6 +110,13 @@ const DelLink = ({ onClick, children }: { onClick: () => void; children: ReactNo
 
 // close = cancel (undoes parts added to an unsaved task); done = saved.
 type P<D> = { d: D; set: (d: D) => void; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void; done: () => void; dirty: boolean };
+
+/** What a run of folded updates was about: "type, estimate, assignee, 3 part statuses". */
+export function foldSum(as: Activity[]) {
+  const n: Record<string, number> = {};
+  as.forEach(a => { const t = a.text, k = /part|install|order/i.test(t) ? 'part status' : /^Moved/.test(t) ? 'move' : /assign/i.test(t) ? 'assignee' : /estimate|cost|labour/i.test(t) ? 'estimate' : /type|area/i.test(t) ? 'type' : /photo/i.test(t) ? 'photo' : 'edit'; n[k] = (n[k] || 0) + 1; });
+  return Object.entries(n).map(([k, c]) => (c > 1 ? `${c} ${k === 'part status' ? 'part statuses' : k + 's'}` : k)).join(', ');
+}
 
 // ---------- Log service / Add fill-up / mark done ----------
 
@@ -420,30 +430,34 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     }, me.id, r.vid, fuel ? 'edited a fill-up' : `edited "${patch.title}" in service history`));
     stopEdit();
   };
+  const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   if (ed) {
     // Notes, actions and parts show as one line each until tapped.
     const fold = (k: string, label: string, sum: string, body: ReactNode) => opened[k] ? body
       : <button type="button" className="plain" onClick={() => setOpened({ ...opened, [k]: true })} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px', borderRadius: 12, background: 'var(--card2)', fontSize: 14 }}><span style={{ flex: 1, textAlign: 'left' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '60%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sum} ›</span></button>;
     const pn = ed.usedParts.length + ed.newParts.length, pt = ed.usedParts.reduce((a, id) => { const p = g.parts.find(x => x.id === id); return a + (p ? +(p.cost || 0) * (p.qty || 1) : 0); }, 0) + ed.newParts.reduce((a, p) => a + (+p.cost || 0), 0);
     return (
-    <Shell title={fuel ? "Edit fill-up" : "Edit entry"} narrow={narrow} onClose={stopEdit} onSave={saveEdit} dirty valid={valid} cta={fuel ? "Save fill-up" : "Save entry"} footer={<Cancel onClick={stopEdit} />}>
+    <Shell title={fuel ? "Edit fill-up" : "Edit entry"} narrow={narrow} onClose={stopEdit} onSave={saveEdit} dirty valid={valid} cta={fuel ? "Save fill-up" : "Save entry"} footer={<><Cancel onClick={stopEdit} />{fuel && <DelLink onClick={del}>Delete</DelLink>}</>}>
       <L label={fuel ? "Fuel grade" : "Title"}><input className="field" required value={ed.title} onChange={e => setEd({ ...ed, title: e.target.value })} /></L>
       {!fuel && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Pill label="Type" value={ed.type} onPick={v => setEd({ ...ed, type: v as RecType })} opts={RTYPES.map(t => [t, t === 'Upgrade' ? 'Update / Modification' : t])}>{ed.type === 'Upgrade' ? 'Update / Modification' : ed.type}</Pill>
         <Pill label="Done by" value={ed.where} onPick={v => setEd({ ...ed, where: v })} opts={[['', 'Done by: not set'], ['diy', 'DIY'], ['shop', 'Workshop']]}>{ed.where === 'diy' ? 'DIY' : ed.where === 'shop' ? 'Workshop' : 'Done by: not set'}</Pill>
       </div>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
+      {fuel ? <Grid>
+        <L label="Date"><DateField label="Date" value={ed.date} onChange={v => v && setEd({ ...ed, date: v })} /></L>
+        <L label={`Odometer (${calc.u})`}><input className="field" type="number" min="0" placeholder="Unknown" style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
+        <L label={`Cost (${calc.cur})`}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
+        <L label={`Fuel added (${calc.u === 'km' ? 'L' : 'gal'})`}><input className="field" type="number" min="0" step="any" style={mono} value={ed.gallons} onChange={e => setEd({ ...ed, gallons: e.target.value })} /></L>
+        <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}><span style={{ fontSize: 14 }}>Full tank</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>Filled to the top. Economy is recalculated when this changes.</span></span>
+          <Toggle on={!ed.partial} label="Full tank" onClick={() => setEd({ ...ed, partial: !ed.partial })} />
+        </div>
+        <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}><input type="checkbox" checked={ed.missed} onChange={e => setEd({ ...ed, missed: e.target.checked })} />Missed a fill-up before this one</label>
+      </Grid> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
         <L label="Date"><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} style={{ padding: '0 8px', fontSize: 13 }} /></L>
         <L label={`Odometer (${calc.u})`}><input className="field" type="number" min="0" placeholder="Unknown" style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
         <L label={`Cost (${calc.cur})`}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
-      </div>
-      {fuel && <Grid>
-        <L label={`Fuel added (${calc.u === 'km' ? 'L' : 'gal'})`}><input className="field" type="number" min="0" step="any" style={mono} value={ed.gallons} onChange={e => setEd({ ...ed, gallons: e.target.value })} /></L>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, justifyContent: 'center' }}>
-          <label><input type="checkbox" checked={ed.partial} onChange={e => setEd({ ...ed, partial: e.target.checked })} /> Partial fill</label>
-          <label><input type="checkbox" checked={ed.missed} onChange={e => setEd({ ...ed, missed: e.target.checked })} /> Missed a fill-up before this one</label>
-        </div>
-      </Grid>}
+      </div>}
       {!fuel && <>
         {fold('parts', 'Parts used', pn ? `${pn} · ${calc.money(pt, true)}` : 'None · Add', <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><UsedParts g={g} vid={r.vid} calc={calc} ids={ed.usedParts} nps={ed.newParts} up={p => setEd({ ...ed, ...p })} recId={r.id} /></div>)}
         {fold('actions', 'Actions taken', ed.actions.length ? String(ed.actions.length) : 'None · Add', <Actions list={ed.actions} set={actions => setEd({ ...ed, actions })} />)}
@@ -459,7 +473,6 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const rems = recRems(r).map(id => g.reminders.find(x => x.id === id)).filter((x): x is Reminder => !!x), odoNow = calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo;
   const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto && !rems.includes(x)).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
   const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
-  const del = () => nav.ask({ title: 'Delete this entry?', body: `“${r.title}” · ${fdate(r.date)} will be removed from service history, with its attachments. This can’t be undone.`, label: 'Delete entry', fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, fmtQty(p)].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
   return (
     <Shell title={r.title} byLine={[fdate(r.date), by ? 'logged by ' + by.name : ''].filter(Boolean).join(' · ')} narrow={narrow} onClose={close} onSave={close} dirty={false} valid cta="Close" footer={<><button type="button" className="btn" onClick={startEdit} style={{ height: 40 }}><Icon n="pencil" s={14} />Edit</button>{linked && <button type="button" className="btn" onClick={reopen}>Move back to To-do</button>}<DelLink onClick={del}>Delete entry</DelLink></>}>
@@ -562,7 +575,8 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
   const [filter, setFilter] = useState<DType | 'note' | 'all'>('all'), [chatOpen, setChatOpen] = useState('');
   const [dtype, setDtype] = useState<DType | 'note'>('note');
   // Hide updates: the change log (moves, edits) out of the feed; kept on this device.
-  const [hideUp, setHideUp] = useState(() => localStorage.getItem('garage.hideUpdates') === '1');
+  // Automatic updates are folded unless this person chose to show them.
+  const [hideUp, setHideUp] = useState(() => localStorage.getItem('garage.hideUpdates') !== '0');
   const toggleUp = () => { localStorage.setItem('garage.hideUpdates', hideUp ? '0' : '1'); setHideUp(!hideUp); };
   const [newNote, setNewNote] = useState('');
   const [pics, setPics] = useState<{ id: string; src: string }[]>([]), [picBusy, setPicBusy] = useState(false);
@@ -623,10 +637,10 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
   const count = [n('observation') ? n('observation') + ' obs' : '', n('test') ? `${n('test')} test${n('test') > 1 ? 's' : ''}` : '', n('result') ? `${n('result')} result${n('result') > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
   const created = f.activity.find(a => /^Task created|^Created from/.test(a.text));
   const creator = f.id ? who(f.createdBy || null) : who(me.id);
-  const list = f.activity.filter(a => a !== created).reverse().filter(a => (filter === 'all' || kind(a) === filter) && !(hideUp && kind(a) === 'event'));
-  // Consecutive tests by the same person share one table.
+  const list = f.activity.filter(a => a !== created).reverse().filter(a => filter === 'all' || kind(a) === filter);
+  // Consecutive tests by the same person share one table; folded, a run of automatic updates becomes one line.
   const groups: Activity[][] = [];
-  list.forEach(a => { const last = groups[groups.length - 1]; if (a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) last.push(a); else groups.push([a]); });
+  list.forEach(a => { const last = groups[groups.length - 1]; if ((a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) || (hideUp && kind(a) === 'event' && last && kind(last[0]) === 'event')) last.push(a); else groups.push([a]); });
   const add = () => {
     const t = encodeNote(newNote.trim()); if (!t && !pics.length) return;
     const a = { ...ev(t, me.id, 'note'), ...(pics.length ? { photos: pics } : {}) };
@@ -641,7 +655,7 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Diagnosis</span><span className="mono mut" style={{ fontSize: 11, flex: 1 }}>{count}</span>
-      <button type="button" className="plain to-fg" aria-pressed={hideUp} onClick={toggleUp} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, color: 'var(--mut)' }}>{hideUp ? `Show updates (${f.activity.filter(a => a.kind !== 'note').length})` : 'Hide updates'}</button></div>
+      {!hideUp && f.activity.some(a => a.kind !== 'note') && <button type="button" className="plain to-fg" onClick={toggleUp} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>Fold updates</button>}</div>
     <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
       <div role="radiogroup" aria-label="Entry type" className="noscroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: narrow ? 'nowrap' : 'wrap' }}>
         {DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => { const on = dtype === x[0]; return <button key={x[0]} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setDtype(x[0])} style={{ height: 30, padding: '0 11px', borderRadius: 999, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? x[3] || 'var(--fg)' : 'var(--line2)'}`, background: on ? tint(x[3] || '#ffffff', '1f') : 'transparent' }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: x[3] || 'var(--mut)' }} />{x[1]}</button>; })}
@@ -703,6 +717,14 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
                 </div>); })}
             </div>
           </div>
+        );
+        if (k === 'event' && hideUp) return (
+          <button key={a.id} type="button" className="plain" aria-expanded={false} onClick={toggleUp} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, border: '1px dashed var(--line2)', fontSize: 12, color: 'var(--mut)', textAlign: 'left' }}>
+            <span style={{ position: 'absolute', left: -23, top: 'calc(50% - 5px)', width: 10, height: 10, boxSizing: 'border-box', borderRadius: '50%', border: '2px solid var(--line2)' }} />
+            <span aria-hidden style={{ fontSize: 9 }}>▶</span>
+            <span style={{ flex: 1, minWidth: 0 }}><b style={{ color: 'var(--fg)', fontWeight: 500, whiteSpace: 'nowrap' }}>{gr.length} update{gr.length === 1 ? '' : 's'} folded</b>{!narrow && foldSum(gr) ? ' · ' + foldSum(gr) : ''}</span>
+            <span style={{ color: 'var(--fg)', fontWeight: 600 }}>Show</span>
+          </button>
         );
         const kept = a.photos?.filter(x => k !== 'event' || (f.photos || []).some(y => y.id === x.id)) || []; // a photo removed from the task drops off its event
         if (k === 'event') return (
@@ -917,7 +939,6 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const wbBtn = <button type="button" className="plain to-fg" disabled={!f.id} title={f.id ? 'Open the whiteboard full screen' : 'Add the task first, then draw on its whiteboard'} onClick={() => setWb(true)} style={{ marginLeft: 'auto', flex: 'none', height: 32, alignSelf: 'center', padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--mut)', opacity: f.id ? 1 : 0.5 }}><Icon n="pencil" s={13} />Whiteboard</button>;
   const job = !!f.id && f.origCol !== 'done' && !pf; // an open task: Update and Complete in the footer
   const [confirm, setConfirm] = useState(''); // '' closed; ' ' open; otherwise the odometer problem
-  const [meta, setMeta] = useState(false);
   const delTask = () => nav.ask({ title: 'Delete this task?', body: `“${f.title || 'Untitled'}” and its photos and notes will be removed from the board. Service history is not affected.`, label: 'Delete task', fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } });
   const closeX = () => (dirty && f.title.trim() ? save() : close());
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
@@ -968,16 +989,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </label>
         {!narrow && <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>}
       </div>
-      {/* Type, status and driving limit up top; area, priority and target date behind the details line. */}
+      {/* Lane, status, driving limit, area, priority and target date: always visible chips. */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <Pill label="Lane" value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>
           <Pill label="Status" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
-          {!insp && !rem && <Pill label="Until this is fixed, the car is good for" value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? 'No driving limits' : `${DRIVE[k].label || k} until fixed`])}
-            fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : `${DRIVE[drive].label || drive} until fixed`}</Pill>}
-        </div>
-        <button type="button" className="plain" aria-expanded={meta} onClick={() => setMeta(!meta)} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 13, lineHeight: 1.45, color: meta ? 'var(--mut)' : 'var(--acc)' }}>{[f.type === 'Inspection' || f.type === 'Registration' ? f.type : areaOf(f.type), !insp ? f.priority + ' priority' : '', !rem ? (f.due ? 'Target ' + short(f.due) + (dueIn! < 0 ? ` · ${-dueIn!}d late` : '') : 'No target date') : ''].filter(Boolean).join(' · ')} {meta ? '‹' : '›'}</button>
-        {meta && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {!insp && !rem && <Pill label="Until this is fixed, the car is good for" value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? 'No driving limits' : `${DRIVE[k].label} until fixed`])}
+            fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : `${DRIVE[drive].label} until fixed`}</Pill>}
+
           {f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{f.type}</span>
             : <Pill label="Area" value={areaOf(f.type)} onPick={v => up({ type: v })} opts={AREAS.map(x => [x, x])} fg={tc} bg={tint(tc, '22')}>{areaOf(f.type)}</Pill>}
           {!insp && <Pill label="Priority" value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{f.priority}</Pill>}
@@ -985,7 +1004,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             {f.due ? <>Target <b className="mono" style={{ color: 'var(--fg)' }}>{new Date(f.due + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</b> · {dueIn! < 0 ? `${-dueIn!}d late` : dueIn === 0 ? 'today' : `in ${dueIn} day${dueIn === 1 ? '' : 's'}`}</> : 'Set target date'}
             <input ref={dateRef} type="date" aria-label="Target date" value={f.due} onChange={e => up({ due: e.target.value })} onClick={() => { try { dateRef.current?.showPicker(); } catch { /* older browsers: native input still works */ } }} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
           </label>}
-        </div>}
+        </div>
       </div>
       {rem && !insp && <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(91,132,255,.12)', color: '#8fa9ff', fontSize: 13, lineHeight: 1.45 }}>
         <Icon n="bell" s={16} style={{ flex: 'none' }} />
@@ -1113,29 +1132,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
           <div style={{ display: showT('details') && onL('photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Photos and files</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(100px,108px))', gap: 8 }}>
-              {photos.map((p, i) => (
-                <div key={p.id} style={{ position: 'relative', height: 96, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)' }}>
-                  <button type="button" className="plain" aria-label={`View photo ${i + 1}`} onClick={() => nav.view(p.src)} style={{ width: '100%', height: '100%', backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
-                  {f.id && <button type="button" className="plain" title="Draw on this photo in the whiteboard" aria-label={`Draw on photo ${i + 1}`} onClick={() => drawOn(p.src)} style={{ position: 'absolute', right: 4, bottom: 4, width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="pencil" s={11} /></button>}
-                  <button type="button" className="plain" title="Tag as before or after" onClick={() => patchCard({ photos: photos.map(x => (x.id === p.id ? { ...x, phase: !x.phase ? 'before' : x.phase === 'before' ? 'after' : undefined } : x)) })} style={{ position: 'absolute', left: 4, bottom: 4, height: 20, padding: '0 7px', borderRadius: 999, fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', background: p.phase ? 'var(--acc)' : 'rgba(0,0,0,.65)', color: p.phase ? 'var(--accfg)' : '#fff' }}>{p.phase === 'before' ? 'Before' : p.phase === 'after' ? 'After' : '+ Tag'}</button>
-                  <button type="button" className="plain" title="Remove photo" aria-label={`Remove photo ${i + 1}`} onClick={() => nav.ask({ title: 'Delete this photo?', body: 'The photo will be removed from the task.', label: 'Delete photo', fn: () => patchCard({ photos: photos.filter(x => x.id !== p.id) }) })} style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
-                </div>
-              ))}
-              {(f.files || []).map(file => <div key={file.id} style={{ position: 'relative', minHeight: 96, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
-                <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>
-                <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => nav.ask({ title: 'Remove attachment?', body: file.name, label: 'Remove', fn: () => patchCard({ files: (f.files || []).filter(x => x.id !== file.id) }) })}><Icon n="x" s={12} /></button>
-              </div>)}
-              <label className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); addPhotos([...e.dataTransfer.files]); }} style={{ cursor: 'pointer', height: 96, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
-                <Icon n="camera" s={18} /><span style={{ textAlign: 'center', padding: '0 6px' }}>{photoBusy || 'Add or drop'}</span>
-                <input type="file" multiple disabled={!!photoBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPhotos(fs); }} style={{ display: 'none' }} />
-              </label>
-            </div>
+            <PhotoGrid photos={photos} files={f.files || []} onView={nav.view} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
+              set={nx => { if (nx.length < photos.length) nav.ask({ title: 'Delete this photo?', body: 'The photo will be removed from the task.', label: 'Delete photo', fn: () => patchCard({ photos: nx }) }); else patchCard({ photos: nx }); }}
+              setFiles={nx => nav.ask({ title: 'Remove attachment?', body: (f.files || []).find(x => !nx.includes(x))?.name || '', label: 'Remove', fn: () => patchCard({ files: nx }) })} />
           </div>
         </div>
 
         <div className="noscroll" style={{ ...(narrow ? {} : { overflowY: 'auto' }), display: showT('diag') ? 'flex' : 'none', flexDirection: 'column', gap: 14, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px' }}>
-          <Diagnosis f={f} g={g} me={me} nav={nav} narrow={narrow} done={f.col === 'done'} waiting={ps.some(p => p.status === 'Needed' || p.status === 'Ordered')} patchActivity={patchActivity} />
+          <Diagnosis f={f} g={g} me={me} nav={nav} narrow={narrow} done={f.col === 'done'} waiting={ps.some(p => !isLabour(p) && (p.status === 'Needed' || p.status === 'Ordered'))} patchActivity={patchActivity} />
         </div>
       </div>}
     </Shell>
@@ -1394,6 +1398,7 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
   const save = () => { if (!valid) return; store.update(g2 => setOdometer(g2, d.vid, f.cur, String(nx - f.cur), '', me.id, calc.TODAY)); close(); };
   return (
     <Shell title="Update odometer" narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta="Save reading" footer={<Cancel onClick={close} />}>
+      {d.pick && <L label="Which car?"><select className="field" style={sel} value={d.vid} onChange={e => set({ ...d, vid: e.target.value, form: odoForm(calc, e.target.value) })}>{g.vehicles.filter(x => !x.sold).map(x => <option key={x.id} value={x.id}>{(x.nickname || x.model) + (x.plate ? ' · ' + x.plate : '')}</option>)}</select></L>}
       <L label={`Odometer reading (${u})`}><input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} style={mono} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
       {f.reading.trim() !== '' && <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)' }}>
         <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString()} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{Number.isFinite(nx) ? nx.toLocaleString() : '—'} {u}</span>{valid && <span className="mut" style={{ fontSize: 12 }}>+{(nx-f.cur).toLocaleString()} {u}</span>}
@@ -1401,41 +1406,57 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
       {bad && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>Enter a valid whole-number reading at or above the current odometer. Correct an incorrect historical reading in Service history.</span>}
       {rows.length > 0 && <div style={{ display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 6 }}><span className="label">Recent readings</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>≈ {Math.round(calc.kmPerDay(v.id) * 7)} {u}/week</span></div>
-        {rows.map((r, i) => <div key={i} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', fontSize: 13 }}><span>{fdate(r.date)} <span className="mut">· {r.src}</span></span><span className="mono">{r.odo.toLocaleString()} {u}</span></div>)}
+        {rows.map((r, i) => <div key={i} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', fontSize: 13 }}><span style={{ minWidth: 0 }}>{fdate(r.date)} <span className="mut">· {r.src}</span></span><span className="mono" style={{ flex: 'none', whiteSpace: 'nowrap' }}>{r.odo.toLocaleString()} {u}</span></div>)}
       </div>}
     </Shell>
   );
 }
 
 // ---------- Add vehicle ----------
-function VehicleDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
+function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
   const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
-  const valid = !!(f.year && f.make.trim() && f.model.trim()), [more, setMore] = useState(false);
+  const [step, setStep] = useState(1);
+  const valid = !!(f.year && f.make.trim() && f.model.trim());
   const save = () => {
-    if (!valid) return;
-    const r = addVehicle(calc.g, f, me.id);
+    // The first car in the garage is the daily driver unless someone says otherwise.
+    const r = addVehicle(calc.g, { ...f, usage: calc.g.vehicles.some(v => !v.sold) ? f.usage : 'daily' }, me.id, calc.TODAY);
     store.update(() => r.g);
-    close(); nav.go({ view: 'car', activeId: r.id, sec: 'reminders', tplOpen: true });
+    const seeded = SVC_TPL.some(t => f.last?.[t]?.date || f.last?.[t]?.unsure);
+    close(); nav.go(seeded ? { view: 'car', activeId: r.id } : { view: 'car', activeId: r.id, sec: 'reminders', tplOpen: true });
   };
+  const fld = (label: string, input: ReactNode, full?: boolean) => <L label={label} full={full}>{input}</L>;
+  const svc: [(typeof SVC_TPL)[number], string][] = [['Oil change', 'Engine oil'], ['Air filter', 'Air filter'], ['Brake fluid change', 'Brake fluid']];
   return (
-    <Shell title="Add a vehicle" narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta="Add to garage" footer={<Cancel onClick={close} />}>
-      <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
-        <L label="Year"><input className="field" type="number" required placeholder="1991" value={f.year} onChange={e => up({ year: e.target.value })} /></L>
-        <L label="Make"><input className="field" required placeholder="Mazda" value={f.make} onChange={e => up({ make: e.target.value })} /></L>
-        <L label="Model"><input className="field" required placeholder="MX-5" value={f.model} onChange={e => up({ model: e.target.value })} /></L>
-      </div>
-      <Grid>
-        <L label={`Odometer (${u})`} full><input className="field" type="number" value={f.odometer} onChange={e => up({ odometer: e.target.value })} /></L>
-        <L label="Rego number"><input className="field" placeholder="ABC-123" style={mono} value={f.plate} onChange={e => up({ plate: e.target.value })} /></L>
-        <L label="Rego expiry"><input className="field" type="date" value={f.regoExpiry} onChange={e => up({ regoExpiry: e.target.value })} /></L>
-        {more && <>
-        <L label="Nickname"><input className="field" value={f.nickname} onChange={e => up({ nickname: e.target.value })} /></L>
-        <L label="Purchase price"><input className="field" type="number" value={f.purchasePrice} onChange={e => up({ purchasePrice: e.target.value })} /></L>
-        <L label="Use" full><select className="field" style={sel} value={f.usage} onChange={e => up({ usage: e.target.value as VehForm['usage'] })}><option value="daily">Daily — reminders rank higher</option><option value="weekend">Weekend</option><option value="track">Track</option><option value="storage">In storage</option></select></L>
-        </>}
-      </Grid>
-      {!more && <MoreLink onClick={() => setMore(true)}>Nickname, use, purchase price</MoreLink>}
-    </Shell>
+    <Stepped kicker="Add a car" step={step} steps={3} title={['Identity', 'Registration', 'Last services'][step - 1]} narrow={narrow} onClose={close} onBack={step > 1 ? () => setStep(step - 1) : undefined}
+      next={step === 3 ? 'Add car' : 'Next'} final={step === 3} nextOff={step === 1 && !valid} onNext={() => (step === 3 ? save() : setStep(step + 1))}>
+      {step === 1 && <Grid>
+        {fld('Nickname', <input className="field" autoFocus placeholder="Optional" value={f.nickname} onChange={e => up({ nickname: e.target.value })} />, true)}
+        {fld('Make', <input className="field" required placeholder="Mazda" value={f.make} onChange={e => up({ make: e.target.value })} />)}
+        {fld('Model', <input className="field" required placeholder="MX-5" value={f.model} onChange={e => up({ model: e.target.value })} />)}
+        {fld('Year', <input className="field" type="number" inputMode="numeric" required placeholder="1991" value={f.year} onChange={e => up({ year: e.target.value })} />)}
+        {fld(`Odometer (${u})`, <input className="field" type="number" inputMode="numeric" style={mono} value={f.odometer} onChange={e => up({ odometer: e.target.value })} />)}
+      </Grid>}
+      {step === 2 && <>
+        <Grid>
+          {fld('Plate', <input className="field" placeholder="ABC-123" style={mono} value={f.plate} onChange={e => up({ plate: e.target.value })} />)}
+          {fld('Rego expiry', <DateField label="Rego expiry" value={f.regoExpiry} onChange={x => up({ regoExpiry: x })} placeholder="Not set" />)}
+          {fld('Insurance renewal', <DateField label="Insurance renewal" value={f.insuranceRenewal || ''} onChange={x => up({ insuranceRenewal: x })} placeholder="Not set" />, true)}
+        </Grid>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>These set your rego and insurance reminders, and stay in step with them.</span>
+      </>}
+      {step === 3 && <>
+        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>When were these last done? “Not sure” starts the reminder from today instead of showing years overdue.</span>
+        {svc.map(([k, l]) => { const s = f.last?.[k] || { date: '', unsure: false }, put = (x: Partial<typeof s>) => up({ last: { ...f.last, [k]: { ...s, ...x } } }); return (
+          <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span className="label">{l} · last changed</span>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <span style={{ flex: 1, minWidth: 0 }}>{s.unsure ? <span className="field" style={{ display: 'flex', alignItems: 'center', boxSizing: 'border-box', color: 'var(--mut)' }}>Not sure</span> : <DateField label={`${l} last changed`} value={s.date} onChange={x => put({ date: x > calc.TODAY ? calc.TODAY : x, unsure: false })} placeholder="Skip" />}</span>
+              <button type="button" className="plain" aria-pressed={s.unsure} onClick={() => put({ unsure: !s.unsure, date: '' })} style={{ height: 40, padding: '0 12px', borderRadius: 10, fontSize: 13, border: `1px solid ${s.unsure ? 'var(--fg)' : 'var(--line2)'}`, color: s.unsure ? 'var(--fg)' : 'var(--mut)' }}>Not sure</button>
+            </div>
+          </div>); })}
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>You can add more reminders later from the car.</span>
+      </>}
+    </Stepped>
   );
 }
 
@@ -1557,7 +1578,7 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   const [copied, setCopied] = useState(false);
   const cardT: Record<string, string> = {};
   Object.values(g.boards).forEach(b => Object.values(b).forEach(l => l.forEach(c => { cardT[c.id] = c.title; })));
-  const need = g.parts.filter(p => p.status === 'Needed' && live.some(v => v.id === p.vid) && (!sc || p.cardId === sc));
+  const need = g.parts.filter(p => p.status === 'Needed' && !isLabour(p) && live.some(v => v.id === p.vid) && (!sc || p.cardId === sc));
   const sum = (l: Part[]) => l.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0);
   const vName = (id: string) => { const v = live.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
   const NS = 'No supplier yet', by: Record<string, Part[]> = {};
@@ -1609,9 +1630,10 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
   };
   const common = { calc, store, me, nav, narrow, close, done: () => setDlg(null), dirty };
   switch (dlg.kind) {
-    case 'record': return <RecordDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
+    case 'record': if (dlg.form.fuelMode) return <FuelDialog key="fuel" d={dlg} set={setDlg} {...common} />;
+      return <RecordDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'entry': return <EntryDialog d={dlg} set={setDlg} {...common} />;
-    case 'newtask': return <NewTask key={kindKey} vid={dlg.vid} calc={calc} store={store} me={me} nav={nav} narrow={narrow} close={close} />;
+    case 'newtask': return <NewTask key={kindKey} vid={dlg.vid} pick={dlg.pick} rem={dlg.rem} calc={calc} store={store} me={me} nav={nav} narrow={narrow} close={close} />;
     case 'card': return <CardDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'reminder': return <ReminderDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'odo': return <OdoDialog d={dlg} set={setDlg} {...common} />;

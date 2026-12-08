@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { cardForm, remEditForm } from '../lib/actions.ts';
 import { odoForm } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { type Calc, COLS, ownedFor, days, econSeries, fdate, type Vehicle, emptyBoard } from '../lib/model.ts';
+import { type Calc, COLS, ownedFor, days, fdate, type User, type Vehicle, emptyBoard, taskCounts } from '../lib/model.ts';
+import type { Store } from '../lib/store.ts';
+import { DueRows } from '../ui/DueRows.tsx';
+import { EconCard } from '../ui/EconCard.tsx';
 
-export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle; nav: Nav; narrow?: boolean }) {
+export function Overview({ calc, car, nav, narrow, store, me }: { calc: Calc; car: Vehicle; nav: Nav; narrow?: boolean; store: Store; me: User }) {
   const g = calc.g, T = calc.TODAY, u = calc.u;
   const st = calc.stats(car);
   const board = g.boards[car.id] || emptyBoard();
@@ -13,16 +15,7 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
   const old = st.recs.filter(r => days(r.date, T) > 30).map(r => +r.odo);
   const moved = old.length ? st.odo - Math.max(...old) : 0;
   const [more, setMore] = useState(false);
-  // Fuel economy per fill-up (distance per volume, so higher is better in both units), as on the Fuel screen.
-  const fuelN = st.recs.filter(r => r.type === 'Fuel').length;
-  const econ = econSeries(st.recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo || a.date.localeCompare(b.date))).rows.map(x => x.e).filter((e): e is number => !!e);
-  const eu = u === 'km' ? 'L/100km' : 'mpg', econTxt = (e: number) => (u === 'km' ? 100 / e : e).toFixed(1);
-  const fuelRows = econ.length ? [
-    { k: `Best ${eu}`, v: econTxt(Math.max(...econ)), fg: 'var(--up)' },
-    { k: `Worst ${eu}`, v: econTxt(Math.min(...econ)), fg: 'var(--down)' },
-    { k: 'Fill-ups', v: String(fuelN), fg: 'var(--fg)' },
-  ] : [];
-  const total = st.open + st.doneN, pct = total ? st.doneN / total : 0;
+  const tc = taskCounts(board), total = tc.total, pct = total ? tc.done / total : 0;
   const upcoming = calc.dueFor([car], true).slice(0, 8);
   const recent = [...st.recs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
@@ -30,7 +23,6 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
   const toDetails = () => nav.go({ sec: 'details' });
   const fr = car.photoFrame || { x: 50, y: 50, zoom: 1 };
 
-  const best = econ.length ? econTxt(Math.max(...econ)) : '';
   const cell = { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 4, padding: '16px 0', minHeight: 0 } as const;
   return (
     <>
@@ -48,14 +40,7 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
               <button className="plain" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title="Update the odometer" style={{ height: 22, padding: '0 8px', borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontSize: 11, fontWeight: 600 }}>+ {u}</button>
             </div>
             <span className="mono" style={{ fontWeight: 700, fontSize: 30, lineHeight: 1.1 }}>{Number(st.odo).toLocaleString()} {u}</span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{moved > 0 ? `${moved.toLocaleString()} ${u} in 30 days · ` : ''}≈ {Math.round(calc.kmPerDay(car.id) * 7).toLocaleString()} {u} a week</span>
-          </div>
-          <div style={{ ...cell, borderTop: '1px solid var(--line)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 12, color: 'var(--mut)' }}>Fuel economy</span>{best && <span className="mono" style={{ fontSize: 11, color: 'var(--mut)' }}>BEST <span style={{ color: 'var(--up)' }}>{best}</span></span>}</div>
-            {econ.length && st.econ ? <>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 30, lineHeight: 1.1 }}>{econTxt(st.econ)} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--mut)' }}>{eu}</span></span>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>Average over {econ.length} full tank{econ.length > 1 ? 's' : ''}</span>
-            </> : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Log two full fill-ups to see economy.</span>}
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{moved > 0 ? `${moved.toLocaleString()} ${u} in 30 days · ` : ''}≈ {Math.round(moved > 0 ? (moved / 30) * 7 : calc.kmPerDay(car.id) * 7).toLocaleString()} {u} a week</span>
           </div>
           <div style={{ ...cell, borderTop: '1px solid var(--line)' }}>
           <span style={{ fontSize: 12, color: 'var(--mut)' }}>Owned for</span>
@@ -77,21 +62,11 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
       <div className="ov-grid">
         <div className="card s2" style={{ gap: 4 }}>
           <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">Due</span><button className="link" onClick={() => nav.go({ sec: 'reminders' })}>All</button></div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {upcoming.map(x => {
-              const r = x.kind === 'rem' ? { key: x.r.id, title: x.r.title, short: x.i.short, color: x.i.color, go: () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(x.r) }) }
-                : { key: x.c.id, title: x.c.title, short: 'Task · ' + x.short, color: x.color, go: () => nav.open({ kind: 'card', vid: car.id, form: cardForm(x.c, x.k, board[x.k].findIndex(c => c.id === x.c.id)) }) };
-              return (
-                <button key={r.key} className="plain row" onClick={r.go} title="Edit reminder" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0' }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', background: r.color }} />
-                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 500 }}>{r.title}</div><div style={{ fontSize: 11, color: 'var(--mut)' }}>{r.short}</div></div>
-                </button>
-              );
-            })}
-          </div>
+          <DueRows items={upcoming} calc={calc} nav={nav} store={store} me={me} narrow={!!narrow} />
           {!upcoming.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing scheduled.</span>}
         </div>
 
+        <div className="s2" style={{ display: 'flex', flexDirection: 'column' }}><EconCard calc={calc} car={car} onFuel={() => nav.go({ sec: 'fuel' })} /></div>
         <div className="card s2" style={{ gap: 4 }}>
           <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">Recent</span><button className="link" onClick={() => nav.go({ sec: 'history' })}>History</button></div>
           {recent.map(r => (
@@ -105,18 +80,6 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
       </div>
       {more ? <>
         <div className="ov-grid">
-        {fuelN > 0 && <div className="card s2" style={{ gap: 12 }}>
-          <div className="card-h"><span className="card-t">Fuel economy</span><button className="link" onClick={() => nav.go({ sec: 'fuel' })}>Fuel</button></div>
-          {econ.length && st.econ ? <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span className="mono" style={{ fontWeight: 700, fontSize: 26 }}>{econTxt(st.econ)} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--mut)' }}>{eu}</span></span>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>Average over {econ.length} full tank{econ.length > 1 ? 's' : ''}</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
-              {fuelRows.map(t => <div key={t.k} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', fontSize: 13 }}><span className="mut">{t.k}</span><span className="mono" style={{ color: t.fg }}>{t.v}</span></div>)}
-            </div>
-          </> : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Log two full fill-ups to see economy.</span>}
-        </div>}
         <div className="card s2" style={{ gap: 14 }}>
           <div className="card-h"><span className="card-t">Build progress</span><button className="link" onClick={() => nav.go({ sec: 'board' })}>Board</button></div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 8 }}>
@@ -127,7 +90,7 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
               </svg>
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                 <span className="mono" style={{ fontWeight: 700, fontSize: 22 }}>{Math.round(pct * 100)}%</span>
-                <span style={{ fontSize: 11, color: 'var(--mut)' }}>{st.doneN} of {total}</span>
+                <span style={{ fontSize: 11, color: 'var(--mut)' }}>{tc.done} of {total} done</span>
               </div>
             </div>
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -144,7 +107,7 @@ export function Overview({ calc, car, nav, narrow }: { calc: Calc; car: Vehicle;
 
         </div>
         <button type="button" className="plain" onClick={() => setMore(false)} style={{ alignSelf: 'flex-start', fontSize: 14, color: 'var(--acc)' }}>Fewer numbers</button>
-      </> : <button type="button" className="plain" onClick={() => setMore(true)} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 14, lineHeight: 1.45, color: 'var(--acc)' }}>+ More numbers<span style={{ fontSize: 12, color: 'var(--mut)' }}> · fuel economy detail, build progress</span></button>}
+      </> : <button type="button" className="plain" onClick={() => setMore(true)} style={{ alignSelf: 'flex-start', textAlign: 'left', fontSize: 14, lineHeight: 1.45, color: 'var(--acc)' }}>+ More numbers<span style={{ fontSize: 12, color: 'var(--mut)' }}> · build progress</span></button>}
     </>
   );
 }

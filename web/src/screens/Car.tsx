@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, fdate, type Sec, SECS, type User, type Vehicle, emptyBoard, OPEN } from '../lib/model.ts';
+import { type Calc, DRIVE, driveLimit, driveText, fdate, type Sec, SECS, type User, type Vehicle, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
@@ -61,7 +61,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
   const limBar = lim && (
     <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = OPEN.find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} title="View task"
       style={{ flex: narrow ? undefined : '1 1 220px', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1, padding: narrow ? '0 14px 12px' : 0 }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: narrow ? 15 : 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}><Icon n="alert" s={narrow ? 16 : 18} w={2.2} />{DRIVE[lim.drive!].label || lim.drive} only</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: narrow ? 15 : 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}><Icon n="alert" s={narrow ? 16 : 18} w={2.2} />{driveText(lim.drive)}</span>
       <span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Until “{lim.title}” is fixed{limN > 1 ? ` · ${limN - 1} more task${limN > 2 ? 's' : ''} also limit driving` : ''}</span>
     </button>
   );
@@ -102,7 +102,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
                 {carMenu && <CarMenu calc={calc} car={car} nav={nav} close={() => setCarMenu(false)} />}
               </div>
               <Bell calc={calc} me={me} nav={nav} narrow />
-              <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
+              <AccountMenu bare me={me} update={calc.g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
             {limBar}
             <nav aria-label="Car sections" style={{ display: 'grid', gridTemplateColumns: `repeat(${groups.length},minmax(0,1fr))`, gap: 6, padding: '0 14px 12px' }}>
@@ -136,7 +136,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             </div>
             <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
-            <AccountMenu bare me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
+            <AccountMenu bare me={me} update={calc.g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
           </header>
           )}
@@ -149,7 +149,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
           )}
           {!narrow && subTabs}
 
-          {sec === 'overview' ? <Overview calc={calc} car={car} nav={nav} narrow={narrow} />
+          {sec === 'overview' ? <Overview calc={calc} car={car} nav={nav} narrow={narrow} store={store} me={me} />
             : sec === 'costs' ? <Costs calc={calc} car={car} nav={nav} />
             : sec === 'board' ? <Board {...tab} narrow={narrow} />
             : sec === 'history' ? <History {...tab} />

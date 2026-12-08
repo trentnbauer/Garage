@@ -92,6 +92,11 @@ test('sign-in, saving and PIN rules', async t => {
   assert.deepEqual([meNow.email, meNow.notify], ['me@x.com', { app: { mention: false }, email: {}, digest: 'daily', quiet: ['22:00', ''] }]);
   assert.equal((await call('POST', '/api/me', { partUnits: ['L', 'L', 5, '', 'way-too-long-unit'] }, login.cookie)).status, 200);
   assert.deepEqual((await call('GET', '/api/state', null, login.cookie)).json.garage.users[0].partUnits, ['L']);
+  // The quick tour is remembered per person; only a true/false is kept.
+  assert.equal((await call('POST', '/api/me', { seenTour: 'yes' }, login.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/state', null, login.cookie)).json.garage.users[0].seenTour, undefined);
+  assert.equal((await call('POST', '/api/me', { seenTour: true }, login.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/state', null, login.cookie)).json.garage.users[0].seenTour, true);
   assert.deepEqual(after.vehicles, [{ id: 'v2' }]);
   assert.equal(after.users.length, 1);
   assert.equal(after.auth.signins, false);

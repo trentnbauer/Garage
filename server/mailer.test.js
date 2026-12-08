@@ -40,9 +40,9 @@ test('notifications: existing ones are only recorded, new ones are sent once, by
   await s.m.tick(at(T, 23)); assert.equal(s.sent.length, 1); // Sam's quiet hours: his wait
   await s.m.tick(at(T, 23));
   assert.deepEqual(s.sent[0].to, ['me@x.com']); assert.equal(s.sent[0].subject, '2 new notifications');
-  assert.match(s.sent[0].text, /Brake fluid is overdue/); assert.match(s.sent[0].text, /is now Moving in garage only/);
+  assert.match(s.sent[0].text, /Brake fluid is overdue/); assert.match(s.sent[0].text, /is now Not road-safe/);
   await s.m.tick(at('2026-11-28', 8));
-  assert.deepEqual(s.sent.slice(1).map(x => [x.to[0], x.subject]), [['sam@x.com', 'Mariner is now Moving in garage only']]); // no overdue for Sam
+  assert.deepEqual(s.sent.slice(1).map(x => [x.to[0], x.subject]), [['sam@x.com', 'Mariner is now Not road-safe']]); // no overdue for Sam
 });
 
 test('monthly report on the 1st to admins, sign-in alerts for a new browser only, quiet hours across midnight', async () => {
