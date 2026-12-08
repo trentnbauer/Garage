@@ -584,6 +584,7 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
   const toggleUp = () => { localStorage.setItem('garage.hideUpdates', hideUp ? '0' : '1'); setHideUp(!hideUp); };
   const [newNote, setNewNote] = useState('');
   const [pics, setPics] = useState<{ id: string; src: string }[]>([]), [picBusy, setPicBusy] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false); // pick one of the task's own photos to go with the entry
   const addPics = async (fs: File[]) => {
     if (!fs.length || picBusy) return;
     setPicBusy(true);
@@ -649,7 +650,7 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
     const t = encodeNote(newNote.trim()); if (!t && !pics.length) return;
     const a = { ...ev(t, me.id, 'note'), ...(pics.length ? { photos: pics } : {}) };
     patchActivity([...f.activity, dtype === 'note' ? a : { ...a, dtype, ...(dtype === 'test' ? { test: parseTest(t) } : {}) }]);
-    setNewNote(''); setPics([]); setChosenMentions({}); moveMention(null);
+    setNewNote(''); setPics([]); setLinkOpen(false); setChosenMentions({}); moveMention(null);
   };
   const del = (a: Activity) => nav.ask({ title: 'Delete this entry?', body: 'It will be removed from the diagnosis.', label: 'Delete', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) });
   const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(a.text.slice(pos, m.start)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(a.text.slice(pos)); return nodes; };
@@ -694,7 +695,24 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
         </div>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span className="mut" style={{ flex: 1, fontSize: 11 }}>{narrow ? '' : '@ to mention someone or a task · Ctrl+Enter to add'}</span>
+        <span className="mut" style={{ flex: 1, fontSize: 11 }}>{narrow ? '' : '@ to mention · Ctrl+Enter to add'}</span>
+        {!!f.photos?.length && <div style={{ position: 'relative', flex: 'none' }}>
+          <button type="button" className="plain icon-btn" title="Link a photo from this task" aria-label="Link a photo from this task" aria-expanded={linkOpen} onClick={() => setLinkOpen(!linkOpen)}><Icon n="image" s={17} /></button>
+          {linkOpen && <>
+            <div className="scrim" onClick={() => setLinkOpen(false)} />
+            <div className="menu" role="dialog" aria-label="Task photos" style={{ right: 0, bottom: 40, width: 'min(264px, 80vw)', padding: 10, gap: 8 }}>
+              <span className="label">Link a task photo</span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+                {f.photos.map((x, i) => { const on = pics.some(y => y.id === x.id); return (
+                  <button key={x.id} type="button" className="plain" aria-pressed={on} aria-label={`Photo ${i + 1}${x.phase ? ', ' + x.phase : ''}`} onClick={() => setPics(p => (on ? p.filter(y => y.id !== x.id) : [...p, { id: x.id, src: x.src }]))}
+                    style={{ position: 'relative', aspectRatio: '1', borderRadius: 10, overflow: 'hidden', outline: on ? '2px solid var(--acc)' : '1px solid var(--line2)', outlineOffset: on ? -2 : -1 }}>
+                    <img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    {on && <span style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="check" s={12} w={2.6} /></span>}
+                  </button>); })}
+              </div>
+            </div>
+          </>}
+        </div>}
         <label className="plain icon-btn" title="Add photos" aria-label="Add photos" style={{ flex: 'none', cursor: picBusy ? 'wait' : 'pointer', opacity: picBusy ? 0.5 : 1 }}>
           <Icon n="camera" s={17} />
           <input type="file" accept="image/*" multiple disabled={picBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPics(fs); }} style={{ display: 'none' }} />

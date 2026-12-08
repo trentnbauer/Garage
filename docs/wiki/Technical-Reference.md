@@ -72,6 +72,8 @@ Entries with the same type, title, date and odometer are tagged **Possible dupli
 
 ### Task updates
 
+To attach a photo the task already has to a Diagnosis entry (an observation, note and so on), use the picture button beside the camera in the entry box and tick one or more of the task's photos; they show under the entry, and stay there even if the photo is later removed from the task. The camera button still adds new photos.
+
 In a task's Diagnosis feed, automatic updates (moves, estimate, assignee, part status) fold into one line by default; **Show** expands them and **Fold updates** folds them again.
 
 ### Passkeys and OAuth2
