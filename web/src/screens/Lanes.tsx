@@ -304,7 +304,7 @@ function PhoneRow({ x, c, col, st, first, away, open, setOpen, onStatus }: { x: 
         <span style={{ width: 8, height: 8, borderRadius: c.scheduleId ? '50%' : 2, flex: 'none', background: c.scheduleId ? TCOL[c.type] || '#8d9099' : PRIO[c.priority] }} />
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: col === 'done' ? 'line-through' : undefined, color: col === 'done' ? 'var(--mut)' : undefined }}>{c.title}</span>
-          {sub.length > 0 && <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--mut)', minWidth: 0 }}>{sub}</span>}
+          {sub.length > 0 && <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px', fontSize: 12, color: 'var(--mut)', minWidth: 0 }}>{sub}</span>}
         </span>
         <button type="button" className="plain" onClick={e => { e.stopPropagation(); onStatus(); }} aria-label={`${sl}: move ${c.title}`} style={{ flex: 'none', height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, background: tint(sc, '22'), color: sc, display: 'flex', alignItems: 'center', gap: 5 }}>
           <span style={{ width: 5, height: 5, borderRadius: '50%', background: sc }} />{sl}<Icon n="chevron" s={12} style={{ opacity: 0.7 }} />

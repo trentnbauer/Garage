@@ -90,7 +90,9 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
 
         <div ref={pane} className="noscroll" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)} style={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', padding: narrow ? '0 14px 100px' : '0 28px 48px', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gridAutoRows: 'max-content', alignContent: 'start', gap: 16 }}>
           {narrow ? (
-          <header className={lim ? 'lim' : undefined} style={{ position: 'sticky', top: 0, zIndex: 30, margin: '0 -14px', padding: '14px 0 0', background: limBg || 'var(--bg)', borderBottom: '1px solid var(--line)' }}>
+          <header style={{ position: 'sticky', top: 0, zIndex: 30, margin: '0 -14px', background: 'var(--bg)', borderBottom: '1px solid var(--line)' }}>
+            {/* Only the car row and the warning take the limit colour; the tabs below keep their normal look. */}
+            <div className={lim ? 'lim' : undefined} style={{ background: limBg, padding: '14px 0 0', marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px 12px' }}>
               <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                 <button className="plain" onClick={() => setCarMenu(!carMenu)} title="Switch car" aria-expanded={carMenu} style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
@@ -105,6 +107,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
               <AccountMenu bare me={me} update={calc.g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
             {limBar}
+            </div>
             <nav aria-label="Car sections" style={{ display: 'grid', gridTemplateColumns: `repeat(${groups.length},minmax(0,1fr))`, gap: 6, padding: '0 14px 12px' }}>
               {groups.map(x => { const on = grp === x; return (
                 <button key={x.k} className="plain" onClick={() => goGroup(x)} aria-current={on ? 'page' : undefined}
