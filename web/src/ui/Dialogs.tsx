@@ -1,4 +1,5 @@
 import { NotMine } from './Dialog.tsx';
+import { Assignee } from './Assignee.tsx';
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -956,7 +957,6 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [oldLabour] = useState(() => lb > 0);
   const dueIn = f.due ? days(calc.TODAY, f.due) : null;
   const dateRef = useRef<HTMLInputElement>(null);
-  const asg = users.find(x => x.id === f.assignee);
   const drive = f.drive || 'N/A', dc = DRIVE[drive].color, tc = TCOL[f.type] || 'var(--mut)';
   const added = f.createdAt ? new Date(f.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
   const kicker = rem ? [rem.title, every ? '↻ every ' + every : '', rem.lastDone ? 'last done ' + short(rem.lastDone) : ''].filter(Boolean).join(' · ')
@@ -986,10 +986,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none' }} title={`Parts ${calc.money(ptot, true)} + labour ${calc.money(lb, true)}`}>
           <span className="label">Cost so far</span><span className="mono" style={{ fontWeight: 700, fontSize: narrow ? 20 : 26 }}>{calc.money(ptot + lb, true)}</span>
         </div>
-        <label className="hov" title={asg ? `Assigned to ${asg.name}` : 'Assign someone'} style={{ position: 'relative', width: 40, height: 40, flex: 'none', borderRadius: '50%', background: asg?.color || 'transparent', border: asg ? undefined : '1px dashed var(--line2)', color: asg ? '#fff' : 'var(--mut)', fontWeight: 600, fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-          {asg ? asg.name[0].toUpperCase() : '?'}
-          <select aria-label="Assigned to" value={f.assignee} onChange={e => up({ assignee: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{[['', 'Nobody'], ...users.map(x => [x.id, x.name])].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        </label>
+        <Assignee users={users} me={me.id} value={f.assignee || ''} onChange={id => up({ assignee: id })} />
         {!narrow && <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>}
       </div>
       {/* Lane, status, driving limit, area, priority and target date: always visible chips. */}

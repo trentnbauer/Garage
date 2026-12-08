@@ -200,7 +200,7 @@ function LogMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
   return <>
     <div className="scrim" onClick={close} />
     <div className="menu" role="menu" style={{ right: 0, top: 46, width: 300 }}>
-      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))}><span style={tile('#e8b04b', '#1a1408')}><Icon n="fuel" s={18} /></span>{two('Fill-up', lastFuel(calc, car))}</button>
+      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: calc.g.vehicles.filter(v => !v.sold).length > 1 }))}><span style={tile('#e8b04b', '#1a1408')}><Icon n="fuel" s={18} /></span>{two('Fill-up', lastFuel(calc, car))}</button>
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))}><span style={tile('var(--acc)', 'var(--accfg)')}><Icon n="wrench" s={18} /></span>{two('New task', 'Service, repair, upgrade…')}</button>
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))}><span style={tile('var(--card2)', 'var(--fg)')}><Icon n="gauge" s={18} /></span>{two('Update odometer', `${Number(calc.stats(car).odo).toLocaleString()} ${calc.u}`)}</button>
     </div>
@@ -220,7 +220,7 @@ function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: 
         <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
         <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, margin: '4px 2px 0' }}>Log for {car.nickname || car.model}</div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
+          <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: calc.g.vehicles.filter(v => !v.sold).length > 1 }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
             <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lastFuel(calc, car)}</span></span>
           </button>
           <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>

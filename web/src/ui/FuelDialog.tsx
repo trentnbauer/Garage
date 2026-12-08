@@ -10,7 +10,7 @@ import { Icon } from './icons.tsx';
 export type FuelDlg = { kind: 'record'; vid: string; form: RecForm; pick?: boolean };
 const short = (x: string) => x.replace(/^Petrol — /, '').replace(' / ', ' ');
 
-/** Add fill-up in three steps: which car (only when opened from Home), how much fuel, full tank or partial. */
+/** Add fill-up in three steps: which car (whenever there's more than one; it starts on the car you're in), how much fuel, full tank or partial. */
 export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: FuelDlg; set: (d: FuelDlg) => void; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
   const g = calc.g, u = calc.u, f = d.form, vid = d.vid, vol = u === 'km' ? 'L' : 'gal', pu = g.settings.fuelCents ? '¢' : calc.cur;
   const [pick] = useState(!!d.pick), steps = pick ? 3 : 2;
