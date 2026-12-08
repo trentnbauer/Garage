@@ -508,3 +508,19 @@ test('view-only people can read and manage their own sign-in but change no garag
   await call('PATCH', '/api/admin/users/' + added.json.id, { role: 'owner' }, admin);
   assert.equal((await call('GET', '/api/state', null, admin)).json.garage.users.find(u => u.id === added.json.id).role, 'viewer');
 });
+
+test('link titles need sign-in, take only web addresses, and never reach private addresses', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-links-')), db = openDb(dir);
+  const app = createApp(db, dir, { env: {}, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const get = async (u, cookie) => { const r = await fetch(base + '/api/link-title?url=' + encodeURIComponent(u), { headers: cookie ? { cookie } : {} }); return { status: r.status, json: await r.json() }; };
+  await fetch(base + '/api/state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ garage: { users: [{ id: 'u1', name: 'Admin', color: '#5b84ff', role: 'admin' }], settings: {} } }) });
+  const login = await fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId: 'u1', newPin: '4321' }) });
+  const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+  assert.equal((await get('https://example.com/')).status, 401);
+  assert.equal((await get('file:///etc/passwd', cookie)).status, 400);
+  assert.equal((await get('javascript:alert(1)', cookie)).status, 400);
+  assert.deepEqual(await get(base + '/api/state', cookie), { status: 200, json: { title: '' } }); // Garage itself, on a private address
+});

@@ -1,4 +1,5 @@
 import { fileRange } from './file-range.js';
+import { fetchTitle } from './linktitle.js';
 import { excalidrawScene, taskWhiteboardKey } from './whiteboards.js';
 import { crowdsec, proxyList } from './crowdsec.js';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
@@ -86,7 +87,8 @@ export function checkPin(pin, stored) {
 const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, backups, restartForRestore } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false } = {}) {
+  const titles = new Map(); // link → page title; pages are public, so one cache serves everyone
   const releases = createReleases(db, ghFetch);
   let latest = null; // the newest release, when newer than this server (checkUpdate)
   const filesDir = join(dataDir, 'files');
@@ -756,6 +758,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return res.end();
     }
 
+    // The title of a page linked in a note, so the note can show it instead of the address.
+    if (path === '/api/link-title' && req.method === 'GET') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const url = new URL(req.url, 'http://x').searchParams.get('url') || '';
+      if (url.length > 2048 || !/^https?:\/\//i.test(url)) return send(res, 400, { error: 'Not a web address.' });
+      // Only titles are kept: a site that refused once (Amazon throttles) gets asked again next time.
+      if (!titles.has(url)) { const t = await fetchTitle(url, { allowPrivate: linkTitlesAnywhere }); if (!t) return send(res, 200, { title: '' }); titles.set(url, t); if (titles.size > 500) titles.delete(titles.keys().next().value); }
+      return send(res, 200, { title: titles.get(url) });
+    }
     if (path === '/api/files' && req.method === 'POST') {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
