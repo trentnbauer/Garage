@@ -1,220 +1,246 @@
-// New task on one screen: to do or done, lane, title and the few fields that lane needs; the rest behind "+ Area, start column, labour". Desktop is a centred dialog, phone a bottom sheet.
-import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+// New task as short steps: done or to do, kind, which maintenance, then the few fields that path needs. Desktop is a centred dialog, phone a bottom sheet (see Stepped).
+import { type ReactNode, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
-import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, PRIO, type Task, TCOL, tint, type User, OPEN } from '../lib/model.ts';
+import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, type Part, PCOL, PSTAT, type Task, TEMPLATES, tint, type User, OPEN, uid, fdate } from '../lib/model.ts';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Icon, type IconName } from './icons.tsx';
+import { CarList, Chips, Choice, DateField, Stepped, USE } from './Stepped.tsx';
+import { PhotoGrid } from './PhotoGrid.tsx';
 import { NotMine } from './Dialog.tsx';
 
-const ICON: Record<Lane, IconName> = { maintenance: 'repeat', repairs: 'wrench', mods: 'sparkle' };
 const EX: Record<Lane, string> = { maintenance: 'Oil, fluids, tyres, checks', repairs: 'Leaks, noises, faults', mods: 'Wheels, suspension, interior' };
 const PH: Record<Lane, string> = { maintenance: 'Oil and filter change', repairs: 'Clutch slipping in 3rd', mods: 'Lowering springs' };
-const DRV: [Drive, string, string, string][] = [['N/A', 'Yes', 'Yes', 'No limits'], ['Around the block', 'Around town', 'Town only', 'Short trips / no highway'], ['Moving in garage', 'No', 'Not safe', 'Not road-safe']];
-const START = COLS.filter(c => c[0] !== 'done');
+const PAST: Record<Lane, string> = { maintenance: 'Replaced air filter', repairs: 'Fixed the clutch slave cylinder', mods: 'Fitted lowering springs' };
+const DRV: [Drive, string, string][] = [['N/A', 'Yes', 'No limits'], ['Around the block', DRIVE['Around the block'].label!, 'Short trips, no highway'], ['Moving in garage', DRIVE['Moving in garage'].label!, 'Moving in the garage only']];
+const START = COLS.filter(c => c[0] !== 'done' && c[0] !== 'progress').map(([k, t]) => [k, t] as [Col, string]);
+const PRI: [Task['priority'], string][] = [['High', 'High'], ['Medium', 'Med'], ['Low', 'Low']];
 
-type W = { lane: Lane | null; done: boolean; title: string; area: string; scheduleId?: string; chip?: string; symptom: string; budget: string; drive: Drive;
-  priority: Task['priority']; col: Col; assignee: string; due: string; labour: string; doneDate: string; odo: string; cost: string; notMine: boolean };
+type Step = 'car' | 'done' | 'kind' | 'which' | 'what' | 'parts' | 'photo' | 'issue' | 'idea' | 'budget' | 'todo' | 'plan';
+const TITLE: Record<Step, string> = { car: 'Which car?', done: 'Is the job done?', kind: 'What kind of task?', which: 'Which maintenance?', what: 'What did you do?', parts: 'Parts used', photo: 'Photo of the issue', issue: 'What’s happening?', idea: 'The idea', budget: 'Budget & timing', todo: 'What needs doing?', plan: 'Priority & timing' };
+type NP = { id: string; name: string; qty: string; cost: string; status: Part['status'] };
+type Photo = NonNullable<Task['photos']>[number];
+type W = { vid: string; lane: Lane; done: boolean; title: string; area: string; scheduleId?: string; newItem?: boolean; symptom: string; budget: string; drive: Drive;
+  priority: Task['priority']; col: Col; assignee: string; due: string; doneDate: string; odo: string; links: string[]; notMine?: boolean };
 
-export function NewTask({ vid, calc, store, me, nav, narrow, close }: { vid: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
-  const g = calc.g, car = g.vehicles.find(v => v.id === vid)!, odoNow = calc.stats(car).odo;
+/** rem: a reminder ticked off from a Due row: starts at "What did you do?" with it picked. pick: ask which car first (opened from Home). */
+export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }: { vid: string; pick?: boolean; rem?: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
+  const g = calc.g;
   const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
-  const t0 = views[vid]?.tab;
-  const [w, setW] = useState<W>({ lane: t0 && t0 !== 'all' ? t0 : null, done: false, title: '', area: 'General', symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', labour: '', doneDate: calc.TODAY, odo: '', cost: '', notMine: false });
+  const t0 = views[vid]?.tab, r0 = rem ? g.reminders.find(r => r.id === rem) : undefined;
+  const [w, setW] = useState<W>({ vid, lane: r0 ? 'maintenance' : t0 && t0 !== 'all' ? t0 : 'maintenance', done: !!r0, title: r0?.title || '', area: r0 ? areaFor(r0.title) : 'General', scheduleId: r0?.id, symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', doneDate: calc.TODAY, odo: '', links: [] });
   const up = (p: Partial<W>) => setW(x => ({ ...x, ...p }));
-  // A tap outside closes only before anything is typed, so a stray tap doesn't lose a half-made task.
-  const outside = () => { if (!w.title.trim() && !att.length) close(); };
-  const [att, setAtt] = useState<FileRef[]>([]), [busy, setBusy] = useState(''), [more, setMore] = useState(false);
-  const addFiles = async (fs: File[]) => {
+  const car = g.vehicles.find(v => v.id === w.vid)!, odoNow = calc.stats(car).odo;
+  const [photos, setPhotos] = useState<Photo[]>([]), [files, setFiles] = useState<FileRef[]>([]), [busy, setBusy] = useState('');
+  const [nps, setNps] = useState<NP[]>([]), [q, setQ] = useState(''), [link, setLink] = useState<string | null>(null);
+  const [pid] = useState(uid);
+
+  const flow: Step[] = [...(pick ? ['car' as const] : []), 'done', 'kind', ...(w.lane === 'maintenance' ? ['which' as const] : []),
+    ...(w.done ? ['what', 'parts'] as const : w.lane === 'repairs' ? ['photo', 'issue'] as const : w.lane === 'mods' ? ['idea', 'budget'] as const : ['todo', 'plan'] as const)];
+  const [si, setSi] = useState(r0 ? flow.indexOf('what') : 0);
+  const step = flow[Math.min(si, flow.length - 1)], last = si >= flow.length - 1;
+
+  const addFiles = async (fs: File[], asFile = false) => {
     if (!fs.length || busy) return;
     setBusy('Uploading…');
     const errs: string[] = [];
-    for (const fl of fs) { try { const ref = await upload(fl, 1400); setAtt(a => [...a, ref]); } catch (e) { errs.push(fl.name + ': ' + (e as Error).message); } }
+    for (const fl of fs) {
+      try { const ref = await upload(fl, 1400); if (!asFile && /^image\/(jpeg|png|webp|gif)$/.test(ref.type)) setPhotos(a => [...a, { id: ref.id, src: ref.src }]); else setFiles(a => [...a, ref]); }
+      catch (e) { errs.push(fl.name + ': ' + (e as Error).message); }
+    }
     setBusy(errs.join(' · '));
   };
-  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [close]);
+  const scanReceipt = async (fl: File) => {
+    setBusy('Reading receipt…');
+    try {
+      const { receiptItems } = await import('../lib/receipt.ts');
+      const ref = await upload(fl); setFiles(a => [...a, ref]);
+      const items = await receiptItems(fl, g.ai?.enabled ? store.ai : undefined);
+      const ok = items.filter(x => x.name.trim() && Number.isFinite(x.cost) && x.cost >= 0 && Number.isFinite(x.qty) && x.qty >= 1);
+      setNps(a => [...a, ...ok.map(x => ({ id: uid(), name: x.name.trim(), qty: String(x.qty), cost: String(x.cost), status: 'Installed' as const }))]);
+      setBusy(ok.length ? `Added ${ok.length} part${ok.length === 1 ? '' : 's'} from the receipt. Check them, then Log it.` : 'Couldn’t read any parts from that receipt. Add them by hand.');
+    } catch (e) { setBusy((e as Error).message); }
+  };
 
-  const lanes = LANES.filter(([k]) => !car.lanes?.[k]?.hidden);
-  const laneC = w.lane ? LANES.find(l => l[0] === w.lane)![3] : '#8d9099';
-  const users = people(g);
-  const rems = calc.activeRems(car, odoNow);
-  const ok = !!w.lane && !!w.title.trim() && busy !== 'Uploading…';
+  const b = g.boards[w.vid];
+  const hit = w.scheduleId && b ? OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === w.scheduleId) : undefined;
+  const oldParts = hit ? g.parts.filter(p => p.cardId === hit.c.id && !p.recId) : [];
+  const partSum = [...oldParts.map(p => +(p.cost || 0) * (p.qty || 1)), ...nps.map(p => (+p.cost || 0) * (+p.qty || 1))].reduce((a, x) => a + x, 0);
 
-  const submit = (open: boolean) => {
-    if (!ok || !w.lane) return;
-    const T = calc.TODAY, b = g.boards[vid];
-    // A due schedule may already have its card on the board (raised when it came due): use that one instead of adding a second.
-    const hit = w.scheduleId ? OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === w.scheduleId) : undefined;
-    const note = w.lane === 'mods' ? [w.symptom.trim(), w.budget.trim() ? 'Budget ' + calc.money(+w.budget.replace(/[^\d.]/g, '') || 0) : ''].filter(Boolean).join(' · ') : w.symptom.trim();
-    const isPic = (x: FileRef) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(x.type);
-    const fields = { photos: att.filter(isPic).map(x => ({ id: x.id, src: x.src })), files: att.filter(x => !isPic(x)), title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: w.done ? '' : w.labour, notMine: w.notMine };
+  const submit = () => {
+    if (!w.title.trim() || busy === 'Uploading…') return;
+    const T = calc.TODAY, vid = w.vid;
+    const note = [w.symptom.trim(), w.lane === 'mods' && w.budget.trim() ? 'Budget ' + calc.money(+w.budget.replace(/[^\d.]/g, '') || 0) : '', ...w.links].filter(Boolean).join('\n');
+    const fields = { photos, files, title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' && !w.done ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: '', notMine: w.notMine };
     const hf = hit && cardForm(hit.c, hit.k, hit.i);
-    const base = hf ? { ...hf, ...fields, photos: [...(hf.photos || []), ...fields.photos], files: [...(hf.files || []), ...fields.files], note: note || hf.note } : { ...newCardForm('backlog'), ...fields, note };
+    const base = hf ? { ...hf, ...fields, photos: [...(hf.photos || []), ...photos], files: [...(hf.files || []), ...files], note: note || hf.note } : { ...newCardForm('backlog'), pid, ...fields, note };
     const col: Col = w.done ? hit?.k || 'backlog' : w.col;
     let g2: Garage = saveCard(g, vid, { ...base, col }, me.id, T);
     const id = base.id || base.pid!;
     if (w.scheduleId && !hit) g2 = { ...g2, boards: { ...g2.boards, [vid]: { ...g2.boards[vid], [col]: g2.boards[vid][col].map(c => (c.id === id ? { ...c, scheduleId: w.scheduleId } : c)) } } };
+    if (nps.length) g2 = { ...g2, parts: [...g2.parts, ...nps.filter(p => p.name.trim()).map(p => ({ id: p.id, vid, cardId: id, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: p.name.trim(), url: '', cost: +p.cost || ('' as const), qty: +p.qty || 1, status: p.status }))] };
     if (w.done) {
-      // Logging through History moves the card to Done and rolls a linked reminder forward.
+      // Logging through History moves the card to Done and rolls a linked reminder forward. The entry costs what its parts cost.
       const t = g2.boards[vid][col].find(c => c.id === id)!;
-      const lf = logForm(g2, vid, t, odoNow, T); // the job is done, so its schedule's checklist is too
-      const r = saveRecord(g2, vid, { ...lf, checks: lf.checks?.map(x => ({ ...x, done: true, state: x.state === 'fail' ? x.state : undefined })), result: undefined, cost: w.cost || lf.cost, date: w.doneDate || T, odo: w.odo || String(odoNow) }, me.id, T);
+      const lf = logForm(g2, vid, t, odoNow, T);
+      const r = saveRecord(g2, vid, { ...lf, title: w.title.trim(), cost: partSum ? String(Math.round(partSum * 100) / 100) : '', checks: lf.checks?.map(x => ({ ...x, done: true, state: x.state === 'fail' ? x.state : undefined })), result: undefined, date: w.doneDate || T, odo: w.odo || String(odoNow) }, me.id, T);
       if ('g' in r) g2 = r.g;
     }
     store.update(() => g2);
     close();
-    if (open) { const k: Col = w.done ? 'done' : col, i = g2.boards[vid][k].findIndex(c => c.id === id); if (i > -1) nav.open({ kind: 'card', vid, form: cardForm(g2.boards[vid][k][i], k, i) }); }
   };
+  const next = () => (last ? submit() : setSi(si + 1));
+  const need = (['what', 'todo', 'issue', 'idea'] as Step[]).includes(step) && !w.title.trim();
+  const nextOff = need || (step === 'which' && !w.scheduleId && !w.newItem) || busy === 'Uploading…';
 
   // ---------- bits ----------
-  const pill = (h: number): CSSProperties => ({ height: h, padding: `0 ${narrow ? 14 : 12}px`, borderRadius: 999, fontSize: narrow || h > 30 ? 13 : 12, display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--line2)', background: 'transparent', color: 'var(--mut)' });
-  const seg = (on: boolean, c?: string): CSSProperties => ({ flex: 1, minWidth: 0, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14, border: `1px solid ${on ? c || 'var(--acc)' : 'var(--line2)'}`, background: on ? tint(c || '#5b84ff', '22') : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' });
-  // Plain functions, not components, so inputs inside them keep focus between renders.
-  const lbl = (t: string) => <span className="label">{t}</span>;
   const fld = (label: string, input: ReactNode) => <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}><span className="label">{label}</span>{input}</label>;
-  const help = (t: string) => <span style={{ fontSize: 12, color: 'var(--mut)' }}>{t}</span>;
+  const help = (t: string, c = 'var(--mut)') => <span style={{ fontSize: 12, lineHeight: 1.45, color: c }}>{t}</span>;
+  const status = busy && <span role="status" style={{ fontSize: 12, color: /^(Uploading|Reading)/.test(busy) ? 'var(--mut)' : /^Added/.test(busy) ? 'var(--up)' : 'var(--down)' }}>{busy}</span>;
+  const fileBtn = (icon: IconName, label: string, accept: string, onPick: (fs: File[]) => void, opts: { capture?: boolean; big?: boolean; primary?: boolean } = {}) => (
+    <label className={opts.primary ? 'btn-p' : 'btn'} style={{ boxSizing: 'border-box', justifyContent: 'center', fontWeight: 600, height: opts.big ? 48 : 40, flex: opts.big ? 1 : undefined, cursor: busy ? 'wait' : 'pointer' }}>
+      <Icon n={icon} s={15} />{label}
+      <input type="file" accept={accept} multiple={!opts.capture} {...(opts.capture ? { capture: 'environment' as const } : {})} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; onPick(fs); }} style={{ display: 'none' }} />
+    </label>);
+  const grid = <PhotoGrid three photos={photos} files={files} set={setPhotos} setFiles={setFiles} onView={nav.view} onAdd={fs => void addFiles(fs)} busy={busy === 'Uploading…' ? busy : ''} />;
+  const titleIn = (label: string, ph: string) => fld(label, <input className="field" aria-label={label} autoFocus placeholder={ph} maxLength={60} value={w.title} onChange={e => up({ title: e.target.value })} style={{ height: 44, fontSize: 15 }} />);
+  const prio = fld('Priority', <Chips label="Priority" value={w.priority} opts={PRI} onPick={x => up({ priority: x })} />);
+  const due = fld('Due by', <DateField label="Due by" value={w.due} onChange={x => up({ due: x })} />);
+  const startIn = fld('Start it in', <Chips label="Start it in" value={w.col} opts={START} onPick={x => up({ col: x })} />);
+  const two = (a: ReactNode, c: ReactNode) => <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 14, alignItems: 'start' }}>{a}{c}</div>;
 
-  const doneSeg = (
-    <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: 'var(--card2)' }}>
-      {([[false, 'Still to do'], [true, narrow ? 'Already done' : 'Already done — log it']] as const).map(([d, t]) => {
-        const on = w.done === d;
-        return <button key={t} type="button" className="plain" aria-pressed={on} onClick={() => up({ done: d })} style={{ flex: 1, height: narrow ? 40 : 36, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 9, fontSize: narrow ? 14 : 13, fontWeight: 600, background: on ? (d ? 'var(--up)' : 'var(--acc)') : 'transparent', color: on ? (d ? '#0b0b0b' : 'var(--accfg)') : 'var(--mut)' }}>{t}</button>;
-      })}
-    </div>
-  );
-  const laneCards = (
-    <div role="radiogroup" aria-label="What kind of job is it?" style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : `repeat(${lanes.length},minmax(0,1fr))`, gap: 8 }}>
-      {lanes.map(([k, , , c]) => { const on = w.lane === k; return (
-        <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setW(x => ({ ...x, lane: k, ...(x.lane !== k ? { chip: undefined, scheduleId: undefined } : {}) }))} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, textAlign: 'left', border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '1f') : 'transparent', color: 'var(--fg)' }}>
-          <Icon n={ICON[k]} s={18} style={{ color: on ? c : 'var(--mut)', flex: 'none' }} />
-          <span style={{ minWidth: 0 }}><span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{laneName(car, k)}</span><span style={{ display: 'block', fontSize: 11, color: 'var(--mut)' }}>{EX[k]}</span></span>
-        </button>); })}
-    </div>
-  );
+  // Which maintenance: Due items first, then every other schedule and the usual jobs not yet scheduled.
+  const rems = calc.activeRems(car, odoNow), qq = q.trim().toLowerCase(), hasQ = (t: string) => !qq || t.toLowerCase().includes(qq);
+  const dueL = rems.filter(x => x.i.rank < 2 && hasQ(x.r.title)), restL = rems.filter(x => x.i.rank === 2 && hasQ(x.r.title));
+  const tpls = TEMPLATES.map(t => t[0]).filter(t => !rems.some(x => x.r.title.toLowerCase() === t.toLowerCase()) && hasQ(t));
+  const picked = w.scheduleId ? g.reminders.find(r => r.id === w.scheduleId) : undefined;
+  const remRow = (key: string, title: string, color: string, meta: string, on: boolean, fn: () => void) => (
+    <button key={key} type="button" role="radio" aria-checked={on} className="plain hov" onClick={fn} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '0 14px', textAlign: 'left', borderTop: '1px solid var(--line)', background: on ? 'var(--card2)' : 'transparent' }}>
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, flex: 'none' }} />
+      <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
+      {meta && <span style={{ fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{meta}</span>}
+      {on && <Icon n="check" s={14} style={{ color: 'var(--up)', flex: 'none' }} />}
+    </button>);
+  const sect = (t: string) => <span className="label" style={{ padding: '10px 14px 8px', borderTop: '1px solid var(--line)', background: 'var(--card)' }}>{t}</span>;
+  const pickRem = (id: string, title: string) => up(w.scheduleId === id ? { scheduleId: undefined, title: '' } : { scheduleId: id, newItem: false, title: title.slice(0, 60), area: AREAS.includes(title) ? title : areaFor(title) });
+  const pickTpl = (t: string) => up({ scheduleId: undefined, newItem: true, title: t, area: areaFor(t) });
 
-  // Maintenance only: the schedules due on this car, which link the reminder.
-  const chips = w.lane === 'maintenance' ? rems.map(({ r, i }) => ({ key: r.id, title: r.title, area: AREAS.includes(r.title) ? r.title : areaFor(r.title), c: i.color, meta: i.rank === 0 ? 'Overdue' : i.short, sid: r.id })) : [];
-  const two = narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)';
-  const colName = START.find(c => c[0] === w.col)![1];
-  const fileBtn = (icon: IconName, label: string, accept: string, capture?: boolean) => <label className="hov" style={{ ...pill(36), color: 'var(--fg)', fontWeight: 600, cursor: busy === 'Uploading…' ? 'wait' : 'pointer' }}>
-    <Icon n={icon} s={14} />{label}<input type="file" accept={accept} multiple={!capture} {...(capture ? { capture: 'environment' as const } : {})} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addFiles(fs); }} style={{ display: 'none' }} />
-  </label>;
-
-  const body = <>
-    {doneSeg}
-    {help(w.done ? 'Skips the board — saves straight to service history and completes any linked reminder.' : 'Goes on the To-do board. You can log it as done later.')}
-    {laneCards}
-    {fld(w.done ? 'What did you do?' : 'What needs doing?', <input className="field" aria-label={w.done ? 'What did you do?' : 'What needs doing?'} placeholder={w.lane ? PH[w.lane] : ''} maxLength={60} value={w.title} onChange={e => up({ title: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(false); } }} style={{ height: 44, fontSize: 15 }} />)}
-    {chips.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      {lbl('Due on this car — tap one')}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {chips.map(x => { const on = w.chip === x.key; return (
-          <button key={x.key} type="button" className="plain" aria-pressed={on} onClick={() => up(on ? { chip: undefined, scheduleId: undefined, title: '' } : { chip: x.key, scheduleId: x.sid, title: x.title.slice(0, 60), area: x.area })} style={{ ...pill(narrow ? 36 : 30), fontWeight: 600, color: 'var(--fg)', ...(on ? { borderColor: 'var(--acc)', background: 'var(--accs)' } : {}) }}>
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: x.c }} />{x.title}{x.meta && <span style={{ color: 'var(--mut)', fontWeight: 400 }}>{x.meta}</span>}
-          </button>); })}
-      </div>
-      {help('Picking a due schedule links it — finishing the task rolls the reminder forward.')}
-    </div>}
-    {w.lane === 'repairs' && <>
-      {fld("What's happening?", <textarea className="field" placeholder="When it happens, noises, warning lights…" value={w.symptom} onChange={e => up({ symptom: e.target.value })} style={{ minHeight: 64, padding: '10px 12px', lineHeight: 1.5, resize: 'vertical' }} />)}
-      {lbl('Can it still be driven?')}
-      <div style={{ display: 'flex', gap: 8 }}>
-        {DRV.map(([d, t, ts, sub]) => { const on = w.drive === d, c = DRIVE[d].color; return (
-          <button key={d} type="button" className="plain" aria-pressed={on} onClick={() => up({ drive: d })} style={{ flex: 1, minWidth: 0, minHeight: narrow ? 44 : 48, borderRadius: 12, border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? tint(c, '22') : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, fontSize: 13 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: c }} />{narrow ? ts : t}</span>
-            {!narrow && <span style={{ fontSize: 11, color: 'var(--mut)' }}>{sub}</span>}
-          </button>); })}
-      </div>
-    </>}
-    {w.lane === 'mods' && <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,2fr)', gap: 12 }}>
-      {fld('Budget', <input className="field mono" inputMode="decimal" placeholder="$0" value={w.budget} onChange={e => up({ budget: e.target.value })} />)}
-      {fld('The idea', <input className="field" placeholder="Look you're after, links, inspiration" value={w.symptom} onChange={e => up({ symptom: e.target.value })} />)}
-    </div>}
-    {w.done && <div style={{ display: 'grid', gridTemplateColumns: two, gap: 12 }}>
-      {fld('Date done', <input className="field" type="date" max={calc.TODAY} value={w.doneDate} onChange={e => up({ doneDate: e.target.value })} />)}
-      {fld(`Odometer (${calc.u})`, <input className="field mono" type="number" inputMode="numeric" placeholder={String(odoNow)} value={w.odo} onChange={e => up({ odo: e.target.value })} />)}
-      {fld(`Cost (${calc.cur})`, <input className="field mono" type="number" inputMode="decimal" min={0} step="0.01" value={w.cost} onChange={e => up({ cost: e.target.value })} />)}
-    </div>}
-    <NotMine on={w.notMine} set={v => up({ notMine: v })} />
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      {lbl('Photos & files')}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        {fileBtn('plus', 'Add photos', 'image/*')}{fileBtn('camera', 'Take photo', 'image/*', true)}{fileBtn('clipboard', 'Attach file', '*/*')}
-        {busy && <span role="status" style={{ fontSize: 12, color: busy === 'Uploading…' ? 'var(--mut)' : 'var(--down)' }}>{busy}</span>}
-      </div>
-      {att.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{att.map(x => <span key={x.id} style={{ position: 'relative' }}>
-        {/^image\//.test(x.type) ? <img src={x.src} alt="" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 10, display: 'block' }} /> : <span style={{ ...pill(28), color: 'var(--fg)' }}>{x.name}</span>}
-        <button type="button" className="plain" aria-label={`Remove ${x.name}`} onClick={() => setAtt(a => a.filter(y => y.id !== x.id))} style={{ position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.75)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={11} /></button>
-      </span>)}</div>}
-    </div>
-    {!w.done && <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,2fr) minmax(0,1fr)', gap: 12, alignItems: 'end' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{lbl('Priority')}
-        <div style={{ display: 'flex', gap: 6 }}>{(['High', 'Medium', 'Low'] as const).map(x => <button key={x} type="button" className="plain" aria-pressed={w.priority === x} onClick={() => up({ priority: x })} style={{ ...seg(w.priority === x), height: 40 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: PRIO[x] }} />{x}</button>)}</div>
-      </div>
-      {fld('Due by', <input className="field" type="date" value={w.due} onChange={e => up({ due: e.target.value })} />)}
-    </div>}
-    <button type="button" className="plain" aria-expanded={more} onClick={() => setMore(!more)} style={{ alignSelf: 'flex-start', fontSize: 13, color: 'var(--fg)', fontWeight: 500 }}>{more ? '− ' : '+ '}Area{w.done ? '' : ', start column, labour'} <span style={{ color: 'var(--mut)', fontWeight: 400 }}>· {w.done ? '' : 'assign to, '}preview</span></button>
-    {more && <>
-      {lbl('Area')}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AREAS.map(a => <button key={a} type="button" className="plain" aria-pressed={w.area === a} onClick={() => up({ area: a })} style={{ ...pill(narrow ? 36 : 32), ...(w.area === a ? { borderColor: TCOL[a] || '#a3a6ad', background: tint(TCOL[a] || '#a3a6ad', '22'), color: TCOL[a] || '#a3a6ad' } : {}) }}>{a}</button>)}</div>
-      {!w.done && <>
-        {lbl('Start it in')}
-        <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', gap: 8 }}>{START.map(([k, t, c]) => { const on = w.col === k; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => up({ col: k })} style={{ ...seg(on, k === 'backlog' ? 'var(--acc)' : c), ...(k === 'backlog' && on ? { background: 'var(--accs)' } : {}), ...(narrow ? { flex: 'none', justifyContent: 'flex-start', padding: '0 14px' } : {}) }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: c }} />{t}</button>; })}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: two, gap: 12 }}>
-          {fld('Labour est.', <input className="field mono" type="number" inputMode="decimal" min={0} placeholder="0" value={w.labour} onChange={e => up({ labour: e.target.value })} />)}
-          {fld('Assign to', <select className="field" value={w.assignee} onChange={e => up({ assignee: e.target.value })} style={{ padding: '0 10px' }}><option value="">Nobody</option>{users.map(u => <option key={u.id} value={u.id}>{u.id === me.id ? 'You' : u.name}</option>)}</select>)}
-        </div>
-      </>}
-      {lbl('Preview')}
-      <div className="task" style={{ cursor: 'default' }}>
-        <span className="label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: laneC }} />{w.lane && laneName(car, w.lane)} · {w.done ? 'Done' : colName}</span>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{w.title.trim() || '—'}</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11 }}>
-          <span className="pill" style={{ background: tint(TCOL[w.area] || '#a3a6ad', '22'), color: TCOL[w.area] || '#a3a6ad' }}>{w.area}</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--mut)' }}><span style={{ width: 7, height: 7, borderRadius: 2, background: PRIO[w.priority] }} />{w.priority}</span>
-          {w.lane === 'repairs' && DRIVE[w.drive].rank > 0 && <span style={{ color: DRIVE[w.drive].color }}>⚠ {DRIVE[w.drive].label || w.drive} only</span>}
-        </span>
-      </div>
-    </>}
-  </>;
-
-  const pBtn = <button type="button" className="btn-p" disabled={!ok} onClick={() => submit(false)} style={{ height: narrow ? 48 : 40, padding: '0 20px', justifyContent: 'center', ...(narrow ? { flex: 1 } : {}), ...(ok ? {} : { background: 'var(--card2)', color: 'var(--mut)', cursor: 'default' }) }}>{w.done ? 'Log it' : 'Add task'}</button>;
-  const btn = (label: string, fn: () => void, off?: boolean) => <button type="button" className="btn" disabled={off} onClick={fn} style={{ height: narrow ? 48 : 40, padding: '0 18px', fontSize: 14, justifyContent: 'center', boxSizing: 'border-box', ...(narrow ? { flex: 1 } : {}), ...(off ? { opacity: 0.5, cursor: 'default' } : {}) }}>{label}</button>;
-
-  if (narrow) return (
-    <div onClick={outside} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
-      <div role="dialog" aria-modal="true" aria-label="New task" onClick={e => e.stopPropagation()} style={{ width: '100%', height: '94vh', overflow: 'auto', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '22px 22px 0 0', padding: '10px 18px 0', display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box' }}>
-        <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)', flex: 'none' }} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>New task</span>
-          <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>
-        </div>
-        {body}
-        <div style={{ display: 'flex', gap: 10, position: 'sticky', bottom: 0, marginTop: 'auto', margin: 'auto -18px 0', padding: '12px 18px calc(18px + env(safe-area-inset-bottom))', background: 'var(--card)', zIndex: 3 }}>
-          {btn('Cancel', close)}
-          {pBtn}
-        </div>
-      </div>
-    </div>
-  );
+  const kicker = 'New task' + (w.lane !== 'maintenance' && flow.indexOf('kind') < si ? ' · ' + laneName(car, w.lane) : '');
   return (
-    <div onClick={outside} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label="New task" onClick={e => e.stopPropagation()} style={{ width: 'min(600px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)', boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>New task</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{[car.nickname || car.model, car.plate].filter(Boolean).join(' · ')}</span></div>
-          <button type="button" className="plain icon-btn" onClick={close} title="Close" aria-label="Close"><Icon n="x" /></button>
+    <Stepped kicker={kicker} step={si + 1} steps={flow.length} title={TITLE[step]} narrow={narrow} onClose={close} onBack={si > 0 ? () => setSi(si - 1) : undefined}
+      next={last ? (w.done ? 'Log it' : 'Add task') : 'Next'} final={last} onNext={next} nextOff={nextOff}>
+      {step === 'car' && <CarList cars={g.vehicles.filter(x => !x.sold)} vid={w.vid} onPick={id => up({ vid: id, scheduleId: undefined, newItem: false })} sub={x => [USE[x.usage || 'weekend'], calc.dist(calc.stats(x).odo)].join(' · ')} />}
+
+      {step === 'done' && <div role="radiogroup" aria-label="Is the job done?" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <Choice radio on={!w.done} onClick={() => up({ done: false })} color="var(--up)" tintBg="rgba(63,207,142,.1)" title="Still to do" sub="Goes on the To-do board. You can log it as done later." />
+        <Choice radio on={w.done} onClick={() => up({ done: true })} color="var(--up)" tintBg="rgba(63,207,142,.1)" title="Already done — log it" sub="Skips the board. Saves straight to service history." />
+      </div>}
+
+      {step === 'kind' && <div role="radiogroup" aria-label="What kind of task?" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {LANES.filter(([k]) => !car.lanes?.[k]?.hidden).map(([k, , , c]) => <Choice key={k} radio on={w.lane === k} onClick={() => up({ lane: k, ...(w.lane !== k ? { scheduleId: undefined, newItem: false } : {}) })} color={c} tintBg={tint(c, '1f')} title={laneName(car, k)} sub={EX[k]} />)}
+      </div>}
+
+      {step === 'which' && <>
+        <button type="button" className="btn-p" onClick={() => { up({ scheduleId: undefined, newItem: true, title: '' }); setSi(si + 1); }} style={{ height: 44, justifyContent: 'space-between', padding: '0 16px', fontSize: 14 }}>+ Log a new item<span style={{ fontSize: 12, fontWeight: 400, opacity: 0.7 }}>not in the list</span></button>
+        <input className="field" aria-label="Search maintenance" placeholder="Search maintenance" value={q} onChange={e => setQ(e.target.value)} style={{ borderRadius: 999, height: 44, padding: '0 16px' }} />
+        <div role="radiogroup" aria-label="Maintenance items" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', flex: 'none' }}>
+          {dueL.length > 0 && <>{sect(`Due · ${dueL.length}`)}{dueL.map(({ r, i }) => { const s = calc.stuck(w.vid, r.id); return remRow(r.id, r.title, i.color, [i.rank === 0 ? 'Overdue' : i.short, s?.text].filter(Boolean).join(' · '), w.scheduleId === r.id, () => pickRem(r.id, r.title)); })}</>}
+          {sect(`All items · ${restL.length + tpls.length}`)}
+          {restL.map(({ r, i }) => remRow(r.id, r.title, i.color, i.short, w.scheduleId === r.id, () => pickRem(r.id, r.title)))}
+          {tpls.map(t => remRow('t' + t, t, 'var(--line2)', '', !w.scheduleId && !!w.newItem && w.title === t, () => pickTpl(t)))}
         </div>
-        {body}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'sticky', bottom: -22, margin: 'auto -22px -22px', padding: '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3 }}>
-          {btn('Cancel', close)}
-          <span style={{ flex: 1 }} />
-          {btn(w.done ? 'Log and open' : 'Add and open', () => submit(true), !ok)}
-          {pBtn}
+        {picked ? help(w.done ? `Saving clears the ${picked.title} reminder and rolls it forward.` : `Finishing the task clears the ${picked.title} reminder and rolls it forward.`, 'var(--up)') : help('Pick one to link its reminder, or log a new item.')}
+      </>}
+
+      {step === 'what' && <>
+        {titleIn('What did you do?', PAST[w.lane])}
+        {two(fld('Date done', <DateField label="Date done" value={w.doneDate} onChange={x => up({ doneDate: x > calc.TODAY ? calc.TODAY : x })} />),
+          fld(`Odometer (${calc.u})`, <input className="field mono" type="number" inputMode="numeric" aria-label={`Odometer (${calc.u})`} placeholder={odoNow.toLocaleString()} value={w.odo} onChange={e => up({ odo: e.target.value })} />))}
+        <span className="label">Photos & files</span>{grid}
+        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', 'Add photos', 'image/*', fs => void addFiles(fs))}{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
+      </>}
+
+      {step === 'parts' && <>
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
+          <span className="label">Parts</span>
+          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', fontSize: 12, color: 'var(--mut)' }}>Entry cost<b className="mono" style={{ fontSize: 15, color: 'var(--fg)' }}>{calc.money(partSum, true)}</b></span>
         </div>
-      </div>
-    </div>
+        {(oldParts.length > 0 || nps.length > 0) && <div style={{ borderRadius: 14, background: 'var(--card2)', overflow: 'auto', maxHeight: 240, flex: 'none' }}>
+          {oldParts.map((p, i) => <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderTop: i ? '1px solid var(--line)' : undefined }}>
+            <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{p.name}</span><span className="mono mut" style={{ fontSize: 11 }}>Qty {p.qty || 1} · on the job</span></span>
+            <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span>
+            <span className="pill" style={{ background: tint(PCOL.Installed, '22'), color: PCOL.Installed }}>Installed</span>
+          </div>)}
+          {nps.map((p, i) => { const set = (x: Partial<NP>) => setNps(a => a.map(y => (y.id === p.id ? { ...y, ...x } : y))); return (
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px 8px 14px', borderTop: i || oldParts.length ? '1px solid var(--line)' : undefined }}>
+              <input className="field" aria-label="Part name" placeholder="Part name" value={p.name} onChange={e => set({ name: e.target.value })} style={{ flex: 1, height: 36, background: 'var(--card)' }} />
+              <input className="field mono" aria-label="Quantity" type="number" min={1} value={p.qty} onChange={e => set({ qty: e.target.value })} style={{ width: 52, height: 36, background: 'var(--card)', padding: '0 8px' }} />
+              <input className="field mono" aria-label="Price" type="number" step="0.01" min={0} placeholder="$0" value={p.cost} onChange={e => set({ cost: e.target.value })} style={{ width: 80, height: 36, background: 'var(--card)', padding: '0 8px', textAlign: 'right' }} />
+              <button type="button" className="plain" title="Click to change status" onClick={() => set({ status: PSTAT[(PSTAT.indexOf(p.status) + 1) % PSTAT.length] })} style={{ height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button>
+              <button type="button" className="plain ghost-del" aria-label="Remove part" onClick={() => setNps(a => a.filter(y => y.id !== p.id))} style={{ width: 26, height: 26, color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
+            </div>); })}
+        </div>}
+        <button type="button" className="plain" onClick={() => setNps(a => [...a, { id: uid(), name: '', qty: '1', cost: '', status: 'Installed' }])} style={{ minHeight: 44, borderRadius: 12, border: '1px dashed var(--line2)', color: 'var(--mut)', fontSize: 14 }}>+ Add part</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {fileBtn('camera', 'Scan receipt', 'image/*', fs => fs[0] && void scanReceipt(fs[0]), { big: true })}
+          {fileBtn('upload', 'Upload file', '*/*', fs => void addFiles(fs, true), { big: true })}
+        </div>
+        {status || help('Scan reads parts and prices from the receipt into the list above; the receipt is attached to the entry.')}
+        {files.length > 0 && help('Attached: ' + files.map(x => x.name).join(', '))}
+        <NotMine on={w.notMine} set={v => up({ notMine: v })} />
+      </>}
+
+      {step === 'photo' && <>
+        {grid}
+        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true, big: true, primary: true })}{fileBtn('plus', 'Choose from library', 'image/*', fs => void addFiles(fs), { big: true })}</div>
+        {status || help('Tag a photo Before or After, or draw on it later in the whiteboard. Photos help diagnose it.')}
+        <button type="button" className="plain" onClick={() => setSi(si + 1)} style={{ alignSelf: 'flex-start', fontSize: 14, fontWeight: 600 }}>Skip for now</button>
+      </>}
+
+      {step === 'issue' && <>
+        {titleIn('What needs doing?', PH.repairs)}
+        {fld('What’s happening?', <textarea className="field" placeholder="When it happens, noises, warning lights…" value={w.symptom} onChange={e => up({ symptom: e.target.value })} style={{ minHeight: 72, padding: '10px 12px', lineHeight: 1.5, resize: 'vertical' }} />)}
+        <span className="label">Can it still be driven?</span>
+        <div role="radiogroup" aria-label="Can it still be driven?" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+          {DRV.map(([d, t, sub]) => { const on = w.drive === d, c = d === 'N/A' ? 'var(--up)' : DRIVE[d].color; return (
+            <button key={d} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ drive: d })} style={{ minHeight: 56, padding: '8px 10px', borderRadius: 12, textAlign: 'left', border: `1px solid ${on ? c : 'var(--line2)'}`, background: on ? (d === 'N/A' ? 'rgba(63,207,142,.12)' : tint(DRIVE[d].color, '22')) : 'transparent', display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: c, flex: 'none' }} />{t}</span>
+              <span style={{ fontSize: 11, color: 'var(--mut)', lineHeight: 1.3 }}>{sub}</span>
+            </button>); })}
+        </div>
+        {two(prio, due)}
+      </>}
+
+      {step === 'idea' && <>
+        {titleIn('What do you want to do?', PH.mods)}
+        {fld('The idea', <textarea className="field" placeholder="Look you’re after, links, inspiration" value={w.symptom} onChange={e => up({ symptom: e.target.value })} style={{ minHeight: 72, padding: '10px 12px', lineHeight: 1.5, resize: 'vertical' }} />)}
+        {grid}{status}
+        {w.links.map(l => <span key={l} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}><Icon n="link" s={14} /><a href={l} target="_blank" rel="noopener noreferrer" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l}</a><button type="button" className="plain" aria-label="Remove link" onClick={() => up({ links: w.links.filter(x => x !== l) })}><Icon n="x" s={12} /></button></span>)}
+        {link == null ? <button type="button" className="btn" onClick={() => setLink('')} style={{ alignSelf: 'flex-start' }}>Paste a link</button>
+          : <input className="field" autoFocus aria-label="Link" placeholder="https://… then Enter" value={link} onChange={e => setLink(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const l = link.trim(); if (/^https?:\/\/\S+$/i.test(l) && !w.links.includes(l)) up({ links: [...w.links, l] }); setLink(null); } if (e.key === 'Escape') { e.stopPropagation(); setLink(null); } }} />}
+      </>}
+
+      {step === 'budget' && <>
+        {fld('Budget', <input className="field mono" inputMode="decimal" placeholder={calc.cur + ' 0'} value={w.budget} onChange={e => up({ budget: e.target.value })} />)}
+        {prio}{due}{startIn}
+      </>}
+
+      {step === 'todo' && <>
+        {titleIn('What needs doing?', PH[w.lane])}
+        <span className="label">Photos & files</span>{grid}
+        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', 'Add photos', 'image/*', fs => void addFiles(fs))}{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
+      </>}
+
+      {step === 'plan' && <>
+        {two(prio, due)}
+        {startIn}
+        {fld('Assign to', <select className="field" value={w.assignee} onChange={e => up({ assignee: e.target.value })} style={{ padding: '0 10px' }}><option value="">Nobody</option>{people(g).map(u => <option key={u.id} value={u.id}>{u.id === me.id ? 'You' : u.name}</option>)}</select>)}
+        {w.due && help('Shows in the Due list from ' + fdate(w.due) + '.')}
+      </>}
+    </Stepped>
   );
 }
 

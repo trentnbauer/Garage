@@ -55,10 +55,17 @@ const PartsTag = ({ ps }: { ps: Part[] }) => {
 };
 const Town = ({ c }: { c: Task }) => {
   const d = c.drive && c.drive !== 'N/A' ? DRIVE[c.drive] : null;
-  return d ? <span title={`${d.label || c.drive} until fixed`} style={{ padding: '1px 7px', borderRadius: 999, fontSize: 11, background: tint(d.color, '22'), color: d.color, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Icon n="alert" s={11} w={2.2} />{c.drive === 'Moving in garage' ? 'Garage' : 'Town'}</span> : null;
+  return d ? <span title={`${d.label} until fixed`} style={{ padding: '1px 7px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: tint(d.color, '22'), color: d.color, display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}><Icon n="alert" s={11} w={2.2} />{d.label}</span> : null;
 };
 const openCard = (x: LaneCtx, c: Task, col: Col) => x.nav.open({ kind: 'card', vid: x.car.id, form: cardForm(c, col, x.board[col].indexOf(c)) });
-const laneTasks = (x: LaneCtx, l: Lane, col: Col) => x.vis(col).filter(c => laneOf(c) === l);
+export const blocks = (c: Task) => !!(c.drive && DRIVE[c.drive]?.rank > 0);
+/** A lane's cards in one column. Driving-limit blockers pin to the top; with one lane shown (alone), blockers from the other lanes pin there too, whatever the filter. */
+const laneTasks = (x: LaneCtx, l: Lane, col: Col, alone = false) => {
+  const own = x.vis(col).filter(c => laneOf(c) === l);
+  if (col === 'done') return own;
+  const away = alone ? x.board[col].filter(c => blocks(c) && laneOf(c) !== l) : [];
+  return [...own.filter(blocks), ...away, ...own.filter(c => !blocks(c))];
+};
 
 // ---------- Board (7a) ----------
 export function LaneBoard(x: LaneCtx) {
@@ -85,7 +92,7 @@ export function LaneBoard(x: LaneCtx) {
 
   return <div onDragEnd={() => { setDrag(null); setDrop(null); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
     <div style={{ display: 'grid', gridTemplateColumns: grid, gap: 12, padding: '0 13px' }}>
-      {x.cols.map(k => { const l = shownLanes.flatMap(ln => laneTasks(x, ln, k)), c = COLS.find(y => y[0] === k)!; return (
+      {x.cols.map(k => { const l = shownLanes.flatMap(ln => laneTasks(x, ln, k, !all)), c = COLS.find(y => y[0] === k)!; return (
         <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: c[2] }} /><span style={{ fontWeight: 600, fontSize: 14 }}>{COLNAME[k]}</span>
           <span className="mono mut" style={{ fontSize: 11, background: 'var(--card2)', padding: '2px 7px', borderRadius: 999 }}>{l.length}</span>
@@ -112,13 +119,13 @@ export function LaneBoard(x: LaneCtx) {
           </div>}
           <div style={{ display: 'grid', gridTemplateColumns: grid, gap: 12 }}>
           {x.cols.map(k => {
-            const cell = laneTasks(x, ln, k), key = ln + ':' + k, shown = more[key] ? cell : cell.slice(0, cap);
+            const cell = laneTasks(x, ln, k, !all), key = ln + ':' + k, shown = more[key] ? cell : cell.slice(0, cap);
             const at = (i: number) => !!(drag && drop && drop.col === k && drop.lane === ln && drop.idx === i);
             return (
               <div key={k} onDragOver={over(k, ln, cell.length)} onDrop={onDrop} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, minHeight: 52, borderRadius: 12, outline: drag && drop?.col === k && drop.lane === ln ? '1px solid rgba(255,255,255,.25)' : undefined }}>
                 {shown.map((c, i) => <Fragment key={c.id}>
                   {at(i) && line}
-                  <Compact x={x} c={c} col={k} dragging={drag?.id === c.id} onDragStart={() => setDrag({ id: c.id, lane: ln })} onOver={e => { const r = e.currentTarget.getBoundingClientRect(); over(k, ln, e.clientY < r.top + r.height / 2 ? i : i + 1)(e); }} />
+                  <Compact x={x} c={c} col={k} away={laneOf(c) !== ln ? laneName(x.car, laneOf(c)) : ''} dragging={drag?.id === c.id} onDragStart={() => setDrag({ id: c.id, lane: laneOf(c) })} onOver={e => { const r = e.currentTarget.getBoundingClientRect(); over(k, ln, e.clientY < r.top + r.height / 2 ? i : i + 1)(e); }} />
                 </Fragment>)}
                 {at(cell.length) && line}
                 {cell.length > shown.length && <button className="plain dashed" onClick={() => setMore({ ...more, [key]: true })} style={{ boxSizing: 'border-box', height: 32, borderRadius: 10, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>{cell.length - shown.length} more<Icon n="chevron" s={12} /></button>}
@@ -134,10 +141,12 @@ export function LaneBoard(x: LaneCtx) {
   </div>;
 }
 
-function Compact({ x, c, col, dragging, onDragStart, onOver }: { x: LaneCtx; c: Task; col: Col; dragging: boolean; onDragStart: () => void; onOver: (e: DragEvent<HTMLDivElement>) => void }) {
+/** away: the lane a pinned blocker belongs to, when it's shown under another lane. */
+function Compact({ x, c, col, away, dragging, onDragStart, onOver }: { x: LaneCtx; c: Task; col: Col; away: string; dragging: boolean; onDragStart: () => void; onOver: (e: DragEvent<HTMLDivElement>) => void }) {
   const st = statusOf(x, c, col), w = whenOf(x, c, col), src = srcName(x, c), ps = x.pBy[c.id] || [], done = col === 'done';
+  const pin = !done && blocks(c) ? DRIVE[c.drive!] : null;
   const meta: ReactNode[] = [
-    <Town key="t" c={c} />,
+    pin ? null : <Town key="t" c={c} />,
     c.scheduleId && !done ? <Icon key="s" n="repeat" s={11} style={{ color: 'var(--mut)' }} /> : null,
     w ? <span key="w" style={{ fontSize: 11, color: w[1] || st === 'overdue' ? 'var(--down)' : 'var(--mut)' }}>{w[0]}</span> : null,
     src ? <span key="src" style={{ fontSize: 11, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}><Icon n="clipboard" s={11} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{src}</span></span> : null,
@@ -147,13 +156,15 @@ function Compact({ x, c, col, dragging, onDragStart, onOver }: { x: LaneCtx; c: 
   return (
     <div className="task" draggable role="button" tabIndex={0} aria-label={c.title} onClick={() => openCard(x, c, col)} onKeyDown={e => e.key === 'Enter' && openCard(x, c, col)}
       onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); setTimeout(onDragStart, 0); }} onDragOver={onOver}
-      style={{ borderRadius: 10, padding: '8px 10px', gap: 4, opacity: dragging ? 0.35 : 1, borderColor: st === 'due' || st === 'overdue' ? 'rgba(242,104,95,.45)' : undefined }}>
+      style={{ borderRadius: 10, padding: '8px 10px', gap: 4, opacity: dragging ? 0.35 : 1, borderColor: pin ? pin.color : st === 'due' || st === 'overdue' ? 'rgba(242,104,95,.45)' : undefined, borderStyle: away ? 'dashed' : undefined, overflow: 'hidden' }}>
+      {pin && <div style={{ margin: '-8px -10px 4px', padding: '4px 10px', background: pin.color, color: '#140f05', fontSize: 11, fontWeight: 800, letterSpacing: '.03em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="alert" s={11} w={2.4} />{pin.label} · pinned</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
         <span title={c.priority + ' priority'} style={{ width: 8, height: 8, borderRadius: 2, flex: 'none', background: c.scheduleId ? TCOL[c.type] || PRIO[c.priority] : PRIO[c.priority] }} />
         <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--mut)' : undefined }}>{c.title}</span>
         <Avatar x={x} id={c.assignee} s={18} />
       </div>
       {(meta.length > 0 || right.length > 0) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 15, minWidth: 0 }}>{meta}<span style={{ flex: 1 }} />{right}</div>}
+      {away && <span style={{ paddingLeft: 15, fontSize: 11, color: 'var(--mut)' }}>Shown although {away} is filtered out</span>}
     </div>
   );
 }
@@ -244,18 +255,18 @@ export function PhoneLanes(x: PhoneCtx) {
   const [sheet, setSheet] = useState<{ c: Task; col: Col } | null>(null);
   const [more, setMore] = useState<Record<string, boolean>>({});
   const [swiped, setSwiped] = useState('');
-  const rows = x.cols.flatMap(k => laneTasks(x, ln, k).map(c => ({ c, col: k, st: statusOf(x, c, k) })));
-  const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0;
+  const rows = x.cols.flatMap(k => laneTasks(x, ln, k, true).map(c => ({ c, col: k, st: statusOf(x, c, k) })));
+  const pr = (c: Task) => ['High', 'Medium', 'Low'].indexOf(c.priority) >>> 0, pinned = (r: { c: Task; col: Col }) => (r.col !== 'done' && blocks(r.c) ? 0 : 1);
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
     {GROUPS.map(([label, sts, color]) => {
-      const list = rows.filter(r => sts.includes(r.st)).sort((a, b) => ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || pr(a.c) - pr(b.c));
+      const list = rows.filter(r => sts.includes(r.st)).sort((a, b) => pinned(a) - pinned(b) || ORDER.indexOf(a.st) - ORDER.indexOf(b.st) || pr(a.c) - pr(b.c));
       if (!list.length) return null;
       const cap = ln === 'maintenance' || label === 'Due now' ? Infinity : 3, shown = more[label] ? list : list.slice(0, cap);
       const tot = list.reduce((a, r) => a + (+r.c.est || 0), 0);
       return <section key={label} aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: color }} />{label} <span className="mono">{list.length}</span>{ln !== 'maintenance' && tot > 0 && <span className="mono" style={{ marginLeft: 'auto', color: 'var(--fg)', letterSpacing: 0, fontSize: 12 }}>{x.calc.money(tot, true)}</span>}</div>
         <div style={{ background: label === 'Due now' ? 'rgba(242,104,95,.06)' : 'var(--card)', border: `1px solid ${label === 'Due now' ? 'rgba(242,104,95,.25)' : 'var(--line)'}`, borderRadius: 16, overflow: 'hidden' }}>
-          {shown.map(({ c, col, st }, i) => <PhoneRow key={c.id} x={x} c={c} col={col} st={st} first={i === 0} open={swiped === c.id} setOpen={o => setSwiped(o ? c.id : '')} onStatus={() => setSheet({ c, col })} />)}
+          {shown.map(({ c, col, st }, i) => <PhoneRow key={c.id} x={x} c={c} col={col} st={st} first={i === 0} away={laneOf(c) !== ln ? laneName(x.car, laneOf(c)) : ''} open={swiped === c.id} setOpen={o => setSwiped(o ? c.id : '')} onStatus={() => setSheet({ c, col })} />)}
           {list.length > shown.length && <button className="plain to-fg" onClick={() => setMore({ ...more, [label]: true })} style={{ width: '100%', height: 44, borderTop: '1px solid var(--line)', fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>{list.length - shown.length} more<Icon n="chevron" s={12} /></button>}
         </div>
       </section>;
@@ -265,7 +276,8 @@ export function PhoneLanes(x: PhoneCtx) {
   </div>;
 }
 
-function PhoneRow({ x, c, col, st, first, open, setOpen, onStatus }: { x: PhoneCtx; c: Task; col: Col; st: Status; first: boolean; open: boolean; setOpen: (o: boolean) => void; onStatus: () => void }) {
+function PhoneRow({ x, c, col, st, first, away, open, setOpen, onStatus }: { x: PhoneCtx; c: Task; col: Col; st: Status; first: boolean; away: string; open: boolean; setOpen: (o: boolean) => void; onStatus: () => void }) {
+  const pin = col !== 'done' && blocks(c) ? DRIVE[c.drive!] : null;
   const [dx, setDx] = useState(0), [start, setStart] = useState<[number, number] | null>(null);
   const w = whenOf(x, c, col), src = srcName(x, c), [sl, sc] = STATUS[st], sched = !!c.scheduleId && col !== 'done';
   const reveal = col === 'done' ? 0 : sched ? 168 : 84, off = open ? -reveal : 0;
@@ -275,6 +287,7 @@ function PhoneRow({ x, c, col, st, first, open, setOpen, onStatus }: { x: PhoneC
     src ? <span key="s" style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0, overflow: 'hidden' }}><Icon n="clipboard" s={11} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{src}</span></span> : null,
     <Bar key="b" c={c} />,
     col !== 'done' ? <PartsTag key="p" ps={x.pBy[c.id] || []} /> : null,
+    pin ? <span key="pin" style={{ color: pin.color, whiteSpace: 'nowrap' }}>pinned{away ? ' · ' + away : ''}</span> : null,
   ].filter(Boolean);
   const act = (bg: string, fg: string, ic: 'check' | 'bell', l: string, fn: () => void) => <button type="button" className="plain" onClick={() => { setOpen(false); fn(); }} style={{ width: 84, height: '100%', background: bg, color: fg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, fontWeight: 600 }}><Icon n={ic} s={18} />{l}</button>;
   return (
@@ -287,7 +300,7 @@ function PhoneRow({ x, c, col, st, first, open, setOpen, onStatus }: { x: PhoneC
         onTouchStart={e => setStart([e.touches[0].clientX, e.touches[0].clientY])}
         onTouchMove={e => { if (!start || !reveal) return; const ddx = e.touches[0].clientX - start[0]; if (Math.abs(ddx) > Math.abs(e.touches[0].clientY - start[1])) setDx(Math.max(-reveal, Math.min(0, off + ddx))); }}
         onTouchEnd={() => { if (start && dx) setOpen(dx < -reveal / 2); setStart(null); setDx(0); }}
-        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '8px 12px 8px 14px', background: st === 'due' || st === 'overdue' ? '#1a1312' : 'var(--card)', transform: `translateX(${dx || off}px)`, transition: start ? undefined : 'transform .18s ease-out', cursor: 'pointer' }}>
+        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '8px 12px 8px 14px', background: pin ? `linear-gradient(${tint(pin.color, '14')},${tint(pin.color, '14')}), var(--card)` : st === 'due' || st === 'overdue' ? '#1a1312' : 'var(--card)', transform: `translateX(${dx || off}px)`, transition: start ? undefined : 'transform .18s ease-out', cursor: 'pointer' }}>
         <span style={{ width: 8, height: 8, borderRadius: c.scheduleId ? '50%' : 2, flex: 'none', background: c.scheduleId ? TCOL[c.type] || '#8d9099' : PRIO[c.priority] }} />
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: col === 'done' ? 'line-through' : undefined, color: col === 'done' ? 'var(--mut)' : undefined }}>{c.title}</span>

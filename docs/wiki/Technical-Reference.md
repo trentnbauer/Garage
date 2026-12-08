@@ -32,13 +32,47 @@ Admins open Admin settings → Data → Migrate from another app. Garage shows w
 - **Docker volume (everything):** mount LubeLogger's data folder (the one with `cartracker.db`) into Garage read-only, for example `- /path/to/lubelogger/data:/import/lubelogger:ro`, then scan `/import/lubelogger`. Garage reads the database, attachments and vehicle photos.
 - **API:** Set `LUBELOGGER_API_URL` in Garage’s deployment environment to the exact trusted LubeLogger base URL (including any reverse-proxy subpath). Restart Garage and enter that same address in the importer. Redirects are rejected. Only configure a destination and DNS you trust; use HTTPS when crossing an untrusted network.  give LubeLogger's address and an API key or a username and password. Only a username and password can download attachments. Reminders come in without their repeat settings, because the API doesn't send them.
 
+### First run and the quick tour
+
+The first admin sets up their account and the garage, then adds a first car (or imports one). After that, and the first time anyone else signs in, Garage asks for **your driving defaults**: the car you drive most (it becomes the daily driver, which Fill-up and the quick-log menu start on from Home) and your part units. A six-slide **quick tour** follows. It shows once per person, is marked seen even when skipped, and can be replayed from **Settings → App → Help**. Its last slide offers to install Garage as an app: Chrome and Edge show their install prompt, iPhone and iPad need Share → Add to Home Screen, and other browsers can bookmark it.
+
+### Logging from anywhere
+
+The **+** at the bottom right of Home opens Fill-up, New task and Update odometer. From Home each one asks which car first when you have more than one; inside a car it uses that car. **Add a car** is the dashed card at the end of the car list, and asks for identity, registration (plate, rego expiry, insurance renewal) and the last oil, air filter and brake fluid changes. A last-service date starts that reminder from it; **Not sure** starts it from today.
+
+**New task** asks whether the job is done. **Already done — log it** saves straight to service history with its parts (the entry cost is the sum of the parts); **Still to do** puts it on the board. Repairs ask for a photo, what's happening and whether the car can still be driven; mods ask for the idea and a budget.
+
+### Due items
+
+Every Due row (Home, car Overview, Jobs → Reminders) has **Done** and **Open task**. A row says why it's stuck when its job is On hold or waits on a part that is Needed or Ordered. A reminder more than about a year overdue is probably a stale record: it shows "~N yrs", sorts last and offers **Set last service date**, which counts the next due from that date.
+
+### Driving limits
+
+A task can limit the car to **Around town only** or mark it **Not road-safe** until it's fixed. The tag shows on the car card and pins the task to the top of its board column, even when the board is filtered to another lane.
+
+### Parts and labour
+
+A car's **Jobs → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. A part named **Labour** is a cost, not a part: it's listed under Labour with no status and never appears on the Shopping list or holds a job up.
+
 ### Vehicle costs
 
-Open a car and choose **Logbook → Costs** to view its spending. This section is available when **Show total spend** is enabled.
+Open a car and choose **Logbook → Costs** to view its spending. This section is available when **Show total spend** is enabled. It leads with fuel economy, then the total cost broken down by Maintenance, Repairs, Mods, Insurance, Rego, Fuel and Other (fuel also as cost per km). Pick All time, one of the last three years, or an older year under **Older**.
+
+### Fuel economy
+
+Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups**; until then the card shows your progress, with no estimate. Fill-ups are partial unless you tick **Full tank**. Fuel cost per km works from the second fill-up and never includes the purchase price.
 
 ### Editing a fill-up
 
-Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status. Garage updates the existing record and recalculates fuel-log totals and economy.
+Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status, or delete it. Garage updates the existing record and recalculates fuel-log totals and economy.
+
+### Service history duplicates
+
+Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.
+
+### Task updates
+
+In a task's Diagnosis feed, automatic updates (moves, estimate, assignee, part status) fold into one line by default; **Show** expands them and **Fold updates** folds them again.
 
 ### Passkeys and OAuth2
 

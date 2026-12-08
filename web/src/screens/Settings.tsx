@@ -88,6 +88,10 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
       {head('Layout')}
       {rows.map((t, i) => <Row key={t.label} first={!i} label={t.label} hint={t.hint}><Toggle on={t.on} label={t.label} onClick={t.flip} /></Row>)}
     </div>
+    <div style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 220px' }}>{head('Help', 'Six short slides: logging, due items, parts, fuel economy, diagnosis and installing the app.')}</div>
+      <button className="btn" onClick={() => nav.go({ tour: true })}>Replay the quick tour</button>
+    </div>
   </div>;
 
   const profile = <div style={{ ...card, maxWidth: 720 }}>

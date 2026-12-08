@@ -97,6 +97,7 @@ export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member'; removed?: boolean;
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
+  seenTour?: boolean; // the quick tour has been shown (or skipped)
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
 }
@@ -144,12 +145,21 @@ export const COLNAME: Record<Col, string> = { backlog: 'Backlog', next: 'Do next
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
 export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', 'Purchase of car': '#e8935b', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
   Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Paint, body & rust': '#e8935b', 'Body & rust': '#e8935b', General: '#a3a6ad' };
-export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, hint: 'Not road-safe', color: '#f2685f' } };
+export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town only', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, label: 'Not road-safe', hint: 'Not road-safe', color: '#f2685f' } };
+/** The one wording for a drive limit everywhere it shows. */
+export const driveText = (d?: Drive | null) => (d && DRIVE[d]?.label) || '';
+/** Tasks done out of all tasks on a board, every column counted: "24 of 65 done". */
+export function taskCounts(board: Partial<Board> | undefined) {
+  const done = (board?.done || []).length, open = OPEN.reduce((a, k) => a + (board?.[k] || []).length, 0);
+  return { done, open, total: done + open, text: `${done} of ${done + open} done` };
+}
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
 export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs' } as const;
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];
+/** Labour is a cost, not a part: no status, never on a shopping list. Older data logged it as a part named "Labour". */
+export const isLabour = (p: Pick<Part, 'name'>) => /^labou?r\b/i.test(p.name.trim());
 export const PSTAT: Part['status'][] = ['Needed', 'Ordered', 'In stock', 'Installed'];
 export const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
 export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e' };
@@ -201,6 +211,15 @@ export function accentTheme(hex?: string) {
 
 // ---------- fuel ----------
 /** Economy per fill-up in distance per volume. Partial fills roll into the next full tank; a missed fill-up resets the baseline. */
+/** Full-tank fills needed before Garage shows fuel economy. */
+export const ECON_FULLS = 3;
+export const fullTanks = (fl: Rec[]) => fl.filter(r => r.type === 'Fuel' && r.gallons && !r.partial && !r.missed).length;
+/** Fuel spend per km (or mile) over the distance the fill-ups span. The first fill's fuel was burnt before the first reading, so it isn't counted. Works from the second fill. */
+export function fuelPerDist(recs: Rec[]) {
+  const fl = recs.filter(r => r.type === 'Fuel' && +r.odo > 0).sort((a, b) => +a.odo - +b.odo || a.date.localeCompare(b.date));
+  const d = fl.length > 1 ? +fl[fl.length - 1].odo - +fl[0].odo : 0;
+  return d > 0 ? fl.slice(1).reduce((a, r) => a + +(r.cost || 0), 0) / d : null;
+}
 export function econSeries(fl: Rec[]) {
   let lastFull: Rec | null = null, acc = 0, d0 = 0, gal = 0;
   const rows: { r: Rec; d: number | null; e: number | null }[] = [];
@@ -262,7 +281,7 @@ export function syncRego(vehicles: Vehicle[], reminders: Reminder[]) {
   return out;
 }
 
-export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string; every: number }
+export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string; every: number; late: number }
 
 export function driveLimit(board: Partial<Board>) {
   let best: Task | null = null;
@@ -296,7 +315,9 @@ export class Calc {
     const es = econSeries(fuel);
     const b = this.g.boards[v.id] || ({} as Board);
     const open = OPEN.reduce((a, k) => a + (b[k] || []).length, 0);
-    return { recs, total, odo, econ: es.avg, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
+    // Economy only once three full tanks are logged: no estimate before that.
+    const fulls = fullTanks(fuel);
+    return { recs, total, odo, econ: fulls >= ECON_FULLS ? es.avg : null, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
   }
 
   /** km per day from the last year of readings, falling back to a guess from how the car is used. */
@@ -342,7 +363,7 @@ export class Calc {
     const soon = !overdue && ((dD != null && dD <= sw) || (hasOdo && left! <= sd) || (estD != null && estD <= sw));
     const kmTxt = (n: number) => Math.abs(n).toLocaleString() + ' ' + u;
     let due: string, short: string;
-    if (dateOver) { due = fdate(dueDate) + ' · ' + -dD! + 'd overdue'; short = dD ? -dD! + ' days overdue' : 'due today'; }
+    if (dateOver) { due = fdate(dueDate) + ' · ' + (dD ? -dD! + 'd overdue' : 'due today'); short = dD ? -dD! + ' days overdue' : 'due today'; }
     else if (odoOver) { due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' over'; short = kmTxt(left!) + ' over'; }
     else if (dD != null && (estD == null || dD <= estD)) { due = fdate(dueDate) + ' · in ' + dD + 'd'; short = 'in ' + dD + ' days'; }
     // A dated forecast needs real driving data and a date within five years; otherwise just the distance left.
@@ -357,8 +378,23 @@ export class Calc {
     const sortKey = Math.min(dD != null ? dD : Infinity, estD != null ? estD : hasOdo ? 1e5 : Infinity);
     // How often the job comes up, in days: the shorter of its time and distance intervals. Frequent jobs sort first when overdue.
     const every = Math.min(+(r.repeatDays || 0) || (r.repeatMonths ? r.repeatMonths * 30.4 : Infinity), +(r.repeatDist || 0) ? +r.repeatDist! / kpd : Infinity);
-    return { rank, color: STATUS_COL[rank], status: ['Overdue', 'Due soon', 'Upcoming'][rank], due, short, sortKey, every, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
+    // late: about how many days overdue, by date or by distance at this car's usual rate.
+    const late = overdue ? Math.max(dD != null && dD < 0 ? -dD : 0, odoOver ? Math.round(-left! / kpd) : 0) : 0;
+    return { rank, color: STATUS_COL[rank], status: ['Overdue', 'Due soon', 'Upcoming'][rank], due, short, sortKey, every, late, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
   }
+
+  /** Why a due reminder isn't moving: its job on the board, that job's column, and a part still Needed or Ordered. */
+  stuck(vid: string, remId: string) {
+    const b = this.g.boards[vid];
+    const k = b && OPEN.find(x => (b[x] || []).some(c => c.scheduleId === remId));
+    if (!k) return null;
+    const c = b[k].find(x => x.scheduleId === remId)!, ps = this.g.parts.filter(p => p.cardId === c.id);
+    const part = ps.some(p => p.status === 'Ordered' && !isLabour(p)) ? 'Ordered' : ps.some(p => p.status === 'Needed' && !isLabour(p)) ? 'Needed' : '';
+    return { c, k, part, text: part ? 'part ' + part.toLowerCase() : k === 'parts' ? 'job on hold' : '' };
+  }
+
+  /** Overdue by more than a year: most likely a stale record rather than a real job. */
+  stale = (i: RemInfo) => i.late > 365;
 
   activeRems(v: Vehicle, odo = this.stats(v).odo) {
     return this.g.reminders.filter(r => r.vid === v.id && !r.done).map(r => ({ r, i: this.remInfo(r, odo) })).sort((a, b) => a.i.rank - b.i.rank || (a.i.rank ? 0 : a.i.every - b.i.every) || a.i.sortKey - b.i.sortKey);
@@ -435,6 +471,7 @@ export const fmtEvery = (d: number) => (!d ? '' : d % 365 === 0 ? (d === 365 ? '
 // [title, history match, repeat days, repeat km, pass/fail check, checklist]
 export const TEMPLATES: [string, RegExp, number, number | '', boolean, string[]][] = [
   ['Oil change', /oil change|oil &|oil and/i, 182, 8000, false, ['Engine oil', 'Oil filter']],
+  ['Air filter', /air filter/i, 365, 15000, false, ['Air filter']],
   ['Brake fluid change', /brake fluid/i, 730, '', false, ['Check brake pads', 'Check rotors', 'Flush fluid']],
   ['Tyre check', /tyre|tire/i, 30, '', true, ['Inspect tyre tread', 'Check sidewalls for cracks or bulges', 'Pump up tyre pressure']],
   ['Coolant flush', /coolant/i, 730, '', false, ['Drain coolant', 'Flush system', 'Refill 50/50 mix', 'Bleed air from system']],

@@ -56,7 +56,7 @@ export function notifications(g: Garage, me: string, TODAY: string): Note[] {
       const d = t.drive && DRIVE[t.drive];
       if (d && d.rank > 0) {
         const set = [...(t.activity || [])].reverse().find(a => /driving limit|^Task created/.test(a.text));
-        if (set?.by !== me) out.push({ ...base, id: `b-${t.id}-${t.drive}`, key: 'blocker', at: set?.at || t.createdAt || TODAY + 'T00:00:00', title: [[car + ' is now ', false], [(d.label || t.drive) + ' only', true]], excerpt: `${name(set?.by)} set it on ${quote(t.title)}` });
+        if (set?.by !== me) out.push({ ...base, id: `b-${t.id}-${t.drive}`, key: 'blocker', at: set?.at || t.createdAt || TODAY + 'T00:00:00', title: [[car + ' is now ', false], [d.label || t.drive || '', true]], excerpt: `${name(set?.by)} set it on ${quote(t.title)}` });
       }
       const dd = t.due ? days(TODAY, t.due) : null;
       if (mine && dd != null && dd >= 0 && dd <= soon) out.push({ ...base, id: `t-${t.id}-${t.due}`, key: 'assigned', at: TODAY + 'T00:00:00', title: [[t.title, true], [dd === 0 ? ' is due today' : ` is due in ${dd} day${dd === 1 ? '' : 's'}`, false]] });

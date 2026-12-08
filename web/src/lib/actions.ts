@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech } from './model.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
 import { mentions } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -55,6 +55,14 @@ export function rollReminder(r: Reminder, date: string, odo: number): Reminder {
     return { ...r, lastDone: date, dueDate: r.repeatDays ? dd : '', dueOdo: r.repeatDist ? dO! : '' };
   }
   return { ...r, lastDone: date, dueDate: r.repeatDays ? nextDue(date, +r.repeatDays) : '', dueOdo: r.repeatDist ? odo + +r.repeatDist : '' };
+}
+
+/** Correct a stale reminder: it was last done on date (no history entry). The next due counts from then; a distance repeat counts from today's odometer, since the old reading isn't known. */
+export function setLastDone(g: Garage, remId: string, date: string, odo: number, by: string | null): Garage {
+  const r = g.reminders.find(x => x.id === remId);
+  if (!r || !date) return g;
+  const nx: Reminder = { ...r, lastDone: date, dueDate: r.repeatDays ? nextDue(date, +r.repeatDays) : r.repeatDist ? '' : r.dueDate, dueOdo: r.repeatDist ? odo + +r.repeatDist : r.dueOdo };
+  return track({ ...g, reminders: g.reminders.map(x => (x.id === remId ? nx : x)) }, by, r.vid, `set "${r.title}" as last done ${date}`);
 }
 
 /** Tick off a reminder with an entry already in history: link them, and count the next due from the entry unless it's older than the last time done. */
@@ -245,13 +253,23 @@ export function setOdometer(g: Garage, vid: string, cur: number, add: string, re
   return track({ ...g, vehicles }, by, vid, `updated the odometer to ${nx.toLocaleString()} ${g.settings.units} (+${(nx - cur).toLocaleString()})`);
 }
 
-export type VehForm = { year: string; make: string; model: string; nickname: string; usage: Vehicle['usage']; plate: string; regoExpiry: string; odometer: string; purchasePrice: string };
-export const newVehForm = (): VehForm => ({ year: '', make: '', model: '', nickname: '', usage: 'weekend', plate: '', regoExpiry: '', odometer: '', purchasePrice: '' });
-export function addVehicle(g: Garage, f: VehForm, by: string | null): { g: Garage; id: string } {
+/** last: when each usual service was last done ('' = not given, skipped). unsure: start that reminder from today. */
+export type LastSvc = { date: string; unsure: boolean };
+export const SVC_TPL = ['Oil change', 'Air filter', 'Brake fluid change'] as const;
+export type VehForm = { year: string; make: string; model: string; nickname: string; usage: Vehicle['usage']; plate: string; regoExpiry: string; insuranceRenewal?: string; odometer: string; purchasePrice: string; last?: Partial<Record<(typeof SVC_TPL)[number], LastSvc>> };
+export const newVehForm = (): VehForm => ({ year: '', make: '', model: '', nickname: '', usage: 'weekend', plate: '', regoExpiry: '', insuranceRenewal: '', odometer: '', purchasePrice: '', last: {} });
+export function addVehicle(g: Garage, f: VehForm, by: string | null, TODAY = today()): { g: Garage; id: string } {
   const id = 'v' + uid();
-  const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12 };
+  const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12, ...(f.insuranceRenewal ? { insuranceRenewal: f.insuranceRenewal } : {}) };
   const vehicles = [...g.vehicles, v];
-  return { id, g: track({ ...g, vehicles, reminders: syncRego(vehicles, g.reminders), boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
+  // Each last-service date seeds its reminder from that date; "Not sure" starts it from today, so it never shows years overdue.
+  const seeded = SVC_TPL.flatMap(t => {
+    const l = f.last?.[t], tp = TEMPLATES.find(x => x[0] === t);
+    if (!tp || !l || (!l.unsure && !l.date)) return [];
+    const from = l.unsure ? TODAY : l.date;
+    return [{ ...templateRem(tp, id, v.odometer as number, g.settings.units, [], from), lastDone: from }];
+  });
+  return { id, g: track({ ...g, vehicles, reminders: [...syncRego(vehicles, g.reminders), ...seeded], boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
 }
 
 // ---------- schedules on the board ----------
