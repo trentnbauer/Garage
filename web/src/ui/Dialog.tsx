@@ -40,3 +40,10 @@ export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     </div>
   );
 }
+
+/** Keeps a cost on the entry but out of your totals. */
+export const NotMine = ({ on, set }: { on?: boolean; set: (v: boolean) => void }) => (
+  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)', textTransform: 'none', letterSpacing: 0, cursor: 'pointer' }}>
+    <input type="checkbox" checked={!!on} onChange={e => set(e.target.checked)} />Not my cost: leave it out of my totals
+  </label>
+);

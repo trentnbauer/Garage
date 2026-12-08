@@ -132,3 +132,8 @@ Every pull request needs exactly one label: `release: fix`, `release: minor`, `r
 A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
 
 Monday's email digest (weekly or daily) also lists cars with distance reminders whose newest odometer reading is more than 60 days old. Cars marked as in storage are left out.
+
+## Costs that aren't yours
+
+Tick **Not my cost** on a history entry or a task, for example work paid for before you owned the car. The cost stays on the entry but is left out of your totals, averages, charts and the monthly email report. **Total recorded** at the bottom of the Costs tab includes it.
+

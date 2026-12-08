@@ -31,8 +31,10 @@ export type SpecRow = Record<string, string>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Specs = Record<string, any>;
 
+/** What an entry adds to your totals: nothing when it's marked as not your cost (work paid for before you owned the car). */
+export const counted = (r: { cost?: unknown; notMine?: boolean }) => (r.notMine ? 0 : +((r.cost as number) || 0));
 export interface Rec {
-  id: string; vid: string; type: RecType; date: string; odo: number | ''; title: string; cost: number | null; labour?: number;
+  id: string; vid: string; type: RecType; date: string; odo: number | ''; title: string; cost: number | null; labour?: number; notMine?: boolean;
   notes: string; where?: 'diy' | 'shop'; by?: string | null; files?: FileRef[]; checks?: { text: string; done: boolean }[];
   cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string; remId?: string; remIds?: string[]; // remId: the reminder it completed; remIds: more ticked off with it
   actions?: string[]; // what was done: the task's Repair diagnosis entries
@@ -57,7 +59,7 @@ export interface Activity {
 // freq 'once': saved before it became 'rare', and shown as Rare.
 export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'rare' | 'once'; suspect?: string }
 export interface Task {
-  id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; note: string;
+  id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; notMine?: boolean; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
   lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
@@ -307,7 +309,7 @@ export class Calc {
 
   stats(v: Vehicle) {
     const recs = this.g.records.filter(r => r.vid === v.id);
-    const total = recs.reduce((a, r) => a + (+(r.cost || 0)), 0);
+    const total = recs.reduce((a, r) => a + counted(r), 0);
     const odo = Math.max(+v.odometer || 0, ...recs.map(r => +r.odo || 0));
     const fuel = recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo);
     const es = econSeries(fuel);
@@ -447,7 +449,7 @@ export function moveCard(g: Garage, vid: string, id: string, toCol: Col, idx: nu
   if (toCol === 'done' && f !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: +card.est || 0, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee! : by };
+      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: +card.est || 0, notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee! : by };
       records = [rec, ...records];
       card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };

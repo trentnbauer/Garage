@@ -10,13 +10,15 @@ const CATS: [string, string[]][] = [['Maintenance', ['Service', 'Inspection']], 
 export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }) {
   const T = calc.TODAY, u = calc.u, cur = calc.cur;
   const st = calc.stats(car), cost = (r: { cost?: unknown }) => +(r.cost as number || 0);
+  // Entries marked "not my cost" only appear in the total at the bottom.
+  const mine = st.recs.filter(r => !r.notMine), every = st.recs.reduce((a, r) => a + cost(r), 0), others = st.recs.filter(r => r.notMine && cost(r) > 0);
   // Only years since the car was bought: older entries are the previous owners' history.
   const from = (car.purchaseDate || '').slice(0, 4);
-  const years = [...new Set(st.recs.map(r => r.date.slice(0, 4)))].filter(y => y && (!from || y >= from)).sort().reverse();
+  const years = [...new Set(mine.map(r => r.date.slice(0, 4)))].filter(y => y && (!from || y >= from)).sort().reverse();
   const [older, setOlder] = useState(false);
   const [year, setYear] = useState<string>(() => years.includes(T.slice(0, 4)) ? T.slice(0, 4) : years[0] || 'all');
   const all = year === 'all' || !years.includes(year);
-  const recs = all ? st.recs : st.recs.filter(r => r.date.startsWith(year));
+  const recs = all ? mine : mine.filter(r => r.date.startsWith(year));
   const spent = recs.reduce((a, r) => a + cost(r), 0), fuel = recs.filter(r => r.type === 'Fuel').reduce((a, r) => a + cost(r), 0);
 
   // Cost of ownership, as Overview had it
@@ -25,7 +27,7 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   const startO = car.purchaseOdo !== '' && car.purchaseOdo != null && +car.purchaseOdo > 0 ? +car.purchaseOdo : recO.length ? Math.min(...recO) : null;
   const drove = startO != null ? st.odo - startO : 0, perKm = !!car.purchaseOdo && drove > 0;
   const sale = car.sold && car.sold.price != null ? +car.sold.price : null;
-  const since = car.purchaseDate || [...st.recs].map(r => r.date).sort()[0] || T;
+  const since = car.purchaseDate || mine.map(r => r.date).sort()[0] || T;
   const yrsOwned = Math.max(1 / 12, (new Date((car.sold?.date || T) + 'T00:00').getTime() - new Date(since + 'T00:00').getTime()) / 31_557_600_000);
   const monthsIn = year === T.slice(0, 4) ? +T.slice(5, 7) : 12;
 
@@ -42,7 +44,7 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   ];
 
   const bars = all
-    ? [...years].reverse().map(y => ({ key: y, label: y, total: st.recs.filter(r => r.date.startsWith(y)).reduce((a, r) => a + cost(r), 0) }))
+    ? [...years].reverse().map(y => ({ key: y, label: y, total: mine.filter(r => r.date.startsWith(y)).reduce((a, r) => a + cost(r), 0) }))
     : MON.map((m, i) => { const key = `${year}-${String(i + 1).padStart(2, '0')}`; return { key, label: m, total: recs.filter(r => r.date.startsWith(key)).reduce((a, r) => a + cost(r), 0) }; });
   const max = Math.max(1, ...bars.map(b => b.total));
   const kfmt = (n: number) => (!n ? '' : n >= 1000 ? cur + (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : cur + Math.round(n));
@@ -153,6 +155,11 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
           ))}
           {!biggest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing spent{all ? '' : ` in ${year}`}.</span>}
         </div>
+      </div>
+
+      <div className="card" style={{ gap: 4 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}><span className="card-t">Total recorded <span className="mut" style={{ fontSize: 12, fontWeight: 400 }}>all time</span></span><span className="mono" style={{ fontWeight: 700, fontSize: 22 }}>{calc.money(every)}</span></div>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{others.length ? `Includes ${calc.money(every - st.total)} from ${others.length} ${others.length === 1 ? 'entry' : 'entries'} marked not my cost.` : 'Every cost in this car’s history.'} Purchase price isn’t included.</span>
       </div>
     </>
   );

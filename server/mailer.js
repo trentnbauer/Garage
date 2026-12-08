@@ -1,7 +1,7 @@
 // Email from Garage: each person's notifications and reminder digest (Settings › Notifications), the monthly report
 // and sign-in alerts. Uses the app's own logic (web/src/lib), so emails say what the Garage screen says.
 import { createHash } from 'node:crypto';
-import { Calc, days, fdate, liso } from '../web/src/lib/model.ts';
+import { Calc, counted, days, fdate, liso } from '../web/src/lib/model.ts';
 import { notifications, noteText, prefsOf } from '../web/src/lib/notify.ts';
 
 const HOUR = 7; // digests and the monthly report go out from 7am server time (set TZ)
@@ -73,8 +73,8 @@ export function createMailer({ read, write, garage, send, smtp, users, log = () 
       write({ 'mail:summary': month });
       const last = liso(new Date(at.getFullYear(), at.getMonth() - 1, 1)).slice(0, 7);
       const recs = g.records.filter(r => r.date.startsWith(last));
-      const lines = cars.map(v => { const rs = recs.filter(r => r.vid === v.id); return rs.length ? `${carName(v)}: ${rs.length} entr${rs.length === 1 ? 'y' : 'ies'}, ${c.money(rs.reduce((a, r) => a + (+r.cost || 0), 0), true)}` : ''; }).filter(Boolean);
-      const total = c.money(recs.reduce((a, r) => a + (+r.cost || 0), 0), true);
+      const lines = cars.map(v => { const rs = recs.filter(r => r.vid === v.id); return rs.length ? `${carName(v)}: ${rs.length} entr${rs.length === 1 ? 'y' : 'ies'}, ${c.money(rs.reduce((a, r) => a + counted(r), 0), true)}` : ''; }).filter(Boolean);
+      const total = c.money(recs.reduce((a, r) => a + counted(r), 0), true);
       if (await mail(admins, `Garage: ${new Date(last + '-01T00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })} report`, lines.length ? `Spent ${total} across ${recs.length} entries.\n\n${lines.join('\n')}` : 'Nothing was logged last month.')) sent.push('summary');
     }
     return sent;

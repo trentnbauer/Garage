@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { people, person, csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
+import { counted, people, person, csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -51,7 +51,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
         <input placeholder="Search history" aria-label="Search history" value={q} onChange={e => setQ(e.target.value)} style={{ boxSizing: 'border-box', height: 40, width: '100%', borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', padding: '0 34px 0 14px', fontSize: 14 }} />
         {q && <button type="button" className="plain to-fg" aria-label="Clear search" title="Clear search" onClick={() => setQ('')} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'flex', padding: 2, color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
       </span>
-      {g.settings.showTotals !== false && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(rows.reduce((a, r) => a + +(r.cost || 0), 0), true)}</b></span>}
+      {g.settings.showTotals !== false && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(rows.reduce((a, r) => a + counted(r), 0), true)}</b></span>}
     </div>
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
       {!narrow && <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Type</span><span>Description</span><span>Odometer</span><span style={{ textAlign: 'right' }}>Cost</span><span />{/* wraps to a second row, as in the design */}</div>}
@@ -64,7 +64,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
               <span style={{ fontSize: 13, color: 'var(--mut)' }}>{fdate(r.date)}</span>
               <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999, background: tint(TCOL[r.type], '22'), color: TCOL[r.type] }}>{r.type}</span>
               {dup(r) && dupTag}
-              <span className="mono" style={{ marginLeft: 'auto', fontSize: 14, fontWeight: 600 }}>{calc.money(r.cost, true)}</span>
+              <span className="mono" title={r.notMine ? 'Not in your totals' : undefined} style={{ marginLeft: 'auto', fontSize: 14, fontWeight: 600, color: r.notMine ? 'var(--mut)' : undefined }}>{calc.money(r.cost, true)}{r.notMine && ' · not mine'}</span>
             </div>
             <div style={{ fontWeight: 600, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
             {extra && <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>}
@@ -80,7 +80,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
               <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>
             </div>
             <span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{+r.odo > 0 ? calc.dist(r.odo) : '—'}</span>
-            <span className="mono" style={{ fontSize: 13, textAlign: 'right' }}>{calc.money(r.cost, true)}</span>
+            <span className="mono" title={r.notMine ? 'Not in your totals' : undefined} style={{ fontSize: 13, textAlign: 'right', color: r.notMine ? 'var(--mut)' : undefined, textDecoration: r.notMine ? 'line-through' : undefined }}>{calc.money(r.cost, true)}</span>
           </div>
         );
       })}

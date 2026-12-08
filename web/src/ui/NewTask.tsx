@@ -9,6 +9,7 @@ import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { CarList, Chips, Choice, DateField, Stepped, USE } from './Stepped.tsx';
 import { PhotoGrid } from './PhotoGrid.tsx';
+import { NotMine } from './Dialog.tsx';
 
 const EX: Record<Lane, string> = { maintenance: 'Oil, fluids, tyres, checks', repairs: 'Leaks, noises, faults', mods: 'Wheels, suspension, interior' };
 const PH: Record<Lane, string> = { maintenance: 'Oil and filter change', repairs: 'Clutch slipping in 3rd', mods: 'Lowering springs' };
@@ -22,7 +23,7 @@ const TITLE: Record<Step, string> = { car: 'Which car?', done: 'Is the job done?
 type NP = { id: string; name: string; qty: string; cost: string; status: Part['status'] };
 type Photo = NonNullable<Task['photos']>[number];
 type W = { vid: string; lane: Lane; done: boolean; title: string; area: string; scheduleId?: string; newItem?: boolean; symptom: string; budget: string; drive: Drive;
-  priority: Task['priority']; col: Col; assignee: string; due: string; doneDate: string; odo: string; links: string[] };
+  priority: Task['priority']; col: Col; assignee: string; due: string; doneDate: string; odo: string; links: string[]; notMine?: boolean };
 
 /** rem: a reminder ticked off from a Due row: starts at "What did you do?" with it picked. pick: ask which car first (opened from Home). */
 export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }: { vid: string; pick?: boolean; rem?: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
@@ -72,7 +73,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
     if (!w.title.trim() || busy === 'Uploading…') return;
     const T = calc.TODAY, vid = w.vid;
     const note = [w.symptom.trim(), w.lane === 'mods' && w.budget.trim() ? 'Budget ' + calc.money(+w.budget.replace(/[^\d.]/g, '') || 0) : '', ...w.links].filter(Boolean).join('\n');
-    const fields = { photos, files, title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' && !w.done ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: '' };
+    const fields = { photos, files, title: w.title.trim(), lane: w.lane, type: w.area, priority: w.priority, drive: w.lane === 'repairs' && !w.done ? w.drive : 'N/A' as Drive, assignee: w.done ? '' : w.assignee, due: w.done ? '' : w.due, labour: '', notMine: w.notMine };
     const hf = hit && cardForm(hit.c, hit.k, hit.i);
     const base = hf ? { ...hf, ...fields, photos: [...(hf.photos || []), ...photos], files: [...(hf.files || []), ...files], note: note || hf.note } : { ...newCardForm('backlog'), pid, ...fields, note };
     const col: Col = w.done ? hit?.k || 'backlog' : w.col;
@@ -188,6 +189,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
         </div>
         {status || help('Scan reads parts and prices from the receipt into the list above; the receipt is attached to the entry.')}
         {files.length > 0 && help('Attached: ' + files.map(x => x.name).join(', '))}
+        <NotMine on={w.notMine} set={v => up({ notMine: v })} />
       </>}
 
       {step === 'photo' && <>
