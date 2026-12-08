@@ -1,19 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { User } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
 import { WHATS_NEW } from './Releases.tsx';
-import { DEMO } from '../lib/store.ts';
+import { appVersion, DEMO } from '../lib/store.ts';
 
 /** Avatar pill with the account menu. `big` is the home-page size (44px), otherwise the car header size (36px). `bare` shows the avatar alone. */
-export function AccountMenu({ me, big, bare, onSwitch, onSignOut, go }: { me: User; big?: boolean; bare?: boolean; onSwitch: () => void; onSignOut: () => void; go: (view: 'settings' | 'admin' | 'mechanics') => void }) {
+/** update: the newest release's name when this server runs an older one. */
+export function AccountMenu({ me, big, bare, update, onSignOut, go }: { me: User; big?: boolean; bare?: boolean; update?: string; onSignOut: () => void; go: (view: 'settings' | 'admin' | 'mechanics') => void }) {
   const [open, setOpen] = useState(false);
-  const [version, setVersion] = useState<string>(() => import.meta.env.VITE_DEMO_VERSION || '');
-  useEffect(() => {
-    if (!open || version) return;
-    let active = true;
-    fetch('/api/state', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => { if (active && typeof j?.appVersion === 'string') setVersion(j.appVersion); }).catch(() => {});
-    return () => { active = false; };
-  }, [open, version]);
+  const vtag = (x: string) => (x.startsWith('v') || x === 'dev' ? x : `v${x}`), version = appVersion();
   const av = big ? 34 : 28;
   return (
     <div style={{ position: 'relative' }}>
@@ -36,9 +31,8 @@ export function AccountMenu({ me, big, bare, onSwitch, onSignOut, go }: { me: Us
           <button className="menu-i" onClick={() => { setOpen(false); go('settings'); }}><Icon n="gear" />Settings</button>
           <button className="menu-i" onClick={() => { setOpen(false); go('mechanics'); }}><Icon n="wrench" />Mechanics</button>
           {!DEMO && <button className="menu-i" onClick={() => { setOpen(false); window.dispatchEvent(new Event(WHATS_NEW)); }}><Icon n="sparkle" />What’s new</button>}
-          <button className="menu-i" onClick={() => { setOpen(false); onSwitch(); }}><Icon n="users" />Switch person</button>
           <button className="menu-i danger" onClick={() => { setOpen(false); onSignOut(); }}><Icon n="logout" />Sign out of this device</button>
-          <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, padding: '8px 10px', fontSize: 11, color: 'var(--mut)' }}>Garage · {version ? (version.startsWith('v') || version === 'dev' ? version : `v${version}`) : 'Version unavailable'}</div>
+          <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, padding: '8px 10px', fontSize: 11, color: 'var(--mut)' }}>Garage{version && <> · {vtag(version)}</>}{update && vtag(update) !== vtag(version) && <span style={{ color: 'var(--warn)' }}> · {vtag(update)} available</span>}</div>
         </div>
       </>}
     </div>

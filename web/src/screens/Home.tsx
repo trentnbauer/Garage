@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, fdate, tint, type User, type Vehicle } from '../lib/model.ts';
+import { type Calc, DRIVE, driveLimit, driveText, fdate, isLabour, taskCounts, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
-import { fuelCar, fuelRecord, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
-import { cardForm, remEditForm } from '../lib/actions.ts';
+import { fuelCar, fuelRecord, odoForm, vehicleForm } from '../ui/Dialogs.tsx';
+import { DueRows } from '../ui/DueRows.tsx';
 import { Icon } from '../ui/icons.tsx';
 
 export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
@@ -17,41 +17,36 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const hr = new Date().getHours();
   const pad = narrow ? 16 : 40;
 
-  let tasks = 0;
+  const counts = live.reduce((a, v) => { const c = taskCounts(g.boards[v.id]); return { done: a.done + c.done, total: a.total + c.total }; }, { done: 0, total: 0 });
   const cars = live.map(v => {
     const st = calc.stats(v), rems = calc.activeRems(v, st.odo), n = rems[0], lim = driveLimit(g.boards[v.id] || {});
-    tasks += st.open;
     return { v, n, lim };
   });
-  const needed = g.parts.filter(p => p.status === 'Needed' && live.some(v => v.id === p.vid)).length;
-  const shelf = g.shelf.reduce((a, p) => a + (+p.qty || 1), 0);
+  const needed = g.parts.filter(p => p.status === 'Needed' && !isLabour(p) && live.some(v => v.id === p.vid)).length;
 
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
-  const fv = fuelCar(calc), fillUp = () => fv && nav.open({ kind: 'record', vid: fv, form: fuelRecord(calc, fv), pick: true });
-  const shelfBtn = <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="shelf" />Shelf<span className="mono" style={{ fontSize: 11, color: 'var(--mut)' }}>{shelf}</span></button>;
+  const fv = fuelCar(calc);
   const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />Shopping list<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
-  const vLabel = (v: Vehicle) => (v.nickname || v.model) + (v.usage === 'daily' ? ' · Daily' : '');
+  const addCar = () => nav.open({ kind: 'vehicle', form: vehicleForm() });
 
   return (
     <div className="frame" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)}>
-      {fv && narrow && <button className="plain" onClick={fillUp} title="Add fill-up" style={{ position: 'fixed', right: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))', zIndex: 46, height: 56, padding: '0 22px', borderRadius: 999, background: '#e8b04b', color: '#1a1408', fontWeight: 700, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={18} w={2.4} />Fill-up</button>}
-      <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 64px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
+      {fv && <QuickLog calc={calc} nav={nav} vid={fv} narrow={narrow} />}
+      <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 112px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: `${narrow ? 20 : 40}px 0 16px`, marginBottom: -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
           <div>
             <div className="kicker">{(hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + ', ' + me.name}</div>
             <div className="title" style={{ marginTop: 6 }}>Which car today?</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
-            {!narrow && <>{shelfBtn}{shopBtn}<span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)', margin: '0 4px' }} /></>}
-            {fv && !narrow && <button className="btn-fuel" onClick={fillUp} style={{ height: 44, padding: '0 18px', fontSize: 14, gap: 8 }}><Icon n="fuel" />Add fill-up</button>}
-            <button className="plain dim" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} title="Add vehicle" aria-label="Add vehicle" style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} w={2.2} /></button>
+            {!narrow && shopBtn}
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
-            <AccountMenu big me={me} onSwitch={store.logout} onSignOut={store.logout} go={view => nav.go({ view })} />
+            <AccountMenu big bare={narrow} me={me} update={g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
         </div>
 
-        {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{shelfBtn}{shopBtn}</div>}
+        {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{shopBtn}</div>}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {
@@ -64,7 +59,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
                   </span>
                   {lim && (
                     <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', background: DRIVE[lim.drive!].color, color: '#140f05', fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '.02em' }}>
-                      <Icon n="alert" w={2.4} style={{ flex: 'none' }} /><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{lim.drive} only</span>
+                      <Icon n="alert" w={2.4} style={{ flex: 'none' }} /><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{driveText(lim.drive)}</span>
                     </div>
                   )}
                   {v.photo
@@ -90,34 +85,23 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
               </div>
             );
           })}
+          {narrow ? <button className="plain dashed-add" onClick={addCar} style={{ height: 64, borderRadius: 18, border: '1px dashed var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 15 }}><Icon n="plus" s={18} />Add a car</button>
+            : <button className="plain dashed-add" onClick={addCar} style={{ minHeight: 280, borderRadius: 20, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20, textAlign: 'center' }}>
+              <span style={{ width: 46, height: 46, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} /></span>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>Add a car</span>
+              <span style={{ fontSize: 13, color: 'var(--mut)', maxWidth: 220 }}>Another daily, project or weekend car</span>
+            </button>}
         </div>
-        {!cars.length && <div style={{ color: 'var(--mut)', fontSize: 14 }}>No cars yet. Add your first one with the + button.</div>}
 
         {due.length > 0 && (
           <div className="card" style={{ gap: 4 }}>
             <div className="card-h" style={{ marginBottom: 8 }}>
               <span className="card-t">Due</span>
               <span className="mono mut" style={{ fontSize: 11, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`].filter(Boolean).join(' · ')}</span>
-                <span title="Tasks not in Done, across every car's board. The Due list only shows the ones that block driving or have a target date." style={{ padding: '3px 9px', borderRadius: 999, background: 'rgba(63,207,142,.12)', color: 'var(--up)', cursor: 'help' }}>{tasks} task{tasks === 1 ? '' : 's'} on boards</span>
+                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`, counts.total ? `${counts.done} of ${counts.total} done` : ''].filter(Boolean).join(' · ')}</span>
               </span>
             </div>
-            {due.map(x => {
-              const t = x.kind === 'rem'
-                ? { key: x.r.id, title: x.r.title, status: x.i.status, bg: tint(x.i.color, '22'), fg: x.i.color, due: x.i.due, btn: 'Open task', go: () => nav.open({ kind: 'reminder', vid: x.v.id, form: remEditForm(x.r) }), act: () => openSchedule(g, nav, x.v.id, x.r, store.update) }
-                : (() => { const open = () => { nav.go({ view: 'car', activeId: x.v.id, sec: 'board' }); nav.open({ kind: 'card', vid: x.v.id, form: cardForm(x.c, x.k, (g.boards[x.v.id]?.[x.k] || []).findIndex(c => c.id === x.c.id)) }); };
-                    return { key: x.c.id, title: x.c.title, status: x.status, bg: x.blk ? x.color : tint(x.color, '22'), fg: x.blk ? '#140f05' : x.color, due: x.due, btn: 'View task', go: open, act: open }; })();
-              return (
-                <div key={t.key} className="row" style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '10px 0' }}>
-                  <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: t.bg, color: t.fg }}>{t.status}</span>
-                  <button className="plain dim" onClick={t.go} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <span style={{ fontSize: 14, fontWeight: 500 }}>{t.title} <span style={{ fontWeight: 400, color: 'var(--mut)' }}>· {vLabel(x.v)}</span></span>
-                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{t.due}</span>
-                  </button>
-                  <button className="btn" onClick={t.act} style={{ boxSizing: 'border-box', height: 32, padding: '0 12px', fontSize: 12 }}><Icon n="check" s={14} w={2.2} />{t.btn}</button>
-                </div>
-              );
-            })}
+            <DueRows items={due} calc={calc} nav={nav} store={store} me={me} narrow={narrow} showCar />
           </div>
         )}
 
@@ -142,4 +126,26 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
       </div>
     </div>
   );
+}
+
+/** The floating + on Home: Fill-up, New task and Update odometer, each asking which car first (default: the daily driver). */
+function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: string; narrow: boolean }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  const pick = (f: () => void) => { setOpen(false); f(); };
+  const many = calc.g.vehicles.filter(v => !v.sold).length > 1, edge = narrow ? 18 : 40;
+  const item = (ic: 'fuel' | 'clipboard' | 'gauge', color: string, label: string, fn: () => void) =>
+    <button className="menu-i" role="menuitem" onClick={() => pick(fn)} style={{ height: 48, gap: 14, fontSize: 15 }}><Icon n={ic} s={18} style={{ color }} />{label}</button>;
+  return <>
+    {open && <div className="scrim" onClick={() => setOpen(false)} style={{ zIndex: 45, background: narrow ? 'rgba(0,0,0,.5)' : undefined }} />}
+    {open && <div className="menu" role="menu" aria-label="Log something" style={{ position: 'fixed', right: edge, bottom: `calc(${edge + 72}px + env(safe-area-inset-bottom))`, top: 'auto', width: 240, zIndex: 47, padding: 8 }}>
+      {item('fuel', 'var(--warn)', 'Fill-up', () => nav.open({ kind: 'record', vid, form: fuelRecord(calc, vid), pick: many }))}
+      {item('clipboard', 'var(--fg)', 'New task', () => nav.open({ kind: 'newtask', vid, pick: many }))}
+      {item('gauge', 'var(--fg)', 'Update odometer', () => nav.open({ kind: 'odo', vid, form: odoForm(calc, vid), pick: many }))}
+    </div>}
+    <button className="plain" onClick={() => setOpen(!open)} aria-label={open ? 'Close' : 'Log something'} aria-expanded={open} aria-haspopup="menu" title="Log something"
+      style={{ position: 'fixed', right: edge, bottom: `calc(${edge}px + env(safe-area-inset-bottom))`, zIndex: 47, width: 56, height: 56, borderRadius: '50%', background: '#e8b04b', color: '#1a1408', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}>
+      <Icon n="plus" s={24} w={2.4} style={{ transition: 'transform .18s', transform: open ? 'rotate(45deg)' : 'none' }} />
+    </button>
+  </>;
 }

@@ -29,6 +29,10 @@ export type Store = {
   solve: (token: string) => Promise<string>;
 };
 
+// The running server's version, from every state load, so the account menu always has it.
+let runningVersion = import.meta.env.VITE_DEMO_VERSION || '';
+export const appVersion = () => runningVersion;
+
 // Any answer can say this IP is held for a captcha; the store shows it.
 let held = (_k: string) => {};
 
@@ -58,6 +62,7 @@ export function useStore(): Store {
     if (!r?.ok) { if (!ifChanged) setError('Can’t reach the Garage server.'); return; }
     if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) return;
     setChallenge(typeof r.json.challenge === 'string' ? r.json.challenge : '');
+    if (typeof r.json.appVersion === 'string') runningVersion = r.json.appVersion;
     const fresh = fill(r.json.garage);
     // Edits this tab hasn't saved yet go on top of the fresh copy instead of being dropped.
     const garage = dirty.current && base.current && mine.current ? raiseDue(merge(base.current, mine.current, fresh)) : fresh;

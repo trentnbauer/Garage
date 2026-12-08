@@ -6,6 +6,7 @@ import { DEMO, useStore } from './lib/store.ts';
 import { fromPath, toPath } from './lib/route.ts';
 import { Onboarding, Welcome } from './screens/Onboarding.tsx';
 import { Login } from './screens/Login.tsx';
+import { Tour } from './screens/Tour.tsx';
 import { Challenge } from './ui/Challenge.tsx';
 import { Home } from './screens/Home.tsx';
 import { Car } from './screens/Car.tsx';
@@ -16,7 +17,7 @@ import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; adminTab?: string; task?: string };
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
 export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
 
 export function App() {
@@ -68,6 +69,8 @@ export function App() {
   // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
   const car = g.vehicles.find(v => v.id === ui.activeId) || g.vehicles[0];
+  // The tour waits for setup's first-car screen and any open dialog (Add a car) to finish.
+  const tour = !!meU && !DEMO && !ui.welcome && (!!ui.tour || (!meU.seenTour && !dlg));
 
   return (
     <div className={cls} style={rootStyle}>
@@ -75,6 +78,7 @@ export function App() {
       <div style={{ display: 'contents' }} {...(nag ? { inert: '' } : {})}>
       {!DEMO && !g.users.some(u => !u.removed) ? <Onboarding store={store} onDone={() => nav.go({ view: 'home', welcome: true })} />
         : !meU ? <Login store={store} />
+        : tour ? <Tour store={store} me={meU} calc={calc} nav={nav} narrow={narrow} replay={!!meU.seenTour} />
         : ui.welcome ? <Welcome store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'admin' && meU.role === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
@@ -84,7 +88,7 @@ export function App() {
       </div>
       {nag && <TwoFactorGate store={store} me={meU} a={g.auth} nav={nav} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
-      {meU && !DEMO && !ui.welcome && <Releases admin={meU.role === 'admin'} />}
+      {meU && !DEMO && !ui.welcome && !tour && <Releases admin={meU.role === 'admin'} />}
       {store.challenge && !DEMO && <Challenge store={store} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {photo && <Lightbox src={photo} onClose={() => setPhoto('')} />}

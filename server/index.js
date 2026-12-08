@@ -437,6 +437,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         }
         // Units offered for parts: short unit names only; absent or null means the default set.
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
+        if (typeof b.seenTour === 'boolean') patch.seenTour = b.seenTour; // the quick tour shows once per person
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && oauthMode(a)) return send(res, 403, { error: 'PINs are unavailable while OAuth2 sign-in is enabled.' });

@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { addVehicle, setLastDone } from './actions.ts';
+import { seed } from './seed.ts';
+import { emptyBoard, fuelPerDist, fullTanks, isLabour, type Rec, taskCounts } from './model.ts';
+
+const T = '2026-12-08';
+const g0 = seed('u1', T);
+const fill = (id: string, odo: number, cost: number, extra: Partial<Rec> = {}): Rec => ({ id, vid: 'v1', type: 'Fuel', title: 'E10', date: T, odo, cost, gallons: 40, notes: '', ...extra } as Rec);
+
+test('taskCounts counts every column, Do next included', () => {
+  const b = { ...emptyBoard(), next: [{ id: 'a' }], backlog: [{ id: 'b' }], done: [{ id: 'c' }] } as unknown as Parameters<typeof taskCounts>[0];
+  assert.deepEqual(taskCounts(b), { done: 1, open: 2, total: 3, text: '1 of 3 done' });
+  assert.equal(taskCounts(undefined).text, '0 of 0 done');
+});
+
+test('economy waits for three full tanks; fuel cost per km works from the second fill', () => {
+  const fl = [fill('a', 1000, 60), fill('b', 1500, 70, { partial: true }), fill('c', 2000, 80), fill('d', 2500, 50, { missed: true })];
+  assert.equal(fullTanks(fl), 2);
+  assert.equal(fuelPerDist(fl), (70 + 80 + 50) / 1500);
+  assert.equal(fuelPerDist([fl[0]]), null);
+});
+
+test('a part named Labour is labour, not a part', () => {
+  assert.deepEqual(['Labour', 'labor - alignment', ' Labour ', 'Labourer gloves', 'Oil filter'].map(n => isLabour({ name: n })), [true, true, true, false, false]);
+});
+
+test('adding a car: last-service dates seed reminders, "Not sure" starts from today', () => {
+  const { g, id } = addVehicle(g0, { year: '1999', make: 'Honda', model: 'Civic', nickname: '', usage: 'daily', plate: '', regoExpiry: '', insuranceRenewal: '2027-03-01', odometer: '150000', purchasePrice: '',
+    last: { 'Oil change': { date: '2026-06-01', unsure: false }, 'Air filter': { date: '', unsure: true } } }, 'u1', T);
+  const rs = g.reminders.filter(r => r.vid === id);
+  const oil = rs.find(r => r.title === 'Oil change')!, air = rs.find(r => r.title === 'Air filter')!;
+  assert.equal(oil.lastDone, '2026-06-01');
+  assert.equal(air.lastDone, T);
+  assert.ok(!rs.some(r => r.title === 'Brake fluid change'), 'a service left blank seeds nothing');
+  assert.ok(rs.some(r => r.auto === 'ins' && r.dueDate === '2027-03-01'), 'insurance renewal makes its reminder');
+});
+
+test('setting a stale reminder\'s last service date counts the next due from it', () => {
+  const r = g0.reminders.find(x => x.repeatDays)!;
+  const g = setLastDone(g0, r.id, '2026-10-01', 200000, 'u1');
+  const nx = g.reminders.find(x => x.id === r.id)!;
+  assert.equal(nx.lastDone, '2026-10-01');
+  assert.ok(nx.dueDate > '2026-10-01');
+  if (r.repeatDist) assert.equal(nx.dueOdo, 200000 + +r.repeatDist);
+  assert.equal(setLastDone(g0, r.id, '', 0, 'u1'), g0, 'no date, no change');
+});
