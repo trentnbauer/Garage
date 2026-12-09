@@ -28,6 +28,8 @@ import { createReleases } from './releases.js';
 //   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
+//   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
+//   Read-only API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks); GET /api/files/:id
 //   POST /api/ai { prompt } → { text }   (anyone signed in, while AI help is on)
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
@@ -40,7 +42,7 @@ import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPendingRestore, backupManager } from './backups.js';
@@ -157,6 +159,24 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const totpOf = id => db.read('totp:' + id, '');
   // Passkeys too: public keys aren't secret, but they stay out of the garage data like other sign-in details.
   const keysOf = id => db.read('passkeys:' + id, null) || [];
+  // API keys are stored as SHA-256 hashes (they're long and random, so no salt is needed); the key itself is shown once.
+  const apiKeysOf = id => db.read('apikeys:' + id, null) || [];
+  const sha = t => createHash('sha256').update(t).digest('hex');
+  /** The member or admin whose API key this request carries, or null. Viewers' and removed people's keys stop working. */
+  const apiUser = req => {
+    const m = /^Bearer\s+(garage_[0-9a-f]{64})$/i.exec(req.headers.authorization || '');
+    if (!m) return null;
+    const h = sha(m[1]);
+    for (const u of db.read('users', [])) {
+      if (u.removed || u.role === 'viewer') continue;
+      const ks = apiKeysOf(u.id), k = ks.find(x => timingSafeEqual(Buffer.from(x.hash), Buffer.from(h)));
+      if (!k) continue;
+      const day = new Date().toISOString().slice(0, 10);
+      if (k.used !== day) db.write({ ['apikeys:' + u.id]: ks.map(x => (x === k ? { ...x, used: day } : x)) }); // at most one write a day per key
+      return u;
+    }
+    return null;
+  };
   const pk = createPasskeys({ keys: keysOf, setKeys: (id, l) => db.write({ ['passkeys:' + id]: l }), allKeys: () => db.read('users', []).filter(u => !u.removed).flatMap(u => keysOf(u.id).map(k => [u.id, k])) });
   // One-time setup codes: 8 letters and digits (no 0/O/1/I), hashed like a PIN, good for a week.
   const newSetupCode = id => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = [...randomBytes(8)].map(x => A[x % 32]).join(''); db.write({ ['setup:' + id]: { hash: hashPin(c), at: Date.now() } }); return c.slice(0, 4) + '-' + c.slice(4); };
@@ -167,7 +187,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const step2 = u => { const a = auth(); return !!((a.tfaTotp && totpOf(u.id)) || (must2(u) && a.tfaPasskey && keysOf(u.id).length)); };
   const state = () => {
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
-    g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })) }));
+    g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used })) }));
     g.auth = { ...auth(), hasSecret: !!db.read('secret:oauthSecret', '') };
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.aiUsage = db.read('aiUsage', {});
@@ -247,6 +267,45 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   async function api(req, res, path) {
     if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+
+    // ---- read-only API, with an API key ----
+    if (path === '/api/v1' || path.startsWith('/api/v1/')) {
+      if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, { error: 'This API is read only.' }, { allow: 'GET, HEAD' });
+      if (!apiUser(req)) return send(res, 401, { error: 'Send an API key: Authorization: Bearer <key>. Make one in Settings → API keys.' }, { 'www-authenticate': 'Bearer' });
+      const cars = db.read('vehicles', []) || [];
+      if (path === '/api/v1/cars') return send(res, 200, { cars });
+      const cm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})$/), car = cm && cars.find(c => c?.id === uri(cm[1]));
+      if (!car) return send(res, 404, { error: cm ? 'No car with that id.' : 'Not found. Try /api/v1/cars.' });
+      const of = k => (db.read(k, []) || []).filter(x => x?.vid === car.id), parts = of('parts');
+      const tasks = Object.entries(db.read('boards', {})?.[car.id] || {}).flatMap(([column, l]) => (Array.isArray(l) ? l : []).map(t => ({
+        ...t, column, parts: parts.filter(p => p.cardId === t.id), whiteboard: db.read('whiteboard:' + JSON.stringify([car.id, t.id]), null)?.scene || null,
+      })));
+      return send(res, 200, { car, history: of('records'), reminders: of('reminders'), parts, notes: db.read('notes', {})?.[car.id] || '', tasks });
+    }
+
+    // Your API keys. Viewers can't make them: the general view-only check below refuses the POST.
+    if (path === '/api/apikeys' || path.startsWith('/api/apikeys/')) {
+      const me = userOf(req);
+      if (!me) return send(res, 401, { error: 'Sign in first.' });
+      if (me.role === 'viewer') return send(res, 403, { error: 'You have view-only access, so you can’t make API keys.' });
+      const ks = apiKeysOf(me.id), dm = path.match(/^\/api\/apikeys\/([0-9a-f]{12})$/);
+      if (path === '/api/apikeys' && req.method === 'POST') {
+        const b = await body(req), name = String(b?.name ?? '').trim().slice(0, 60) || 'API key';
+        if (ks.length >= 10) return send(res, 400, { error: 'You can have up to 10 API keys. Remove one first.' });
+        const key = 'garage_' + randomBytes(32).toString('hex'), id = randomBytes(6).toString('hex');
+        db.write({ ['apikeys:' + me.id]: [...ks, { id, name, at: new Date().toISOString(), hash: sha(key) }], version: version() + 1 });
+        log(me.id, `made an API key (${name})`);
+        return send(res, 200, { id, key });
+      }
+      if (dm && req.method === 'DELETE') {
+        const k = ks.find(x => x.id === dm[1]);
+        if (!k) return send(res, 404, { error: 'Not found' });
+        db.write({ ['apikeys:' + me.id]: ks.filter(x => x !== k), version: version() + 1 });
+        log(me.id, `removed an API key (${k.name})`);
+        return send(res, 200, {});
+      }
+      return send(res, 405, { error: 'Method not allowed.' });
+    }
 
     // View-only people can read everything but change no garage data; their own profile, PIN and sign-in settings stay theirs.
     const own = ['/api/logout', '/api/challenge', '/api/me', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify'].includes(path) || /^\/api\/(login|passkey\/login|passkeys)(\/|$)/.test(path);
@@ -782,7 +841,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
     const fm = path.match(/^\/api\/files\/([0-9a-f]{24})$/);
     if (fm && (req.method === 'GET' || req.method === 'HEAD')) {
-      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      if (!userOf(req) && !apiUser(req)) return send(res, 401, { error: 'Sign in first.' });
       const f = db.file(fm[1]);
       const handle = f && await open(join(filesDir, f.id), 'r').catch(() => null);
       if (!handle) return send(res, 404, { error: 'Not found' });

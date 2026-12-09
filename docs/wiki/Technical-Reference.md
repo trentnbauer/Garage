@@ -116,6 +116,24 @@ An authenticated Garage user can read, save or clear an Excalidraw scene at `/ap
 
 The API uses the existing 5 MiB JSON request limit, including embedded scene images. Garage stores scenes in SQLite, so its server backups include them. The regular garage state response does not include whiteboards.
 
+### Read-only API
+
+Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
+
+Send the key as `Authorization: Bearer <key>`. Everything is read only: any other method gets 405.
+
+| Request | Returns |
+|---|---|
+| `GET /api/v1/cars` | `{ cars }`: every car's details |
+| `GET /api/v1/cars/:id` | `{ car, history, reminders, parts, notes, tasks }`. History includes fill-ups. Each task has its `column`, updates (`activity`), checklist, photos, its `parts` and its `whiteboard` scene, or null. |
+| `GET /api/files/:id` | A file that the data points to (`src: "/api/files/…"`) |
+
+For example:
+
+```bash
+curl -H "Authorization: Bearer $GARAGE_KEY" https://garage.example.com/api/v1/cars
+```
+
 ## Develop
 
 Needs Node 22.18 or later (the server uses the built-in `node:sqlite` and runs the app's reminder logic from its TypeScript source).

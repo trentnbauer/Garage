@@ -524,3 +524,48 @@ test('link titles need sign-in, take only web addresses, and never reach private
   assert.equal((await get('javascript:alert(1)', cookie)).status, 400);
   assert.deepEqual(await get(base + '/api/state', cookie), { status: 200, json: { title: '' } }); // Garage itself, on a private address
 });
+
+test('read-only API with API keys', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir), app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'stopped' }) }, mail: false, ghFetch: async () => ({ ok: false, status: 503 }) });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const call = async (method, path, body, headers = {}) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, json: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const admin = (await call('POST', '/api/setup', { name: 'Trent', pin: '123456' })).cookie, A = { cookie: admin };
+  let v = (await call('GET', '/api/state', null, A)).json.version;
+  const board = { backlog: [{ id: 't1', title: 'Rough idle', activity: [{ id: 'a1', text: 'Found a vacuum leak' }] }], next: [], parts: [], progress: [], done: [] };
+  assert.equal((await call('PUT', '/api/state', { version: v, garage: { vehicles: [{ id: 'v1', name: 'Mariner' }, { id: 'v2', name: 'Other' }], records: [{ id: 'r1', vid: 'v1', title: 'Oil' }, { id: 'r2', vid: 'v2', title: 'Tyres' }], parts: [{ id: 'p1', vid: 'v1', cardId: 't1', name: 'Hose' }], reminders: [], boards: { v1: board }, notes: { v1: 'Needs 98' } } }, A)).status, 200);
+
+  // No key, a wrong key, or a write: refused.
+  assert.equal((await call('GET', '/api/v1/cars')).status, 401);
+  assert.equal((await call('GET', '/api/v1/cars', null, { authorization: 'Bearer garage_' + '0'.repeat(64) })).status, 401);
+  const made = await call('POST', '/api/apikeys', { name: 'Home Assistant' }, A);
+  assert.equal(made.status, 200);
+  const K = { authorization: 'Bearer ' + made.json.key };
+  assert.equal((await call('PUT', '/api/v1/cars', {}, K)).status, 405);
+
+  assert.deepEqual((await call('GET', '/api/v1/cars', null, K)).json.cars.map(c => c.id), ['v1', 'v2']);
+  const car = (await call('GET', '/api/v1/cars/v1', null, K)).json;
+  assert.deepEqual([car.car.name, car.history.map(r => r.id), car.notes, car.tasks[0].column, car.tasks[0].activity[0].text, car.tasks[0].parts[0].name], ['Mariner', ['r1'], 'Needs 98', 'backlog', 'Found a vacuum leak', 'Hose']);
+  assert.equal((await call('GET', '/api/v1/cars/nope', null, K)).status, 404);
+  // Files the data points to open with the key too.
+  const up = await (await fetch(base + '/api/files', { method: 'POST', headers: { ...A, 'x-file-name': 'a.txt', 'content-type': 'text/plain' }, body: 'hello' })).json();
+  assert.equal((await fetch(base + up.src)).status, 401);
+  assert.equal(await (await fetch(base + up.src, { headers: K })).text(), 'hello');
+
+  // The key is shown once: the garage only lists its name, never the key or its hash.
+  const st = (await call('GET', '/api/state', null, A)).json;
+  assert.deepEqual(st.garage.users[0].apiKeys.map(k => k.name), ['Home Assistant']);
+  assert.equal(JSON.stringify(st).includes(made.json.key.slice(7)), false);
+  assert.equal(JSON.stringify(st).includes('hash'), false);
+
+  // Viewers can't make keys, and a removed key stops working.
+  const vw = await call('POST', '/api/admin/users', { name: 'Dad', role: 'viewer' }, A);
+  const dad = await call('POST', '/api/login', { userId: vw.json.id, newPin: '246810', setupCode: vw.json.code });
+  assert.equal((await call('POST', '/api/apikeys', { name: 'x' }, { cookie: dad.cookie })).status, 403);
+  assert.equal((await call('DELETE', '/api/apikeys/' + made.json.id, null, A)).status, 200);
+  assert.equal((await call('GET', '/api/v1/cars', null, K)).status, 401);
+});
