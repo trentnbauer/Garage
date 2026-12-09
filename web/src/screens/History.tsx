@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { counted, people, person, csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
+import { counted, people, recMatch, person, csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 
@@ -19,10 +19,14 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
   const seen = new Map<string, number>(); recs.forEach(r => { const k = [r.type, r.date, r.odo, r.title.trim().toLowerCase()].join('|'); seen.set(k, (seen.get(k) || 0) + 1); });
   const dup = (r: (typeof recs)[0]) => r.type !== 'Fuel' && (seen.get([r.type, r.date, r.odo, r.title.trim().toLowerCase()].join('|')) || 0) > 1;
   const dupTag = <span title="Another entry has the same type, date and odometer. Delete one if it was logged twice." style={{ flex: 'none', fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 999, background: 'rgba(232,176,75,.14)', color: 'var(--warn)', whiteSpace: 'nowrap' }}>Possible duplicate</span>;
-  const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && (!ql || [r.title, r.notes, ...(r.actions || [])].join(' ').toLowerCase().includes(ql))).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
+  const hits = new Map(yRecs.map(r => [r.id, recMatch(g, r, ql)])); // parts that matched the search, shown under the entry
+  const rows = yRecs.filter(r => (filter === 'All' || r.type === filter) && hits.get(r.id)).sort((a, b) => b.date.localeCompare(a.date) || +b.odo - +a.odo);
   const spans = [1, 2, 5, 10, 20].filter(n => n <= thisY - oldest);
   const types = RTYPES.map(t => [t, yRecs.filter(r => r.type === t).length] as const).filter(([t, n]) => n || t === filter).sort((a, b) => b[1] - a[1]);
   const multi = people(g).length > 1;
+  const partHit = (id: string) => { const ps = hits.get(id) || []; return ps.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 }}>
+    {ps.map(p => <span key={p.id} style={{ display: 'flex', alignItems: 'baseline', gap: 6, fontSize: 12, minWidth: 0 }}><Icon n="box" s={12} style={{ flex: 'none', alignSelf: 'center', color: 'var(--mut)' }} /><span style={{ overflowWrap: 'anywhere' }}>{p.name}</span>{p.partNo && <span className="mono" style={{ color: 'var(--mut)', overflowWrap: 'anywhere' }}>{p.partNo}</span>}</span>)}
+  </div>; };
   const by = (id?: string | null) => person(g, id)?.name || 'Someone';
 
   const exportCsv = () => {
@@ -68,6 +72,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
             </div>
             <div style={{ fontWeight: 600, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}</div>
             {extra && <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>}
+            {partHit(r.id)}
             {+r.odo > 0 && <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', marginTop: 4 }}>{calc.dist(r.odo)}</span>}
           </div>
         );
@@ -78,6 +83,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>{r.title}{!!r.files?.length && <span title="Attachments" className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 400, color: 'var(--mut)' }}><Icon n="clip" s={12} />{r.files.length}</span>}{dup(r) && dupTag}</div>
               <div style={{ fontSize: 12, color: 'var(--mut)' }}>{extra}</div>
+              {partHit(r.id)}
             </div>
             <span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{+r.odo > 0 ? calc.dist(r.odo) : '—'}</span>
             <span className="mono" title={r.notMine ? 'Not in your totals' : undefined} style={{ fontSize: 13, textAlign: 'right', color: r.notMine ? 'var(--mut)' : undefined, textDecoration: r.notMine ? 'line-through' : undefined }}>{calc.money(r.cost, true)}</span>

@@ -66,6 +66,10 @@ Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups
 
 Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status, or delete it. Garage updates the existing record and recalculates fuel-log totals and economy.
 
+### Service history search
+
+The search box in **Logbook → Service history** looks at an entry's title, notes, work done, checklist, attachment names and the parts used on it, including the parts of the task it was logged from (name, part number and supplier). Every word you type has to appear somewhere in the entry. Parts that match are listed under the entry with their part number.
+
 ### Service history duplicates
 
 Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.
