@@ -96,7 +96,7 @@ export interface ShelfItem { id: string; name: string; partNo: string; qty: numb
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
-  hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; // PINs, TOTP secrets and passkey keys never leave the server
+  hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string }[]; // PINs, TOTP secrets, passkey keys and API keys never leave the server
   seenTour?: boolean; // the quick tour has been shown (or skipped)
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications

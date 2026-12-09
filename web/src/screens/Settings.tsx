@@ -45,7 +45,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
   ];
   const num = (k: keyof S) => (e: ChangeEvent<HTMLInputElement>) => setS({ [k]: e.target.value === '' ? '' : +e.target.value } as Partial<S>);
 
-  const showSec = a.tfaTotp !== false || a.tfaPasskey !== false;
+  const showSec = a.tfaTotp !== false || a.tfaPasskey !== false || me.role !== 'viewer';
   const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>('app');
   const tabs = ([['app', 'App settings', 'App', 'gear'], ['profile', 'Profile', 'Profile', 'users'], ['security', 'Security', 'Security', 'shield'], ['notify', 'Notifications', 'Alerts', 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
   const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>Saved automatically</span>;
@@ -133,7 +133,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
         </div>
         {tab === 'app' && app}
         {tab === 'profile' && profile}
-        {tab === 'security' && <div style={{ maxWidth: 720, width: '100%' }}><TwoFactor store={store} me={me} a={a} nav={nav} /></div>}
+        {tab === 'security' && <div style={{ maxWidth: 720, width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}><TwoFactor store={store} me={me} a={a} nav={nav} />{me.role !== 'viewer' && <ApiKeys store={store} me={me} nav={nav} />}</div>}
         {tab === 'notify' && <NotifyCard store={store} me={me} calc={calc} narrow={narrow} />}
         {narrow && saved}
       </div>
@@ -272,6 +272,40 @@ export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User;
         <input type="checkbox" role="switch" checked={!!me.mfa} onChange={e => store.api('POST', '/api/me', { mfa: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: 0 }} />
       </label>}
       {msg(tfaMsg)}
+    </div>
+  );
+}
+
+/** Your API keys for the read-only API. A new key is shown once, here, until you dismiss it. */
+function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
+  const [name, setName] = useState(''), [fresh, setFresh] = useState(''), [copied, setCopied] = useState(false), [m, setM] = useState<{ t: string; ok: boolean } | null>(null);
+  const ks = me.apiKeys || [], origin = location.origin;
+  const make = async (e: FormEvent) => {
+    e.preventDefault(); setM(null);
+    const r = await store.api('POST', '/api/apikeys', { name: name.trim() });
+    if (r.ok) { setFresh((r.json as { key: string }).key); setCopied(false); setName(''); } else setM({ t: r.json.error || 'Couldn’t make the key.', ok: false });
+  };
+  const remove = (k: { id: string; name: string }) => nav.ask({ title: 'Remove this API key?', body: `Anything using “${k.name}” stops working.`, label: 'Remove', fn: async () => { const r = await store.api('DELETE', '/api/apikeys/' + k.id); setM(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  return (
+    <div style={{ ...card, gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span className="card-t">API keys</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Read-only access to every car: details, service history, reminders, parts, notes and tasks with their updates. Send the key as <span className="mono">Authorization: Bearer &lt;key&gt;</span> to <span className="mono" style={{ overflowWrap: 'anywhere' }}>{origin}/api/v1/cars</span>.</span>
+      </div>
+      {fresh && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
+        <span style={{ fontSize: 13 }}>Copy your key now. Garage won’t show it again.</span>
+        <span className="mono" style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'var(--card)', userSelect: 'all', overflowWrap: 'anywhere' }}>{fresh}</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn-p" onClick={() => navigator.clipboard?.writeText(fresh).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy key'}</button>
+          <button type="button" className="btn" onClick={() => setFresh('')}>Done</button>
+        </div>
+      </div>}
+      <form onSubmit={make} style={{ display: 'flex', gap: 8 }}>
+        <input className="field" placeholder="Name, e.g. Home Assistant" aria-label="API key name" maxLength={60} value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, minWidth: 0, background: 'var(--card2)' }} />
+        <button type="submit" className="btn-p" style={btnW}>Make key</button>
+      </form>
+      {ks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· made {fdate(k.at.slice(0, 10))}{k.used ? ` · last used ${fdate(k.used)}` : ' · not used yet'}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => remove(k)}>Remove</button></div>)}
+      {msg(m)}
     </div>
   );
 }
