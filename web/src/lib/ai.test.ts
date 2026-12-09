@@ -57,6 +57,7 @@ test('AI context leaves out saved AI answers, so the AI does not treat its own g
 test('Summary prompt carries the task and the whole chat', () => {
   const p = aiSummaryPrompt('Rough idle', [{ role: 'user', text: 'Why does it idle low?' }, { role: 'ai', text: 'Check for a vacuum leak.' }]);
   assert.match(p, /"Rough idle"/);
+  assert.match(p, /not a description of the conversation/); // the note holds the advice, not "the owner asked for…"
   assert.match(p, /Owner: Why does it idle low\?\n\nAssistant: Check for a vacuum leak\.\n\nSummary:$/);
 });
 
