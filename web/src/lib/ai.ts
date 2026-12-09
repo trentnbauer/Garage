@@ -98,7 +98,7 @@ export function parseActions(answer: string): { text: string; acts: AiAction[] }
 }
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[], who = 'Owner') =>
-  `Summarise this conversation about the car task "${title}" in at most three short sentences for the task's notes: what was asked, the main advice or likely causes, and any next step. Plain text, no lists, no headings.\n\n${thread.map(m => (m.role === 'user' ? who + ': ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
+  `Write a short note for the car task "${title}" that keeps the useful information from this conversation, so the owner can work from the note without reopening the chat. Give the answer itself, not a description of the conversation: never write "the owner asked", "the assistant said" or "the guide covers". Steps become a shortened numbered list, one short line each; keep every figure as given (torque specs, part numbers, capacities, sizes); likely causes become a short list, most likely first. At most 8 lines. Plain text: no headings, no bold, no introduction.\n\n${thread.map(m => (m.role === 'user' ? who + ': ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
 export const IDLE_MS = 60 * 60_000;
 export type IdleChat = { vid: string; id: string; title: string; chat: AiMsg[]; at: string; who?: string }; // who: the asker's name
 /** Ask AI chats nobody has added to for an hour that aren't summarised since their last message. */
