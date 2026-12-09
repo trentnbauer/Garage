@@ -165,3 +165,25 @@ test('a distance repeat with no due reading counts from the entry it was last do
   assert.equal(c.odoFromHistory(unknown), '');
   assert.match(c.remInfo(unknown, 150001).due, /No date or distance set · distance not tracked/);
 });
+
+test('history search finds an entry by the parts used on it, its own or its task’s', async () => {
+  const { recMatch } = await import('./model.ts');
+  const r = { id: 'r1', vid: 'v', type: 'Repair', date: '2025-12-31', odo: 0, title: 'Running on 1 cylinder', cost: 155.97, notes: '', cardId: 't1', files: [{ name: 'oil.pdf' }], checks: [{ text: 'Check rotor', done: true }] };
+  const g = {
+    boards: { v: { done: [{ id: 't1', title: 'Running on 1 cylinder' }] } },
+    parts: [
+      { id: 'p1', vid: 'v', cardId: 't1', name: 'Bosch HT Ignition Lead Kit - B333', partNo: 'B333 - Ignition Leads', vendor: 'Autobarn' },
+      { id: 'p2', vid: 'v', cardId: null, recId: 'r1', name: 'Spark Plugs', partNo: 'NGK BP6EFS', vendor: '' },
+      { id: 'p3', vid: 'v', cardId: 'other', name: 'Lead weights', partNo: '', vendor: '' },
+    ],
+  } as unknown as Parameters<typeof recMatch>[0];
+  const ids = (q: string) => recMatch(g, r as never, q)?.map(p => p.id) ?? null;
+  assert.deepEqual(ids('leads'), ['p1']); // from the task's parts, not another task's
+  assert.deepEqual(ids('ngk'), ['p2']); // the entry's own part, by part number
+  assert.deepEqual(ids('ignition b333'), ['p1']); // every word, anywhere
+  assert.deepEqual(ids('cylinder'), []); // a title match lists no parts
+  assert.deepEqual(ids('oil.pdf'), []); // attachment names
+  assert.deepEqual(ids('rotor'), []); // checklist
+  assert.equal(ids('ignition coil'), null);
+  assert.deepEqual(ids(''), []);
+});

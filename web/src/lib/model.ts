@@ -510,6 +510,23 @@ export function templateRem(tp: typeof TEMPLATES[0], vid: string, odo: number, u
 }
 
 /** Every reminder an entry ticked off. */
+/** Parts used on a history entry: its own, plus those of the task it was logged from. */
+export function recParts(g: Garage, r: Rec): Part[] {
+  const card = Object.values(g.boards[r.vid] || {}).flat().find(c => c.autoRec === r.id || (!!r.cardId && c.id === r.cardId));
+  return g.parts.filter(p => p.recId === r.id || (!!card && p.cardId === card.id));
+}
+
+/** History search. Every word has to appear somewhere in the entry: title, notes, work done, checks,
+ *  attachment names or the parts used. Gives the parts that mention a word (shown on the row), or null for no match. */
+export function recMatch(g: Garage, r: Rec, q: string): Part[] | null {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const parts = recParts(g, r), partText = (p: Part) => [p.name, p.partNo, p.vendor].join(' ').toLowerCase();
+  const all = [r.title, r.notes, ...(r.actions || []), ...(r.checks || []).map(c => c.text), ...(r.files || []).map(f => f.name), ...parts.map(partText)].join(' ').toLowerCase();
+  if (!words.every(w => all.includes(w))) return null;
+  return parts.filter(p => words.some(w => partText(p).includes(w)));
+}
+
 export const recRems = (r: Rec) => [r.remId, ...(r.remIds || [])].filter((x): x is string => !!x);
 /** Link a reminder to an entry, alongside any it already has. */
 export const withRem = (r: Rec, id: string): Rec => (recRems(r).includes(id) ? r : r.remId ? { ...r, remIds: [...(r.remIds || []), id] } : { ...r, remId: id });
