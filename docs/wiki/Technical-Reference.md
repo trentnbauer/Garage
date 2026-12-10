@@ -15,7 +15,7 @@ Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and docum
 | `PORT` | `3000` | |
 | `DATA_DIR` | `/data` | Where `garage.db` is kept |
 | `TZ` | `UTC` | Time zone for email: digests and the monthly report go out from 7am, e.g. `Australia/Melbourne` |
-| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `AUTH_*` (including `AUTH_PASSKEYS` and `AUTH_OAUTH`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
+| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `AUTH_*` (including `AUTH_PASSKEYS`, `AUTH_OAUTH` and `AUTH_OAUTH_ENFORCE`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | | Set up and run the Cloudflare tunnel on every start |
 | `APP_HOSTNAME` | | The address the tunnel serves, e.g. `garage.example.com` |
 | `ACCESS_EMAILS` | | Comma-separated emails or `@domains` Cloudflare Access lets in. Blank means public |
@@ -90,9 +90,15 @@ Passkeys belong to the address you open Garage at, so register them there (for e
 
 A passkey signs you in on its own. Your PIN does too, unless two-factor is required for you: then the PIN is followed by your authenticator code or passkey, and the code no longer stands in for the PIN. Two-factor is required when an admin requires it (Admin settings → Sign-in, for admins or everyone) or when you turn on **Always use two steps** under Settings → Two-factor sign-in. An authenticator app, once set up, is always asked for after the PIN. When the code can stand in for the PIN, type it in the PIN box: the box takes either. To set up the app, scan the QR code under Settings → Two-factor sign-in (or enter the key). Six-digit code boxes sign you in as soon as the sixth digit is in; the PIN box needs Enter unless an admin turns on **Sign in without Enter** (Admin settings → Sign-in). That option tells the sign-in screen each PIN's length, so it is available only when **Sign-ins enabled** is off and CrowdSec has blocks after failed sign-ins enabled. A PIN set before the option existed is learned on its next use. A PIN shorter than 6 digits still needs Enter when the authenticator code can stand in for it. Anyone required to set up two-factor who hasn't is shown a prompt over the app after signing in until they add an authenticator app or a passkey.
 
-For OAuth2, add the redirect URI shown in Admin settings (`<your address>/api/oauth/callback`) to your provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`. Everyone, including admins, signs in through the provider in OAuth2 mode. Garage can still ask for an authenticator code or passkey as a second step. Existing local PINs are available again if you switch back to local sign-in.
+OAuth2 under Admin settings → Sign-in has three settings: **Off**, **On** (a button for each provider beside profiles and PINs) and **Enforced** (everyone, including admins, signs in through a provider; PINs are hidden but kept, and come back if you turn enforcement off). Garage can still ask for an authenticator code or passkey as a second step.
 
-**Cloudflare Zero Trust.** Pick **Cloudflare** under Admin settings → Sign-in → OAuth2 to sign in with Cloudflare Access as the identity provider (Garage's button then reads "Continue with Cloudflare").
+Providers are tabs on the OAuth2 card. Switch on as many as you like; each needs its own client ID, client secret and issuer, and gets its own "Continue with …" button. A green dot marks a provider that's on. For each, add the redirect URI shown (`<your address>/api/oauth/callback`) to the provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`.
+
+**Linked accounts.** Under Settings → Security, anyone signed in can link a provider account to their profile, so it signs them in even when its email differs from theirs (for example a Cloudflare login). Unlink removes it; when OAuth2 is enforced you can't unlink your last way in.
+
+The `OAUTH_*` environment variables describe one provider (the one named by `OAUTH_PROVIDER`); set others up in the app. `AUTH_OAUTH_ENFORCE=false` makes OAuth2 sit beside PINs instead of replacing them. Settings saved before providers had tabs are moved into the matching tab on first start.
+
+**Cloudflare Zero Trust.** Open the **Cloudflare** tab under Admin settings → Sign-in → OAuth2 to sign in with Cloudflare Access as the identity provider (the button reads "Continue with Cloudflare").
 
 1. In Cloudflare, go to Zero Trust → Access controls → Applications → **Create new application** → **SaaS application**. Name it Garage and choose **OIDC**.
 2. Add Garage's redirect URI under **Redirect URLs**, keep the `openid`, `email` and `profile` scopes, and turn on **PKCE**.

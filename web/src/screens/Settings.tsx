@@ -1,7 +1,7 @@
 import { type ChangeEvent, type FormEvent, Fragment, type ReactNode, useState } from 'react';
 import { type NKey, NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
 import type { Nav } from '../App.tsx';
-import { buildIcs, type Calc, download, fdate, type Garage, has2fa, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
+import { buildIcs, type Calc, download, fdate, type Garage, has2fa, oauthOnly, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
 import type { Store } from '../lib/store.ts';
 import qrcode from 'qrcode-generator';
@@ -45,8 +45,10 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
   ];
   const num = (k: keyof S) => (e: ChangeEvent<HTMLInputElement>) => setS({ [k]: e.target.value === '' ? '' : +e.target.value } as Partial<S>);
 
-  const showSec = a.tfaTotp !== false || a.tfaPasskey !== false || me.role !== 'viewer';
-  const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>('app');
+  const showSec = a.tfaTotp !== false || a.tfaPasskey !== false || me.role !== 'viewer' || !!a.google;
+  // Back from linking an account (Settings → Security): open that tab and say how it went.
+  const [linkMsg] = useState(() => { const m = new URLSearchParams(location.search).get('oauthLink'); if (m !== null) history.replaceState(history.state, '', location.pathname); return m; });
+  const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>(linkMsg !== null ? 'security' : 'app');
   const tabs = ([['app', 'App settings', 'App', 'gear'], ['profile', 'Profile', 'Profile', 'users'], ['security', 'Security', 'Security', 'shield'], ['notify', 'Notifications', 'Alerts', 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
   const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>Saved automatically</span>;
   const lock = (k: 'units' | 'currency') => (g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env: a restart puts that value back` : '');
@@ -104,7 +106,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Open a car on</span>
         <select className="field" style={{ padding: '0 10px' }} value={set.defaultSec} onChange={e => setS({ defaultSec: e.target.value })}><option value="overview">Overview</option><option value="board">Build board</option><option value="history">Service history</option><option value="reminders">Reminders</option><option value="parts">Parts</option><option value="notes">Notes</option></select></label>
     </div>
-    {!(a.signins && a.google) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 16, borderTop: '1px solid var(--line)' }}><span className="label">Your PIN</span>
+    {!oauthOnly(a) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 16, borderTop: '1px solid var(--line)' }}><span className="label">Your PIN</span>
       <div style={{ display: 'flex', gap: 8 }}>
         <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? 'Saved. Type a new one to change it' : '4–8 digits'} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
         <button type="button" className="plain" onClick={savePin} style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: pin ? 'var(--acc)' : 'var(--card2)', color: pin ? 'var(--accfg)' : 'var(--mut)' }}>Save</button>
@@ -133,7 +135,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
         </div>
         {tab === 'app' && app}
         {tab === 'profile' && profile}
-        {tab === 'security' && <div style={{ maxWidth: 720, width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}><TwoFactor store={store} me={me} a={a} nav={nav} />{me.role !== 'viewer' && <ApiKeys store={store} me={me} nav={nav} />}</div>}
+        {tab === 'security' && <div style={{ maxWidth: 720, width: '100%', display: 'flex', flexDirection: 'column', gap: 14 }}><TwoFactor store={store} me={me} a={a} nav={nav} />{a.google && !!a.sso?.length && <Linked store={store} me={me} a={a} nav={nav} back={linkMsg} />}{me.role !== 'viewer' && <ApiKeys store={store} me={me} nav={nav} />}</div>}
         {tab === 'notify' && <NotifyCard store={store} me={me} calc={calc} narrow={narrow} />}
         {narrow && saved}
       </div>
@@ -272,6 +274,29 @@ export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User;
         <input type="checkbox" role="switch" checked={!!me.mfa} onChange={e => store.api('POST', '/api/me', { mfa: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: 0 }} />
       </label>}
       {msg(tfaMsg)}
+    </div>
+  );
+}
+
+/** Accounts with a sign-in provider (Google, Cloudflare…) linked to this profile, so that provider signs you in even when its email
+ *  isn't the one on your profile. Linking goes through the provider and comes back here with ?oauthLink=. */
+function Linked({ store, me, a, nav, back }: { store: Store; me: User; a: Garage['auth']; nav: Nav; back: string | null }) {
+  const [err, setErr] = useState('');
+  const links = me.oauthLinks || {};
+  const unlink = (p: { key: string; name: string }) => nav.ask({ title: `Unlink ${p.name}?`, body: `${links[p.key]} won’t sign you in to this profile any more${me.email && links[p.key] !== me.email ? '' : ' unless it’s your profile’s email'}.`, label: 'Unlink', fn: async () => { const r = await store.api('DELETE', '/api/oauth/link/' + p.key); setErr(r.ok ? '' : r.json.error || ''); } });
+  const note = err ? { t: err, ok: false } : back === 'linked' ? { t: 'Account linked.', ok: true } : back ? { t: back, ok: false } : null;
+  return (
+    <div style={{ ...card, gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span className="card-t">Linked accounts</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Link an account to sign in to this profile with it, even if its email isn’t {me.email ? <span style={{ overflowWrap: 'anywhere' }}>{me.email}</span> : 'on your profile'}.</span>
+      </div>
+      {(a.sso || []).map(p => <div key={p.key} style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 10, borderTop: '1px solid var(--line)', fontSize: 14 }}>
+        <span className="mut"><Icon n="lock" s={15} /></span>
+        <span style={{ flex: 1, minWidth: 0 }}>{p.name}{links[p.key] && <span className="mut" style={{ display: 'block', fontSize: 12, overflowWrap: 'anywhere' }}>{links[p.key]}</span>}</span>
+        {links[p.key] ? <button type="button" className="btn" style={btnW} onClick={() => unlink(p)}>Unlink</button> : <a className="btn-p" href={`/api/oauth/start?p=${p.key}&link=1`} style={{ ...btnW, textDecoration: 'none' }}>Link</a>}
+      </div>)}
+      {msg(note)}
     </div>
   );
 }

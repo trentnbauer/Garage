@@ -1,5 +1,5 @@
 import { type CSSProperties, type FormEvent, useEffect, useState } from 'react';
-import { UCOLORS } from '../lib/model.ts';
+import { ssoNames, UCOLORS } from '../lib/model.ts';
 import { DEMO, type Store } from '../lib/store.ts';
 import { passkeySignIn, pkError } from '../lib/passkey.ts';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -13,8 +13,8 @@ const FEATURES: [IconName, string, string][] = [
 
 export function Login({ store }: { store: Store }) {
   const g = store.g!, on = g.auth.signins;
-  const oauth = on && !!g.auth.google;
-  const users = oauth ? [] : g.users.filter(u => !u.removed);
+  const oauth = on && !!g.auth.google, only = oauth && g.auth.oEnforce !== false; // only: OAuth2 is enforced, so no profiles
+  const users = only ? [] : g.users.filter(u => !u.removed);
   const [pinFor, setPinFor] = useState<string | null>(null);
   const [pin, setPin] = useState(''), [err, setErr] = useState(''), [setupCode, setSetupCode] = useState('');
   const [adding, setAdding] = useState(false);
@@ -85,10 +85,10 @@ export function Login({ store }: { store: Store }) {
         <div style={{ width: 'min(480px,100%)', display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div>
             <div className="kicker">Sign in</div>
-            <div className="title" style={{ marginTop: 6 }}>{oauth ? 'Sign in to the garage' : 'Who’s in the garage?'}</div>
+            <div className="title" style={{ marginTop: 6 }}>{only ? 'Sign in to the garage' : 'Who’s in the garage?'}</div>
           </div>
-          {oauth && !tfa && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <a href="/api/oauth/start" className="plain" style={{ boxSizing: 'border-box', height: 48, padding: '0 22px', borderRadius: 999, background: '#fff', color: '#1f1f1f', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start', textDecoration: 'none' }}><Icon n="lock" s={18} />Continue with {g.auth.oName || 'SSO'}</a>
+          {oauth && !tfa && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            {(g.auth.sso || []).map(p => <a key={p.key} href={`/api/oauth/start?p=${p.key}`} className="plain" style={{ boxSizing: 'border-box', height: 48, padding: '0 22px', borderRadius: 999, background: '#fff', color: '#1f1f1f', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start', textDecoration: 'none' }}><Icon n="lock" s={18} />Continue with {p.name}</a>)}
           </div>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 12 }}>
             {users.map(u => (
@@ -156,7 +156,7 @@ export function Login({ store }: { store: Store }) {
           {!px && !adding && err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
 
           <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>
-            {oauth ? `Sign in with ${g.auth.oName || 'OAuth2'}. Only accounts an admin has allowed can get in.` : on ? 'Everyone signs in with their PIN, an authenticator code or a passkey. Ask an admin to add you.' : 'Sign-ins are off: anyone here can pick or make a profile. Admin profiles still need a PIN. Turn sign-ins on in Admin settings before opening Garage to the internet.'}
+            {only ? `Sign in with ${ssoNames(g.auth)}. Only accounts an admin has allowed can get in.` : oauth ? `Continue with ${ssoNames(g.auth)}, or pick your profile and use your PIN, an authenticator code or a passkey.` : on ? 'Everyone signs in with their PIN, an authenticator code or a passkey. Ask an admin to add you.' : 'Sign-ins are off: anyone here can pick or make a profile. Admin profiles still need a PIN. Turn sign-ins on in Admin settings before opening Garage to the internet.'}
           </span>
         </div>
       </div>

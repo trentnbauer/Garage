@@ -96,7 +96,7 @@ export interface ShelfItem { id: string; name: string; partNo: string; qty: numb
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
-  hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string }[]; // PINs, TOTP secrets, passkey keys and API keys never leave the server
+  hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string }[]; oauthLinks?: Record<string, string>; // provider → the email of the account linked in Settings → Security // PINs, TOTP secrets, passkey keys and API keys never leave the server
   seenTour?: boolean; // the quick tour has been shown (or skipped)
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
@@ -110,13 +110,16 @@ export interface Settings {
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
-  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oProvider?: string; oName?: string; issuer?: string; clientId?: string; scopes?: string; allowed?: string; googleRole?: 'admin' | 'member'; hasSecret?: boolean };
+  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oEnforce?: boolean;
+    sso?: { key: string; name: string }[]; // providers switched on and set up: one sign-in button each
+    providers?: Record<string, OAuthProvider> }; // every provider's settings (admins); secrets stay on the server
   log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];
   /** Admin-set integrations, sent by the server. Their secrets stay there: only whether one is saved. */
   ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment: they win again on restart
   aiUsage?: Record<string, { req: number; fail: number; inTok: number; outTok: number }>; // AI requests per month (YYYY-MM), counted by the server
   update?: { name: string; date: string; url: string; items: string[] }; // the newest Garage release, while this server runs an older one
 }
+export type OAuthProvider = { on: boolean; oName: string; issuer: string; clientId: string; scopes: string; allowed: string; googleRole: 'admin' | 'member'; hasSecret?: boolean };
 export type CsCfg = { enabled: boolean; lapiUrl: string; proxies: string; failure: 'pass' | 'ban' | 'captcha'; fail2ban?: boolean; logAuth: boolean; banAfter: number; rateLimit: number; banScanners: boolean; turnstileSite: string; hasTurnstileSecret: boolean; hasKey: boolean; machineId: string; hasMachinePass: boolean };
 export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };
 export type AiCfg = { enabled: boolean; provider: 'anthropic' | 'openai' | 'ollama'; model: string; baseUrl: string; shareSpecs: boolean; shareHistory: boolean; shareNotes: boolean; shareManual: boolean; hasKey: boolean; small: 'auto' | 'on' | 'off'; ctx: number }; // small: small-model mode, auto = on for Ollama; ctx: Ollama's context size in tokens
@@ -132,6 +135,10 @@ export const person = (g: Garage, id?: string | null): { name: string; color: st
   const u = g.users.find(x => x.id === id); if (u) return u;
   const m = (g.settings.mechanics || []).find(x => x.id === id); return m && { name: m.name, color: '#8d9099' };
 };
+/** OAuth2 is the only way in (enforced). Off means profiles and PINs work, with the OAuth2 button beside them when it's on. Unset counts as enforced. */
+export const oauthOnly = (a: Garage['auth']) => !!(a.signins && a.google && a.oEnforce !== false);
+/** The sign-in buttons' names, for messages: "Google or Cloudflare". */
+export const ssoNames = (a: Garage['auth']) => (a.sso || []).map(p => p.name).join(' or ') || 'OAuth2';
 export const isMech = (g: Garage, id?: string | null) => !!id && !!(g.settings.mechanics || []).some(m => m.id === id);
 export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, soonDist: 500, accent: '', fullWidth: false, showTotals: true, defaultSec: 'overview', showDoneCol: true, hideDoneDays: 7 };
 

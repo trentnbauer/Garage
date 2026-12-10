@@ -11,6 +11,38 @@ export function allowedBy(list, email) {
 }
 
 export const providerKey = cfg => JSON.stringify([cfg.oProvider, cfg.issuer, cfg.clientId]);
+/** The providers an admin can set up, each with its own settings and secret: [key, button name, issuer, scopes]. */
+export const PROVIDERS = [
+  ['google', 'Google', 'https://accounts.google.com', 'openid email profile'],
+  ['microsoft', 'Microsoft', 'https://login.microsoftonline.com/common/v2.0', 'openid email profile'],
+  ['github', 'GitHub', '', 'read:user user:email'],
+  ['authentik', 'Authentik', '', 'openid email profile'],
+  ['authelia', 'Authelia', '', 'openid email profile groups'],
+  ['keycloak', 'Keycloak', '', 'openid email profile'],
+  ['cloudflare', 'Cloudflare', '', 'openid email profile'],
+  ['custom', 'SSO', '', 'openid email profile'],
+];
+export const PROVIDER_KEYS = PROVIDERS.map(p => p[0]);
+const LEGACY = ['oProvider', 'oName', 'issuer', 'clientId', 'scopes', 'allowed', 'googleRole'];
+/** Sign-in settings with every provider under providers. Settings from before several providers (and the OAUTH_* variables, which
+ *  describe one) sit at the top level and belong to oProvider; they're moved there, and win, since they're newer or set by the environment. */
+export function withProviders(raw) {
+  const a = { ...raw, providers: { ...(raw.providers || {}) } };
+  if (LEGACY.some(k => k in raw)) {
+    const k = PROVIDER_KEYS.includes(raw.oProvider) ? raw.oProvider : 'google';
+    a.providers[k] = { on: !!raw.google, ...a.providers[k], ...Object.fromEntries(LEGACY.filter(f => f !== 'oProvider' && f in raw).map(f => [f, raw[f]])) };
+    for (const f of LEGACY) delete a[f];
+    a.legacy = k;
+  }
+  return a;
+}
+/** One provider's settings, with defaults filled in. */
+export function providerOf(a, key) {
+  const [, oName, issuer, scopes] = PROVIDERS.find(p => p[0] === key) || PROVIDERS.at(-1);
+  const p = { on: false, oName, issuer, scopes, clientId: '', allowed: '', googleRole: 'member', ...(a.providers?.[key] || {}), oProvider: key };
+  if (!p.oName) p.oName = oName;
+  return p;
+}
 
 export function createOAuth({ doFetch = fetch } = {}) {
   const states = new Map(), found = new Map(); // state → { verifier, redirect, at }; issuer → discovery
@@ -33,21 +65,23 @@ export function createOAuth({ doFetch = fetch } = {}) {
 
   return {
     /** Where to send the browser to sign in. */
-    async start(cfg, redirect) {
+    async start(cfg, redirect, link = null) { // cfg: providerOf(); link: the signed-in person linking this account to their profile
       const d = await endpoints(cfg), state = randomBytes(16).toString('base64url'), verifier = randomBytes(32).toString('base64url');
       if (states.size >= 1_000) states.delete(states.keys().next().value);
-      states.set(state, { verifier, redirect, at: Date.now(), provider: providerKey(cfg) });
+      states.set(state, { verifier, redirect, at: Date.now(), provider: providerKey(cfg), key: cfg.oProvider, link });
       for (const [k, v] of states) if (Date.now() - v.at > 600_000) states.delete(k);
       const u = new URL(d.authorization_endpoint);
       u.search = new URLSearchParams({ response_type: 'code', client_id: cfg.clientId, redirect_uri: redirect, scope: cfg.scopes || 'openid email profile', state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }).toString();
       return u.toString();
     },
     /** After the provider sends the browser back: { email, name } of a verified account. */
-    async finish(cfg, secret, { code, state, error }, browserState) {
+    /** resolve(key) gives that provider's current { cfg, secret }, or null once it's off. */
+    async finish(resolve, { code, state, error }, browserState) {
       if (!state || state !== browserState) throw new Error('That sign-in took too long, or started in another browser. Try again.');
       if (error) throw new Error(`The sign-in provider said: ${error}`);
       const s = states.get(String(state || '')); states.delete(String(state || ''));
-      if (!s || s.provider !== providerKey(cfg) || Date.now() - s.at > 600_000) throw new Error('That sign-in took too long, or started somewhere else. Try again.');
+      const r = s && resolve(s.key), cfg = r?.cfg, secret = r?.secret;
+      if (!s || !cfg || s.provider !== providerKey(cfg) || Date.now() - s.at > 600_000) throw new Error('That sign-in took too long, or started somewhere else. Try again.');
       const d = await endpoints(cfg);
       const tok = await json(d.token_endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
         body: new URLSearchParams({ grant_type: 'authorization_code', code: String(code || ''), redirect_uri: s.redirect, client_id: cfg.clientId, client_secret: secret, code_verifier: s.verifier }) }, 'token');
@@ -57,12 +91,12 @@ export function createOAuth({ doFetch = fetch } = {}) {
         const [me, emails] = await Promise.all([json('https://api.github.com/user', { headers: auth }, 'profile'), json('https://api.github.com/user/emails', { headers: auth }, 'emails')]);
         const e = (emails || []).find(x => x.primary && x.verified);
         if (!e) throw new Error('Your GitHub account has no verified primary email.');
-        return { email: e.email.toLowerCase(), name: me.name || me.login || e.email.split('@')[0] };
+        return { email: e.email.toLowerCase(), name: me.name || me.login || e.email.split('@')[0], link: s.link, key: s.key };
       }
       const u = await json(d.userinfo_endpoint, { headers: auth }, 'userinfo');
       if (!u.email) throw new Error('The sign-in provider didn’t share an email address. Add the “email” scope.');
       if (u.email_verified === false || u.email_verified === 'false') throw new Error('That account’s email address isn’t verified with the provider.');
-      return { email: String(u.email).toLowerCase(), name: u.name || u.preferred_username || String(u.email).split('@')[0] };
+      return { email: String(u.email).toLowerCase(), name: u.name || u.preferred_username || String(u.email).split('@')[0], link: s.link, key: s.key };
     },
   };
 }
