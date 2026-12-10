@@ -92,6 +92,15 @@ A passkey signs you in on its own. Your PIN does too, unless two-factor is requi
 
 For OAuth2, add the redirect URI shown in Admin settings (`<your address>/api/oauth/callback`) to your provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`. Everyone, including admins, signs in through the provider in OAuth2 mode. Garage can still ask for an authenticator code or passkey as a second step. Existing local PINs are available again if you switch back to local sign-in.
 
+**Cloudflare Zero Trust.** Pick **Cloudflare** under Admin settings → Sign-in → OAuth2 to sign in with Cloudflare Access as the identity provider (Garage's button then reads "Continue with Cloudflare").
+
+1. In Cloudflare, go to Zero Trust → Access controls → Applications → **Create new application** → **SaaS application**. Name it Garage and choose **OIDC**.
+2. Add Garage's redirect URI under **Redirect URLs**, keep the `openid`, `email` and `profile` scopes, and turn on **PKCE**.
+3. Give the application an Access policy for who may sign in, plus the identity providers it should offer.
+4. Paste the application's **Client ID**, **Client secret** (shown once) and **Base URL for this OIDC integration** (`https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>`) into Garage as the client ID, client secret and issuer.
+
+Cloudflare's policy decides who gets in, so the allowed list can stay blank: anyone Cloudflare lets through joins with the "New users join as" role, and people already in People & roles are matched by email. This is separate from the Access application the Cloudflare tunnel sets up in front of Garage. You can use both, and people then pass Cloudflare twice: once at the door, once to sign in. Cloudflare usually remembers the first login, so the second is often just a redirect.
+
 ### Diagnosis mentions
 
 Type `@` in a task’s Diagnosis entry and search for a task title or a person’s name. Choose a result to link the task or notify the person. The arrow keys and Enter also select a result.
