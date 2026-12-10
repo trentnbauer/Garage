@@ -91,3 +91,13 @@ test('OAuth2 sign-in: discovery, PKCE, verified email, allow list, two-factor af
   assert.ok(signIns.some(entry => entry.method === 'OAuth2 (Home SSO)'));
   assert.equal((await call('GET', '/api/state', null, admin.cookie)).json.garage.signInLog, undefined);
 });
+
+test('Cloudflare Zero Trust: discovery sits under the issuer path', async () => {
+  const { createOAuth } = await import('./oauth.js');
+  const iss = 'https://team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/abc123', seen = [];
+  const o = createOAuth({ doFetch: async url => { seen.push(url); return { ok: true, status: 200, json: async () => ({ authorization_endpoint: iss + '/authorization', token_endpoint: iss + '/token', userinfo_endpoint: iss + '/userinfo' }) }; } });
+  const loc = new URL(await o.start({ oProvider: 'cloudflare', issuer: iss + '/', clientId: 'abc123', scopes: 'openid email profile' }, 'https://garage.example.com/api/oauth/callback'));
+  assert.deepEqual(seen, [iss + '/.well-known/openid-configuration']);
+  assert.equal(loc.origin + loc.pathname, iss + '/authorization');
+  assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
+});

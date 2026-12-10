@@ -11,7 +11,7 @@ export const VARS = [
   ['AUTH_PASSKEYS', 'auth', 'tfaPasskey', 'bool'],
   ['AUTH_2FA_REQUIRED', 'auth', 'tfaRequire', 'enum', ['off', 'admins', 'all']],
   ['AUTH_OAUTH', 'auth', 'google', 'bool'],
-  ['OAUTH_PROVIDER', 'auth', 'oProvider', 'enum', ['google', 'microsoft', 'github', 'authentik', 'authelia', 'keycloak', 'custom']],
+  ['OAUTH_PROVIDER', 'auth', 'oProvider', 'enum', ['google', 'microsoft', 'github', 'authentik', 'authelia', 'keycloak', 'cloudflare', 'custom']],
   ['OAUTH_NAME', 'auth', 'oName', 'str'],
   ['OAUTH_ISSUER', 'auth', 'issuer', 'str'],
   ['OAUTH_CLIENT_ID', 'auth', 'clientId', 'str'],
