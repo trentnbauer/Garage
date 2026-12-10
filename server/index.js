@@ -957,7 +957,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     send: mailSend || ((to, subject, text) => { const c = smtpCfg(); return sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to, subject, text }); }),
   });
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
-  const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, version: version() + 1 }); };
+  const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); }; // settings: the task number counter
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
   // The newest Garage release while this server runs an older one, for the admins' update notification. GitHub is asked at most hourly.
   const checkUpdate = () => releases(process.env.GARAGE_VERSION || 'dev').then(r => { latest = r.releases[0] || null; }, () => {});

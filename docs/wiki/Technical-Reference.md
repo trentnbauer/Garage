@@ -113,6 +113,20 @@ Type `@` in a task’s Diagnosis entry and search for a task title or a person�
 
 A task you link this way gets a “Linked from” entry pointing back to the task that mentioned it (once per task).
 
+You can also type a task's number, such as `#12`, and it becomes a link to that task.
+
+### Task numbers
+
+Every task has a number, shown as `#12` on its card, in the list, and at the top of the task. Numbers are shared by all cars and given out in order, and a deleted task's number isn't used again. Tasks made before numbers existed are numbered oldest first. Search on the To-do board finds a task by its number. If two people add a task at the same moment, one of them may be renumbered once both changes are saved.
+
+### Linked tasks
+
+Under **Linked tasks** in a task's details, **Link a task** connects it to another task, in any car: *Blocked by*, *Sub-task of*, *Related to* or *Duplicate of*. The other task shows the link from its side (*Blocks*, *Sub-task*, *Related to*, *Duplicated by*). Each pair of tasks has one link; linking them again replaces it, and × unlinks them. Both tasks note the change in their feed. While a task it's blocked by is still open, its card shows a lock and that task's number.
+
+### Pinned note
+
+**Pin** beside a Diagnosis entry shows it at the top of the feed as the task's **Current status**, so the latest state of a long job doesn't get lost further down. A task has one pinned entry: pinning another replaces it, and **Unpin** removes it.
+
 ### Task links
 
 Each task has its own address, `<your address>/task/<id>`, where the id is the task's `@` number. The address bar shows it while the task is open, and **Copy link** in the task's ⋯ menu copies it. Opening the link signs you in if needed, then opens the task on its car.

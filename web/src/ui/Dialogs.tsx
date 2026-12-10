@@ -6,9 +6,9 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL,
+  cardForm, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL,
 } from '../lib/actions.ts';
-import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
+import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN, LINKS, type LinkKind, tnum } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -342,6 +342,43 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   );
 }
 
+/** Linked tasks: blocked by, sub-task of, related to, duplicate of, and the same seen from the other side. */
+function TaskLinks({ g, id, canEdit, open, relink }: { g: Garage; id: string; canEdit: boolean; open: (t: ReturnType<typeof tasks>[number]) => void; relink: (to: string, kind: LinkKind | null) => void }) {
+  const ls = linksOf(g, id), [adding, setAdding] = useState(false), [kind, setKind] = useState<LinkKind>('blockedBy'), [to, setTo] = useState('');
+  const vid = tasks(g).find(x => x.task.id === id)?.vid, car = (v: string) => g.vehicles.find(x => x.id === v);
+  const others = tasks(g).filter(t => t.task.id !== id && !ls.some(l => l.other.task.id === t.task.id)).sort((a, b) => +(a.col === 'done') - +(b.col === 'done') || +(a.vid !== vid) - +(b.vid !== vid) || (b.task.num || 0) - (a.task.num || 0));
+  if (!ls.length && !canEdit) return null;
+  const add = () => { if (!to) return; relink(to, kind); setTo(''); setAdding(false); };
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 28 }}><span className="label">Linked tasks</span><span className="mono" style={{ fontSize: 11 }}>{ls.length || ''}</span>
+      {canEdit && !adding && <button type="button" className="plain to-fg" onClick={() => setAdding(true)} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="plus" s={12} />Link a task</button>}
+    </div>
+    {ls.length > 0 && <div style={{ borderRadius: 14, background: 'var(--card2)', overflow: 'hidden' }}>
+      {ls.map(({ l, other, label, from }, i) => { const done = other.col === 'done', warn = l.kind === 'blockedBy' && from === id && !done; return (
+        <div key={other.task.id + l.kind} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 8px 8px 12px', borderTop: i ? '1px solid var(--line)' : undefined }}>
+          <span style={{ width: 92, flex: 'none', fontSize: 12, color: warn ? 'var(--warn)' : 'var(--mut)' }}>{label}</span>
+          <button type="button" className="plain to-acc" onClick={() => open(other)} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 6, textAlign: 'left' }}>
+            <span className="mono mut" style={{ fontSize: 11, flex: 'none' }}>{tnum(other.task)}</span>
+            <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--mut)' : undefined }}>{other.task.title}</span>
+          </button>
+          <span style={{ flex: 'none', fontSize: 11, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{other.vid !== vid ? (car(other.vid)?.nickname || car(other.vid)?.model) + ' · ' : ''}{COLNAME[other.col]}</span>
+          {canEdit && <button type="button" className="plain ghost-del" onClick={() => relink(other.task.id, null)} title="Unlink" aria-label={`Unlink ${other.task.title}`} style={{ width: 26, height: 26, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>}
+        </div>); })}
+    </div>}
+    {adding && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      <select className="field" aria-label="Link type" style={{ ...sel, width: 'auto', flex: '0 0 auto' }} value={kind} onChange={e => setKind(e.target.value as LinkKind)}>{LINKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <select className="field" aria-label="Task to link" autoFocus style={{ ...sel, flex: '1 1 200px', width: 'auto', minWidth: 0 }} value={to} onChange={e => setTo(e.target.value)}>
+        <option value="">Pick a task…</option>
+        {others.map(t => <option key={t.task.id} value={t.task.id}>{[tnum(t.task), t.task.title, t.vid !== vid ? '· ' + (car(t.vid)?.nickname || car(t.vid)?.model || '') : '', t.col === 'done' ? '(done)' : ''].filter(Boolean).join(' ')}</option>)}
+      </select>
+      <span style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+        <button type="button" className="btn" onClick={() => { setAdding(false); setTo(''); }}>Cancel</button>
+        <button type="button" className="btn-p" disabled={!to} onClick={add}>Link</button>
+      </span>
+    </div>}
+  </div>;
+}
+
 // Parts used on a history entry, for the log form and Edit entry. recId: the entry being edited, whose own parts can be picked again.
 function UsedParts({ g, vid, calc, ids, nps, up, recId }: { g: Garage; vid: string; calc: Calc; ids: string[]; nps: NonNullable<RecForm['newParts']>; up: (p: Pick<RecForm, 'usedParts' | 'newParts'>) => void; recId?: string }) {
   const usedRows = [
@@ -672,14 +709,23 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
     setNewNote(''); setPics([]); setLinkOpen(false); setChosenMentions({}); moveMention(null);
   };
   const del = (a: Activity) => nav.ask({ title: 'Delete this entry?', body: 'It will be removed from the diagnosis.', label: 'Delete', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) });
-  const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(<LinkText key={'t' + pos} text={a.text.slice(pos, m.start)} />); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(<LinkText key="end" text={a.text.slice(pos)} />); return nodes; };
+  const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(<LinkText key={'t' + pos} text={a.text.slice(pos, m.start)} />); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }} title={m.label.startsWith('#') ? m.task.task.title : undefined}>{m.label.startsWith('#') ? m.label : '@' + m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(<LinkText key="end" text={a.text.slice(pos)} />); return nodes; };
   const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
-  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
+  // One note can be pinned: it shows at the top of the feed as the task's current status.
+  const pin = (a: Activity) => patchActivity(f.activity.map(x => (x.id === a.id ? { ...x, pinned: !a.pinned || undefined } : x.pinned ? { ...x, pinned: undefined } : x)));
+  const pinned = f.activity.find(a => a.pinned && a.kind === 'note');
+  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && me.role !== 'viewer' && <button type="button" className="plain to-fg" aria-pressed={!!a.pinned} onClick={() => pin(a)} title={a.pinned ? 'Unpin' : 'Pin to the top as the current status'} style={{ fontSize: 11, color: a.pinned ? 'var(--acc)' : 'var(--mut)', alignSelf: 'center', display: 'flex', alignItems: 'center', gap: 3 }}><Icon n="pin" s={11} />{a.pinned ? 'Pinned' : 'Pin'}</button>}{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
   const thumbs = (ps: { id: string; src: string; video?: boolean; audio?: boolean }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>{ps.map(x => x.audio ? <span key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}><audio controls preload="metadata" src={x.src} aria-label="Voice note" style={{ height: 40, width: 260, maxWidth: '100%' }} />{rm && <button type="button" className="plain icon-btn" aria-label="Remove voice note" onClick={() => rm(x.id)}><Icon n="x" s={14} /></button>}</span> : <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label={x.video ? 'Play video' : 'View photo'} onClick={() => nav.view(x.src, x.video)} style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: x.video ? 'pointer' : 'zoom-in', display: 'block' }}>{x.video ? <VideoThumb src={x.src} /> : <img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}</button>{rm && <button type="button" className="plain" aria-label={x.video ? 'Remove video' : 'Remove photo'} onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Diagnosis</span><span className="mono mut" style={{ fontSize: 11, flex: 1 }}>{count}</span>
       {!hideUp && f.activity.some(a => a.kind !== 'note') && <button type="button" className="plain to-fg" onClick={toggleUp} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>Fold updates</button>}</div>
+    {pinned && <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--accs)', background: 'var(--accs)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--acc)' }}><Icon n="pin" s={12} /><span className="mono" style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em' }}>Current status</span><span style={{ color: 'var(--mut)', flex: 1 }}>{who(pinned.by).name} · {ftime(pinned.at)}</span>
+        {me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => pin(pinned)} style={{ fontSize: 11, color: 'var(--mut)' }}>Unpin</button>}</div>
+      <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{body(pinned)}</div>
+      {!!pinned.photos?.length && thumbs(pinned.photos)}
+    </div>}
     {me.role !== 'viewer' && <>
     <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
       <div role="radiogroup" aria-label="Entry type" className="noscroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: narrow ? 'nowrap' : 'wrap' }}>
@@ -933,6 +979,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     } finally { setPhotoBusy(''); }
   };
   const addEvent = (text: string) => patchActivity([...f.activity, ev(text, me.id)]);
+  // Links are saved straight away; the dialog's copy of the activity picks up the events they add.
+  const relink = (to: string, kind: LinkKind | null) => {
+    const g2 = setLink(g, f.id!, to, kind, me.id), a = tasks(g2).find(x => x.task.id === f.id)?.task.activity || [];
+    store.update(() => g2); up({ activity: [...f.activity, ...a.filter(x => !f.activity.some(y => y.id === x.id))] });
+  };
   const onBoard = f.id ? Object.values(g.boards[vid] || {}).flat().find(x => x.id === f.id) : undefined, sched = !!onBoard?.scheduleId;
   // Done goes through Log service: save the card where it was, then log it (saving the log moves it to Done).
   const logIt = () => {
@@ -1001,8 +1052,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const dateRef = useRef<HTMLInputElement>(null);
   const drive = f.drive || 'N/A', dc = DRIVE[drive].color, tc = TCOL[f.type] || 'var(--mut)';
   const added = f.createdAt ? new Date(f.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
-  const kicker = rem ? [rem.title, every ? '↻ every ' + every : '', rem.lastDone ? 'last done ' + short(rem.lastDone) : ''].filter(Boolean).join(' · ')
-    : src ? [`@${f.id}`, `Raised by ${src.title}`, short(src.date)].join(' · ') : f.id ? [`@${f.id}`, f.createdBy ? `Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : '', added].filter(Boolean).join(' · ') : 'New task';
+  const kicker = rem ? [tnum(onBoard || {}), rem.title, every ? '↻ every ' + every : '', rem.lastDone ? 'last done ' + short(rem.lastDone) : ''].filter(Boolean).join(' · ')
+    : src ? [tnum(onBoard || {}), `Raised by ${src.title}`, short(src.date)].filter(Boolean).join(' · ') : f.id ? [tnum(onBoard || {}), f.createdBy ? `Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : '', added].filter(Boolean).join(' · ') : 'New task';
   const btn = { height: 44, padding: '0 20px', fontSize: 14 };
   const row = (i: number) => ({ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 14px', borderTop: i ? '1px solid var(--line)' : undefined });
   const saveDone = () => { if (f.title.trim()) logIt(); };
@@ -1016,7 +1067,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div>}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="mono mut" style={{ fontSize: 11 }}>{kicker}</span>
+          <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>
           {editTitle ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <input required aria-label="Task title" placeholder="Task title" maxLength={60} value={f.title} onChange={e => up({ title: e.target.value })} autoFocus
               onKeyDown={e => { if (!f.id) return; if (e.key === 'Enter') { e.preventDefault(); if (f.title.trim()) setEditTitle(false); } else if (e.key === 'Escape') { e.nativeEvent.stopPropagation(); up({ title: title0 }); setEditTitle(false); } }}
@@ -1127,6 +1178,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <WhatsWrong note={f.note} setNote={note => up({ note })} fault={f.fault} setFault={fault => up({ fault })} repair={repair} u={calc.u} narrow={narrow} />
             {ww0 && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={() => { up({ note: ww0.note, fault: ww0.fault }); setWw0(null); }}>Cancel</button><button type="button" className="btn-p" onClick={() => setWw0(null)}>Done</button></div>}
           </div>)}
+          {showT('details') && f.id && <TaskLinks g={g} id={f.id} canEdit={me.role !== 'viewer'} open={t => nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) })} relink={relink} />}
           {showT('details') && sched && narrow && f.origCol !== 'done' && <div style={{ display: 'flex', gap: 18 }}>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button></div>}

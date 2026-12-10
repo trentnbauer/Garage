@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emptyBoard, type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
-import { raiseDue } from './actions.ts';
+import { numberTasks, raiseDue } from './actions.ts';
 import { merge } from './merge.ts';
 import type { AiReq } from './ai.ts';
 
@@ -65,7 +65,7 @@ export function useStore(): Store {
     if (typeof r.json.appVersion === 'string') runningVersion = r.json.appVersion;
     const fresh = fill(r.json.garage);
     // Edits this tab hasn't saved yet go on top of the fresh copy instead of being dropped.
-    const garage = dirty.current && base.current && mine.current ? raiseDue(merge(base.current, mine.current, fresh)) : fresh;
+    const garage = dirty.current && base.current && mine.current ? raiseDue(merge(base.current, mine.current, fresh)) : numberTasks(fresh); // numbers from before an update show at once; they're saved with the next change
     version.current = r.json.version; base.current = fresh; mine.current = garage; meRef.current = r.json.me;
     setS({ garage, me: r.json.me });
     chan?.postMessage({ version: version.current, me: meRef.current });

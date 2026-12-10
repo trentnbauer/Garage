@@ -50,7 +50,7 @@ export interface RemPart { name: string; partNo: string; qty: number; unit?: str
 
 export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection' | 'ai'; // inspection: the failed item a fix came from; ai: an Ask AI answer, never picked by hand
 export interface Activity {
-  id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null;
+  id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null; pinned?: boolean; // pinned: the note shown at the top of the feed
   dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
   photos?: { id: string; src: string; video?: boolean; audio?: boolean }[]; // pictures, videos and voice notes added with a diagnosis entry
   chat?: { role: 'user' | 'ai'; text: string }[]; // an AI entry's whole Ask AI conversation; its text is the summary
@@ -63,7 +63,13 @@ export interface Task {
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
   lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
+  num?: number; links?: TaskLink[]; // num: the task's #number; links: kept on one side, shown on both
 }
+export type LinkKind = 'blockedBy' | 'related' | 'duplicate' | 'parent';
+export interface TaskLink { to: string; kind: LinkKind }
+/** Each kind as read from the task holding it, then from the other task. */
+export const LINKS: [LinkKind, string, string][] = [['blockedBy', 'Blocked by', 'Blocks'], ['parent', 'Sub-task of', 'Sub-task'], ['related', 'Related to', 'Related to'], ['duplicate', 'Duplicate of', 'Duplicated by']];
+export const tnum = (t: { num?: number }) => (t.num ? '#' + t.num : '');
 export type Lane = 'maintenance' | 'repairs' | 'mods';
 export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string }
 /** A task's lane: set by hand, else from where it came from or its type. */
@@ -105,6 +111,7 @@ export interface User {
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
   showTotals: boolean; fuelCents?: boolean; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
+  taskSeq?: number; // the last task number given out, so a deleted task's number isn't reused
 }
 
 export interface Garage {

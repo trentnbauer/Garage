@@ -1,6 +1,6 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
-import { mentions } from './mentions.ts';
+import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
+import { mentions, tasks } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -309,11 +309,62 @@ export function raiseDue(g: Garage, TODAY = today()): Garage {
     if (!add.length && b1.backlog.length === b0.backlog.length && b1.next.length === (b0.next || []).length) continue;
     boards = { ...boards, [v.id]: { ...b1, backlog: [...add, ...b1.backlog] } }; changed = true;
   }
-  if (!changed) return g;
+  if (!changed) return numberTasks(g);
   // A removed card's parts: the app's unordered ones go with it; anything bought stays, unlinked.
   const kept = (g.parts || []).flatMap(p => (p.cardId && gone.has(p.cardId) ? (p.src === 'schedule' && p.status === 'Needed' ? [] : [{ ...p, cardId: null }]) : [p]));
-  return { ...g, boards, parts: parts.length || gone.size ? [...kept, ...parts] : g.parts };
+  return numberTasks({ ...g, boards, parts: parts.length || gone.size ? [...kept, ...parts] : g.parts });
 }
+
+/** Every task gets a number once, from the garage's counter: #1, #2… Tasks from before numbers get theirs oldest first.
+ * shortcut: two people adding a task at the same moment can both take the next number; the one created later is renumbered when the saves merge. */
+export function numberTasks(g: Garage): Garage {
+  const all = Object.values(g.boards || {}).flatMap(b => Object.values(b).flat()) as Task[];
+  const seen = new Set<number>(), fix = new Map<string, number>();
+  let next = Math.max(+(g.settings?.taskSeq || 0) || 0, ...all.map(t => (Number.isInteger(t.num) ? t.num! : 0)));
+  for (const t of [...all].sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || a.id.localeCompare(b.id))) {
+    if (Number.isInteger(t.num) && t.num! > 0 && !seen.has(t.num!)) seen.add(t.num!); else fix.set(t.id, ++next);
+  }
+  if (!fix.size) return g;
+  const boards = Object.fromEntries(Object.entries(g.boards).map(([vid, b]) => [vid, Object.fromEntries(Object.entries(b).map(([k, l]) => [k, (l as Task[]).map(t => (fix.has(t.id) ? { ...t, num: fix.get(t.id) } : t))]))])) as Garage['boards'];
+  return { ...g, boards, settings: { ...g.settings, taskSeq: next } };
+}
+
+/** Change one task wherever it is, in any car. */
+function patchAny(g: Garage, id: string, fn: (t: Task) => Task): Garage {
+  const hit = tasks(g).find(x => x.task.id === id); if (!hit) return g;
+  const b = g.boards[hit.vid];
+  return { ...g, boards: { ...g.boards, [hit.vid]: { ...b, [hit.col]: b[hit.col].map(t => (t.id === id ? fn(t) : t)) } } };
+}
+
+/** Link task `from` to task `to` (null kind: unlink them). One link per pair, kept on `from`; both tasks note it. */
+export function setLink(g: Garage, from: string, to: string, kind: LinkKind | null, by: string | null): Garage {
+  const all = tasks(g), a = all.find(x => x.task.id === from)?.task, b = all.find(x => x.task.id === to)?.task;
+  if (!a || !b || from === to) return g;
+  const old = (a.links || []).find(l => l.to === to) || (b.links || []).find(l => l.to === from);
+  if (!kind && !old) return g;
+  const name = (k: LinkKind, mine: boolean) => LINKS.find(x => x[0] === k)![mine ? 1 : 2].toLowerCase();
+  const say = (t: Task, text: string) => ({ ...t, activity: [...(t.activity || []), ev(text, by)] });
+  let out = patchAny(patchAny(g, from, t => ({ ...t, links: (t.links || []).filter(l => l.to !== to) })), to, t => ({ ...t, links: (t.links || []).filter(l => l.to !== from) }));
+  if (kind) {
+    out = patchAny(out, from, t => say({ ...t, links: [...(t.links || []), { to, kind }] }, `Linked: ${name(kind, true)} ${tnum(b)} ${b.title}`));
+    out = patchAny(out, to, t => say(t, `Linked: ${name(kind, false)} ${tnum(a)} ${a.title}`));
+  } else {
+    out = patchAny(out, from, t => say(t, `Unlinked ${tnum(b)} ${b.title}`));
+    out = patchAny(out, to, t => say(t, `Unlinked ${tnum(a)} ${a.title}`));
+  }
+  return out;
+}
+
+/** A task's links seen from it: each other task, and how it relates. Links to deleted tasks are left out. */
+export function linksOf(g: Garage, id: string) {
+  const all = tasks(g), me = all.find(x => x.task.id === id)?.task;
+  const mine = (me?.links || []).map(l => ({ l, other: all.find(x => x.task.id === l.to), label: LINKS.find(x => x[0] === l.kind)![1], from: id }));
+  const theirs = all.flatMap(x => (x.task.links || []).filter(l => l.to === id).map(l => ({ l, other: x, label: LINKS.find(y => y[0] === l.kind)![2], from: x.task.id })));
+  return [...mine, ...theirs].filter(x => x.other).map(x => ({ ...x, other: x.other! }));
+}
+
+/** The open tasks this one is waiting on. */
+export const blockers = (g: Garage, id: string) => linksOf(g, id).filter(x => x.l.kind === 'blockedBy' && x.from === id && x.other.col !== 'done').map(x => x.other.task);
 
 const patchTask = (g: Garage, vid: string, id: string, fn: (t: Task) => Task | null): Garage => {
   const b = structuredClone(g.boards[vid]);
