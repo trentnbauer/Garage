@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isLabour, OPEN, taskCounts } from '../lib/model.ts';
+import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isLabour, OPEN, taskCounts, tnum } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -47,7 +47,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   // Tasks already sitting in On hold with every part in stock (from before this moved them automatically) go back to the Backlog.
   const stuck = board.parts.filter(ready).map(c => c.id).join();
   useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
-  const match = (c: Task) => (!fl.q || (c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
+  const match = (c: Task) => (!fl.q || (tnum(c) + ' ' + c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => !isLabour(p) && (p.status === 'Needed' || p.status === 'Ordered')))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
   // Open columns show High first; the stable sort keeps the dragged order within each priority.

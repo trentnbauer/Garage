@@ -1,7 +1,7 @@
 // To-do on desktop: the three lanes as a board (7a) or as tables (7b). Phone uses Board.tsx's own layout.
 import { type DragEvent, Fragment, type ReactNode, useState } from 'react';
-import { person, addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN } from '../lib/model.ts';
-import { cardForm, newCardForm } from '../lib/actions.ts';
+import { person, addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, fdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN, tnum } from '../lib/model.ts';
+import { blockers, cardForm, newCardForm } from '../lib/actions.ts';
 import type { Nav } from '../App.tsx';
 import { Icon } from '../ui/icons.tsx';
 
@@ -52,6 +52,13 @@ const PartsTag = ({ ps }: { ps: Part[] }) => {
   const rd = ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length;
   return rd === ps.length ? <span className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--up)', fontSize: 11 }}><Icon n="box" s={11} />Ready</span>
     : <span className="mono mut" title={`${rd} of ${ps.length} parts in hand`} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11 }}><Icon n="box" s={11} />{rd}/{ps.length}</span>;
+};
+const Num = ({ c }: { c: Task }) => (c.num ? <span className="mono" style={{ fontSize: 11, color: 'var(--mut)', flex: 'none' }}>#{c.num}</span> : null);
+/** While a task it's blocked by is still open: "Blocked · #12", or "#12 +1". */
+const Blocked = ({ calc, c, col, short }: { calc: Calc; c: Task; col: Col; short?: boolean }) => {
+  if (col === 'done') return null;
+  const bs = c.links?.some(l => l.kind === 'blockedBy') ? blockers(calc.g, c.id) : [];
+  return bs.length ? <span title={'Blocked by ' + bs.map(b => `${tnum(b)} ${b.title}`).join(', ')} style={{ fontSize: 11, color: 'var(--warn)', display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', flex: 'none' }}><Icon n="lock" s={11} />{short ? '' : 'Blocked · '}{tnum(bs[0]) || bs[0].title}{bs.length > 1 ? ` +${bs.length - 1}` : ''}</span> : null;
 };
 const Town = ({ c }: { c: Task }) => {
   const d = c.drive && c.drive !== 'N/A' ? DRIVE[c.drive] : null;
@@ -148,7 +155,7 @@ function Compact({ x, c, col, away, dragging, onDragStart, onOver }: { x: LaneCt
   const meta: ReactNode[] = [
     pin ? null : <Town key="t" c={c} />,
     c.scheduleId && !done ? <Icon key="s" n="repeat" s={11} style={{ color: 'var(--mut)' }} /> : null,
-    w ? <span key="w" style={{ fontSize: 11, color: w[1] || st === 'overdue' ? 'var(--down)' : 'var(--mut)' }}>{w[0]}</span> : null,
+    w ? <span key="w" style={{ fontSize: 11, whiteSpace: 'nowrap', color: w[1] || st === 'overdue' ? 'var(--down)' : 'var(--mut)' }}>{w[0]}</span> : null,
     src ? <span key="src" style={{ fontSize: 11, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 3, minWidth: 0 }}><Icon n="clipboard" s={11} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{src}</span></span> : null,
     <Bar key="b" c={c} />,
   ].filter(Boolean);
@@ -160,7 +167,9 @@ function Compact({ x, c, col, away, dragging, onDragStart, onOver }: { x: LaneCt
       {pin && <div style={{ margin: '-8px -10px 4px', padding: '4px 10px', background: pin.color, color: '#140f05', fontSize: 11, fontWeight: 800, letterSpacing: '.03em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="alert" s={11} w={2.4} />{pin.label} · pinned</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
         <span title={c.priority + ' priority'} style={{ width: 8, height: 8, borderRadius: 2, flex: 'none', background: c.scheduleId ? TCOL[c.type] || PRIO[c.priority] : PRIO[c.priority] }} />
+        <Num c={c} />
         <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: done ? 'line-through' : undefined, color: done ? 'var(--mut)' : undefined }}>{c.title}</span>
+        <Blocked calc={x.calc} c={c} col={col} short />
         <Avatar x={x} id={c.assignee} s={18} />
       </div>
       {(meta.length > 0 || right.length > 0) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 15, minWidth: 0 }}>{meta}<span style={{ flex: 1 }} />{right}</div>}
@@ -205,9 +214,10 @@ export function LaneList(x: LaneCtx) {
                 style={{ display: 'grid', gridTemplateColumns: GRID_L, gap: 12, alignItems: 'center', minHeight: 40, padding: '0 14px', borderBottom: '1px solid var(--line)', cursor: 'pointer', background: st === 'due' || st === 'overdue' ? 'rgba(242,104,95,.04)' : undefined }}>
                 <span style={{ width: 8, height: 8, borderRadius: 2, background: c.scheduleId ? tc : PRIO[c.priority] }} />
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <Num c={c} />
                   <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: col === 'done' ? 'line-through' : undefined, color: col === 'done' ? 'var(--mut)' : undefined }}>{c.title}</span>
                   {c.scheduleId && col !== 'done' && <Icon n="repeat" s={12} style={{ color: 'var(--mut)', flex: 'none' }} />}
-                  <Town c={c} /><Bar c={c} />
+                  <Town c={c} /><Blocked calc={x.calc} c={c} col={col} short /><Bar c={c} />
                   {src && <span style={{ fontSize: 11, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap' }}><Icon n="clipboard" s={11} />{src}</span>}
                 </span>
                 <span onClick={e => e.stopPropagation()}>
@@ -284,6 +294,7 @@ function PhoneRow({ x, c, col, st, first, away, open, setOpen, onStatus }: { x: 
   const sub: ReactNode[] = [
     w ? <span key="w" style={{ color: w[1] || st === 'overdue' ? 'var(--down)' : 'var(--mut)' }}>{w[0]}</span> : null,
     <Town key="t" c={c} />,
+    <Blocked key="bl" calc={x.calc} c={c} col={col} />,
     src ? <span key="s" style={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0, overflow: 'hidden' }}><Icon n="clipboard" s={11} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{src}</span></span> : null,
     <Bar key="b" c={c} />,
     col !== 'done' ? <PartsTag key="p" ps={x.pBy[c.id] || []} /> : null,
@@ -303,7 +314,7 @@ function PhoneRow({ x, c, col, st, first, away, open, setOpen, onStatus }: { x: 
         style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minHeight: 56, padding: '8px 12px 8px 14px', background: pin ? `linear-gradient(${tint(pin.color, '14')},${tint(pin.color, '14')}), var(--card)` : st === 'due' || st === 'overdue' ? '#1a1312' : 'var(--card)', transform: `translateX(${dx || off}px)`, transition: start ? undefined : 'transform .18s ease-out', cursor: 'pointer' }}>
         <span style={{ width: 8, height: 8, borderRadius: c.scheduleId ? '50%' : 2, flex: 'none', background: c.scheduleId ? TCOL[c.type] || '#8d9099' : PRIO[c.priority] }} />
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: col === 'done' ? 'line-through' : undefined, color: col === 'done' ? 'var(--mut)' : undefined }}>{c.title}</span>
+          <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: col === 'done' ? 'line-through' : undefined, color: col === 'done' ? 'var(--mut)' : undefined }}>{c.num ? <span className="mono" style={{ fontSize: 12, fontWeight: 400, color: 'var(--mut)', marginRight: 6 }}>#{c.num}</span> : null}{c.title}</span>
           {sub.length > 0 && <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 8px', fontSize: 12, color: 'var(--mut)', minWidth: 0 }}>{sub}</span>}
         </span>
         <button type="button" className="plain" onClick={e => { e.stopPropagation(); onStatus(); }} aria-label={`${sl}: move ${c.title}`} style={{ flex: 'none', height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, background: tint(sc, '22'), color: sc, display: 'flex', alignItems: 'center', gap: 5 }}>

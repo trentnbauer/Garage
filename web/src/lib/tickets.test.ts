@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { blockers, deleteCard, linksOf, newCardForm, numberTasks, raiseDue, saveCard, setLink } from './actions.ts';
+import { mentions, tasks } from './mentions.ts';
+import { seed } from './seed.ts';
+import type { Garage, Task } from './model.ts';
+
+const T = '2026-11-27';
+const all = (g: Garage) => tasks(g).map(x => x.task);
+const byTitle = (g: Garage, t: string) => all(g).find(x => x.title === t)!;
+const add = (g: Garage, title: string) => saveCard(g, 'v1', { ...newCardForm('backlog'), title }, 'u1', T);
+
+test('every task gets its own number, oldest first, and a deleted number is never given out again', () => {
+  const g = raiseDue(seed('u1', T), T), nums = all(g).map(t => t.num!);
+  assert.ok(nums.every(n => Number.isInteger(n) && n > 0));
+  assert.equal(new Set(nums).size, nums.length);
+  assert.equal(g.settings.taskSeq, Math.max(...nums));
+  assert.equal(numberTasks(g), g, 'nothing to do: the same object back');
+  const g2 = raiseDue(add(g, 'Fit tow bar'), T), tow = byTitle(g2, 'Fit tow bar');
+  assert.equal(tow.num, g.settings.taskSeq! + 1);
+  const g3 = raiseDue(add(deleteCard(g2, 'v1', tow.id), 'Fit roof racks'), T);
+  assert.equal(byTitle(g3, 'Fit roof racks').num, tow.num! + 1);
+});
+
+test('two tasks given the same number at once: the older keeps it, the newer gets the next', () => {
+  const g = raiseDue(seed('u1', T), T), [a, b] = all(g);
+  const clash = (t: Task): Task => (t.id === b.id ? { ...t, num: a.num } : t);
+  const bad = { ...g, boards: Object.fromEntries(Object.entries(g.boards).map(([v, bd]) => [v, Object.fromEntries(Object.entries(bd).map(([k, l]) => [k, (l as Task[]).map(clash)]))])) } as Garage;
+  const fixed = numberTasks(bad), older = [a, b].sort((x, y) => (x.createdAt || '').localeCompare(y.createdAt || '') || x.id.localeCompare(y.id))[0];
+  const nums = all(fixed).map(t => t.num);
+  assert.equal(new Set(nums).size, nums.length);
+  assert.equal(all(fixed).find(t => t.id === older.id)!.num, a.num);
+});
+
+test('#12 in a note refers to task 12', () => {
+  const g = raiseDue(seed('u1', T), T), t = all(g)[0];
+  const m = mentions(`Same leak as #${t.num}. Not #${t.num}0 or a#${t.num}.`, g);
+  assert.deepEqual(m.map(x => [x.task?.task.id, x.label]), [[t.id, '#' + t.num]]);
+});
+
+test('linking tasks: shown from both sides, an open blocker blocks, unlinking removes it', () => {
+  let g = raiseDue(add(add(seed('u1', T), 'Rebuild engine'), 'Order head gasket'), T);
+  const eng = byTitle(g, 'Rebuild engine'), gasket = byTitle(g, 'Order head gasket');
+  g = setLink(g, eng.id, gasket.id, 'blockedBy', 'u1');
+  assert.deepEqual(linksOf(g, eng.id).map(x => [x.label, x.other.task.id]), [['Blocked by', gasket.id]]);
+  assert.deepEqual(linksOf(g, gasket.id).map(x => [x.label, x.other.task.id]), [['Blocks', eng.id]]);
+  assert.deepEqual(blockers(g, eng.id).map(t => t.id), [gasket.id]);
+  assert.deepEqual(blockers(g, gasket.id), []);
+  assert.match(byTitle(g, 'Order head gasket').activity!.at(-1)!.text, /^Linked: blocks #\d+ Rebuild engine$/);
+  // One link per pair: relinking from the other side replaces it.
+  g = setLink(g, gasket.id, eng.id, 'related', 'u1');
+  assert.deepEqual(linksOf(g, eng.id).map(x => x.label), ['Related to']);
+  assert.deepEqual(blockers(g, eng.id), []);
+  g = setLink(g, eng.id, gasket.id, null, 'u1');
+  assert.deepEqual(linksOf(g, eng.id), []);
+  assert.equal(setLink(g, eng.id, eng.id, 'related', 'u1'), g, 'a task can’t link to itself');
+  // A deleted task's link is left out.
+  g = setLink(g, eng.id, gasket.id, 'parent', 'u1');
+  assert.deepEqual(linksOf(deleteCard(g, 'v1', gasket.id), eng.id), []);
+});
