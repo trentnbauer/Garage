@@ -10,14 +10,14 @@ import {
 } from '../lib/actions.ts';
 import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, emptyBoard, OPEN } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
-import { dataUrl, shrink, upload } from '../lib/files.ts';
+import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { FuelDialog } from './FuelDialog.tsx';
-import { PhotoGrid } from './PhotoGrid.tsx';
+import { PhotoGrid, VideoThumb } from './PhotoGrid.tsx';
 import { DateField, Stepped } from './Stepped.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg, Toggle } from '../screens/Settings.tsx';
@@ -584,14 +584,32 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
   const [hideUp, setHideUp] = useState(() => localStorage.getItem('garage.hideUpdates') !== '0');
   const toggleUp = () => { localStorage.setItem('garage.hideUpdates', hideUp ? '0' : '1'); setHideUp(!hideUp); };
   const [newNote, setNewNote] = useState('');
-  const [pics, setPics] = useState<{ id: string; src: string }[]>([]), [picBusy, setPicBusy] = useState(false);
+  const [pics, setPics] = useState<{ id: string; src: string; video?: boolean; audio?: boolean }[]>([]), [picBusy, setPicBusy] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false); // pick one of the task's own photos to go with the entry
   const addPics = async (fs: File[]) => {
     if (!fs.length || picBusy) return;
     setPicBusy(true);
-    try { const up = await Promise.all(fs.map(fl => upload(fl, 1400))); setPics(p => [...p, ...up.map(r => ({ id: r.id, src: r.src }))]); }
+    try { const up = await Promise.all(fs.map(fl => upload(fl, 1400))); setPics(p => [...p, ...up.map(r => ({ id: r.id, src: r.src, ...(isVideo(r.type) ? { video: true } : isAudio(r.type) ? { audio: true } : {}) }))]); }
     catch (e) { nav.ask({ title: 'Couldn’t add the photo', body: (e as Error).message, label: 'OK', fn: () => {} }); }
     finally { setPicBusy(false); }
+  };
+  // Voice notes: record with the microphone, then the clip goes with the entry like a photo.
+  const recRef = useRef<MediaRecorder | null>(null), [recSecs, setRecSecs] = useState<number | null>(null);
+  useEffect(() => () => { const r = recRef.current; if (r && r.state !== 'inactive') { r.onstop = null; r.stop(); r.stream.getTracks().forEach(t => t.stop()); } }, []);
+  useEffect(() => { if (recSecs === null) return; const t = setTimeout(() => setRecSecs(s => (s === null ? s : s + 1)), 1000); return () => clearTimeout(t); }, [recSecs]);
+  const record = async () => {
+    const r = recRef.current;
+    if (r && r.state !== 'inactive') { r.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), rec = new MediaRecorder(stream), chunks: Blob[] = [];
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop()); setRecSecs(null); recRef.current = null;
+        const type = (rec.mimeType || 'audio/webm').split(';')[0], ext = type.includes('mp4') ? 'm4a' : type.split('/')[1] || 'webm';
+        if (chunks.length) addPics([new File(chunks, `Voice note ${new Date().toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })}.${ext}`, { type })]);
+      };
+      recRef.current = rec; rec.start(); setRecSecs(0);
+    } catch { nav.ask({ title: 'Couldn’t use the microphone', body: 'Allow Garage to use the microphone in your browser’s settings, then try again. Recording needs Garage to be opened over https.', label: 'OK', fn: () => {} }); }
   };
   const [mentionPos, setMentionPos] = useState<number | null>(null);
   const [chosenMentions, setChosenMentions] = useState<Record<string, string>>({});
@@ -657,7 +675,7 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
   const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(<LinkText key={'t' + pos} text={a.text.slice(pos, m.start)} />); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }}>@{m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(<LinkText key="end" text={a.text.slice(pos)} />); return nodes; };
   const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
   const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
-  const thumbs = (ps: { id: string; src: string }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{ps.map(x => <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label="View photo" onClick={() => nav.view(x.src)} style={{ width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in', display: 'block' }}><img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>{rm && <button type="button" className="plain" aria-label="Remove photo" onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
+  const thumbs = (ps: { id: string; src: string; video?: boolean; audio?: boolean }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>{ps.map(x => x.audio ? <span key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}><audio controls preload="metadata" src={x.src} aria-label="Voice note" style={{ height: 40, width: 260, maxWidth: '100%' }} />{rm && <button type="button" className="plain icon-btn" aria-label="Remove voice note" onClick={() => rm(x.id)}><Icon n="x" s={14} /></button>}</span> : <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label={x.video ? 'Play video' : 'View photo'} onClick={() => nav.view(x.src, x.video)} style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: x.video ? 'pointer' : 'zoom-in', display: 'block' }}>{x.video ? <VideoThumb src={x.src} /> : <img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}</button>{rm && <button type="button" className="plain" aria-label={x.video ? 'Remove video' : 'Remove photo'} onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Diagnosis</span><span className="mono mut" style={{ fontSize: 11, flex: 1 }}>{count}</span>
@@ -715,9 +733,12 @@ function Diagnosis({ f, g, me, nav, narrow, done, waiting, patchActivity }: { f:
             </div>
           </>}
         </div>}
-        <label className="plain icon-btn" title="Add photos" aria-label="Add photos" style={{ flex: 'none', cursor: picBusy ? 'wait' : 'pointer', opacity: picBusy ? 0.5 : 1 }}>
+        {typeof MediaRecorder !== 'undefined' && <button type="button" className="plain icon-btn" title={recSecs === null ? 'Record a voice note' : 'Stop recording'} aria-label={recSecs === null ? 'Record a voice note' : 'Stop recording'} aria-pressed={recSecs !== null} disabled={picBusy} onClick={() => void record()} style={{ flex: 'none', width: recSecs === null ? undefined : 'auto', padding: recSecs === null ? undefined : '0 10px', gap: 6, color: recSecs === null ? undefined : 'var(--down)' }}>
+          {recSecs === null ? <Icon n="mic" s={17} /> : <><span style={{ width: 9, height: 9, borderRadius: 2, background: 'currentColor' }} /><span className="mono" style={{ fontSize: 12 }}>{Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, '0')}</span></>}
+        </button>}
+        <label className="plain icon-btn" title="Add photos, videos or audio" aria-label="Add photos, videos or audio" style={{ flex: 'none', cursor: picBusy ? 'wait' : 'pointer', opacity: picBusy ? 0.5 : 1 }}>
           <Icon n="camera" s={17} />
-          <input type="file" accept="image/*" multiple disabled={picBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPics(fs); }} style={{ display: 'none' }} />
+          <input type="file" accept="image/*,video/*,audio/*" multiple disabled={picBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPics(fs); }} style={{ display: 'none' }} />
         </label>
         <button type="button" className="plain" onClick={add} aria-label="Add entry" style={{ height: 34, padding: narrow ? 0 : '0 14px', width: narrow ? 34 : undefined, justifyContent: 'center', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--fg)' : 'rgba(255,255,255,.06)', color: has ? 'var(--bg)' : 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}><Icon n="plus" s={14} w={2.2} />{!narrow && 'Add entry'}</button>
       </div>

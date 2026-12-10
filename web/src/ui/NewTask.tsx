@@ -159,7 +159,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
         {two(fld('Date done', <DateField label="Date done" value={w.doneDate} onChange={x => up({ doneDate: x > calc.TODAY ? calc.TODAY : x })} />),
           fld(`Odometer (${calc.u})`, <input className="field mono" type="number" inputMode="numeric" aria-label={`Odometer (${calc.u})`} placeholder={odoNow.toLocaleString()} value={w.odo} onChange={e => up({ odo: e.target.value })} />))}
         <span className="label">Photos & files</span>{grid}
-        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', 'Add photos', 'image/*', fs => void addFiles(fs))}{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
+        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', 'Add photos', 'image/*,video/*', fs => void addFiles(fs))}{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
       </>}
 
       {step === 'parts' && <>
@@ -194,7 +194,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
 
       {step === 'photo' && <>
         {grid}
-        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true, big: true, primary: true })}{fileBtn('plus', 'Choose from library', 'image/*', fs => void addFiles(fs), { big: true })}</div>
+        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true, big: true, primary: true })}{fileBtn('plus', 'Choose from library', 'image/*,video/*', fs => void addFiles(fs), { big: true })}</div>
         {status || help('Tag a photo Before or After, or draw on it later in the whiteboard. Photos help diagnose it.')}
         <button type="button" className="plain" onClick={() => setSi(si + 1)} style={{ alignSelf: 'flex-start', fontSize: 14, fontWeight: 600 }}>Skip for now</button>
       </>}
@@ -231,7 +231,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
       {step === 'todo' && <>
         {titleIn('What needs doing?', PH[w.lane])}
         <span className="label">Photos & files</span>{grid}
-        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', 'Add photos', 'image/*', fs => void addFiles(fs))}{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
+        <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', 'Add photos', 'image/*,video/*', fs => void addFiles(fs))}{fileBtn('camera', 'Take photo', 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
       </>}
 
       {step === 'plan' && <>

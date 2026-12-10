@@ -18,7 +18,7 @@ import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
 export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
-export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string) => void };
+export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void };
 
 export function App() {
   const store = useStore();
@@ -34,7 +34,7 @@ export function App() {
   const [narrow, setNarrow] = useState(() => window.innerWidth < 760);
   const [toast, setToast] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [dlg, setDlg] = useState<Dlg | null>(null), [photo, setPhoto] = useState('');
+  const [dlg, setDlg] = useState<Dlg | null>(null), [photo, setPhoto] = useState(''), [isVid, setIsVid] = useState(false);
   // A file dropped outside a drop zone would otherwise replace the app or open in a new tab.
   useEffect(() => { const h = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); }; window.addEventListener('dragover', h); window.addEventListener('drop', h); return () => { window.removeEventListener('dragover', h); window.removeEventListener('drop', h); }; }, []);
   useEffect(() => { const h = () => setNarrow(window.innerWidth < 760); window.addEventListener('resize', h); return () => window.removeEventListener('resize', h); }, []);
@@ -64,7 +64,7 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: src => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); } };
+  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
@@ -91,14 +91,14 @@ export function App() {
       {meU && !DEMO && !ui.welcome && !tour && <Releases admin={meU.role === 'admin'} />}
       {store.challenge && !DEMO && <Challenge store={store} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
-      {photo && <Lightbox src={photo} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
+      {photo && <Lightbox src={photo} video={isVid} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
       {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: '0 16px 40px rgba(0,0,0,.5)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}
     </div>
   );
 }
 
-/** A photo full screen. Click or Esc closes it, before anything under it. */
-function Lightbox({ src, onClose }: { src: string; onClose: () => void }) {
+/** A photo or video full screen. Click outside a video (anywhere on a photo) or Esc closes it, before anything under it. */
+function Lightbox({ src, video, onClose }: { src: string; video?: boolean; onClose: () => void }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
-  return <div role="dialog" aria-label="Photo" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, cursor: 'zoom-out' }}><div role="img" aria-label="Photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${src}")`, backgroundSize: 'contain', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} /></div>;
+  return <div role="dialog" aria-label="Photo" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, cursor: 'zoom-out' }}>{video ? <video src={src} controls autoPlay playsInline aria-label="Video" onClick={e => e.stopPropagation()} style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8, cursor: 'auto' }} /> : <div role="img" aria-label="Photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${src}")`, backgroundSize: 'contain', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} />}</div>;
 }

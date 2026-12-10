@@ -555,6 +555,12 @@ test('read-only API with API keys', async t => {
   const up = await (await fetch(base + '/api/files', { method: 'POST', headers: { ...A, 'x-file-name': 'a.txt', 'content-type': 'text/plain' }, body: 'hello' })).json();
   assert.equal((await fetch(base + up.src)).status, 401);
   assert.equal(await (await fetch(base + up.src, { headers: K })).text(), 'hello');
+  // Videos and voice notes are served inline, so the browser plays them instead of downloading.
+  for (const type of ['video/mp4', 'video/quicktime', 'audio/webm', 'audio/mp4']) {
+    const f = await (await fetch(base + '/api/files', { method: 'POST', headers: { ...A, 'x-file-name': 'clip', 'content-type': type + ';codecs=x' }, body: 'data' })).json();
+    const r = await fetch(base + f.src, { headers: { ...A, range: 'bytes=0-1' } });
+    assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('content-disposition').split(';')[0]], [206, type, 'inline']);
+  }
 
   // The key is shown once: the garage only lists its name, never the key or its hash.
   const st = (await call('GET', '/api/state', null, A)).json;

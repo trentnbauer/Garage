@@ -70,7 +70,7 @@ const MAX_BODY = 5 * 1024 * 1024;
 const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: 'an admin', member: 'a member', viewer: 'view-only' };
 const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
-const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf)$/;
+const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf|video\/(mp4|webm|quicktime|ogg)|audio\/(mpeg|mp4|x-m4a|aac|webm|ogg|wav))$/; // shown in the browser; video and audio play from range requests
 const COOKIE = 'garage_session';
 const OAUTH_COOKIE = 'garage_oauth_state';
 const TICKET_LIFETIME = 300_000;

@@ -1,10 +1,17 @@
 import type { FileRef, Task } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
+import { isVideo } from '../lib/files.ts';
+
+/** A video's first frame with a play badge. #t=0.1 makes iOS Safari draw a frame instead of a blank box. */
+export const VideoThumb = ({ src }: { src: string }) => <>
+  <video src={src + '#t=0.1'} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
+  <span aria-hidden="true" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 28, height: 28, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, paddingLeft: 2, boxSizing: 'border-box', pointerEvents: 'none' }}>▶</span>
+</>;
 
 type Photo = NonNullable<Task['photos']>[number];
 /** The task photo grid: tiles with remove ×, draw ✎ (only once the task is saved), a Before/After tag, and an "Add or drop" tile. */
 export function PhotoGrid({ photos, files = [], set, setFiles, onView, onDraw, onAdd, busy, three }: {
-  photos: Photo[]; files?: FileRef[]; set: (p: Photo[]) => void; setFiles?: (f: FileRef[]) => void; onView: (src: string) => void; onDraw?: (src: string) => void;
+  photos: Photo[]; files?: FileRef[]; set: (p: Photo[]) => void; setFiles?: (f: FileRef[]) => void; onView: (src: string, video?: boolean) => void; onDraw?: (src: string) => void;
   onAdd: (fs: File[]) => void; busy?: string; three?: boolean;
 }) {
   const dot = { position: 'absolute', width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } as const;
@@ -18,7 +25,11 @@ export function PhotoGrid({ photos, files = [], set, setFiles, onView, onDraw, o
           <button type="button" className="plain" title="Remove photo" aria-label={`Remove photo ${i + 1}`} onClick={() => set(photos.filter(x => x.id !== p.id))} style={{ ...dot, top: 4, right: 4 }}><Icon n="x" s={12} /></button>
         </div>
       ))}
-      {files.map(file => <div key={file.id} style={{ position: 'relative', minHeight: 96, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
+      {files.filter(file => isVideo(file.type)).map(file => <div key={file.id} style={{ position: 'relative', height: three ? 104 : 96, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)' }}>
+        <button type="button" className="plain" aria-label={`Play ${file.name}`} title={file.name} onClick={() => onView(file.src, true)} style={{ width: '100%', height: '100%', cursor: 'pointer', display: 'block' }}><VideoThumb src={file.src} /></button>
+        {setFiles && <button type="button" className="plain" title="Remove video" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter(x => x.id !== file.id))} style={{ ...dot, top: 4, right: 4 }}><Icon n="x" s={12} /></button>}
+      </div>)}
+      {files.filter(file => !isVideo(file.type)).map(file => <div key={file.id} style={{ position: 'relative', minHeight: 96, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
         <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>
         {setFiles && <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter(x => x.id !== file.id))}><Icon n="x" s={12} /></button>}
       </div>)}
