@@ -20,8 +20,9 @@ import { createReleases } from './releases.js';
 //   POST /api/totp/start → { secret, uri }; POST /api/totp/verify { code }; DELETE /api/totp
 //   Passkeys: POST /api/passkeys/options, POST /api/passkeys { response, name }, DELETE /api/passkeys/:id (your own);
 //   POST /api/passkey/login/options { ticket? }, POST /api/passkey/login { response, ticket? }
-//   OAuth2: GET /api/oauth/start → the provider; GET /api/oauth/callback → back to Garage signed in (or to ?tfa= for the second step)
-//   PUT  /api/admin/oauth { oProvider, oName, issuer, clientId, scopes, allowed, googleRole, secret?: string|null }
+//   OAuth2: GET /api/oauth/start?p=<provider> → the provider; GET /api/oauth/callback → back to Garage signed in (or to ?tfa= for the second step)
+//   Linking (signed in): GET /api/oauth/start?p=<provider>&link=1 → the provider → /settings?oauthLink=…; DELETE /api/oauth/link/:provider
+//   PUT  /api/admin/oauth { key (provider), on?, oName?, issuer?, clientId?, scopes?, allowed?, googleRole?, secret?: string|null }   (several providers can be on)
 //   PUT  /api/admin/auth { signins?, google? (OAuth2 on), tfaTotp?, tfaPasskey?, tfaRequire? }; POST /api/admin/users { name, role };
 //   PATCH /api/admin/users/:id { role?, removed?, resetPin?, setupCode? } → { code? }   (admins only; POST /api/admin/users also → { id, code })
 //   A profile with no PIN needs a one-time setup code from an admin to create one (POST /api/login { newPin, setupCode }).
@@ -55,7 +56,7 @@ import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
 import { createPasskeys, site } from './passkeys.js';
-import { allowedBy, createOAuth, providerKey } from './oauth.js';
+import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
 import { raiseDue } from '../web/src/lib/actions.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
@@ -101,9 +102,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const locked = id => { const f = fails.get(id); return f && f.n >= 5 && Date.now() - f.at < lockMs(f.n); };
   const failed = id => { const f = fails.get(id); fails.set(id, { n: f && Date.now() - f.at < 24 * 3600_000 ? f.n + 1 : 1, at: Date.now() }); };
 
-  const AUTH0 = { signins: false, tfaTotp: true, tfaPasskey: true, tfaRequire: 'off', google: false, oProvider: 'google', oName: 'Google', issuer: 'https://accounts.google.com', clientId: '', scopes: 'openid email profile', allowed: '', googleRole: 'member' };
+  const AUTH0 = { signins: false, tfaTotp: true, tfaPasskey: true, tfaRequire: 'off', google: false, oEnforce: true, providers: {} };
   const oauth = createOAuth({ doFetch: oauthFetch });
-  const oauthReady = a => !!(a.clientId && db.read('secret:oauthSecret', '') && (a.oProvider === 'github' || a.issuer));
+  const secretOf = k => db.read('secret:oauth:' + k, '');
+  const oauthReady = (a, k) => { const p = providerOf(a, k); return !!(p.clientId && secretOf(k) && (k === 'github' || p.issuer)); };
+  /** Providers that are switched on and set up, in tab order: one sign-in button each. */
+  const live = a => PROVIDER_KEYS.filter(k => providerOf(a, k).on && oauthReady(a, k));
+  const sso = a => live(a).map(k => ({ key: k, name: providerOf(a, k).oName }));
   // Admin-set integrations. Their secrets (API key, SMTP password) live under their own keys and are never sent out.
   const AI0 = { enabled: false, provider: 'anthropic', model: '', baseUrl: '', shareSpecs: true, shareHistory: true, shareNotes: false, shareManual: true, small: 'auto', ctx: 8192 };
   const SMTP0 = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, defaults: 'urgent' };
@@ -124,7 +129,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const fail2banDir = env.GARAGE_FAIL2BAN_DIR;
   const localBans = fail2ban(fail2banDir);
   const csGuards = () => { const c = csCfg(); return !!(!fail2banDir && c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter); };
-  const oauthMode = a => a.signins && a.google;
+  // OAuth2 is on (a button beside profiles and PINs) or enforced (the only way in). Saved settings from before "on" existed are enforced.
+  const oauthOn = a => !!(a.signins && a.google && live(a).length);
+  const oauthMode = a => oauthOn(a) && a.oEnforce !== false;
   const pinAutoMode = a => !a.signins && !a.google;
   const pinAuto = () => { const a = auth(); return !!a.pinAuto && pinAutoMode(a) && csGuards(); };
   const savePin = (id, pin) => { db.setPin(id, hashPin(pin)); db.write({ ['pinLen:' + id]: pin.length }); };
@@ -154,7 +161,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Fields set by environment variables can be changed in the app, but the environment wins again on the next start.
   const envSet = fromEnv(env, w => console.warn('Garage:', w));
   const pick = (b, base) => Object.fromEntries(Object.keys(base).filter(k => k in b && typeof b[k] === typeof base[k]).map(k => [k, typeof b[k] === 'string' ? b[k].slice(0, 500) : b[k]]));
-  const auth = () => ({ ...AUTH0, ...db.read('auth', {}) });
+  const auth = () => withProviders({ ...AUTH0, ...db.read('auth', {}) });
+  const saveAuth = a => db.write({ auth: (({ legacy, ...rest }) => rest)(a) });
   // TOTP secrets live under their own keys, never in the state sent to browsers.
   const totpOf = id => db.read('totp:' + id, '');
   // Passkeys too: public keys aren't secret, but they stay out of the garage data like other sign-in details.
@@ -188,7 +196,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const state = () => {
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
     g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used })) }));
-    g.auth = { ...auth(), hasSecret: !!db.read('secret:oauthSecret', '') };
+    { const a = auth(); g.auth = { ...(({ legacy, ...rest }) => rest)(a), google: oauthOn(a), sso: sso(a), providers: Object.fromEntries(PROVIDER_KEYS.map(k => [k, { ...providerOf(a, k), hasSecret: !!secretOf(k) }])) }; }
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.aiUsage = db.read('aiUsage', {});
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
@@ -201,7 +209,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Signed out: only what the sign-in screen needs. The garage, emails and admin settings wait for a session.
   const signInView = () => ({
     users: db.read('users', []).map(u => ({ id: u.id, name: u.name, color: u.color, role: u.role, removed: u.removed, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), must2: must2(u), ...(pinAuto() ? { pinLen: db.read('pinLen:' + u.id, 0) || undefined } : {}), passkeys: keysOf(u.id).map(k => ({ id: k.id })) })),
-    auth: (({ signins, google, oName, tfaTotp, tfaPasskey }) => ({ signins, google, oName, tfaTotp, tfaPasskey }))(auth()),
+    auth: (a => ({ signins: a.signins, google: oauthOn(a), oEnforce: a.oEnforce, sso: oauthOn(a) ? sso(a) : [], tfaTotp: a.tfaTotp, tfaPasskey: a.tfaPasskey }))(auth()),
     settings: (({ accent = '', fullWidth }) => ({ accent, fullWidth }))(db.read('settings', null) || {}),
   });
   const scans = new Map(); // import token → LubeLogger source, kept for 30 minutes between preview and import
@@ -308,7 +316,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
 
     // View-only people can read everything but change no garage data; their own profile, PIN and sign-in settings stay theirs.
-    const own = ['/api/logout', '/api/challenge', '/api/me', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify'].includes(path) || /^\/api\/(login|passkey\/login|passkeys)(\/|$)/.test(path);
+    const own = ['/api/logout', '/api/challenge', '/api/me', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify'].includes(path) || /^\/api\/(login|passkey\/login|passkeys|oauth\/link)(\/|$)/.test(path);
     if (!['GET', 'HEAD'].includes(req.method) && !own && userOf(req)?.role === 'viewer') return send(res, 403, { error: 'You have view-only access, so changes aren’t saved.' });
 
     // Turnstile: a held IP sends its token here; passing clears its strikes.
@@ -376,7 +384,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
     if (path === '/api/login' && req.method === 'POST') {
       const b = await body(req), a = auth();
-      if (oauthMode(a)) return send(res, 403, { error: `Sign in with ${a.oName || 'OAuth2'} instead.` });
+      if (oauthMode(a)) return send(res, 403, { error: `Sign in with ${sso(a).map(p => p.name).join(' or ') || 'OAuth2'} instead.` });
       const users = db.read('users', []);
       const u = users.find(x => x.id === b.userId && !x.removed);
       if (!u) return send(res, 404, { error: 'No such person.' });
@@ -420,11 +428,26 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return send(res, 200, { me: t.id }, startSession(t.id, req, `${t.method} + authenticator code`));
     }
 
+    const ulm = path.match(/^\/api\/oauth\/link\/([a-z]{1,20})$/);
+    if (ulm && req.method === 'DELETE') {
+      const me = userOf(req);
+      if (!me) return send(res, 401, { error: 'Sign in first.' });
+      const links = { ...me.oauthLinks };
+      if (!links[ulm[1]]) return send(res, 200, {});
+      delete links[ulm[1]];
+      if (oauthMode(auth()) && !me.email && !Object.keys(links).length) return send(res, 400, { error: 'This linked account is how you sign in. Ask an admin to set your email in People & roles first.' });
+      db.write({ users: db.read('users', []).map(x => (x.id === me.id ? { ...x, oauthLinks: links } : x)), version: version() + 1 });
+      log(me.id, `unlinked their ${providerOf(auth(), ulm[1]).oName} account`);
+      return send(res, 200, {});
+    }
     if (path === '/api/oauth/start' && req.method === 'GET') {
       const a = auth(), back = m => ({ location: '/?oauth=' + encodeURIComponent(m) });
-      if (!a.signins || !a.google) { res.writeHead(302, back('OAuth2 sign-in is off.')); return res.end(); }
+      const pk = new URL(req.url, 'http://x').searchParams.get('p') || live(a)[0];
+      if (!oauthOn(a) || !live(a).includes(pk)) { res.writeHead(302, back('That sign-in is off.')); return res.end(); }
+      const linking = new URL(req.url, 'http://x').searchParams.get('link') === '1', me = linking ? userOf(req) : null;
+      if (linking && !me) { res.writeHead(302, back('Sign in first, then link your account in Settings → Security.')); return res.end(); }
       try {
-        const location = await oauth.start(a, site(req).origin + '/api/oauth/callback');
+        const location = await oauth.start(providerOf(a, pk), site(req).origin + '/api/oauth/callback', me?.id || null);
         const state = new URL(location).searchParams.get('state');
         res.writeHead(302, { location, 'cache-control': 'no-store', 'set-cookie': `${OAUTH_COOKIE}=${state}; HttpOnly; SameSite=Lax; Path=/api/oauth; Max-Age=600${secureCookie(req)}` });
       }
@@ -433,19 +456,32 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
     if (path === '/api/oauth/callback' && req.method === 'GET') {
       const a = auth(), q = Object.fromEntries(new URL(req.url, 'http://x').searchParams), go = (loc, h = {}) => { res.writeHead(302, { location: loc, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...h }); res.end(); };
-      if (!a.signins || !a.google) return go('/?oauth=' + encodeURIComponent('OAuth2 sign-in is off.'));
-      let who; try { who = await oauth.finish(a, db.read('secret:oauthSecret', ''), q, cookie(req, OAUTH_COOKIE)); } catch (e) { return go('/?oauth=' + encodeURIComponent(e.message)); }
-      const current = auth();
-      if (!oauthMode(current) || providerKey(current) !== providerKey(a)) return go('/?oauth=Sign-in%20settings%20changed.%20Try%20again.');
-      let users = db.read('users', []), u = users.find(x => !x.removed && (x.email || '').toLowerCase() === who.email);
+      if (!oauthOn(a)) return go('/?oauth=' + encodeURIComponent('OAuth2 sign-in is off.'));
+      let who; try { who = await oauth.finish(k => (live(a).includes(k) ? { cfg: providerOf(a, k), secret: secretOf(k) } : null), q, cookie(req, OAUTH_COOKIE)); } catch (e) { return go('/?oauth=' + encodeURIComponent(e.message)); }
+      const now = auth(), current = providerOf(now, who.key);
+      if (!oauthOn(now) || !live(now).includes(who.key) || providerKey(current) !== providerKey(providerOf(a, who.key))) return go('/?oauth=Sign-in%20settings%20changed.%20Try%20again.');
+      let users = db.read('users', []);
+      // A profile is yours by its email, or by an account you linked in Settings → Security (with any provider).
+      const mine = x => (x.email || '').toLowerCase() === who.email || Object.values(x.oauthLinks || {}).includes(who.email);
+      if (who.link) {
+        // Linking from Settings → Security: the same browser must still be signed in as the person who started it.
+        const me = userOf(req), back = m => go('/settings?oauthLink=' + encodeURIComponent(m));
+        if (!me || me.id !== who.link) return back('Sign in to Garage first, then link again.');
+        const other = users.find(x => !x.removed && x.id !== me.id && mine(x));
+        if (other) return back(`${who.email} already signs in as ${other.name}.`);
+        db.write({ users: users.map(x => (x.id === me.id ? { ...x, oauthLinks: { ...x.oauthLinks, [who.key]: who.email } } : x)), version: version() + 1 });
+        log(me.id, `linked their ${current.oName} account (${who.email})`);
+        return back('linked');
+      }
+      let u = users.find(x => !x.removed && mine(x));
       if (!u) {
         // Your own provider with a blank list: it already decides who's in. Google, Microsoft and GitHub need the list.
         const open = !['google', 'microsoft', 'github'].includes(current.oProvider) && !String(current.allowed || '').trim();
-        if (users.some(x => x.removed && (x.email || '').toLowerCase() === who.email) || !(open || allowedBy(current.allowed, who.email))) return go('/?oauth=' + encodeURIComponent(`${who.email} isn’t allowed into this garage. Ask an admin to add you.`));
+        if (users.some(x => x.removed && mine(x)) || !(open || allowedBy(current.allowed, who.email))) return go('/?oauth=' + encodeURIComponent(`${who.email} isn’t allowed into this garage. Ask an admin to add you.`));
         u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: current.googleRole === 'admin' ? 'admin' : 'member' };
-        users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, `joined through ${a.oName || 'OAuth2'}`);
+        users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, `joined through ${current.oName}`);
       }
-      const method = current.oName ? `OAuth2 (${current.oName})` : 'OAuth2';
+      const method = `OAuth2 (${current.oName})`;
       if (step2(u)) { const t = issueTicket(u.id, method); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
       return go('/', startSession(u.id, req, method));
     }
@@ -493,7 +529,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const email = b.email.trim().toLowerCase();
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
           if (email && users.some(x => x.id !== me.id && !x.removed && x.email === email)) return send(res, 400, { error: 'Someone else has that email.' });
-          if (!email && a.google) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
+          if (!email && oauthMode(a) && !Object.keys(me.oauthLinks || {}).length) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
           patch.email = email;
         }
         if (b.notify && typeof b.notify === 'object') {
@@ -590,31 +626,40 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const nx = { ...a };
         if (typeof b.signins === 'boolean') { if (b.signins && !db.hasPin(me.id)) return send(res, 400, { error: 'Set your own PIN first (Settings → Profile), or you’ll be locked out.' }); nx.signins = b.signins; }
         if (typeof b.google === 'boolean') {
-          if (b.google && !oauthReady(nx)) return send(res, 400, { error: 'Fill in the client ID, client secret and issuer below first.' });
-          if (b.google && !me.email) return send(res, 400, { error: 'Add your own email in People & roles first — it’s how OAuth2 knows you, so you don’t lock yourself out.' });
+          if (b.google && !live(nx).length) return send(res, 400, { error: 'Fill in a provider’s client ID, client secret and issuer below, and switch it on, first.' });
+          if (b.google && !me.email && !Object.keys(me.oauthLinks || {}).length) return send(res, 400, { error: 'Add your own email in People & roles first — it’s how OAuth2 knows you, so you don’t lock yourself out.' });
           if (b.google && !nx.signins) return send(res, 400, { error: 'Turn on sign-ins first.' });
           nx.google = b.google;
         }
+        if (typeof b.oEnforce === 'boolean') nx.oEnforce = b.oEnforce;
         if (b.signins === false) nx.google = false;
         if (typeof b.tfaTotp === 'boolean') nx.tfaTotp = b.tfaTotp;
         if (typeof b.tfaPasskey === 'boolean') nx.tfaPasskey = b.tfaPasskey;
         if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !pinAutoMode(nx)) return send(res, 400, { error: 'Turn off Sign-ins enabled to sign in without Enter.' }); if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first.' }); nx.pinAuto = b.pinAuto; }
         if (!nx.tfaTotp && !nx.tfaPasskey) nx.tfaRequire = 'off';
         if (['off', 'admins', 'all'].includes(b.tfaRequire)) { if (b.tfaRequire !== 'off' && !nx.tfaTotp && !nx.tfaPasskey) return send(res, 400, { error: 'Turn on authenticator apps or passkeys first.' }); nx.tfaRequire = b.tfaRequire; }
-        db.write({ auth: nx });
+        saveAuth(nx);
         if (oauthMode(a) !== oauthMode(nx)) tickets.clear();
-        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} ${nx.oName || 'OAuth2'} sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone' })[nx.tfaRequire]}`).join(', ');
+        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} OAuth2 sign-in` : k === 'oEnforce' ? `${nx.oEnforce ? 'enforced' : 'stopped enforcing'} OAuth2 sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone' })[nx.tfaRequire]}`).join(', ');
         if (what) log(me.id, what);
         return send(res, 200, { auth: nx });
       }
       if (path === '/api/admin/oauth' && req.method === 'PUT') {
-        const nx = { ...a };
-        for (const k of ['oProvider', 'oName', 'issuer', 'clientId', 'scopes', 'allowed']) if (typeof b[k] === 'string') nx[k] = b[k].trim().slice(0, k === 'allowed' ? 5000 : 300);
-        if (['admin', 'member'].includes(b.googleRole)) nx.googleRole = b.googleRole;
-        if (nx.issuer && !/^https?:\/\//.test(nx.issuer)) return send(res, 400, { error: 'The issuer is a full URL, like https://accounts.google.com.' });
-        db.write({ auth: nx, ...(typeof b.secret === 'string' ? { 'secret:oauthSecret': b.secret.trim() } : b.secret === null ? { 'secret:oauthSecret': '' } : {}) });
-        if (b.secret === null && nx.google) db.write({ auth: { ...nx, google: false } });
-        if ('secret' in b) log(me.id, b.secret ? 'saved the OAuth2 client secret' : 'removed the OAuth2 client secret');
+        const key = [b.key, b.oProvider].find(k => PROVIDER_KEYS.includes(k));
+        if (!key) return send(res, 400, { error: 'Pick a provider.' });
+        const p = { ...providerOf(a, key) };
+        for (const k of ['oName', 'issuer', 'clientId', 'scopes', 'allowed']) if (typeof b[k] === 'string') p[k] = b[k].trim().slice(0, k === 'allowed' ? 5000 : 300);
+        if (['admin', 'member'].includes(b.googleRole)) p.googleRole = b.googleRole;
+        if (p.issuer && !/^https?:\/\//.test(p.issuer)) return send(res, 400, { error: 'The issuer is a full URL, like https://accounts.google.com.' });
+        if (typeof b.secret === 'string') db.write({ ['secret:oauth:' + key]: b.secret.trim() });
+        if (b.secret === null) { db.write({ ['secret:oauth:' + key]: '' }); p.on = false; }
+        if (typeof b.on === 'boolean') p.on = b.on;
+        const nx = { ...a, providers: { ...a.providers, [key]: (({ oProvider, ...rest }) => rest)(p) } };
+        if (p.on && !oauthReady(nx, key)) return send(res, 400, { error: `Fill in ${p.oName}’s client ID, client secret${key === 'github' ? '' : ' and issuer'} first.` });
+        if (oauthOn(a) && !live(nx).length) nx.google = false; // the last provider went off
+        saveAuth(nx);
+        if ('secret' in b) log(me.id, b.secret ? `saved the ${p.oName} client secret` : `removed the ${p.oName} client secret`);
+        if (typeof b.on === 'boolean') log(me.id, `turned ${b.on ? 'on' : 'off'} ${p.oName} sign-in`);
         return send(res, 200, {});
       }
       if (path === '/api/admin/users' && req.method === 'POST') {
@@ -643,7 +688,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const email = b.email.trim().toLowerCase();
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
           if (email && users.some(x => x.id !== u.id && !x.removed && x.email === email)) return send(res, 400, { error: 'Someone else has that email.' });
-          if (!email && u.id === me.id && a.google) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
+          if (!email && u.id === me.id && oauthMode(a) && !Object.keys(me.oauthLinks || {}).length) return send(res, 400, { error: 'You sign in with OAuth2 using your email, so it can’t be blank.' });
           patch.email = email;
         }
         if (b.setupCode && oauthMode(a)) return send(res, 403, { error: 'PIN setup codes are unavailable while OAuth2 sign-in is enabled.' });
@@ -753,7 +798,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
       if (path === '/api/admin/env' && req.method === 'GET') {
         const secrets = new URL(req.url, 'http://x').searchParams.get('secrets') === '1';
-        const docs = { settings: () => db.read('settings', null) || {}, auth, ai: aiCfg, smtp: smtpCfg, tunnel: tunCfg, crowdsec: csCfg };
+        const a2 = auth(), pk = live(a2)[0] || PROVIDER_KEYS.find(k => a2.providers[k]?.clientId) || 'google', pp = providerOf(a2, pk); // OAUTH_* describe one provider
+        const docs = { settings: () => db.read('settings', null) || {}, auth: () => ({ ...a2, ...pp }), 'secret:oauthSecret': () => secretOf(pk), ai: aiCfg, smtp: smtpCfg, tunnel: tunCfg, crowdsec: csCfg };
         if (secrets) log(me.id, 'exported settings as .env (with secrets)');
         return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT, env }));
       }
@@ -936,6 +982,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (doc.startsWith('secret:')) db.write({ [doc]: v });
     else if (doc !== 'settings' || db.read('settings', null)) db.write({ [doc]: { ...(doc === 'settings' ? db.read('settings', {}) : db.read(doc, {})), ...v } });
   }
+  // One-provider OAuth2 settings (saved before several providers, or set by OAUTH_*) move under their provider, secret included.
+  { const a = auth(), old = db.read('secret:oauthSecret', ''), k = a.legacy || (old && PROVIDER_KEYS.find(x => a.providers[x]?.clientId));
+    if (k && old) db.write({ ['secret:oauth:' + k]: old, 'secret:oauthSecret': '' });
+    if (a.legacy) saveAuth(a); }
   if (env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID) {
     if (env.TUNNEL_ENABLED === undefined) db.write({ tunnel: { ...tunCfg(), enabled: true } });
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });

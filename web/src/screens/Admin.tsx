@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, has2fa, type User } from '../lib/model.ts';
+import { type Calc, has2fa, oauthOnly, ssoNames, type User } from '../lib/model.ts';
 import { DEMO, type Store } from '../lib/store.ts';
 import { EnvTab } from './AdminEnv.tsx';
 import { AiTab, aiStatus, EmailTab, Locked, smtpStatus } from './AdminMail.tsx';
@@ -22,7 +22,7 @@ const Row = ({ label, hint, children }: { label: string; hint: string; children:
 const ago = (iso: string) => { const m = Math.round((Date.now() - +new Date(iso)) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + 'm ago'; const h = Math.round(m / 60); if (h < 24) return h + 'h ago'; const d = Math.round(h / 24); return d < 30 ? d + 'd ago' : new Date(iso).toLocaleDateString('en-AU', { month: 'short', day: 'numeric' }); };
 
 export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
-  const g = calc.g, a = g.auth, users = g.users.filter(u => !u.removed), admins = users.filter(u => u.role === 'admin');
+  const g = calc.g, a = g.auth, only = oauthOnly(a), users = g.users.filter(u => !u.removed), admins = users.filter(u => u.role === 'admin');
   const tab = (nav.ui.adminTab as TabKey) || 'access', setTab = (k: TabKey) => nav.go({ adminTab: k });
   const [msg, setMsg] = useState(''), [pMsg, setPMsg] = useState('');
   const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
@@ -82,8 +82,8 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 <div><div className="card-t">Sign-in methods</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>How people get into the garage.</div></div>
                 <Locked g={g} re={/^AUTH_/} />
                 <Row label="Sign-ins enabled" hint={a.signins ? 'Everyone must sign in with a PIN, authenticator code, passkey or OAuth2.' : 'Off: anyone at the sign-in screen can pick or make a profile. Admins still need a PIN. Home network only.'}><Toggle on={a.signins} label="Sign-ins enabled" onClick={() => setAuth({ signins: !a.signins })} /></Row>
-                {a.signins && <Row label="Profiles & PINs" hint={a.google ? `Off while OAuth2 is on — everyone signs in through ${a.oName || 'your provider'}.` : 'Pick a profile, then enter its PIN or an authenticator code. Profiles without a PIN create one at first sign-in.'}><Toggle on={!a.google} label="Profiles & PINs" onClick={() => { if (!a.google) return; setAuth({ google: false }); }} /></Row>}
-                {a.signins && <Row label="OAuth2 / OpenID Connect" hint={`Sign in through ${a.oName || 'your provider'}. Turns profiles & PINs off.`}><Toggle on={!!a.google} label="OAuth2 / OpenID Connect" onClick={() => { const pb = oauthProblem(g, me.email); if (!a.google && pb) { setMsg(pb + ', then switch OAuth2 on.'); return; } setAuth({ google: !a.google }); }} /></Row>}
+                {a.signins && <Row label="Profiles & PINs" hint={only ? `Off while OAuth2 is enforced — everyone signs in through ${ssoNames(a)}.` : 'Pick a profile, then enter its PIN or an authenticator code. Profiles without a PIN create one at first sign-in.'}><Toggle on={!only} label="Profiles & PINs" onClick={() => { if (only) setAuth({ oEnforce: false }); }} /></Row>}
+                {a.signins && <Row label="OAuth2 / OpenID Connect" hint={!a.google ? 'Off: no OAuth2 buttons on the sign-in screen.' : only ? `Enforced: everyone signs in through ${ssoNames(a)}. Profiles & PINs are off.` : `On: ${ssoNames(a)} sign-in beside profiles and PINs. People can link their account in Settings → Security.`}><Seg value={!a.google ? 'off' : only ? 'enforced' : 'on'} opts={[['off', 'Off'], ['on', 'On'], ['enforced', 'Enforced']]} onPick={v => { const pb = oauthProblem(g, me.email, !!Object.keys(me.oauthLinks || {}).length); if (v !== 'off' && !a.google && pb) { setMsg(pb + ', then switch OAuth2 on.'); return; } setAuth(v === 'off' ? { google: false } : { google: true, oEnforce: v === 'enforced' }); }} /></Row>}
                 {!a.signins && !a.google && <Row label="Sign in without Enter" hint={csOk ? 'The PIN box signs in as soon as the last digit is in. The sign-in screen learns each PIN’s length (after its next use, for PINs set before this), so CrowdSec’s blocks for failed sign-ins are what stop guessing.' : 'Needs CrowdSec on, with blocks after failed sign-ins (Admin settings → Security → CrowdSec): the sign-in screen would learn each PIN’s length.'}><Toggle on={!!a.pinAuto && csOk} label="Sign in without Enter" onClick={() => csOk && setAuth({ pinAuto: !a.pinAuto })} /></Row>}
                 {msg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{msg}</span>}
               </div>
@@ -99,7 +99,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                     <div key={u.id} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '6px 0' }}><span>{u.name}{u.role === 'admin' ? ' · Admin' : ''}</span><span style={{ fontSize: 12, color: on ? 'var(--up)' : need ? '#e8b04b' : 'var(--mut)' }}>{on ? 'App' : need ? 'Not set up — required' : 'Not set up'}</span></div>); })}
                 </div>
               </div>
-              <OAuthCard store={store} g={g} nav={nav} myEmail={me.email} setMsg={setMsg} />
+              <OAuthCard store={store} g={g} nav={nav} myEmail={me.email} linked={!!Object.keys(me.oauthLinks || {}).length} setMsg={setMsg} />
             </>}
 
             {tab === 'people' && (
@@ -109,14 +109,14 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                   <div key={u.id} className="row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', flexWrap: 'wrap' }}>
                     <span style={{ width: 30, height: 30, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700 }}>{u.name[0]?.toUpperCase()}</span>
                     <div style={{ flex: 1, minWidth: 140 }}><div style={{ fontWeight: 500 }}>{u.name} {u.id === me.id && <span style={{ fontSize: 11, color: 'var(--acc)' }}>You</span>}</div><div className="mono mut" style={{ fontSize: 11 }}>{[a.google ? '' : u.hasPin ? 'PIN' : 'No PIN yet', u.hasTotp ? 'authenticator app' : '', u.passkeys?.length ? `${u.passkeys.length} passkey${u.passkeys.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</div></div>
-                    <Field value={u.email || ''} type="email" aria-label={`Email for ${u.name}`} placeholder={`Email, for ${a.oName || 'OAuth2'} sign-in`} onSave={v => patch(u.id, { email: v })} style={{ flex: '1 1 200px', width: 'auto', height: 36, fontSize: 13 }} />
+                    <Field value={u.email || ''} type="email" aria-label={`Email for ${u.name}`} placeholder="Email, for OAuth2 sign-in" onSave={v => patch(u.id, { email: v })} style={{ flex: '1 1 200px', width: 'auto', height: 36, fontSize: 13 }} />
                     <select aria-label={`Role for ${u.name}`} value={u.role} disabled={lastAdmin} title={lastAdmin ? 'Garage needs at least one admin' : 'Role'} onChange={e => patch(u.id, { role: e.target.value })} style={{ height: 36, opacity: lastAdmin ? 0.5 : 1, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 8px', fontSize: 13 }}><option value="admin">Admin</option><option value="member">Member</option><option value="viewer">View only</option></select>
-                    {u.id !== me.id && ((!a.google && u.hasPin) || u.hasTotp || !!u.passkeys?.length) && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => nav.ask({ title: `Reset ${u.name}’s sign-in?`, body: a.google ? 'Their authenticator app and passkeys are cleared, and they’re signed out everywhere.' : 'Their PIN, authenticator app and passkeys are cleared, and they’re signed out everywhere. You get a one-time setup code to give them for their new PIN.', label: 'Reset sign-in', fn: () => patch(u.id, { resetPin: true }) })}>Reset sign-in</button>}
-                    {u.id !== me.id && !a.google && !u.hasPin && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => patch(u.id, { setupCode: true })}>Setup code</button>}
+                    {u.id !== me.id && ((!only && u.hasPin) || u.hasTotp || !!u.passkeys?.length) && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => nav.ask({ title: `Reset ${u.name}’s sign-in?`, body: a.google ? 'Their authenticator app and passkeys are cleared, and they’re signed out everywhere.' : 'Their PIN, authenticator app and passkeys are cleared, and they’re signed out everywhere. You get a one-time setup code to give them for their new PIN.', label: 'Reset sign-in', fn: () => patch(u.id, { resetPin: true }) })}>Reset sign-in</button>}
+                    {u.id !== me.id && !only && !u.hasPin && <button className="plain to-fg" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => patch(u.id, { setupCode: true })}>Setup code</button>}
                     {u.id !== me.id && !lastAdmin && <button className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => nav.ask({ title: `Remove ${u.name}?`, body: 'They can no longer sign in. Their history entries keep their name.', label: 'Remove', fn: () => patch(u.id, { removed: true }) })}>Remove</button>}
                   </div>); })}
                 {pMsg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{pMsg}</span>}
-                {!a.google && setup && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--acc)', fontSize: 13 }}>
+                {!only && setup && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--acc)', fontSize: 13 }}>
                   <span>Setup code for <b>{setup.name}</b>:</span><b className="mono" style={{ fontSize: 16, letterSpacing: '.1em' }}>{setup.code}</b>
                   <span className="mut" style={{ fontSize: 12, flex: '1 1 200px' }}>Give it to them in person or by message, or send the invite link, which fills it in. It works once, for 7 days, to create their PIN. It isn’t shown again.</span>
                   <input className="field mono" readOnly aria-label={`Invite link for ${setup.name}`} value={inviteLink(setup)} onFocus={e => e.currentTarget.select()} style={{ flex: '1 1 100%', height: 34, fontSize: 12 }} />
@@ -126,11 +126,11 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                   <span className="label">Add someone</span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <input aria-label="Name" className="field" placeholder="Name" value={inv.name} onChange={e => setInv({ ...inv, name: e.target.value })} style={{ flex: '1 1 140px', width: 'auto' }} />
-                    <input aria-label="Email" type="email" className="field" placeholder={`Email, for ${a.oName || 'OAuth2'} sign-in (optional)`} value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} style={{ flex: '1 1 200px', width: 'auto' }} />
+                    <input aria-label="Email" type="email" className="field" placeholder="Email, for OAuth2 sign-in (optional)" value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} style={{ flex: '1 1 200px', width: 'auto' }} />
                     <select aria-label="Role" className="field" value={inv.role} onChange={e => setInv({ ...inv, role: e.target.value })} style={{ width: 'auto', flex: 'none', padding: '0 8px' }}><option value="member">Member</option><option value="viewer">View only</option><option value="admin">Admin</option></select>
                     <button type="submit" className="btn-p">Add</button>
                   </div>
-                  <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{invMsg || (a.google ? `With an email they sign in through ${a.oName || 'OAuth2'} and land on this profile.` : 'They get a profile on the sign-in screen and a one-time setup code to create their PIN.')}</span>
+                  <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{invMsg || (only ? `With an email they sign in through ${ssoNames(a)} and land on this profile.` : 'They get a profile on the sign-in screen and a one-time setup code to create their PIN.')}</span>
                 </form>
               </div>
             )}

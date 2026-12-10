@@ -4,7 +4,7 @@ import { fromEnv, lockedVars, toEnv } from './env.js';
 
 test('.env round trip: export, read back, same settings; secrets are placeholders unless asked', () => {
   const docs = {
-    settings: { units: 'mi', currency: '€', other: 1 }, auth: { signins: true, tfaTotp: true, tfaPasskey: true, tfaRequire: 'admins', google: true, oProvider: 'keycloak', oName: 'Home SSO', issuer: 'https://sso.example.com/realms/home', clientId: 'garage', scopes: 'openid email profile', allowed: 'me@x.com, @fam.com', googleRole: 'member' },
+    settings: { units: 'mi', currency: '€', other: 1 }, auth: { signins: true, tfaTotp: true, tfaPasskey: true, tfaRequire: 'admins', google: true, oEnforce: true, oProvider: 'keycloak', oName: 'Home SSO', issuer: 'https://sso.example.com/realms/home', clientId: 'garage', scopes: 'openid email profile', allowed: 'me@x.com, @fam.com', googleRole: 'member' },
     ai: { enabled: true, provider: 'openai', model: 'gpt-x', baseUrl: 'http://h:1/v1', shareSpecs: true, shareHistory: false, shareNotes: true, shareManual: false, small: 'on', ctx: 16384 },
     smtp: { enabled: true, host: 'smtp.x.com', port: 465, security: 'ssl', user: 'me', fromName: 'My Garage', fromAddr: 'g@x.com', replyTo: '', digest: 'daily', defaults: 'app', overdue: true, blockers: false, summary: true, signin: false },
     tunnel: { enabled: false, accountId: 'a'.repeat(32), appUrl: 'https://garage.x.com', allow: 'me@x.com\n@fam.com' },

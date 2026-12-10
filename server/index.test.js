@@ -70,7 +70,7 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal((await call('PUT', '/api/admin/auth', { signins: true }, login.cookie)).status, 200);
   assert.equal((await call('GET', '/api/state')).json.garage.users.find(x => x.id === 'u1').pinLen, undefined);
   assert.equal((await call('PUT', '/api/admin/auth', { pinAuto: true }, login.cookie)).status, 400);
-  db.write({ auth: { ...localAuth, signins: true, google: true } });
+  db.write({ auth: { ...localAuth, signins: true, google: true, providers: { keycloak: { on: true, issuer: 'https://sso.example.com', clientId: 'garage' } } }, 'secret:oauth:keycloak': 'cs-1' });
   assert.equal((await call('POST', '/api/login', { userId: 'u1', pin: '4321' })).status, 403);
   assert.equal((await call('POST', '/api/passkey/login/options', {})).status, 403);
   assert.equal((await call('POST', '/api/passkey/login', {})).status, 403);
