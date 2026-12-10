@@ -76,7 +76,9 @@ Entries with the same type, title, date and odometer are tagged **Possible dupli
 
 ### Task updates
 
-To attach a photo the task already has to a Diagnosis entry (an observation, note and so on), use the picture button beside the camera in the entry box and tick one or more of the task's photos; they show under the entry, and stay there even if the photo is later removed from the task. The camera button still adds new photos.
+To attach a photo the task already has to a Diagnosis entry (an observation, note and so on), use the picture button beside the camera in the entry box and tick one or more of the task's photos; they show under the entry, and stay there even if the photo is later removed from the task. The camera button adds new photos, videos and audio files.
+
+**Video and voice notes.** The microphone button records a voice note: press it, talk, then press the timer to stop. The clip goes with the entry and plays in the feed. Recording needs microphone permission, and Garage must be opened over https (or on localhost). Videos added to an entry or under **Photos & files** show their first frame and play full screen. Videos and audio are uploaded as they are, without shrinking, up to 500 MB each. A proxy or tunnel in front of Garage may allow less: Cloudflare's limit is 100 MB on most plans. Ask AI only receives photos, not videos or voice notes. Whether a video plays depends on the browser: iPhone videos (HEVC `.mov`) may not play in Chrome on Windows or Android, and then the browser shows a blank player.
 
 Web addresses in a Diagnosis entry become links that open in a new tab. Each shows the page's title, which the Garage server fetches once and remembers until it restarts. When it can't get one (the site blocks it, or the server has no internet access), the link shows the site and the readable part of the address instead, for example *amazon.com.au › lowering 29536 1 compatible Mercedes*; hover for the full address. Garage only fetches titles from public addresses, never from your own network.
 

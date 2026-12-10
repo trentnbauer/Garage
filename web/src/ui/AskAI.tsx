@@ -44,7 +44,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
   const [photoSources] = useState(() => [...new Set([
     ...(form?.photos || []).map(photo => photo.src),
-    ...(form?.activity || []).filter(entry => entry.kind === 'note').flatMap(entry => (entry.photos || []).map(photo => photo.src)),
+    ...(form?.activity || []).filter(entry => entry.kind === 'note').flatMap(entry => (entry.photos || []).filter(photo => !photo.video && !photo.audio).map(photo => photo.src)),
   ])]);
   const [images, setImages] = useState<string[] | null>(null);
   const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid);

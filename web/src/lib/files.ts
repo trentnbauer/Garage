@@ -20,6 +20,10 @@ export function shrink(file: File, max = 1800, q = 0.82): Promise<Blob> {
 export const dataUrl = (b: Blob) => new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(r.error); r.readAsDataURL(b); });
 
 /** Upload a file (images are resized first). Throws an Error with a message fit to show. */
+/** Videos are kept as uploaded (no shrinking) and play in the browser. */
+export const isVideo = (type?: string) => /^video\//.test(type || '');
+export const isAudio = (type?: string) => /^audio\//.test(type || '');
+
 export async function upload(file: File, maxPx = 1800): Promise<FileRef> {
   const isImg = /^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(file.type);
   const body: Blob = isImg ? await shrink(file, maxPx) : file;
