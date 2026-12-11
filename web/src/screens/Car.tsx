@@ -66,7 +66,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
     </button>
   );
   const subTabs = grp && grp.secs.length > 1 && (
-    <nav ref={strip} aria-label={`${grp.label} sections`} className="noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', ...(narrow ? { padding: '0 14px 12px' } : {}) }}>
+    <nav ref={strip} aria-label={`${grp.label} sections`} className="noscroll drag-x" style={{ display: 'flex', gap: 8, overflowX: 'auto', ...(narrow ? { padding: '0 14px 12px' } : {}) }}>
       {grp.secs.map(k => { const on = sec === k; return (
         <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={SECS[k]}
           style={{ flex: 'none', height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>

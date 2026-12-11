@@ -33,7 +33,7 @@ export function OAuthCard({ store, g, nav, myEmail, linked, setMsg }: { store: S
     <div style={card}>
       <Head title="OAuth2 / OpenID Connect" hint="Sign in with Google, Microsoft, GitHub, Cloudflare Zero Trust, or your own Authentik, Authelia or Keycloak. Switch on as many as you like: each gets its own button." st={st} />
       <Locked g={g} re={/^OAUTH_|^AUTH_OAUTH/} />
-      <div role="tablist" aria-label="Providers" className="noscroll" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12, overflowX: 'auto', maxWidth: '100%' }}>
+      <div role="tablist" aria-label="Providers" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12, overflowX: 'auto', maxWidth: '100%' }}>
         {keys.map(k => { const on = prov === k, live = !!ps[k]?.on && ready(k, ps[k]); return (
           <button key={k} type="button" role="tab" aria-selected={on} className="plain" onClick={() => setProv(k)} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 9, fontSize: 13, background: on ? 'var(--card)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>
             {live && <span aria-label="on" style={{ width: 7, height: 7, borderRadius: '50%', background: '#3fcf8e' }} />}{k === 'custom' ? 'Other' : PRE[k][0]}

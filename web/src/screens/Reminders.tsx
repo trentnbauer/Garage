@@ -66,7 +66,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
 
   return <>
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-      <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
+      <div role="tablist" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
         {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ flex: 'none', padding: '6px 12px', borderRadius: 9, fontSize: 13, background: tab === k ? 'var(--card2)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)' }}>{l} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span></button>)}
       </div>
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
