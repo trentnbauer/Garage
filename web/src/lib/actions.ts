@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -353,6 +353,22 @@ export function setLink(g: Garage, from: string, to: string, kind: LinkKind | nu
     out = patchAny(out, to, t => say(t, `Unlinked ${tnum(a)} ${a.title}`));
   }
   return out;
+}
+
+/** An emailed-in message: its files go to the task the subject names (by number), else to the paperwork inbox. */
+export function fileMail(g: Garage, m: { by: string; subject: string; files: FileRef[] }, n: number | null): Garage {
+  const hit = n == null ? null : tasks(g).find(x => x.task.num === n);
+  if (hit) return patchAny(g, hit.task.id, t => ({ ...t, files: [...(t.files || []), ...m.files], activity: [...(t.activity || []), ev(`Emailed in: ${m.subject || '(no subject)'}`, m.by)] }));
+  return { ...g, inbox: [...(g.inbox || []), { id: uid(), at: now(), ...m }] };
+}
+
+/** File a paperwork-inbox item to a task, or to a new task on a car (pid: its id), and take it out of the inbox. */
+export function fileInbox(g: Garage, itemId: string, to: { task: string } | { vid: string; pid: string }, by: string | null, TODAY = today()): Garage {
+  const it = (g.inbox || []).find(x => x.id === itemId); if (!it) return g;
+  const id = 'task' in to ? to.task : to.pid;
+  if ('vid' in to) g = saveCard({ ...g, boards: { ...g.boards, [to.vid]: g.boards[to.vid] || emptyBoard() } }, to.vid, { ...newCardForm('backlog'), pid: to.pid, title: it.subject || 'Emailed paperwork' }, by, TODAY);
+  const out = patchAny(g, id, t => ({ ...t, files: [...(t.files || []), ...it.files], activity: [...(t.activity || []), ev(`Filed from the paperwork inbox: ${it.subject || '(no subject)'}`, by)] }));
+  return out === g ? g : { ...out, inbox: (out.inbox || []).filter(x => x.id !== itemId) };
 }
 
 /** A task's links seen from it: each other task, and how it relates. Links to deleted tasks are left out. */
