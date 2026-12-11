@@ -124,6 +124,7 @@ export interface Garage {
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
   inbox?: InboxItem[]; // emailed-in paperwork that named no task, waiting to be filed
   mailIn?: MailInCfg;
+  sessionMfa?: boolean; // this browser signed in with a second factor (or through Cloudflare Access, which counts as one)
   stepUp?: boolean; // this admin must confirm a second factor before Admin settings open
   auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; cfAccess?: boolean; tfaRequire?: 'off' | 'admins' | 'all' | 'settings'; google?: boolean; oEnforce?: boolean;
     sso?: { key: string; name: string }[]; // providers switched on and set up: one sign-in button each

@@ -176,9 +176,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const c = tunCfg(), email = await accessCheck(String(t), { authDomain: c.accessDomain, aud: c.accessAud });
     const u = email && db.read('users', []).find(x => !x.removed && ((x.email || '').toLowerCase() === email || Object.values(x.oauthLinks || {}).includes(email)));
     if (!u) return null; // someone Access let in who isn't in People & roles: the usual sign-in screen
-    const a = auth(), method = 'Cloudflare Access';
-    if (step2(u)) return { status: 302, headers: { location: `/?tfa=${issueTicket(u.id, method)}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`, 'cache-control': 'no-store' } };
-    return { status: 200, headers: startSession(u.id, req, method) };
+    // Access already made them prove who they are (its own login, PIN or identity provider), so it counts as the second factor.
+    return { status: 200, headers: startSession(u.id, req, 'Cloudflare Access', true) };
   };
   const tunSync = () => { const c = tunCfg(), run = db.read('secret:tunnelRun', ''); if (c.enabled && run) tunnel.start(run); else tunnel.stop(); };
   // Fields set by environment variables can be changed in the app, but the environment wins again on the next start.
@@ -306,7 +305,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/') } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+    if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/'), sessionMfa: !!db.sessionMfa(token(req)) } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
 
     // ---- read-only API, with an API key ----
     if (path === '/api/v1' || path.startsWith('/api/v1/')) {
