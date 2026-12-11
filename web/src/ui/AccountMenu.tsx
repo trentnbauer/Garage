@@ -3,18 +3,20 @@ import type { User } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
 import { WHATS_NEW } from './Releases.tsx';
 import { appVersion, DEMO } from '../lib/store.ts';
+import { installHint, installed, promptInstall } from '../screens/Tour.tsx';
 
 /** Avatar pill with the account menu. `big` is the home-page size (44px), otherwise the car header size (36px). `bare` shows the avatar alone. */
 /** update: the newest release's name when this server runs an older one. */
 export function AccountMenu({ me, big, bare, update, onSignOut, go }: { me: User; big?: boolean; bare?: boolean; update?: string; onSignOut: () => void; go: (view: 'settings' | 'admin' | 'mechanics') => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [hint, setHint] = useState('');
+  const install = async () => { const r = await promptInstall(); if (r === null) setHint(installHint()); else setOpen(false); };
   const vtag = (x: string) => (x.startsWith('v') || x === 'dev' ? x : `v${x}`), version = appVersion();
   const av = big ? 34 : 28;
   return (
     <div style={{ position: 'relative' }}>
-      {bare ? <button className="plain" onClick={() => setOpen(!open)} title={`${me.name} · account`} aria-label="Account" aria-expanded={open}
+      {bare ? <button className="plain" onClick={() => { setOpen(!open); setHint(''); }} title={`${me.name} · account`} aria-label="Account" aria-expanded={open}
         style={{ width: 36, height: 36, borderRadius: '50%', background: me.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, boxShadow: open ? '0 0 0 2px var(--frame), 0 0 0 4px var(--fg)' : undefined }}>{(me.name || '?')[0].toUpperCase()}</button>
-      : <button className="plain hov" onClick={() => setOpen(!open)} title="Account" aria-expanded={open}
+      : <button className="plain hov" onClick={() => { setOpen(!open); setHint(''); }} title="Account" aria-expanded={open}
         style={{ height: big ? 44 : 36, padding: big ? '0 12px 0 5px' : '0 10px 0 4px', borderRadius: 999, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 8, background: open ? 'var(--card2)' : 'transparent' }}>
         <span style={{ width: av, height: av, borderRadius: '50%', background: me.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{(me.name || '?')[0].toUpperCase()}</span>
         <span style={{ fontSize: 13, fontWeight: 500 }}>{me.name}</span>
@@ -31,6 +33,8 @@ export function AccountMenu({ me, big, bare, update, onSignOut, go }: { me: User
           <button className="menu-i" onClick={() => { setOpen(false); go('settings'); }}><Icon n="gear" />Settings</button>
           <button className="menu-i" onClick={() => { setOpen(false); go('mechanics'); }}><Icon n="wrench" />Mechanics</button>
           {!DEMO && <button className="menu-i" onClick={() => { setOpen(false); window.dispatchEvent(new Event(WHATS_NEW)); }}><Icon n="sparkle" />What’s new</button>}
+          {!installed() && <button className="menu-i" onClick={install}><Icon n="download" />Install Garage on this device</button>}
+          {hint && <div role="status" style={{ padding: '4px 10px 8px', fontSize: 11, color: 'var(--mut)', lineHeight: 1.4, maxWidth: 220 }}>{hint}</div>}
           <button className="menu-i danger" onClick={() => { setOpen(false); onSignOut(); }}><Icon n="logout" />Sign out of this device</button>
           <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, padding: '8px 10px', fontSize: 11, color: 'var(--mut)' }}>Garage{version && <> · {vtag(version)}</>}{update && vtag(update) !== vtag(version) && <span style={{ color: 'var(--warn)' }}> · {vtag(update)} available</span>}</div>
         </div>
