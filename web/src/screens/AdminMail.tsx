@@ -200,7 +200,7 @@ export function EmailTab({ store, g, me, nav }: { store: Store; g: Garage; me: U
 }
 
 const IN0: MailInCfg = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '' };
-const mailInStatus = (s: MailInCfg): [string, string] => (!s.enabled ? ['Off', '#8d9099'] : !s.host || !s.user || !s.hasPass ? ['Needs setup', '#e8b04b'] : s.error ? ['Can’t connect', '#f2685f'] : ['Ready', '#3fcf8e']);
+const mailInStatus = (s: MailInCfg, g: Garage): [string, string] => (!s.enabled ? ['Off', '#8d9099'] : !s.host || !(s.useSmtp ? g.smtp?.user && g.smtp.hasPass : s.user && s.hasPass) ? ['Needs setup', '#e8b04b'] : s.error ? ['Can’t connect', '#f2685f'] : ['Ready', '#3fcf8e']);
 /** Email-in: the mailbox Garage reads for forwarded receipts and paperwork. */
 export function MailInTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
   const s = { ...IN0, ...g.mailIn };
@@ -213,20 +213,21 @@ export function MailInTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav
   };
   return (
     <div style={{ ...card, gap: 16 }}>
-      <Head title="Email-in" hint="Forward receipts and paperwork to a mailbox Garage reads. #12 in the subject files them to task 12; the rest wait in the paperwork inbox on Home." st={mailInStatus(s)} max={560} />
+      <Head title="Email-in" hint="Forward receipts and paperwork to a mailbox Garage reads. #12 in the subject files them to task 12; the rest wait in the paperwork inbox on Home." st={mailInStatus(s, g)} max={560} />
       <Locked g={g} re={/^MAILIN_/} />
       <Line label="Read the mailbox" hint="Checked every 5 minutes. Mail is marked read, never deleted." on={s.enabled} flip={() => put({ enabled: !s.enabled })} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,.8fr) minmax(0,1.2fr)', gap: 12 }}>
-        <label style={lab}><span className="label">IMAP host</span><Field value={s.host} placeholder="imap.gmail.com" style={mono} onSave={v => put({ host: v.trim() })} /></label>
-        <label style={lab}><span className="label">Port</span><Field type="number" value={String(s.port || '')} placeholder="993" style={mono} onSave={v => put({ port: +v || 993 })} /></label>
-        <label style={lab}><span className="label">Folder</span><Field value={s.folder} placeholder="INBOX" style={mono} onSave={v => put({ folder: v.trim() || 'INBOX' })} /></label>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <label style={{ ...lab, flex: '2 1 220px' }}><span className="label">IMAP host</span><Field value={s.host} placeholder={/^smtp\./.test(g.smtp?.host || '') ? g.smtp!.host.replace(/^smtp\./, 'imap.') : 'imap.gmail.com'} style={mono} onSave={v => put({ host: v.trim() })} /></label>
+        <label style={{ ...lab, flex: '0 1 90px' }}><span className="label">Port</span><Field type="number" value={String(s.port || '')} placeholder="993" style={mono} onSave={v => put({ port: +v || 993 })} /></label>
+        <label style={{ ...lab, flex: '1 1 120px' }}><span className="label">Folder</span><Field value={s.folder} placeholder="INBOX" style={mono} onSave={v => put({ folder: v.trim() || 'INBOX' })} /></label>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,240px),1fr))', gap: 12 }}>
+      <Line label="Use the SMTP username and password" hint={g.smtp?.user ? `Signs in as ${g.smtp.user}, with the password saved for sending` : 'Set the username and password in Email (SMTP) above'} on={!!s.useSmtp} flip={() => put({ useSmtp: !s.useSmtp })} />
+      {!s.useSmtp && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,240px),1fr))', gap: 12 }}>
         <label style={lab}><span className="label">Username</span><Field value={s.user} placeholder="Often the full email address" style={mono} onSave={v => put({ user: v.trim() })} /></label>
         <Secret label="Password" saved={!!s.hasPass} ph="App password" keep="Kept on this server only, never shown again." onSave={v => put({ pass: v })}
           onRemove={() => nav.ask({ title: 'Remove the mailbox password?', body: 'Garage stops reading email until you add it again.', label: 'Remove password', fn: () => { put({ pass: null }); } })} />
-      </div>
-      <label style={lab}><span className="label">Address people forward to</span><Field type="email" value={s.address} placeholder={s.user.includes('@') ? s.user : 'garage@example.com'} onSave={v => put({ address: v.trim() })} />
+      </div>}
+      <label style={lab}><span className="label">Address people forward to</span><Field type="email" value={s.address} placeholder={(s.useSmtp ? g.smtp?.user || '' : s.user).includes('@') ? (s.useSmtp ? g.smtp!.user : s.user) : 'garage@example.com'} onSave={v => put({ address: v.trim() })} />
         <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Shown in the paperwork inbox. Blank uses the username. Only mail from someone’s email in People & roles (or a linked sign-in account) is read, and only when the mail server passed it (SPF, DKIM or DMARC); the rest is skipped.</span></label>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <button type="button" className="plain hov" onClick={check} style={outline}>{busy ? 'Checking…' : 'Check now'}</button>

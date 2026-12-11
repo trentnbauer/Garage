@@ -53,7 +53,8 @@ test('files: attachments, or the email itself when there are none', async () => 
 });
 
 // A fake IMAP client: two unread messages, the first bad.
-const fakeImap = (msgs, seen, fetched = []) => class {
+const fakeImap = (msgs, seen, fetched = [], logins = []) => class {
+  constructor(o) { logins.push(o.auth); }
   async connect() {} async logout() {}
   async getMailboxLock() { return { release() {} }; }
   async search() { return msgs.map((_, i) => i + 1); }
@@ -102,4 +103,22 @@ test('email-in files to the numbered task or the paperwork inbox', async t => {
   // The password is write-only.
   assert.equal(JSON.stringify(g).includes(PW), false);
   assert.deepEqual([g.mailIn.hasPass, g.mailIn.error], [true, null]);
+});
+
+test('email-in can sign in with the SMTP username and password', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir), logins = [];
+  const app = createApp(db, dir, { mail: false, imap: fakeImap([], [], [], logins) });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const call = async (method, path, body, cookie) => { const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json(), cookie: (r.headers.get('set-cookie') || '').split(';')[0] }; };
+  await call('PUT', '/api/state', { garage: { users: [{ id: 'u1', name: 'Sam', role: 'admin' }], vehicles: [], settings: {} } });
+  const me = (await call('POST', '/api/login', { userId: 'u1', newPin: '4321' })).cookie, smtpPw = ['smtp', 'pw', 2].join('-');
+  await call('PUT', '/api/admin/mailin', { host: 'imap.example.com', useSmtp: true }, me);
+  assert.match((await call('POST', '/api/admin/mailin/check', {}, me)).json.error, /SMTP username/);
+  await call('PUT', '/api/admin/smtp', { user: 'garage@example.com', pass: smtpPw }, me);
+  assert.equal((await call('POST', '/api/admin/mailin/check', {}, me)).status, 200);
+  assert.deepEqual(logins, [{ user: 'garage@example.com', pass: smtpPw }]);
+  const g = (await call('GET', '/api/state', null, me)).json.garage;
+  assert.equal(JSON.stringify(g).includes(smtpPw), false);
 });

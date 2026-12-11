@@ -118,7 +118,7 @@ export interface Settings {
 
 export interface InboxItem { id: string; at: string; by: string; subject: string; files: FileRef[] }
 /** Email-in (Admin › Email): the mailbox Garage reads. The password stays on the server. */
-export interface MailInCfg { enabled: boolean; host: string; port: number; user: string; folder: string; address: string; hasPass?: boolean; last?: string | null; error?: string | null }
+export interface MailInCfg { enabled: boolean; host: string; port: number; user: string; folder: string; address: string; useSmtp?: boolean; hasPass?: boolean; last?: string | null; error?: string | null }
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;

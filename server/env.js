@@ -49,6 +49,7 @@ export const VARS = [
   ['MAILIN_PORT', 'mailIn', 'port', 'num'],
   ['MAILIN_USER', 'mailIn', 'user', 'str'],
   ['MAILIN_PASSWORD', 'secret:imapPass', null, 'secret'],
+  ['MAILIN_USE_SMTP_LOGIN', 'mailIn', 'useSmtp', 'bool'],
   ['MAILIN_FOLDER', 'mailIn', 'folder', 'str'],
   ['MAILIN_ADDRESS', 'mailIn', 'address', 'str'],
   ['TUNNEL_ENABLED', 'tunnel', 'enabled', 'bool'],

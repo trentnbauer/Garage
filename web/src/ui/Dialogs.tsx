@@ -1767,7 +1767,7 @@ const readable = (f: FileRef) => /\.(pdf|eml)$/i.test(f.name) || f.type.startsWi
 function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'inbox' }>>) {
   const g = calc.g, items = g.inbox || [], live = g.vehicles.filter(v => !v.sold), all = tasks(g).filter(x => OPEN.includes(x.col));
   const [to, setTo] = useState<Record<string, string>>({});
-  const addr = g.mailIn?.enabled ? g.mailIn.address || g.mailIn.user : '';
+  const addr = g.mailIn?.enabled ? g.mailIn.address || (g.mailIn.useSmtp ? g.smtp?.user : g.mailIn.user) || '' : '';
   const file = (it: InboxItem, read: boolean) => {
     const v = to[it.id]; if (!v) return;
     const dest = v.startsWith('new:') ? { vid: v.slice(4), pid: uid() } : { task: v }, out = fileInbox(g, it.id, dest, me.id, calc.TODAY);
