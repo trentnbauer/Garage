@@ -122,7 +122,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
   // Email-in: the mailbox Garage reads for forwarded receipts. Its password is secret:imapPass.
-  const IN0 = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '' };
+  const IN0 = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '', useSmtp: false }; // useSmtp: sign in with the SMTP username and password
   const inCfg = () => ({ ...IN0, ...db.read('mailIn', {}) });
   // The Cloudflare API token and the tunnel's run token are secrets too.
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
@@ -995,9 +995,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
   let mailBusy = false;
   const checkMail = async (force = false) => {
-    const c = inCfg(), pass = db.read('secret:imapPass', '');
+    const c0 = inCfg(), c = c0.useSmtp ? { ...c0, user: smtpCfg().user } : c0, pass = db.read(c0.useSmtp ? 'secret:smtpPass' : 'secret:imapPass', '');
     if (!force && !c.enabled) return {};
-    if (!c.host || !c.user || !pass) return { error: 'Fill in the server, username and password first.' };
+    if (!c.host || !c.user || !pass) return { error: c0.useSmtp ? 'Fill in the server here, and the SMTP username and password, first.' : 'Fill in the server, username and password first.' };
     if (mailBusy) return { error: 'Garage is checking the mailbox already. Try again in a minute.' };
     mailBusy = true;
     try { const n = await pollMail(c, pass, takeMail, imap ? { Client: imap } : {}); db.write({ mailInRun: { last: new Date().toISOString(), error: null } }); return { n }; }

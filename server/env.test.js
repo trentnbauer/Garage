@@ -9,7 +9,7 @@ test('.env round trip: export, read back, same settings; secrets are placeholder
     settings: { units: 'mi', currency: '€', other: 1 }, auth: { signins: true, tfaTotp: true, tfaPasskey: true, tfaRequire: 'admins', google: true, oEnforce: true, oProvider: 'keycloak', oName: 'Home SSO', issuer: 'https://sso.example.com/realms/home', clientId: 'garage', scopes: 'openid email profile', allowed: 'me@x.com, @fam.com', googleRole: 'member' },
     ai: { enabled: true, provider: 'openai', model: 'gpt-x', baseUrl: 'http://h:1/v1', shareSpecs: true, shareHistory: false, shareNotes: true, shareManual: false, small: 'on', ctx: 16384 },
     smtp: { enabled: true, host: 'smtp.x.com', port: 465, security: 'ssl', user: 'me', fromName: 'My Garage', fromAddr: 'g@x.com', replyTo: '', digest: 'daily', defaults: 'app', overdue: true, blockers: false, summary: true, signin: false },
-    mailIn: { enabled: true, host: 'imap.x.com', port: 993, user: 'g@x.com', folder: 'Garage', address: 'receipts@x.com' },
+    mailIn: { enabled: true, host: 'imap.x.com', port: 993, user: 'g@x.com', folder: 'Garage', address: 'receipts@x.com', useSmtp: true },
     tunnel: { enabled: false, accountId: 'a'.repeat(32), appUrl: 'https://garage.x.com', allow: 'me@x.com\n@fam.com' },
     crowdsec: { lapiUrl: 'http://crowdsec:8080', proxies: '10.0.0.2, 10.0.0.3', failure: 'ban', logAuth: true, banAfter: 5, rateLimit: 300, banScanners: false, machineId: 'garage-admin', turnstileSite: '0x4AAA' },
     'secret:aiKey': 'sk-1', 'secret:crowdsecKey': 'bk-7', 'secret:smtpPass': 'p w"d', 'secret:cfToken': '', 'secret:oauthSecret': 'cs-9', 'secret:imapPass': IMAP_PW,

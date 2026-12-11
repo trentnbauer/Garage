@@ -31,7 +31,7 @@ Admin settings → AI help shows requests, failures and tokens per month for the
 
 ## Email-in
 
-Forward receipts and paperwork to a mailbox, and Garage files them. Set it up in Admin settings → Email → Email-in: the IMAP host (port 993, SSL), username, an app password and the folder to read (`MAILIN_*` in .env). Use a mailbox or folder kept for Garage: every unread email there is read.
+Forward receipts and paperwork to a mailbox, and Garage files them. Set it up in Admin settings → Email → Email-in: the IMAP host (port 993, SSL), username, an app password and the folder to read (`MAILIN_*` in .env). Use a mailbox or folder kept for Garage: every unread email there is read. If the mailbox is the one Garage sends from, switch on **Use the SMTP username and password** (`MAILIN_USE_SMTP_LOGIN=true`) instead of entering them twice. The IMAP host is still entered separately, because it usually differs (`imap.` instead of `smtp.`).
 
 - Every 5 minutes, or with **Check now**, Garage reads unread mail and marks it read. It never deletes or moves mail.
 - Only mail from an email address in People & roles, or a linked sign-in account, is read. Viewers' and removed people's mail is skipped. The mail server's own `Authentication-Results` header must show that SPF, DKIM or DMARC passed. Mail without it, or that failed DMARC, is skipped, so a forged sender address can't file anything. Skipped mail is logged by the server.
