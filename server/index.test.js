@@ -575,3 +575,25 @@ test('read-only API with API keys', async t => {
   assert.equal((await call('DELETE', '/api/apikeys/' + made.json.id, null, A)).status, 200);
   assert.equal((await call('GET', '/api/v1/cars', null, K)).status, 401);
 });
+
+test('a person added with an email gets their invite by email when email is set up', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir), sent = [];
+  const app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'stopped' }) }, mail: false, mailSend: async (...m) => { sent.push(m); } });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const post = (p, body, headers = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const cookie = (await post('/api/setup', { name: 'Sam <b>', pin: '123456' })).headers.get('set-cookie').split(';')[0];
+  const add = async (body, origin = 'https://garage.example.com') => (await post('/api/admin/users', body, { cookie, origin })).json();
+  assert.equal((await add({ name: 'Kit', email: 'kit@x.com' })).emailed, undefined); // email isn't set up yet
+  db.write({ smtp: { enabled: true, host: 'smtp.x.com', fromAddr: 'garage@x.com' } });
+  assert.equal((await add({ name: 'Lee' })).emailed, undefined); // no address
+  assert.equal((await add({ name: 'Jo', email: 'jo@x.com' }, 'javascript:alert(1)')).emailed, undefined); // no usable app address
+  const r = await add({ name: 'Ash', email: 'ash@x.com' });
+  assert.equal(r.emailed, true); assert.equal(sent.length, 1);
+  const [to, subject, text, html] = sent[0];
+  assert.deepEqual(to, ['ash@x.com']); assert.equal(subject, 'Sam <b> invited you to Garage');
+  const link = `https://garage.example.com/?user=${r.id}&setup=${r.code}`;
+  assert.ok(text.includes(link) && text.includes(r.code));
+  assert.ok(html.includes(`href="${link.replace(/&/g, '&amp;')}"`)); assert.match(html, /Sam &lt;b&gt; invited you to their garage/); assert.ok(html.includes(r.code));
+});

@@ -57,6 +57,7 @@ import { applyTunnel, hostOf, runner } from './tunnel.js';
 import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
+import { inviteHtml, testHtml } from './emails.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
@@ -121,6 +122,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     db.write({ aiUsage: Object.fromEntries(Object.entries({ ...all, [m]: x }).sort().slice(-12)) });
   };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
+  const mailOut = mailSend || ((to, subject, text, html) => { const c = smtpCfg(); return sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to, subject, text, html }); });
   // Email-in: the mailbox Garage reads for forwarded receipts. Its password is secret:imapPass.
   const IN0 = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '', useSmtp: false }; // useSmtp: sign in with the SMTP username and password
   const inCfg = () => ({ ...IN0, ...db.read('mailIn', {}) });
@@ -677,7 +679,17 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', ...(email ? { email } : {}) };
         db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${ROLE_NAME[u.role]}`);
         if (email) await allowSync(email);
-        return send(res, 200, { id: u.id, ...(!oauthMode(a) ? { code: newSetupCode(u.id) } : {}) });
+        const code = !oauthMode(a) ? newSetupCode(u.id) : '', s = smtpCfg();
+        // With an email and email set up, the invite goes to them too. The link is the one Copy invite link gives.
+        const origin = tunCfg().appUrl || (/^https?:\/\/[\w.:[\]-]+$/i.test(req.headers.origin || '') ? req.headers.origin : '');
+        let emailed = false;
+        if (code && email && s.enabled && s.host && origin) {
+          const link = `${origin}/?user=${encodeURIComponent(u.id)}&setup=${encodeURIComponent(code)}`, subject = `${me.name} invited you to Garage`;
+          emailed = await mailOut([email], subject,
+            `${me.name} invited you to their garage.\n\nOpen this link to choose your PIN:\n${link}\n\nOr enter your invite code on the sign-in screen: ${code}\n\nThis invite expires in 7 days and works once. If you weren’t expecting it, ignore this email.`,
+            inviteHtml({ base: origin, subject, inviter: me.name, code, link })).then(() => true, e => (console.warn('Garage email: couldn’t send the invite:', e.message), false));
+        }
+        return send(res, 200, { id: u.id, ...(code ? { code } : {}), ...(emailed ? { emailed: true } : {}) });
       }
       const um = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
       if (um && req.method === 'PATCH') {
@@ -734,7 +746,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (path === '/api/admin/smtp/test' && req.method === 'POST') {
         const c = smtpCfg();
         try {
-          await sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to: [String(b.to || '')], subject: 'Garage test email', text: `This is a test from Garage, sent by ${me.name}.\n\nIf you can read this, email is set up.` });
+          await sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to: [String(b.to || '')], subject: 'Garage test email', text: `This is a test from Garage, sent by ${me.name}.\n\nIf you can read this, email is set up.`, html: testHtml({ base: tunCfg().appUrl, subject: 'Garage test email', name: me.name }) });
           log(me.id, 'sent a test email'); return send(res, 200, {});
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
@@ -973,7 +985,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Reminder digests and alerts: checked a minute after start, then every 15 minutes.
   const mailer = createMailer({
     read: db.read, write: db.write, garage: state, smtp: smtpCfg, users: () => db.read('users', []), log: m => console.warn('Garage email:', m),
-    send: mailSend || ((to, subject, text) => { const c = smtpCfg(); return sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to, subject, text }); }),
+    base: () => tunCfg().appUrl, // links in emails need the app's public address
+    send: mailOut,
   });
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
   const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); }; // settings: the task number counter

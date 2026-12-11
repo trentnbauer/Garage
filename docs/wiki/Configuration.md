@@ -29,6 +29,12 @@ Uploading a workshop manual while AI help is on also reads its spec pages and fi
 
 Admin settings → AI help shows requests, failures and tokens per month for the last few months. Tokens show where the provider reports them.
 
+## Email out
+
+Every email Garage sends (notifications, the reminder digest, the monthly report, sign-in alerts, update notices, invites and the test email) has a dark, themed HTML version with a plain-text version beside it for mail apps that don't show HTML. Links, buttons and the Garage icon in emails need the app's public address: set the **App URL** under Admin settings → Cloudflare tunnel (`APP_HOSTNAME`). Without it, emails still say the same things, just without links.
+
+When an admin adds a person with an email address and SMTP is set up, Garage emails them their invite: the setup code and the same link **Copy invite link** gives (built from the App URL, or else the address the admin is using). The code still shows in Admin settings as before. With OAuth2 sign-in there's no code, so no invite is emailed.
+
 ## Email-in
 
 Forward receipts and paperwork to a mailbox, and Garage files them. Set it up in Admin settings → Email → Email-in: the IMAP host (port 993, SSL), username, an app password and the folder to read (`MAILIN_*` in .env). Use a mailbox or folder kept for Garage: every unread email there is read. If the mailbox is the one Garage sends from, switch on **Use the SMTP username and password** (`MAILIN_USE_SMTP_LOGIN=true`) instead of entering them twice. The IMAP host is still entered separately, because it usually differs (`imap.` instead of `smtp.`).

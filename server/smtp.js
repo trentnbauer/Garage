@@ -10,7 +10,7 @@ const word = s => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`); // n
 
 /**
  * cfg: { host, port, security: 'starttls'|'ssl'|'none', user, pass }
- * msg: { fromName, from, to: string[], replyTo?, subject, text }
+ * msg: { fromName, from, to: string[], replyTo?, subject, text, html? } (html: sent as the alternative to text)
  */
 export function sendMail(cfg, msg, { timeout = 20000, rejectUnauthorized = true } = {}) {
   const host = clean(cfg.host), port = +cfg.port || (cfg.security === 'ssl' ? 465 : 587);
@@ -57,10 +57,14 @@ export function sendMail(cfg, msg, { timeout = 20000, rejectUnauthorized = true 
       await cmd(`MAIL FROM:<${from}>`, [250]);
       for (const r of to) await cmd(`RCPT TO:<${r}>`, [250, 251]);
       await cmd('DATA', [354]);
-      const body = String(msg.text || '').replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..'); // dot-stuffing
+      // Plain text, and its HTML twin if given; the HTML is base64 so no line is too long and none starts with a dot.
+      const text = String(msg.text || '').replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..'); // dot-stuffing
+      const bnd = 'garage-' + randomBytes(8).toString('hex'), plain = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit'];
+      const body = !msg.html ? text : [`--${bnd}`, ...plain, '', text, `--${bnd}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '',
+        b64(String(msg.html)).replace(/.{76}/g, '$&\r\n'), `--${bnd}--`].join('\r\n');
       const head = [`From: ${word(clean(msg.fromName || 'Garage'))} <${from}>`, `To: ${to.join(', ')}`, ...(msg.replyTo ? [`Reply-To: ${addr(msg.replyTo)}`] : []),
         `Subject: ${word(clean(msg.subject))}`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${randomBytes(12).toString('hex')}@garage.local>`,
-        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit'];
+        'MIME-Version: 1.0', ...(msg.html ? [`Content-Type: multipart/alternative; boundary="${bnd}"`] : plain)];
       await cmd(head.join('\r\n') + '\r\n\r\n' + body + '\r\n.', [250]);
       sock.write('QUIT\r\n'); done = true; clearTimeout(timer); sock.end(); resolve();
     })().catch(e => { clearTimeout(timer); fail(e); });

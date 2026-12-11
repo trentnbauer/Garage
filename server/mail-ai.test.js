@@ -40,6 +40,21 @@ test('sends a message: auth, recipients, dot-stuffing, safe headers', async () =
   assert.match(got.data, /^\.\.leading dot$/m);
   assert.doesNotMatch(got.data, /^Bcc:/m);
   assert.match(got.data, /^Subject: =\?UTF-8\?B\?/m);
+  assert.doesNotMatch(got.data, /multipart/); // no html: plain text only
+});
+
+test('sends an HTML alternative beside the text when given one', async () => {
+  const { srv, got, port } = await fakeSmtp();
+  const html = '<p>' + 'x'.repeat(200) + '</p>\n.dot';
+  await sendMail({ host: '127.0.0.1', port, security: 'none' }, { from: 'garage@x.com', to: ['a@x.com'], subject: 'Hi', text: 'plain', html });
+  srv.close();
+  const bnd = got.data.match(/^Content-Type: multipart\/alternative; boundary="([^"]+)"$/m)[1];
+  const [, txt, htm, end] = got.data.split(`--${bnd}`);
+  assert.match(txt, /text\/plain[^]*\n\n?plain/);
+  assert.match(htm, /Content-Type: text\/html; charset=utf-8/);
+  assert.equal(Buffer.from(htm.split(/\r?\n\r?\n/)[1].replace(/\s/g, ''), 'base64').toString(), html);
+  assert.ok(htm.split('\n').every(l => l.length <= 78)); // short lines
+  assert.match(end, /^--/);
 });
 
 test('reports the server’s refusal and bad addresses', async () => {
