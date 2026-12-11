@@ -54,6 +54,9 @@ test('monthly report on the 1st to admins, sign-in alerts for a new browser only
   assert.equal(await s.m.signedIn(u, 'Firefox'), false);
   assert.equal(await s.m.signedIn(u, 'Safari on iPhone'), true);
   assert.match(s.sent.at(-1).text, /Safari on iPhone/); assert.deepEqual(s.sent.at(-1).to, ['me@x.com']);
+  assert.equal(await s.m.signedIn(u, 'Edge', { ip: '203.0.113.5', place: 'Brisbane, Queensland, Australia' }), true);
+  assert.match(s.sent.at(-1).text, /From 203\.0\.113\.5 · Brisbane, Queensland, Australia/);
+  assert.match(s.sent.at(-1).html, /IP address[^]*203\.0\.113\.5[^]*Location[^]*Brisbane, Queensland, Australia/);
   const off = setup({ defaults: 'app' }, [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com' }]);
   await off.m.signedIn(u, 'Firefox'); assert.equal(await off.m.signedIn(u, 'Safari'), false); // "In app only" default: no email
   assert.equal(quietNow(['22:00', '07:00'], at(T, 23)), true); assert.equal(quietNow(['22:00', '07:00'], at(T, 7)), false);
