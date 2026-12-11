@@ -982,9 +982,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const takeMail = async raw => {
     const m = await parseMail(raw), who = senderOf(m, db.read('users', []));
     if (!who.user) return console.warn('Garage inbox: skipped an email:', who.why);
-    const { files, dropped } = filesOf(m, raw);
-    if (dropped) console.warn(`Garage inbox: skipped ${dropped} attachment(s) over 15 MB`);
-    if (!files.length) return;
+    const { files } = filesOf(m, raw);
     await mkdir(filesDir, { recursive: true });
     const refs = [];
     for (const f of files) {
