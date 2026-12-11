@@ -1,7 +1,7 @@
 // New task as short steps: done or to do, kind, which maintenance, then the few fields that path needs. Desktop is a centred dialog, phone a bottom sheet (see Stepped).
 import { type ReactNode, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
+import { applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
 import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, type Part, PCOL, PSTAT, type Task, TEMPLATES, tint, type User, OPEN, uid, fdate } from '../lib/model.ts';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
@@ -22,7 +22,7 @@ type Step = 'car' | 'done' | 'kind' | 'which' | 'what' | 'parts' | 'photo' | 'is
 const TITLE: Record<Step, string> = { car: 'Which car?', done: 'Is the job done?', kind: 'What kind of task?', which: 'Which maintenance?', what: 'What did you do?', parts: 'Parts used', photo: 'Photo of the issue', issue: 'What’s happening?', idea: 'The idea', budget: 'Budget & timing', todo: 'What needs doing?', plan: 'Priority & timing' };
 type NP = { id: string; name: string; qty: string; cost: string; status: Part['status'] };
 type Photo = NonNullable<Task['photos']>[number];
-type W = { vid: string; lane: Lane; done: boolean; title: string; area: string; scheduleId?: string; newItem?: boolean; symptom: string; budget: string; drive: Drive;
+type W = { vid: string; lane: Lane; done: boolean; title: string; area: string; scheduleId?: string; jobId?: string; newItem?: boolean; symptom: string; budget: string; drive: Drive;
   priority: Task['priority']; col: Col; assignee: string; due: string; doneDate: string; odo: string; links: string[]; notMine?: boolean };
 
 /** rem: a reminder ticked off from a Due row: starts at "What did you do?" with it picked. pick: ask which car first (opened from Home). */
@@ -37,7 +37,9 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
   const [nps, setNps] = useState<NP[]>([]), [q, setQ] = useState(''), [link, setLink] = useState<string | null>(null);
   const [pid] = useState(uid);
 
-  const flow: Step[] = [...(pick ? ['car' as const] : []), 'done', 'kind', ...(w.lane === 'maintenance' ? ['which' as const] : []),
+  // Saved jobs: reminders that are never due, offered in every lane when the job isn't already done.
+  const jobs = g.reminders.filter(r => r.vid === w.vid && r.manual), offerJobs = !w.done && jobs.length > 0;
+  const flow: Step[] = [...(pick ? ['car' as const] : []), 'done', 'kind', ...(w.lane === 'maintenance' || offerJobs ? ['which' as const] : []),
     ...(w.done ? ['what', 'parts'] as const : w.lane === 'repairs' ? ['photo', 'issue'] as const : w.lane === 'mods' ? ['idea', 'budget'] as const : ['todo', 'plan'] as const)];
   const [si, setSi] = useState(r0 ? flow.indexOf('what') : 0);
   const step = flow[Math.min(si, flow.length - 1)], last = si >= flow.length - 1;
@@ -80,6 +82,9 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
     let g2: Garage = saveCard(g, vid, { ...base, col }, me.id, T);
     const id = base.id || base.pid!;
     if (w.scheduleId && !hit) g2 = { ...g2, boards: { ...g2.boards, [vid]: { ...g2.boards[vid], [col]: g2.boards[vid][col].map(c => (c.id === id ? { ...c, scheduleId: w.scheduleId } : c)) } } };
+    // A saved job, or a schedule started before it raised its card, brings its description, checklist, parts and labour.
+    const from = w.done ? undefined : w.jobId ? jobs.find(r => r.id === w.jobId) : w.scheduleId && !hit ? g.reminders.find(r => r.id === w.scheduleId) : undefined;
+    if (from) g2 = applyJob(g2, vid, id, from);
     if (nps.length) g2 = { ...g2, parts: [...g2.parts, ...nps.filter(p => p.name.trim()).map(p => ({ id: p.id, vid, cardId: id, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: p.name.trim(), url: '', cost: +p.cost || ('' as const), qty: +p.qty || 1, status: p.status }))] };
     if (w.done) {
       // Logging through History moves the card to Done and rolls a linked reminder forward. The entry costs what its parts cost.
@@ -93,7 +98,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
   };
   const next = () => (last ? submit() : setSi(si + 1));
   const need = (['what', 'todo', 'issue', 'idea'] as Step[]).includes(step) && !w.title.trim();
-  const nextOff = need || (step === 'which' && !w.scheduleId && !w.newItem) || busy === 'Uploading…';
+  const nextOff = need || (step === 'which' && !w.scheduleId && !w.newItem && !w.jobId) || busy === 'Uploading…';
 
   // ---------- bits ----------
   const fld = (label: string, input: ReactNode) => <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}><span className="label">{label}</span>{input}</label>;
@@ -124,14 +129,17 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
       {on && <Icon n="check" s={14} style={{ color: 'var(--up)', flex: 'none' }} />}
     </button>);
   const sect = (t: string) => <span className="label" style={{ padding: '10px 14px 8px', borderTop: '1px solid var(--line)', background: 'var(--card)' }}>{t}</span>;
-  const pickRem = (id: string, title: string) => up(w.scheduleId === id ? { scheduleId: undefined, title: '' } : { scheduleId: id, newItem: false, title: title.slice(0, 60), area: AREAS.includes(title) ? title : areaFor(title) });
-  const pickTpl = (t: string) => up({ scheduleId: undefined, newItem: true, title: t, area: areaFor(t) });
+  const pickRem = (id: string, title: string) => up(w.scheduleId === id ? { scheduleId: undefined, title: '' } : { scheduleId: id, jobId: undefined, newItem: false, title: title.slice(0, 60), area: AREAS.includes(title) ? title : areaFor(title) });
+  const pickTpl = (t: string) => up({ scheduleId: undefined, jobId: undefined, newItem: true, title: t, area: areaFor(t) });
+  const pickJob = (id: string, title: string, priority: W['priority']) => up(w.jobId === id ? { jobId: undefined, title: '' } : { jobId: id, scheduleId: undefined, newItem: false, title: title.slice(0, 60), priority, area: AREAS.includes(title) ? title : areaFor(title) });
+  const jobL = jobs.filter(r => hasQ(r.title)), maint = w.lane === 'maintenance';
+  const jobRows = jobL.map(r => remRow('j' + r.id, r.title, 'var(--acc)', [[(r.checklist || []).length, 'step'], [(r.parts || []).length, 'part']].filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? '' : 's'}`).join(' · '), w.jobId === r.id, () => pickJob(r.id, r.title, r.priority || 'Medium')));
 
   const kicker = 'New task' + (w.lane !== 'maintenance' && flow.indexOf('kind') < si ? ' · ' + laneName(car, w.lane) : '');
   return (
-    <Stepped kicker={kicker} step={si + 1} steps={flow.length} title={TITLE[step]} narrow={narrow} onClose={close} onBack={si > 0 ? () => setSi(si - 1) : undefined}
+    <Stepped kicker={kicker} step={si + 1} steps={flow.length} title={step === 'which' && w.lane !== 'maintenance' ? 'Start from a saved job?' : TITLE[step]} narrow={narrow} onClose={close} onBack={si > 0 ? () => setSi(si - 1) : undefined}
       next={last ? (w.done ? 'Log it' : 'Add task') : 'Next'} final={last} onNext={next} nextOff={nextOff}>
-      {step === 'car' && <CarList cars={g.vehicles.filter(x => !x.sold)} vid={w.vid} onPick={id => up({ vid: id, scheduleId: undefined, newItem: false })} sub={x => [USE[x.usage || 'weekend'], calc.dist(calc.stats(x).odo)].join(' · ')} />}
+      {step === 'car' && <CarList cars={g.vehicles.filter(x => !x.sold)} vid={w.vid} onPick={id => up({ vid: id, scheduleId: undefined, jobId: undefined, newItem: false })} sub={x => [USE[x.usage || 'weekend'], calc.dist(calc.stats(x).odo)].join(' · ')} />}
 
       {step === 'done' && <div role="radiogroup" aria-label="Is the job done?" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <Choice radio on={!w.done} onClick={() => up({ done: false })} color="var(--up)" tintBg="rgba(63,207,142,.1)" title="Still to do" sub="Goes on the To-do board. You can log it as done later." />
@@ -139,19 +147,21 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
       </div>}
 
       {step === 'kind' && <div role="radiogroup" aria-label="What kind of task?" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {LANES.filter(([k]) => !car.lanes?.[k]?.hidden).map(([k, , , c]) => <Choice key={k} radio on={w.lane === k} onClick={() => up({ lane: k, ...(w.lane !== k ? { scheduleId: undefined, newItem: false } : {}) })} color={c} tintBg={tint(c, '1f')} title={laneName(car, k)} sub={EX[k]} />)}
+        {LANES.filter(([k]) => !car.lanes?.[k]?.hidden).map(([k, , , c]) => <Choice key={k} radio on={w.lane === k} onClick={() => up({ lane: k, ...(w.lane !== k ? { scheduleId: undefined, jobId: undefined, newItem: false } : {}) })} color={c} tintBg={tint(c, '1f')} title={laneName(car, k)} sub={EX[k]} />)}
       </div>}
 
       {step === 'which' && <>
-        <button type="button" className="btn-p" onClick={() => { up({ scheduleId: undefined, newItem: true, title: '' }); setSi(si + 1); }} style={{ height: 44, justifyContent: 'space-between', padding: '0 16px', fontSize: 14 }}>+ Log a new item<span style={{ fontSize: 12, fontWeight: 400, opacity: 0.7 }}>not in the list</span></button>
-        <input className="field" aria-label="Search maintenance" placeholder="Search maintenance" value={q} onChange={e => setQ(e.target.value)} style={{ borderRadius: 999, height: 44, padding: '0 16px' }} />
-        <div role="radiogroup" aria-label="Maintenance items" style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', flex: 'none' }}>
-          {dueL.length > 0 && <>{sect(`Due · ${dueL.length}`)}{dueL.map(({ r, i }) => { const s = calc.stuck(w.vid, r.id); return remRow(r.id, r.title, i.color, [i.rank === 0 ? 'Overdue' : i.short, s?.text].filter(Boolean).join(' · '), w.scheduleId === r.id, () => pickRem(r.id, r.title)); })}</>}
-          {sect(`All items · ${restL.length + tpls.length}`)}
+        <button type="button" className="btn-p" onClick={() => { up({ scheduleId: undefined, jobId: undefined, newItem: true, title: '' }); setSi(si + 1); }} style={{ height: 44, justifyContent: 'space-between', padding: '0 16px', fontSize: 14 }}>{maint ? '+ Log a new item' : '+ Start from scratch'}<span style={{ fontSize: 12, fontWeight: 400, opacity: 0.7 }}>{maint ? 'not in the list' : 'no saved job'}</span></button>
+        <input className="field" aria-label={maint ? 'Search maintenance' : 'Search saved jobs'} placeholder={maint ? 'Search maintenance' : 'Search saved jobs'} value={q} onChange={e => setQ(e.target.value)} style={{ borderRadius: 999, height: 44, padding: '0 16px' }} />
+        <div role="radiogroup" aria-label={maint ? 'Maintenance items' : 'Saved jobs'} style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', flex: 'none' }}>
+          {maint && dueL.length > 0 && <>{sect(`Due · ${dueL.length}`)}{dueL.map(({ r, i }) => { const s = calc.stuck(w.vid, r.id); return remRow(r.id, r.title, i.color, [i.rank === 0 ? 'Overdue' : i.short, s?.text].filter(Boolean).join(' · '), w.scheduleId === r.id, () => pickRem(r.id, r.title)); })}</>}
+          {offerJobs && jobL.length > 0 && <>{sect(`Saved jobs · ${jobL.length}`)}{jobRows}</>}
+          {maint && <>{sect(`All items · ${restL.length + tpls.length}`)}
           {restL.map(({ r, i }) => remRow(r.id, r.title, i.color, i.short, w.scheduleId === r.id, () => pickRem(r.id, r.title)))}
-          {tpls.map(t => remRow('t' + t, t, 'var(--line2)', '', !w.scheduleId && !!w.newItem && w.title === t, () => pickTpl(t)))}
+          {tpls.map(t => remRow('t' + t, t, 'var(--line2)', '', !w.scheduleId && !!w.newItem && w.title === t, () => pickTpl(t)))}</>}
+          {!maint && !jobL.length && <span style={{ padding: '14px', fontSize: 13, color: 'var(--mut)' }}>No saved jobs match.</span>}
         </div>
-        {picked ? help(w.done ? `Saving clears the ${picked.title} reminder and rolls it forward.` : `Finishing the task clears the ${picked.title} reminder and rolls it forward.`, 'var(--up)') : help('Pick one to link its reminder, or log a new item.')}
+        {w.jobId ? help('Starts with the job’s description, checklist, parts and labour.', 'var(--up)') : !maint ? help('Pick a saved job, or start from scratch.') : picked ? help(w.done ? `Saving clears the ${picked.title} reminder and rolls it forward.` : `Finishing the task clears the ${picked.title} reminder and rolls it forward.`, 'var(--up)') : help('Pick one to link its reminder, or log a new item.')}
       </>}
 
       {step === 'what' && <>

@@ -15,7 +15,7 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
   const [o, setO] = useState<PackOpts>(PW0), [seller, setSeller] = useState(seller0), [note, setNote] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   const recs = g.records.filter(r => r.vid === car.id), n = (ts: string[]) => recs.filter(r => ts.includes(r.type)).length;
-  const b = g.boards[car.id], openN = b ? b.backlog.length + b.parts.length + b.progress.length : 0, remN = g.reminders.filter(r => r.vid === car.id && !r.done).length;
+  const b = g.boards[car.id], openN = b ? b.backlog.length + b.parts.length + b.progress.length : 0, remN = g.reminders.filter(r => r.vid === car.id && !r.manual && !r.done).length;
   const photoN = b ? Object.values(b).flat().reduce((a, c) => a + (c.photos || []).length, 0) : 0, fileN = recs.reduce((a, r) => a + (r.files || []).length, 0) + photoN;
   const sections: [keyof PackOpts, string, string][] = [
     ['details', 'Vehicle details', 'VIN, rego, engine'], ['specs', 'Specs', 'Torque settings, fluids, tyres, part numbers'], ['docs', 'Car documents', `${(car.docs || []).length} uploaded — rego, roadworthy, purchase`],

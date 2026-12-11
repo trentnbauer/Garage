@@ -6,7 +6,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox,
+  cardForm, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -43,6 +43,12 @@ export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {})
   const v = calc.g.vehicles.find(x => x.id === vid)!;
   return { type: 'Service', date: today(), title: '', odo: String(calc.stats(v).odo), cost: '', gallons: '', notes: '', where: 'diy', fromReminder: '', ...pre };
 };
+/** Start a saved job as a new Backlog task and open it. */
+export function startSaved(calc: Calc, store: Store, nav: Nav, me: User, r: Reminder) {
+  const pid = uid(), out = startJob(calc.g, r, me.id, pid, calc.TODAY), hit = tasks(out).find(x => x.task.id === pid);
+  store.update(g2 => startJob(g2, r, me.id, pid, calc.TODAY));
+  if (hit) nav.open({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i) });
+}
 /** Open a schedule's card on To-do. A schedule that isn't due yet has no card; with add, one is put in Backlog now. */
 export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?: (fn: (g: Garage) => Garage) => void) {
   const b = g.boards[vid] || emptyBoard();
@@ -547,7 +553,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const cardParts = card ? g.parts.filter(p => p.cardId === card.id) : [];
   const cks = r.checks || [], pf = r.type === 'Inspection', by = person(g, r.by);
   const rems = recRems(r).map(id => g.reminders.find(x => x.id === id)).filter((x): x is Reminder => !!x), odoNow = calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo;
-  const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto && !rems.includes(x)).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
+  const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto && !x.manual && !rems.includes(x)).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
   const facts = [{ k: 'Date', v: fdate(r.date) }, { k: 'Odometer', v: calc.dist(r.odo) }, { k: r.notMine ? 'Cost (not mine)' : 'Cost', v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: 'Fuel', v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, fmtQty(p)].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
   return (
@@ -986,6 +992,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       return { ...g2, boards: { ...g2.boards, [vid]: b }, parts: [...g2.parts, ...parts.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.text, url: '', cost: '' as const, qty: x.qty || 1, status: 'Needed' as const }))] };
     });
   };
+  // A copy of this task to start again later: New task and Reminders list it under Saved jobs.
+  const saveAsJob = () => {
+    const r = jobFromTask(g, vid, { title: f.title, note: f.note, priority: f.priority, lane: f.lane, checklist: f.checklist, labour: +f.labour || 0 }, cid);
+    store.update(g2 => track({ ...g2, reminders: [...g2.reminders, r] }, me.id, vid, `saved "${r.title}" as a job`));
+    nav.say(`Saved “${r.title}” as a job. Start it again from New task or Reminders.`);
+  };
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
   const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
@@ -1188,7 +1200,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       footer={me.role === 'viewer' ? null : job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" aria-label="Ask AI" style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && 'Ask AI'}</button>}
-          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(f.id ? [['Copy link', () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say('Link copied'), () => nav.say('Couldn’t copy the link')); }] as [string, () => void]] : []), ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
+          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(f.id ? [['Save as a job', saveAsJob] as [string, () => void], ['Copy link', () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say('Link copied'), () => nav.say('Couldn’t copy the link')); }] as [string, () => void]] : []), ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
         </span>
         <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={() => setConfirm(' ')} style={{ ...btn, background: 'var(--up)', color: '#0d0e10', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}><Icon n="check" s={16} w={2.2} />{narrow ? 'Complete' : 'Complete job'}</button>
         <button type="submit" className="btn" disabled={!f.title.trim()} style={{ ...btn, boxSizing: 'border-box', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}>{narrow ? 'Update' : 'Update job'}</button>
@@ -1431,13 +1443,17 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   const [more, setMore] = useState(false), [hist, setHist] = useState(false);
   const asks = ([['cost', 'cost'], ['odo', 'odometer'], ['notes', 'notes']] as const).filter(([k]) => f.tpl[k]).map(([, l]) => l);
   const moreSub = [f.isCheck ? 'Check' : 'Service', rep ? (f.repeatFrom === 'fixed' ? 'fixed schedule' : 'counts from when done') : '', asks.length ? 'asks for ' + asks.join(', ') : 'asks for nothing'].filter(Boolean).join(' · ');
-  const del = () => nav.ask({ title: 'Delete this reminder?', body: `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete reminder', fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } });
+  const job = !!f.manual, noun = job ? 'saved job' : 'reminder';
+  const del = () => nav.ask({ title: `Delete this ${noun}?`, body: job ? `“${f.title || 'This job'}” will be removed. Tasks started from it stay.` : `“${f.title || 'This reminder'}” will stop repeating and be removed. Past service entries stay.`, label: 'Delete ' + noun, fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } });
+  const start = () => { if (saved) { if (dirty) store.update(g2 => saveReminder(g2, d.vid, f, me.id, calc.TODAY)); startSaved(calc, store, nav, me, { ...saved, ...(dirty ? { title: f.title, notes: f.notes, labour: +f.labour || undefined, priority: f.priority, checklist: f.checklist, parts: f.parts } : {}) }); } };
   return (
-    <Shell title={f.id ? 'Edit reminder' : 'New reminder'} width={720} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save reminder' : 'Add reminder'}
-      footer={<><Cancel onClick={close} />{f.id && <Dots items={[['Open task →', todo], ['Reset', reset], ['Delete', del, true]]} />}</>}>
-      {more && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Kind</span><div className="seg-full seg-card"><Seg value={f.isCheck ? 'check' : 'service'} opts={[['service', 'Service'], ['check', 'Check']]} onPick={v => up({ isCheck: v === 'check' })} /></div><span style={{ fontSize: 12, color: 'var(--mut)' }}>{f.isCheck ? 'Pass / fail: each failed item adds a fix-it task to To-do.' : 'A job to do, like an oil change.'}</span></div>}
-      <L label="Reminder"><input className="field" required placeholder="Valve adjustment" value={f.title} onChange={e => up({ title: e.target.value })} /></L>
-      {!f.id ? null : !editDue
+    <Shell title={(f.id ? 'Edit ' : 'New ') + noun} width={720} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? 'Save ' + (job ? 'job' : 'reminder') : 'Add ' + (job ? 'job' : 'reminder')}
+      footer={<><Cancel onClick={close} />{f.id && <Dots items={job ? [['Start task →', start], ['Delete', del, true]] : [['Open task →', todo], ['Reset', reset], ['Delete', del, true]]} />}</>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">When</span><div className="seg-full seg-card"><Seg value={job ? 'job' : 'sched'} opts={[['sched', 'On a schedule'], ['job', 'Only when I start it']]} onPick={v => up({ manual: v === 'job' })} /></div>
+        {job && <span style={{ fontSize: 12, color: 'var(--mut)' }}>A saved job: never due. Start it from New task or Reminders, and the task gets its description, checklist, parts and labour.</span>}</div>
+      {more && !job && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Kind</span><div className="seg-full seg-card"><Seg value={f.isCheck ? 'check' : 'service'} opts={[['service', 'Service'], ['check', 'Check']]} onPick={v => up({ isCheck: v === 'check' })} /></div><span style={{ fontSize: 12, color: 'var(--mut)' }}>{f.isCheck ? 'Pass / fail: each failed item adds a fix-it task to To-do.' : 'A job to do, like an oil change.'}</span></div>}
+      <L label={job ? 'Job' : 'Reminder'}><input className="field" required placeholder={job ? 'Swap to track wheels' : 'Valve adjustment'} value={f.title} onChange={e => up({ title: e.target.value })} /></L>
+      {job || !f.id ? null : !editDue
         ? <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
             <div style={{ flex: 1, minWidth: 0 }}><span className="label">Next due</span><div className="mono" style={{ fontSize: 14, marginTop: 2 }}>{[f.dueDate ? fdate(f.dueDate) : '', f.dueOdo ? calc.dist(+f.dueOdo) : ''].filter(Boolean).join(' or ') || 'Not set'}</div>
               {hs.length > 0 && <div style={{ fontSize: 12, color: 'var(--mut)', marginTop: 4 }}>Last done {fdate(hs[0].date)}{+hs[0].odo ? ' at ' + calc.dist(hs[0].odo) : ''} · <button type="button" className="plain" aria-expanded={hist} onClick={() => setHist(!hist)} style={{ fontSize: 12, color: 'var(--acc)' }}>{hist ? 'Hide history' : `History (${hs.length})`}</button></div>}</div>
@@ -1447,25 +1463,25 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         <L label="Due date"><input className="field" type="date" value={f.dueDate} onChange={e => up({ dueDate: e.target.value })} /></L>
         <L label={`Or at (${u})`}><input className="field" type="number" style={mono} value={f.dueOdo} onChange={e => up({ dueOdo: e.target.value })} /></L>
       </Grid>}
-      {saved && hist && <RemHistory r={saved} calc={calc} />}
-      <Grid>
+      {saved && hist && !job && <RemHistory r={saved} calc={calc} />}
+      {!job && <><Grid>
         <L label="Repeat every"><div style={{ display: 'flex', gap: 6 }}><input className="field" type="number" min="0" step="any" placeholder={unit === 'years' ? 'e.g. 2' : unit === 'months' ? 'e.g. 6' : 'e.g. 182'} aria-label="Repeat every" style={{ ...mono, flex: 1, minWidth: 0 }} value={every} onChange={e => putEvery(e.target.value)} /><select className="field" aria-label="Repeat unit" style={{ ...sel, width: 'auto', flex: 'none' }} value={unit} onChange={e => putEvery(every, e.target.value as keyof typeof PER)}><option value="days">days</option><option value="months">months</option><option value="years">years</option></select></div></L>
         <L label={`Repeat every (${u})`}><input className="field" type="number" min="0" placeholder="e.g. 5000" style={mono} value={f.repeatDist} onChange={e => up({ repeatDist: e.target.value })} /></L>
       </Grid>
-      <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -8 }}>{!f.id && !f.recId ? 'Due now until it’s first done. ' : ''}Whichever comes first. Leave blank for a one-off.</span>
-      {typ && Math.abs(typ - +f.repeatDist) > 0.1 * +f.repeatDist && <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--accs)', fontSize: 12, lineHeight: 1.45 }}>
+      <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -8 }}>{!f.id && !f.recId ? 'Due now until it’s first done. ' : ''}Whichever comes first. Leave blank for a one-off.</span></>}
+      {!job && typ && Math.abs(typ - +f.repeatDist) > 0.1 * +f.repeatDist && <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--accs)', fontSize: 12, lineHeight: 1.45 }}>
         <span style={{ flex: 1 }}>You usually do this every ~{fmtDist(Math.round(typ), u)}. Match the repeat to it?</span>
         <button type="button" className="plain dim" onClick={() => up({ repeatDist: String(Math.round(typ / 100) * 100) })} style={{ fontWeight: 600 }}>Use {(Math.round(typ / 100) * 100).toLocaleString('en-US')}</button>
       </div>}
-      {more && rep && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      {more && rep && !job && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Next due counts from</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{f.repeatFrom === 'fixed' ? 'Keeps the original schedule, even if you do it early or late' : 'Counts from the date and odometer when you log it'}</div></div>
         <div role="radiogroup" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12 }}>
           {([['done', 'When it’s done'], ['fixed', 'Fixed schedule']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={f.repeatFrom === k} className="plain" onClick={() => up({ repeatFrom: k })} style={{ padding: '6px 12px', borderRadius: 9, fontSize: 13, background: f.repeatFrom === k ? 'var(--acc)' : 'transparent', color: f.repeatFrom === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
         </div>
       </div>}
-      {!f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {(!f.isCheck || job) && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Parts" count={f.parts.length ? `${f.parts.length} part${f.parts.length > 1 ? 's' : ''}` : ''} />
-        <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4 }}>Added to the To-do card as Needed each time this comes due.</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -4 }}>{job ? 'Added to the task as Needed each time you start it.' : 'Added to the To-do card as Needed each time this comes due.'}</span>
         {!narrow && <>
         {f.parts.map((p, i) => { const put = (q: Partial<RemPart>) => up({ parts: f.parts.map((x, j) => (j === i ? { ...x, ...q } : x)) }); return (
             <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1486,13 +1502,13 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
           onSave={q => { up({ parts: pe.i < 0 ? [...f.parts, q] : f.parts.map((x, j) => (j === pe.i ? q : x)) }); setPe(null); }}
           onRemove={() => { up({ parts: f.parts.filter((_, j) => j !== pe.i) }); setPe(null); }} />}
       </div>}
-      {more && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {more && !job && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span className="label">When marking done, ask for</span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {([['cost', 'Cost'], ['odo', 'Odometer'], ['notes', 'Notes']] as const).map(([k, l]) => { const on = f.tpl[k]; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => up({ tpl: { ...f.tpl, [k]: !on } })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{on && <Icon n="check" s={13} w={2.4} />}{l}</button>; })}
         </div>
       </div>}
-      {f.isCheck && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {(f.isCheck || job) && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Checklist" count={f.checklist.length ? `${f.checklist.length} item${f.checklist.length > 1 ? 's' : ''}` : ''} />
         {f.checklist.map((t, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1507,8 +1523,12 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
           <button type="button" className="plain" onClick={addItem} style={{ height: 36, padding: '0 14px', flex: 'none', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--acc)' : 'var(--card2)', color: has ? 'var(--accfg)' : 'var(--mut)', display: 'flex', alignItems: 'center' }}>Add</button>
         </div>
       </div>}
-      <L label="Notes"><textarea className="field" placeholder="Anything to remember, e.g. use the Motul oil, check the rear diff too" value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
-      {!more && <MoreLink onClick={() => setMore(true)} sub={f.id ? moreSub : 'check instead of service, what to ask when done'}>More options</MoreLink>}
+      <Grid>
+        <L label={`Labour estimate (${calc.g.settings.currency || '$'})`}><input className="field" type="number" min="0" step="any" placeholder="0" aria-label="Labour estimate" style={mono} value={f.labour} onChange={e => up({ labour: e.target.value })} /></L>
+        <L label="Priority"><select className="field" aria-label="Priority" style={sel} value={f.priority} onChange={e => up({ priority: e.target.value as RemForm['priority'] })}>{['High', 'Medium', 'Low'].map(x => <option key={x}>{x}</option>)}</select></L>
+      </Grid>
+      <L label={job ? 'Description' : 'Notes'}><textarea className="field" placeholder={job ? 'Copied into the task, e.g. torque wheel nuts to 100 Nm, recheck after 50 km' : 'Anything to remember, e.g. use the Motul oil, check the rear diff too'} value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
+      {!more && !job && <MoreLink onClick={() => setMore(true)} sub={f.id ? moreSub : 'check instead of service, what to ask when done'}>More options</MoreLink>}
       {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: the repeat counts from that entry.</span>}
     </Shell>
   );
