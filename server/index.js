@@ -954,6 +954,23 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return send(res, 200, { id: f.id, name, type, size: f.size, at: f.at, src: '/api/files/' + f.id });
     }
 
+    // An emailed .eml, read for the in-app preview: headers, text, the HTML part (the browser shows it sandboxed) and its attachments' names.
+    const em = path.match(/^\/api\/files\/([0-9a-f]{24})\/email$/);
+    if (em && req.method === 'GET') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const f = db.file(em[1]);
+      if (!f || !(f.type === 'message/rfc822' || /\.eml$/i.test(f.name || ''))) return send(res, 404, { error: 'Not found' });
+      const info = await stat(join(filesDir, f.id)).catch(() => null);
+      if (!info?.isFile()) return send(res, 404, { error: 'Not found' });
+      if (info.size > 25 * 1024 * 1024) return send(res, 413, { error: 'This email is too big to preview. Download it instead.' });
+      const m = await parseMail(await readFile(join(filesDir, f.id))).catch(() => null);
+      if (!m) return send(res, 422, { error: 'Garage couldn’t read this email. Download it instead.' });
+      const who = a => (Array.isArray(a) ? a : a ? [a] : []).map(x => x.name && x.address ? `${x.name} <${x.address}>` : x.address || x.name || '').filter(Boolean).join(', ').slice(0, 1000);
+      return send(res, 200, { subject: String(m.subject || '').slice(0, 500), from: who(m.from), to: who(m.to), date: String(m.date || '').slice(0, 100),
+        text: String(m.text || '').slice(0, 200_000), html: String(m.html || '').slice(0, 1_000_000),
+        attachments: (m.attachments || []).filter(a => a.filename || a.disposition === 'attachment').slice(0, 50).map(a => ({ name: String(a.filename || 'attachment').slice(0, 200), type: String(a.mimeType || ''), size: a.content?.byteLength || 0 })) }, { 'cache-control': 'private, no-store' });
+    }
+
     const fm = path.match(/^\/api\/files\/([0-9a-f]{24})$/);
     if (fm && (req.method === 'GET' || req.method === 'HEAD')) {
       if (!userOf(req) && !apiUser(req)) return send(res, 401, { error: 'Sign in first.' });

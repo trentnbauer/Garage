@@ -25,7 +25,7 @@ export const pagesOf = (m: Manual) => { if (!cache.has(m.id)) cache.set(m.id, fe
 const booksOf = (v: Vehicle) => Promise.all((v.manuals || []).map(async m => ({ name: manualName(m), pages: await pagesOf(m) })));
 export async function excerpts(v: Vehicle, query: string, size?: number) { return bestPages(await booksOf(v), query, size); }
 
-const pdfjs = async () => {
+export const pdfjs = async () => {
   const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
   lib.GlobalWorkerOptions.workerSrc = worker.default;
   return lib;
