@@ -124,7 +124,8 @@ export interface Garage {
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
   inbox?: InboxItem[]; // emailed-in paperwork that named no task, waiting to be filed
   mailIn?: MailInCfg;
-  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; cfAccess?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oEnforce?: boolean;
+  stepUp?: boolean; // this admin must confirm a second factor before Admin settings open
+  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; cfAccess?: boolean; tfaRequire?: 'off' | 'admins' | 'all' | 'settings'; google?: boolean; oEnforce?: boolean;
     sso?: { key: string; name: string }[]; // providers switched on and set up: one sign-in button each
     providers?: Record<string, OAuthProvider> }; // every provider's settings (admins); secrets stay on the server
   log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];

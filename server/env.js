@@ -9,7 +9,7 @@ export const VARS = [
   ['AUTH_SIGNINS', 'auth', 'signins', 'bool'],
   ['AUTH_TOTP', 'auth', 'tfaTotp', 'bool'],
   ['AUTH_PASSKEYS', 'auth', 'tfaPasskey', 'bool'],
-  ['AUTH_2FA_REQUIRED', 'auth', 'tfaRequire', 'enum', ['off', 'admins', 'all']],
+  ['AUTH_2FA_REQUIRED', 'auth', 'tfaRequire', 'enum', ['off', 'admins', 'all', 'settings']],
   ['AUTH_OAUTH', 'auth', 'google', 'bool'],
   ['AUTH_CLOUDFLARE_ACCESS', 'auth', 'cfAccess', 'bool'],
   ['AUTH_OAUTH_ENFORCE', 'auth', 'oEnforce', 'bool'],

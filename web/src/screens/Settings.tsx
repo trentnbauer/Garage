@@ -225,7 +225,7 @@ const qrUrl = (text: string) => { const q = qrcode(0, 'M'); q.addData(text); q.m
 
 export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User; a: Garage['auth']; nav: Nav; gate?: boolean }) {
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [tfaMsg, setTfaMsg] = useState<{ t: string; ok: boolean } | null>(null), [copied, setCopied] = useState(false);
-  const required = a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && me.role === 'admin');
+  const required = a.tfaRequire === 'all' || ((a.tfaRequire === 'admins' || a.tfaRequire === 'settings') && me.role === 'admin');
   const pkAdd = async () => { setTfaMsg(null); try { await addPasskey(); await store.api('GET', '/api/state'); setTfaMsg({ t: 'Passkey added.', ok: true }); } catch (e) { setTfaMsg({ t: pkError(e), ok: false }); } };
   const pkRemove = (k: { id: string; name: string }) => nav.ask({ title: 'Remove this passkey?', body: `“${k.name}” won’t sign you in any more.`, label: 'Remove', fn: async () => { const r = await store.api('DELETE', '/api/passkeys/' + encodeURIComponent(k.id)); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
   const totpStart = async () => { setTfaMsg(null); const r = await store.api('POST', '/api/totp/start'); if (r.ok) { setSetup(r.json as { secret: string; uri: string }); setCode(''); setCopied(false); } else setTfaMsg({ t: r.json.error || '', ok: false }); };

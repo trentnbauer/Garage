@@ -11,6 +11,7 @@ import { Field } from './AdminMail.tsx';
 import { Back, Seg, Toggle } from './Settings.tsx';
 
 import { AdminData } from './AdminData.tsx';
+import { StepUp } from './StepUp.tsx';
 type ActivityEntry = { id: string; at: string; by: string | null; vid: string | null; text: string; source?: string; method?: string; ip?: string | null; device?: string | null };
 type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'crowdsec' | 'log' | 'env' | 'data';
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 14 };
@@ -24,6 +25,7 @@ const ago = (iso: string) => { const m = Math.round((Date.now() - +new Date(iso)
 export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g, a = g.auth, only = oauthOnly(a), users = g.users.filter(u => !u.removed), admins = users.filter(u => u.role === 'admin');
   const tab = (nav.ui.adminTab as TabKey) || 'access', setTab = (k: TabKey) => nav.go({ adminTab: k });
+  const view = g.stepUp ? null : tab; // two-factor "Admin settings only": nothing shows until this session confirms it
   const [msg, setMsg] = useState(''), [pMsg, setPMsg] = useState('');
   const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
   const [all, setAll] = useState(false);
@@ -77,7 +79,8 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
             ))}
           </nav>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-            {tab === 'access' && <>
+            {g.stepUp && <StepUp store={store} why="Two-factor is required for Admin settings. Confirm with your authenticator app or a passkey; this browser then stays confirmed until it signs out." />}
+            {view === 'access' && <>
               <div style={card}>
                 <div><div className="card-t">Sign-in methods</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>How people get into the garage.</div></div>
                 <Locked g={g} re={/^AUTH_/} />
@@ -93,8 +96,8 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 <div><div className="card-t">Two-factor</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>A second step after a PIN or OAuth2, for profiles and OAuth2 accounts alike. People set it up in Settings → Two-factor sign-in.</div></div>
                 <Row label="Authenticator apps (TOTP)" hint="6-digit codes from Google Authenticator, 1Password, Authy and others."><Toggle on={totpOn} label="Authenticator apps (TOTP)" onClick={() => setAuth({ tfaTotp: !totpOn })} /></Row>
                 <Row label="Passkeys" hint="Face ID, Touch ID, Windows Hello or a security key. Also lets people sign in without a password."><Toggle on={pkOn} label="Passkeys" onClick={() => setAuth({ tfaPasskey: !pkOn })} /></Row>
-                <Row label="Require two-factor" hint={req === 'off' ? 'People can turn it on for themselves.' : 'Anyone covered who hasn’t set it up is sent to Settings to do it straight after signing in.'}>
-                  <Seg value={req} opts={[['off', 'Optional'], ['admins', 'Admins'], ['all', 'Everyone']]} onPick={v => setAuth({ tfaRequire: v })} />
+                <Row label="Require two-factor" hint={req === 'off' ? 'People can turn it on for themselves.' : req === 'settings' ? 'Everyone signs in as usual. Admins confirm with their authenticator app or a passkey before Admin settings open.' : 'Anyone covered who hasn’t set it up is sent to Settings to do it straight after signing in.'}>
+                  <Seg value={req} opts={[['off', 'Optional'], ['settings', 'Admin settings only'], ['admins', 'Admins'], ['all', 'Everyone']]} onPick={v => setAuth({ tfaRequire: v })} />
                 </Row>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {users.map(u => { const need = req === 'all' || (req === 'admins' && u.role === 'admin'), on = has2fa(u, a); return (
@@ -104,7 +107,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
               <OAuthCard store={store} g={g} nav={nav} myEmail={me.email} linked={!!Object.keys(me.oauthLinks || {}).length} setMsg={setMsg} />
             </>}
 
-            {tab === 'people' && (
+            {view === 'people' && (
               <div style={{ ...card, gap: 6 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}><span className="card-t">People &amp; roles</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>Admins can change sign-in methods and roles</span></div>
                 {users.map(u => { const lastAdmin = u.role === 'admin' && admins.length <= 1; return (
@@ -137,7 +140,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
               </div>
             )}
 
-            {tab === 'log' && (
+            {view === 'log' && (
               <div style={{ ...card, gap: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}><span className="card-t">Activity log</span>
                   <span style={{ display: 'flex', gap: 12, alignItems: 'baseline' }}><span className="mono mut" style={{ fontSize: 11 }}>{log.length ? `${shown.length} of ${log.length}` : ''}</span>{log.length > 12 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}</span></div>
@@ -158,12 +161,12 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
               </div>
             )}
 
-            {tab === 'ai' && <AiTab store={store} g={g} nav={nav} />}
-            {tab === 'email' && <><EmailTab store={store} g={g} me={me} nav={nav} /><MailInTab store={store} g={g} nav={nav} /></>}
-            {tab === 'tunnel' && <TunnelTab store={store} g={g} nav={nav} />}
-            {tab === 'crowdsec' && <SecurityTab store={store} g={g} nav={nav} />}
-            {tab === 'data' && <AdminData store={store} me={me} calc={calc} nav={nav} />}
-            {tab === 'env' && <EnvTab g={g} />}
+            {view === 'ai' && <AiTab store={store} g={g} nav={nav} />}
+            {view === 'email' && <><EmailTab store={store} g={g} me={me} nav={nav} /><MailInTab store={store} g={g} nav={nav} /></>}
+            {view === 'tunnel' && <TunnelTab store={store} g={g} nav={nav} />}
+            {view === 'crowdsec' && <SecurityTab store={store} g={g} nav={nav} />}
+            {view === 'data' && <AdminData store={store} me={me} calc={calc} nav={nav} />}
+            {view === 'env' && <EnvTab g={g} store={store} />}
           </div>
         </div>
       </div>
