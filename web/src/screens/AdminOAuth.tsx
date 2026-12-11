@@ -14,7 +14,6 @@ const PRE: Record<string, [string, string, string, string]> = {
   authentik: ['Authentik', 'https://auth.example.com/application/o/garage/', 'openid email profile', 'Applications → Providers → OAuth2/OpenID Provider, confidential client. The issuer is the provider’s “OpenID Configuration Issuer”.'],
   authelia: ['Authelia', 'https://auth.example.com', 'openid email profile groups', 'Add a client under identity_providers.oidc.clients in configuration.yml, with the redirect URI below.'],
   keycloak: ['Keycloak', 'https://sso.example.com/realms/home', 'openid email profile', 'Clients → Create client (OpenID Connect), Client authentication on. The issuer is the realm URL.'],
-  cloudflare: ['Cloudflare', 'https://your-team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/CLIENT_ID', 'openid email profile', 'Zero Trust → Access controls → Applications → Create new application → SaaS application → OIDC. Add the redirect URI below, turn on PKCE, and give it an Access policy for who may sign in. Paste its Client ID and secret here, and its “Base URL for this OIDC integration” as the issuer.'],
   custom: ['SSO', '', 'openid email profile', 'Any OpenID Connect provider. Enter its issuer URL and Garage discovers the endpoints.'],
 };
 /** Why OAuth2 can't be switched on yet, or ''. */
@@ -31,7 +30,7 @@ export function OAuthCard({ store, g, nav, myEmail, linked, setMsg }: { store: S
   const name = p?.oName || pre[0];
   return (
     <div style={card}>
-      <Head title="OAuth2 / OpenID Connect" hint="Sign in with Google, Microsoft, GitHub, Cloudflare Zero Trust, or your own Authentik, Authelia or Keycloak. Switch on as many as you like: each gets its own button." st={st} />
+      <Head title="OAuth2 / OpenID Connect" hint="Sign in with Google, Microsoft, GitHub, or your own Authentik, Authelia or Keycloak. Switch on as many as you like: each gets its own button." st={st} />
       <Locked g={g} re={/^OAUTH_|^AUTH_OAUTH/} />
       <div role="tablist" aria-label="Providers" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12, overflowX: 'auto', maxWidth: '100%' }}>
         {keys.map(k => { const on = prov === k, live = !!ps[k]?.on && ready(k, ps[k]); return (

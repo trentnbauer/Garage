@@ -96,11 +96,11 @@ test('OAuth2 sign-in: discovery, PKCE, verified email, allow list, two-factor af
   assert.equal((await call('GET', '/api/state', null, admin.cookie)).json.garage.signInLog, undefined);
 });
 
-test('Cloudflare Zero Trust: discovery sits under the issuer path', async () => {
+test('discovery sits under the issuer path (Cloudflare Zero Trust style)', async () => {
   const { createOAuth } = await import('./oauth.js');
   const iss = 'https://team.cloudflareaccess.com/cdn-cgi/access/sso/oidc/abc123', seen = [];
   const o = createOAuth({ doFetch: async url => { seen.push(url); return { ok: true, status: 200, json: async () => ({ authorization_endpoint: iss + '/authorization', token_endpoint: iss + '/token', userinfo_endpoint: iss + '/userinfo' }) }; } });
-  const loc = new URL(await o.start({ oProvider: 'cloudflare', issuer: iss + '/', clientId: 'abc123', scopes: 'openid email profile' }, 'https://garage.example.com/api/oauth/callback'));
+  const loc = new URL(await o.start({ oProvider: 'custom', issuer: iss + '/', clientId: 'abc123', scopes: 'openid email profile' }, 'https://garage.example.com/api/oauth/callback'));
   assert.deepEqual(seen, [iss + '/.well-known/openid-configuration']);
   assert.equal(loc.origin + loc.pathname, iss + '/authorization');
   assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
@@ -129,11 +129,11 @@ test('OAuth2 on (not enforced), old one-provider settings carried over, and link
     return call('GET', `/api/oauth/callback?code=${code}&state=${u.searchParams.get('state')}`, null, [s.cookie, cookie].filter(Boolean).join('; '));
   };
 
-  // Carried over: Cloudflare is the one provider, on, with its secret; still enforced, so PINs are refused.
-  assert.deepEqual([db.read('auth').oProvider, db.read('auth').providers.cloudflare.on, db.read('secret:oauth:cloudflare', ''), db.read('secret:oauthSecret', '')], [undefined, true, 'cs-2', '']);
-  assert.deepEqual((await call('GET', '/api/state')).json.garage.auth.sso, [{ key: 'cloudflare', name: 'Cloudflare' }]);
+  // Carried over: Cloudflare (whose tab is gone) is the one provider, now under SSO, on, with its secret; still enforced, so PINs are refused.
+  assert.deepEqual([db.read('auth').oProvider, db.read('auth').providers.custom.on, db.read('secret:oauth:custom', ''), db.read('secret:oauthSecret', '')], [undefined, true, 'cs-2', '']);
+  assert.deepEqual((await call('GET', '/api/state')).json.garage.auth.sso, [{ key: 'custom', name: 'Cloudflare' }]);
   assert.equal((await call('POST', '/api/login', { userId: 'u2', pin: '2468' })).status, 403);
-  const trent = await viaProvider('trent@home.com', '/api/oauth/start?p=cloudflare');
+  const trent = await viaProvider('trent@home.com', '/api/oauth/start?p=custom');
   assert.equal(trent.location, '/');
 
   // On, not enforced: profiles and PINs work again, beside the provider's button.
@@ -143,11 +143,11 @@ test('OAuth2 on (not enforced), old one-provider settings carried over, and link
   assert.deepEqual([(await call('GET', '/api/state')).json.garage.auth.google, (await call('GET', '/api/state')).json.garage.users.length], [true, 2]);
 
   // Dad links his Cloudflare account, whose email isn't on his profile; it then signs him in.
-  assert.match((await call('GET', '/api/oauth/start?p=cloudflare&link=1')).location, /^\/\?oauth=Sign%20in%20first/);
-  assert.equal((await viaProvider('dad@else.com', '/api/oauth/start?p=cloudflare&link=1', dad.cookie)).location, '/settings?oauthLink=linked');
-  assert.match((await viaProvider('dad@else.com', '/api/oauth/start?p=cloudflare&link=1', trent.cookie)).location, /already%20signs%20in%20as%20Dad/);
-  const back = await viaProvider('dad@else.com', '/api/oauth/start?p=cloudflare');
+  assert.match((await call('GET', '/api/oauth/start?p=custom&link=1')).location, /^\/\?oauth=Sign%20in%20first/);
+  assert.equal((await viaProvider('dad@else.com', '/api/oauth/start?p=custom&link=1', dad.cookie)).location, '/settings?oauthLink=linked');
+  assert.match((await viaProvider('dad@else.com', '/api/oauth/start?p=custom&link=1', trent.cookie)).location, /already%20signs%20in%20as%20Dad/);
+  const back = await viaProvider('dad@else.com', '/api/oauth/start?p=custom');
   assert.equal((await call('GET', '/api/state', null, back.cookie)).json.me, 'u2');
-  assert.equal((await call('DELETE', '/api/oauth/link/cloudflare', null, dad.cookie)).status, 200);
+  assert.equal((await call('DELETE', '/api/oauth/link/custom', null, dad.cookie)).status, 200);
   assert.deepEqual(db.read('users').find(u => u.id === 'u2').oauthLinks, {});
 });

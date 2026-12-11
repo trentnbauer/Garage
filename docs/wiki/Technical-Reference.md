@@ -94,18 +94,19 @@ OAuth2 under Admin settings → Sign-in has three settings: **Off**, **On** (a b
 
 Providers are tabs on the OAuth2 card. Switch on as many as you like; each needs its own client ID, client secret and issuer, and gets its own "Continue with …" button. A green dot marks a provider that's on. For each, add the redirect URI shown (`<your address>/api/oauth/callback`) to the provider. People sign in by email: set each person's email in People & roles, or list allowed emails and `@domains`.
 
-**Linked accounts.** Under Settings → Security, anyone signed in can link a provider account to their profile, so it signs them in even when its email differs from theirs (for example a Cloudflare login). Unlink removes it; when OAuth2 is enforced you can't unlink your last way in.
+**Linked accounts.** Under Settings → Security, anyone signed in can link a provider account to their profile, so it signs them in even when its email differs from theirs. Unlink removes it; when OAuth2 is enforced you can't unlink your last way in.
 
 The `OAUTH_*` environment variables describe one provider (the one named by `OAUTH_PROVIDER`); set others up in the app. `AUTH_OAUTH_ENFORCE=false` makes OAuth2 sit beside PINs instead of replacing them. Settings saved before providers had tabs are moved into the matching tab on first start.
 
-**Cloudflare Zero Trust.** Open the **Cloudflare** tab under Admin settings → Sign-in → OAuth2 to sign in with Cloudflare Access as the identity provider (the button reads "Continue with Cloudflare").
+**Sign in through Cloudflare Access.** When Garage is reached through its Cloudflare tunnel behind an allowed list, Cloudflare Access already knows who each visitor is. Switch on **Sign in through Cloudflare Access** under Admin settings → Sign-in → Sign-in methods (`AUTH_CLOUDFLARE_ACCESS=true`) and opening Garage at the App URL signs you in as the person in People & roles whose email (or linked account) matches the one Access let in. There's no sign-in screen and no extra Cloudflare setup.
 
-1. In Cloudflare, go to Zero Trust → Access controls → Applications → **Create new application** → **SaaS application**. Name it Garage and choose **OIDC**.
-2. Add Garage's redirect URI under **Redirect URLs**, keep the `openid`, `email` and `profile` scopes, and turn on **PKCE**.
-3. Give the application an Access policy for who may sign in, plus the identity providers it should offer.
-4. Paste the application's **Client ID**, **Client secret** (shown once) and **Base URL for this OIDC integration** (`https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>`) into Garage as the client ID, client secret and issuer.
+- Garage checks the signed token Access adds to each request (its signature against your team's published keys, the issuer, the Access application it belongs to, and its expiry). It never trusts the plain email header, so opening Garage on your home network, or a forged header, signs nobody in.
+- People Access lets in who aren't in People & roles see the usual sign-in screen. Removed people aren't signed in.
+- Two-factor still asks its second step.
+- Signing out signs you straight back in while you're behind Access.
+- It needs the tunnel running with an App URL and an allowed list, applied with the token permission **Access: Organizations, Identity Providers, and Groups (Read)**, which lets Garage find your team domain. It stops by itself if the tunnel is turned off or its allowed list is cleared.
 
-Cloudflare's policy decides who gets in, so the allowed list can stay blank: anyone Cloudflare lets through joins with the "New users join as" role, and people already in People & roles are matched by email. This is separate from the Access application the Cloudflare tunnel sets up in front of Garage. You can use both, and people then pass Cloudflare twice: once at the door, once to sign in. Cloudflare usually remembers the first login, so the second is often just a redirect.
+Garage used to have a **Cloudflare** tab for using Cloudflare as an OpenID Connect provider. If you had set it up, its settings, secret and linked accounts moved to the **Other** tab and keep working; the button still reads "Continue with Cloudflare".
 
 ### Diagnosis mentions
 
