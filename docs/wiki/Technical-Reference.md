@@ -115,6 +115,12 @@ A task you link this way gets a “Linked from” entry pointing back to the tas
 
 You can also type a task's number, such as `#12`, and it becomes a link to that task.
 
+### Manual references
+
+Type a page into a Diagnosis entry, such as `Haynes p.142` or `Haynes page 142`, and it becomes a link that opens that manual at the page (a PDF opens in a new tab). With one manual on the car, `p.142` on its own works too. The name is the manual's title as shown on its Manual tab, and a page beyond the end of the manual isn't linked.
+
+You don't have to type it: the book button in the entry box searches every page of the car's manuals (or takes a page number) and adds the reference for you. **Manual** beside Whiteboard on a task (the book in the top bar on a phone) searches all of the car's manuals with longer extracts. **Open page** opens the PDF there, and **Add to note** puts the reference in the entry box. Pages match when they hold every word you type, with the most matches first.
+
 ### Task numbers
 
 Every task has a number, shown as `#12` on its card, in the list, and at the top of the task. Numbers are shared by all cars and given out in order, and a deleted task's number isn't used again. Tasks made before numbers existed are numbered oldest first. Search on the To-do board finds a task by its number. If two people add a task at the same moment, one of them may be renumbered once both changes are saved.

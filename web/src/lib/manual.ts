@@ -216,6 +216,35 @@ export function srcLink(src: string | undefined, manuals: Manual[]) {
   return man && pg && /\.pdf$/i.test(man.name) ? `${man.src}#page=${pg}` : '';
 }
 
+/** Pages for a note's reference: every page holding all the words, most hits first; a number on its own is that page. */
+export function findPages(books: { m: Manual; pages: string[] }[], q: string, max = 8, len = 120) {
+  const n = q.trim().replace(/^p(?:age)?\.?\s*/i, '');
+  if (/^\d{1,4}$/.test(n)) return books.filter(b => +n >= 1 && +n <= Math.max(b.pages.length, b.m.pages || 0)).map(b => ({ m: b.m, page: +n, snip: (b.pages[+n - 1] || '').slice(0, len).replace(/\s+/g, ' ') }));
+  const terms = [...new Set(q.toLowerCase().match(/[a-z0-9]+/g) || [])].filter(t => t.length > 1);
+  if (!terms.length) return [];
+  return books.flatMap(b => b.pages.flatMap((txt, i) => {
+    const low = txt.toLowerCase(); if (!terms.every(t => low.includes(t))) return [];
+    const hits = terms.reduce((a, t) => a + low.split(t).length - 1, 0), st = Math.max(0, low.indexOf(terms[0]) - 40);
+    return [{ m: b.m, page: i + 1, hits, snip: (st ? '…' : '') + txt.slice(st, st + len).replace(/\s+/g, ' ') + '…' }];
+  })).sort((a, b) => b.hits - a.hits).slice(0, max);
+}
+
+/** Manual pages referred to in a note: "Haynes p.142", "Haynes page 142", or a bare "p.142" when the car has one manual.
+ * href opens a PDF at the page; '' for a manual that isn't a PDF. */
+export function manualRefs(text: string, manuals: Manual[]) {
+  if (!manuals.length || !text) return [];
+  const names = manuals.map(m => [m, manualName(m)] as const).sort((a, b) => b[1].length - a[1].length);
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?<![\\w.])(?:(${names.map(n => esc(n[1])).join('|')})\\s+)?(?:p\\.|page)\\s?(\\d{1,4})(?!\\w)`, 'gi');
+  const out: { start: number; end: number; label: string; href: string; manual: Manual; page: number }[] = [];
+  for (const x of text.matchAll(re)) {
+    const m = x[1] ? names.find(n => n[1].toLowerCase() === x[1].toLowerCase())![0] : manuals.length === 1 ? manuals[0] : null, page = +x[2];
+    if (!m || page < 1 || (m.pages && page > m.pages)) continue;
+    out.push({ start: x.index!, end: x.index! + x[0].length, label: x[0], href: /\.pdf$/i.test(m.name) ? `${m.src}#page=${page}` : '', manual: m, page });
+  }
+  return out;
+}
+
 /** The JSON object in an AI reply, or null. */
 export const jsonOf = (reply: string) => { const m = String(reply || '').match(/\{[\s\S]*\}/); try { return m ? JSON.parse(m[0]) : null; } catch { return null; } };
 /** Numbers in an AI value that aren't in what it was given: made up, or converted. */
