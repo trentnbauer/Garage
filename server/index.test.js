@@ -597,3 +597,35 @@ test('a person added with an email gets their invite by email when email is set 
   assert.ok(text.includes(link) && text.includes(r.code));
   assert.ok(html.includes(`href="${link.replace(/&/g, '&amp;')}"`)); assert.match(html, /Sam &lt;b&gt; invited you to their garage/); assert.ok(html.includes(r.code));
 });
+
+test('signing in through Cloudflare Access: a genuine token for someone in People & roles signs them in', async t => {
+  const { generateKeyPairSync, sign } = await import('node:crypto');
+  const pair = generateKeyPairSync('rsa', { modulusLength: 2048 }), team = 'team.cloudflareaccess.com', aud = 'aud-1';
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const tok = (email, more = {}) => { const s = Math.floor(Date.now() / 1000), hp = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ iss: `https://${team}`, aud: [aud], email, exp: s + 600, iat: s, ...more })}`; return `${hp}.${sign('RSA-SHA256', Buffer.from(hp), pair.privateKey).toString('base64url')}`; };
+  const accessFetch = async url => { assert.equal(url, `https://${team}/cdn-cgi/access/certs`); return { json: async () => ({ keys: [{ ...pair.publicKey.export({ format: 'jwk' }), kid: 'k1' }] }) }; };
+  const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir);
+  db.write({ version: 1, users: [{ id: 'u1', name: 'Trent', role: 'admin', email: 'trent@home.com' }, { id: 'u2', name: 'Gone', role: 'member', email: 'gone@home.com', removed: true }, { id: 'u3', name: 'Two', role: 'member', email: 'two@home.com' }],
+    auth: { signins: true, cfAccess: true }, tunnel: { enabled: true, accountId: 'a'.repeat(32), appUrl: 'https://garage.home.com', allow: '@home.com', accessAud: aud, accessDomain: team } });
+  db.write({ 'totp:u3': 'A'.repeat(16) });
+  const app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'connected' }) }, mail: false, accessFetch });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const page = (token, path = '/') => fetch(base + path, { redirect: 'manual', headers: token ? { 'cf-access-jwt-assertion': token } : {} });
+  const me = async r => { const c = r.headers.get('set-cookie')?.split(';')[0]; return c ? (await (await fetch(base + '/api/state', { headers: { cookie: c } })).json()).me : null; };
+
+  assert.equal(await me(await page(tok('Trent@Home.com'), '/car/v1')), 'u1'); // any app page, email matched without case
+  assert.equal(await me(await page(null)), null); // home network: no token, no sign-in
+  assert.equal(await me(await page(tok('stranger@home.com'))), null); // let in by Access, but not in People & roles
+  assert.equal(await me(await page(tok('gone@home.com'))), null); // removed
+  assert.equal(await me(await page(tok('trent@home.com', { aud: ['other'] }))), null); // another Access application
+  assert.equal(await me(await page(tok('trent@home.com') + 'x')), null); // tampered
+  assert.equal((await fetch(base + '/api/state', { headers: { 'cf-access-jwt-assertion': tok('trent@home.com') } }).then(r => r.json())).me, null); // only page loads sign in
+  const two = await page(tok('two@home.com'));
+  assert.equal(two.status, 302); assert.match(two.headers.get('location'), /^\/\?tfa=[^&]+&name=Two&totp=1/); // the second step still applies
+  assert.equal((await page(tok('two@home.com'), two.headers.get('location'))).status, 200); // and the second-step page doesn't loop
+  // Off, or the tunnel no longer behind an allowed list: nobody is signed in this way.
+  db.write({ auth: { signins: true, cfAccess: false } }); assert.equal(await me(await page(tok('trent@home.com'))), null);
+  db.write({ auth: { signins: true, cfAccess: true }, tunnel: { ...db.read('tunnel'), allow: '' } }); assert.equal(await me(await page(tok('trent@home.com'))), null);
+});
