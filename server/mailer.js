@@ -96,14 +96,15 @@ export function createMailer({ read, write, garage, send, smtp, users, base = ()
   }
 
   /** After a sign-in: email them if they haven't signed in from this browser before. Their first device is just recorded. */
-  async function signedIn(user, userAgent) {
+  async function signedIn(user, userAgent, { ip = '', place = '' } = {}) {
     const s = smtp(), key = 'devices:' + user.id, dev = createHash('sha256').update(String(userAgent || '')).digest('hex').slice(0, 16);
     const known = seen(key); if (known.has(dev)) return false;
     write({ [key]: [...known, dev].slice(-50) });
     const u = users().find(x => x.id === user.id) || user;
     if (!known.size || !s.enabled || !s.host || !u.email || !prefsOf(u, s).email.signin) return false;
     const subject = `New sign-in for ${u.name}`, browser = String(userAgent || 'unknown browser').slice(0, 300), when = new Date().toLocaleString('en-AU');
-    return mail([u.email], subject, `${u.name} signed in to Garage from a browser it hasn’t seen before:\n\n${browser}\n${when}\n\nIf this wasn’t you, an admin can reset your sign-in in Admin settings → People & roles.`, signinHtml({ base: base(), subject, name: u.name, browser, when }));
+    const from = [ip, place].filter(Boolean).join(' · ');
+    return mail([u.email], subject, `${u.name} signed in to Garage from a browser it hasn’t seen before:\n\n${browser}\n${when}${from ? '\nFrom ' + from : ''}\n\nIf this wasn’t you, an admin can reset your sign-in in Admin settings → People & roles.`, signinHtml({ base: base(), subject, name: u.name, browser, when, ip, place }));
   }
 
   return { tick, signedIn };

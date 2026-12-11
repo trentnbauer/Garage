@@ -31,6 +31,17 @@ export function crowdsec(cfg, request = fetch) {
     while (chain.length && set.has(ip)) ip = chain.pop();
     return ip;
   }
+  /** Where Cloudflare says the visitor is ("Brisbane, Queensland, Australia"), read only from Garage's own tunnel or a trusted proxy,
+   *  since anyone else can send these headers. City and region need Cloudflare's "Add visitor location headers" managed transform. */
+  function placeOf(req) {
+    const peer = normal(req.socket.remoteAddress);
+    if (!((cfg().tunnel && LOOPBACK.test(peer || '')) || trusted().has(peer))) return '';
+    const h = k => String(req.headers[k] || '').replace(/[^\p{L}\p{N} .,'()-]/gu, '').trim().slice(0, 60);
+    const cc = h('cf-ipcountry').toUpperCase();
+    let country = '';
+    if (/^[A-Z]{2}$/.test(cc) && cc !== 'XX' && cc !== 'T1') try { country = new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) || cc; } catch { country = cc; }
+    return [...new Set([h('cf-ipcity'), h('cf-region'), country].filter(Boolean))].join(', ');
+  }
   const ask = async (c, ip) => {
     const u = new URL('/v1/decisions', c.lapiUrl);
     u.searchParams.set('ip', ip);
@@ -187,5 +198,5 @@ export function crowdsec(cfg, request = fetch) {
     if (!r.ok) throw fail(r, 'machine login');
     cache.clear();
   }
-  return { ipOf, banned, event, strike, limited, challenged, stuck, solve, check, list, add, remove };
+  return { ipOf, placeOf, banned, event, strike, limited, challenged, stuck, solve, check, list, add, remove };
 }

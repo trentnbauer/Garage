@@ -83,10 +83,12 @@ export function reportHtml({ base, subject, month, total, count, rows: cars }) {
 }
 
 /** 1d: a sign-in from a new browser. */
-export function signinHtml({ base, subject, name, browser, when }) {
+export function signinHtml({ base, subject, name, browser, when, ip = '', place = '' }) {
   return shell({ base, subject, kicker: 'Security', kc: C.warn, title: `New sign-in for ${name}`, gap: 14,
     body: para(`${esc(name)} signed in to Garage from a browser it hasn’t seen before.`, 'margin-bottom:22px')
-      + inset(`${label('Browser', 'margin-bottom:6px')}<div style="font:12px/1.5 ${MONO};color:${C.fg};word-break:break-all">${esc(browser)}</div>${label('When', 'margin:14px 0 6px')}<div style="font:12px ${MONO};color:${C.fg}">${esc(when)}</div>`)
+      + inset(`${label('Browser', 'margin-bottom:6px')}<div style="font:12px/1.5 ${MONO};color:${C.fg};word-break:break-all">${esc(browser)}</div>${label('When', 'margin:14px 0 6px')}<div style="font:12px ${MONO};color:${C.fg}">${esc(when)}</div>`
+        + (ip ? `${label('IP address', 'margin:14px 0 6px')}<div style="font:12px ${MONO};color:${C.fg}">${esc(ip)}</div>` : '')
+        + (place ? `${label('Location', 'margin:14px 0 6px')}<div style="font-size:13px;color:${C.fg}">${esc(place)} <span style="color:${C.mut}">(approximate, from Cloudflare)</span></div>` : ''))
       + `<div style="font-size:14px;line-height:1.6;color:${C.mut};margin-top:22px">If this wasn’t you, an admin can reset your sign-in in <b style="color:${C.fg};font-weight:600">Admin settings → People &amp; roles</b>.</div>`,
     footer: `Sign-in alerts are on for your account. ${settings(base)}` });
 }

@@ -33,6 +33,8 @@ Admin settings → AI help shows requests, failures and tokens per month for the
 
 Every email Garage sends (notifications, the reminder digest, the monthly report, sign-in alerts, update notices, invites and the test email) has a dark, themed HTML version with a plain-text version beside it for mail apps that don't show HTML. Links, buttons and the Garage icon in emails need the app's public address: set the **App URL** under Admin settings → Cloudflare tunnel (`APP_HOSTNAME`). Without it, emails still say the same things, just without links.
 
+A sign-in alert (sent the first time someone signs in from a browser Garage hasn't seen) names the browser, the time, the IP address and, when Garage is reached through Cloudflare, an approximate location. The country comes with every Cloudflare request; city and region need the **Add visitor location headers** managed transform (Cloudflare dashboard → Rules → Transform Rules → Managed Transforms). Garage reads these only from its own tunnel or a trusted proxy, and looks nothing up elsewhere.
+
 When an admin adds a person with an email address and SMTP is set up, Garage emails them their invite: the setup code and the same link **Copy invite link** gives (built from the App URL, or else the address the admin is using). The code still shows in Admin settings as before. With OAuth2 sign-in there's no code, so no invite is emailed.
 
 ## Email-in

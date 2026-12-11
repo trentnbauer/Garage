@@ -300,7 +300,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       by: id, text: 'signed in', method, ip: req.clientIp || null,
       device: String(req.headers['user-agent'] || '').trim().slice(0, 300) || null,
     });
-    if (u) mailer.signedIn(u, req.headers['user-agent']).catch(() => {}); // a new browser may get a sign-in alert
+    if (u) mailer.signedIn(u, req.headers['user-agent'], { ip: req.clientIp || security.ipOf(req), place: security.placeOf(req) }).catch(() => {}); // a new browser may get a sign-in alert
     return { 'set-cookie': `${COOKIE}=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}${secureCookie(req)}` };
   };
 

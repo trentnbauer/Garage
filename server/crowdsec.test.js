@@ -136,3 +136,17 @@ test('the built-in tunnel gives the visitor’s address, and only from this mach
   c = { proxies: '', tunnel: false };
   assert.equal(cs.ipOf(from('127.0.0.1', '203.0.113.5')), '127.0.0.1');
 });
+
+test('the visitor’s location comes from Cloudflare’s headers, only through the tunnel or a trusted proxy', () => {
+  let c = { proxies: '10.0.0.2', tunnel: true };
+  const cs = crowdsec(() => c);
+  const from = (peer, headers) => ({ socket: { remoteAddress: peer }, headers });
+  const full = { 'cf-ipcity': 'Brisbane', 'cf-region': 'Queensland', 'cf-ipcountry': 'AU' };
+  assert.equal(cs.placeOf(from('127.0.0.1', full)), 'Brisbane, Queensland, Australia');
+  assert.equal(cs.placeOf(from('10.0.0.2', { 'cf-ipcountry': 'nz' })), 'New Zealand'); // country only, without the managed transform
+  assert.equal(cs.placeOf(from('192.168.1.9', full)), ''); // anyone else could send these headers
+  assert.equal(cs.placeOf(from('127.0.0.1', { 'cf-ipcountry': 'XX' })), ''); // unknown
+  assert.equal(cs.placeOf(from('127.0.0.1', { 'cf-ipcity': '<b>Evil</b>\n' })), 'bEvilb');
+  c = { proxies: '', tunnel: false };
+  assert.equal(cs.placeOf(from('127.0.0.1', full)), '');
+});
