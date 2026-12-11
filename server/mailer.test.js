@@ -4,13 +4,13 @@ import { createMailer, digestText, quietNow } from './mailer.js';
 import { seed } from '../web/src/lib/seed.ts';
 
 const T = '2026-11-27';
-function setup(smtp = {}, people = [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com', notify: { digest: 'daily' } }]) {
+function setup(smtp = {}, people = [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com', notify: { digest: 'daily' } }], base = '') {
   const store = {}, sent = [];
   let g = seed('u1', T);
   const m = createMailer({
     read: (k, d) => (k in store ? store[k] : d), write: p => Object.assign(store, p), garage: () => g,
     smtp: () => ({ enabled: true, host: 'smtp.x', summary: true, ...smtp }),
-    users: () => people, send: async (to, subject, text) => { sent.push({ to, subject, text }); },
+    users: () => people, base: () => base, send: async (to, subject, text, html) => { sent.push({ to, subject, text, html }); },
   });
   return { m, sent, store, set: fn => { g = fn(g); } };
 }
@@ -71,4 +71,27 @@ test('the digest asks for odometer readings older than 60 days, only where dista
   assert.match(text, /Update the odometer[^]*2000 Test old: last reading/);
   assert.doesNotMatch(text, /Test (fresh|stored|dated)/);
   assert.doesNotMatch(digestText(g, '2026-12-07'), /Update the odometer/);
+});
+
+test('each email has a themed HTML part: escaped, linked to the app when its address is known', async () => {
+  const people = [{ id: 'u1', name: 'You <b>', role: 'admin', email: 'me@x.com', notify: { digest: 'daily' } }];
+  const s = setup({}, people, 'https://garage.example.com');
+  await s.m.tick(at(T, 9));
+  const d = s.sent.find(x => /what’s due today/.test(x.subject)).html;
+  assert.match(d, /^<!DOCTYPE html>/); assert.match(d, /Daily digest · /); assert.match(d, /What’s due today/);
+  assert.match(d, /href="https:\/\/garage\.example\.com\/car\/[^"]+\/reminders"/); assert.match(d, /garage-icon-180\.png/);
+  assert.doesNotMatch(d, /class=|<script/);
+  s.set(addOverdue); s.set(g => ({ ...g, reminders: g.reminders.map(r => r.id === 'rX' ? { ...r, title: 'Brake <fluid> & "lines"' } : r) }));
+  await s.m.tick(at(T, 10));
+  const n = s.sent.at(-1);
+  assert.match(n.html, /Brake &lt;fluid&gt; &amp; &quot;lines&quot;/); assert.doesNotMatch(n.html, /<fluid>/);
+  assert.match(n.html, /1 new thing needs you/); assert.match(n.html, /Overdue · /);
+  const u = { id: 'u1', name: 'You <b>' };
+  await s.m.signedIn(u, 'Firefox'); await s.m.signedIn(u, 'Evil <img src=x>');
+  assert.match(s.sent.at(-1).html, /New sign-in for You &lt;b&gt;/); assert.match(s.sent.at(-1).html, /Evil &lt;img src=x&gt;/);
+  // No app address: no links, buttons or icon, but the same content.
+  const o = setup(); await o.m.tick(at(T, 9));
+  assert.doesNotMatch(o.sent[0].html, /<a |<img/); assert.match(o.sent[0].html, /What’s due today/);
+  const r = setup({}, [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com', notify: { digest: 'off' } }]);
+  await r.m.tick(at('2026-12-01', 9)); assert.match(r.sent[0].html, /Monthly report[^]*November 2026/);
 });
