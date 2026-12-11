@@ -3,8 +3,9 @@
 import { ImapFlow } from 'imapflow';
 import PostalMime from 'postal-mime';
 
-export const MAX_MAIL = 25 * 1024 * 1024; // a whole message; bigger ones are skipped
-export const MAX_PART = 15 * 1024 * 1024; // one attachment
+// A whole message is read into memory to unpack it, so one this big is skipped rather than risk running out.
+// Mail providers refuse far smaller messages (Gmail 25 MB, Fastmail 70 MB), so this is only a safety net.
+export const MAX_MAIL = 100 * 1024 * 1024;
 const PER_POLL = 20;
 
 /** The task number a subject names ("Re: brake pads #12"), or null. */
@@ -35,10 +36,9 @@ export function senderOf(mail, users) {
 /** The files to keep: each attachment under the size cap, or the email itself (as .eml) when it has none. */
 export function filesOf(mail, raw) {
   const att = (mail.attachments || []).filter(a => a.filename || a.disposition === 'attachment');
-  const keep = att.filter(a => a.content.byteLength <= MAX_PART).map(a => ({ name: a.filename || 'attachment', type: a.mimeType || 'application/octet-stream', data: Buffer.from(a.content) }));
-  if (keep.length || att.length) return { files: keep, dropped: att.length - keep.length };
+  if (att.length) return { files: att.map(a => ({ name: a.filename || 'attachment', type: a.mimeType || 'application/octet-stream', data: Buffer.from(a.content) })) };
   const name = (String(mail.subject || 'email').replace(/[\\/\0:*?"<>|]/g, '_').trim().slice(0, 80) || 'email') + '.eml';
-  return { files: [{ name, type: 'message/rfc822', data: Buffer.from(raw) }], dropped: 0 };
+  return { files: [{ name, type: 'message/rfc822', data: Buffer.from(raw) }] };
 }
 
 export const parse = raw => PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' });
@@ -55,10 +55,12 @@ export async function poll(cfg, pass, take, { Client = ImapFlow } = {}) {
     try {
       const uids = ((await c.search({ seen: false }, { uid: true })) || []).slice(0, PER_POLL);
       for (const uid of uids) {
-        const m = await c.fetchOne(uid, { size: true, source: true }, { uid: true });
-        // shortcut: a message over the cap is still downloaded once before it's skipped; fetch size first if mailboxes get big ones often.
+        // The size first, so a message over the limit is never downloaded.
+        const sz = await c.fetchOne(uid, { size: true }, { uid: true });
+        if (sz && sz.size > MAX_MAIL) console.warn(`Garage inbox: skipped an email over ${MAX_MAIL / 1024 / 1024} MB`);
+        const m = sz && sz.size <= MAX_MAIL ? await c.fetchOne(uid, { source: true }, { uid: true }) : null;
         // A message that fails stays in the mailbox, read, so one bad email can't jam the rest.
-        if (m && m.size <= MAX_MAIL && m.source) await take(m.source).catch(e => console.warn('Garage inbox: couldn’t file a message:', e.message));
+        if (m?.source) await take(m.source).catch(e => console.warn('Garage inbox: couldn’t file a message:', e.message));
         await c.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
       }
       return uids.length;

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from './db.js';
 import { createApp } from './index.js';
-import { authOk, filesOf, parse, poll, senderOf, taskNum } from './inbox.js';
+import { authOk, filesOf, MAX_MAIL, parse, poll, senderOf, taskNum } from './inbox.js';
 
 const PASS = 'mx.example; dkim=pass header.d=example.com; spf=pass; dmarc=pass';
 const eml = ({ from = 'sam@example.com', subject = 'Brake pads', auth = PASS, att = true } = {}) => [
@@ -53,13 +53,24 @@ test('files: attachments, or the email itself when there are none', async () => 
 });
 
 // A fake IMAP client: two unread messages, the first bad.
-const fakeImap = (msgs, seen) => class {
+const fakeImap = (msgs, seen, fetched = []) => class {
   async connect() {} async logout() {}
   async getMailboxLock() { return { release() {} }; }
   async search() { return msgs.map((_, i) => i + 1); }
-  async fetchOne(uid) { const m = msgs[uid - 1]; return { size: m.length, source: Buffer.from(m) }; }
+  async fetchOne(uid, q) { const m = msgs[uid - 1], size = typeof m === 'string' ? m.length : m.size; if (q.source) fetched.push(uid); return q.source ? { source: Buffer.from(m) } : { size }; }
   async messageFlagsAdd(uid) { seen.push(uid); }
 };
+
+test('an attachment of any size is kept', async () => {
+  const big = Buffer.alloc(16 * 1024 * 1024, 7), raw = eml().replace(Buffer.from('%PDF-1.4 fake').toString('base64'), big.toString('base64'));
+  assert.equal(filesOf(await parse(raw), raw).files[0].data.length, big.length);
+});
+
+test('an email over the limit is skipped without downloading it', async () => {
+  const seen = [], fetched = [], took = [];
+  await poll({ host: 'x', user: 'y' }, 'p', async () => took.push(1), { Client: fakeImap([{ size: MAX_MAIL + 1 }, 'ok'], seen, fetched) });
+  assert.deepEqual([seen, fetched, took], [[1, 2], [2], [1]]);
+});
 
 test('poll marks each message read, even one that fails', async () => {
   const seen = [], took = [];
