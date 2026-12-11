@@ -148,6 +148,13 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal(got.headers.get('content-type'), 'application/octet-stream');
   assert.match(got.headers.get('content-disposition'), /^attachment/);
   assert.equal(await got.text(), '<script>alert(1)</script>');
+  // An emailed .eml reads as headers, text, HTML and attachment names for the in-app preview; other files and strangers get nothing.
+  const eml = ['From: Shop <shop@example.com>', 'To: me@home.com', 'Subject: Invoice 42', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary=b', '', '--b', 'Content-Type: text/html; charset=utf-8', '', '<p>Total <b>$120</b></p>', '--b', 'Content-Type: text/plain; name=parts.txt', 'Content-Disposition: attachment; filename=parts.txt', '', 'pads', '--b--', ''].join('\r\n');
+  const em = await (await up(eml, 'message/rfc822', 'Invoice 42.eml', login.cookie)).json();
+  assert.equal((await fetch(base + em.src + '/email')).status, 401);
+  const read = await (await fetch(base + em.src + '/email', { headers: { cookie: login.cookie } })).json();
+  assert.deepEqual([read.from, read.to, read.subject, read.html.trim(), read.attachments.map(x => x.name)], ['Shop <shop@example.com>', 'me@home.com', 'Invoice 42', '<p>Total <b>$120</b></p>', ['parts.txt']]);
+  assert.equal((await fetch(base + html.src + '/email', { headers: { cookie: login.cookie } })).status, 404);
   const img = await (await up(new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg', 'car photo.jpg', login.cookie)).json();
   const gi = await fetch(base + img.src, { headers: { cookie: login.cookie } });
   assert.equal(gi.headers.get('content-type'), 'image/jpeg');

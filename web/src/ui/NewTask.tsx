@@ -109,7 +109,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
       <Icon n={icon} s={15} />{label}
       <input type="file" accept={accept} multiple={!opts.capture} {...(opts.capture ? { capture: 'environment' as const } : {})} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; onPick(fs); }} style={{ display: 'none' }} />
     </label>);
-  const grid = <PhotoGrid three photos={photos} files={files} set={setPhotos} setFiles={setFiles} onView={nav.view} onAdd={fs => void addFiles(fs)} busy={busy === 'Uploading…' ? busy : ''} />;
+  const grid = <PhotoGrid three photos={photos} files={files} set={setPhotos} setFiles={setFiles} onView={nav.view} onOpen={nav.preview} onAdd={fs => void addFiles(fs)} busy={busy === 'Uploading…' ? busy : ''} />;
   const titleIn = (label: string, ph: string) => fld(label, <input className="field" aria-label={label} autoFocus placeholder={ph} maxLength={60} value={w.title} onChange={e => up({ title: e.target.value })} style={{ height: 44, fontSize: 15 }} />);
   const prio = fld('Priority', <Chips label="Priority" value={w.priority} opts={PRI} onPick={x => up({ priority: x })} />);
   const due = fld('Due by', <DateField label="Due by" value={w.due} onChange={x => up({ due: x })} />);

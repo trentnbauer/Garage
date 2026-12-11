@@ -10,8 +10,8 @@ export const VideoThumb = ({ src }: { src: string }) => <>
 
 type Photo = NonNullable<Task['photos']>[number];
 /** The task photo grid: tiles with remove ×, draw ✎ (only once the task is saved), a Before/After tag, and an "Add or drop" tile. */
-export function PhotoGrid({ photos, files = [], set, setFiles, onView, onDraw, onAdd, busy, three }: {
-  photos: Photo[]; files?: FileRef[]; set: (p: Photo[]) => void; setFiles?: (f: FileRef[]) => void; onView: (src: string, video?: boolean) => void; onDraw?: (src: string) => void;
+export function PhotoGrid({ photos, files = [], set, setFiles, onView, onOpen, onDraw, onAdd, busy, three }: {
+  photos: Photo[]; files?: FileRef[]; set: (p: Photo[]) => void; setFiles?: (f: FileRef[]) => void; onView: (src: string, video?: boolean) => void; onOpen?: (f: FileRef) => void; onDraw?: (src: string) => void;
   onAdd: (fs: File[]) => void; busy?: string; three?: boolean;
 }) {
   const dot = { position: 'absolute', width: 22, height: 22, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' } as const;
@@ -30,7 +30,7 @@ export function PhotoGrid({ photos, files = [], set, setFiles, onView, onDraw, o
         {setFiles && <button type="button" className="plain" title="Remove video" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter(x => x.id !== file.id))} style={{ ...dot, top: 4, right: 4 }}><Icon n="x" s={12} /></button>}
       </div>)}
       {files.filter(file => !isVideo(file.type)).map(file => <div key={file.id} style={{ position: 'relative', minHeight: 96, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
-        <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>
+        {onOpen ? <button type="button" className="plain to-acc" onClick={() => onOpen(file)} title={`Preview ${file.name}`} style={{ fontSize: 12, textAlign: 'left', color: 'var(--acc)', overflowWrap: 'anywhere' }}>{file.name}</button> : <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>}
         {setFiles && <button type="button" className="plain" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter(x => x.id !== file.id))}><Icon n="x" s={12} /></button>}
       </div>)}
       <label className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onAdd([...e.dataTransfer.files]); }} style={{ cursor: 'pointer', height: three ? 104 : 96, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>

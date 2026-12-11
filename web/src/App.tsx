@@ -1,5 +1,6 @@
+import { FilePreview } from './ui/FilePreview.tsx';
 import { type CSSProperties, useEffect, useState } from 'react';
-import { accentTheme, Calc, has2fa, type Sec } from './lib/model.ts';
+import { accentTheme, Calc, type FileRef, has2fa, type Sec } from './lib/model.ts';
 import { cardForm } from './lib/actions.ts';
 import { tasks } from './lib/mentions.ts';
 import { DEMO, useStore } from './lib/store.ts';
@@ -18,7 +19,7 @@ import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
 export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
-export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void };
+export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void; preview: (f: FileRef) => void };
 
 export function App() {
   const store = useStore();
@@ -27,14 +28,14 @@ export function App() {
   const [ui, setUi] = useState<Ui>(() => here(window.history.state));
   useEffect(() => {
     window.history.replaceState({ ...window.history.state, garageUi: ui }, '');
-    const pop = (e: PopStateEvent) => { setUi(here(e.state)); setPhoto(''); };
+    const pop = (e: PopStateEvent) => { setUi(here(e.state)); setPhoto(''); setFile(null); };
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 760);
   const [toast, setToast] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [dlg, setDlg] = useState<Dlg | null>(null), [photo, setPhoto] = useState(''), [isVid, setIsVid] = useState(false);
+  const [dlg, setDlg] = useState<Dlg | null>(null), [photo, setPhoto] = useState(''), [isVid, setIsVid] = useState(false), [file, setFile] = useState<FileRef | null>(null);
   // A file dropped outside a drop zone would otherwise replace the app or open in a new tab.
   useEffect(() => { const h = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); }; window.addEventListener('dragover', h); window.addEventListener('drop', h); return () => { window.removeEventListener('dragover', h); window.removeEventListener('drop', h); }; }, []);
   useEffect(() => { const h = () => setNarrow(window.innerWidth < 760); window.addEventListener('resize', h); return () => window.removeEventListener('resize', h); }, []);
@@ -64,7 +65,8 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); } };
+  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); },
+    preview: f => { if (!file) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setFile(f); } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && !g.sessionMfa && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
@@ -91,6 +93,7 @@ export function App() {
       {meU && !DEMO && !ui.welcome && !tour && <Releases admin={meU.role === 'admin'} />}
       {store.challenge && !DEMO && <Challenge store={store} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
+      {file && <FilePreview file={file} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setFile(null); }} />}
       {photo && <Lightbox src={photo} video={isVid} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
       {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: '0 16px 40px rgba(0,0,0,.5)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}
     </div>

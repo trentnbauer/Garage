@@ -570,7 +570,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
           {r.files.map(file => /^image\//i.test(file.type) ? (
             <button key={file.id} type="button" className="plain" title={file.name} aria-label={`View ${file.name}`} onClick={() => nav.view(file.src)} style={{ height: 88, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: 'zoom-in' }}><img src={file.src} alt={file.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></button>
           ) : (
-            <a key={file.id} href={file.src} target="_blank" rel="noopener noreferrer" title={file.name} style={{ minHeight: 88, borderRadius: 10, background: 'var(--card2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8, color: 'var(--fg)', textDecoration: 'none', overflowWrap: 'anywhere', textAlign: 'center', fontSize: 12 }}><Icon n="clip" s={18} />{file.name || 'Open file'}</a>
+            <button type="button" className="plain" key={file.id} onClick={() => nav.preview(file)} title={`Preview ${file.name}`} style={{ minHeight: 88, borderRadius: 10, background: 'var(--card2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8, color: 'var(--fg)', textDecoration: 'none', overflowWrap: 'anywhere', textAlign: 'center', fontSize: 12 }}><Icon n="clip" s={18} />{file.name || 'Open file'}</button>
           ))}
         </div>
       </div>}
@@ -1304,7 +1304,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
           <div style={{ display: showT('details') && onL('photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Photos and files</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>
-            <PhotoGrid photos={photos} files={f.files || []} onView={nav.view} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
+            <PhotoGrid photos={photos} files={f.files || []} onView={nav.view} onOpen={nav.preview} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
               set={nx => { if (nx.length < photos.length) nav.ask({ title: 'Delete this photo?', body: 'The photo will be removed from the task.', label: 'Delete photo', fn: () => patchCard({ photos: nx }) }); else patchCard({ photos: nx }); }}
               setFiles={nx => nav.ask({ title: 'Remove attachment?', body: (f.files || []).find(x => !nx.includes(x))?.name || '', label: 'Remove', fn: () => patchCard({ files: nx }) })} />
           </div>
@@ -1785,7 +1785,7 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
               <span style={{ flex: 'none', fontSize: 12, color: 'var(--mut)' }}>{person(g, it.by)?.name || 'Someone'} · {fdate(it.at.slice(0, 10))}</span>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {it.files.map(f => <a key={f.id} href={f.src} target="_blank" rel="noreferrer" title={f.name} style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%', height: 30, padding: '0 12px', borderRadius: 999, background: 'var(--card2)', color: 'var(--fg)', fontSize: 12, textDecoration: 'none' }}><Icon n="file" s={13} style={{ flex: 'none' }} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span></a>)}
+              {it.files.map(f => <button type="button" className="plain" key={f.id} onClick={() => nav.preview(f)} title={`Preview ${f.name}`} style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%', height: 30, padding: '0 12px', borderRadius: 999, background: 'var(--card2)', color: 'var(--fg)', fontSize: 12, textDecoration: 'none' }}><Icon n="file" s={13} style={{ flex: 'none' }} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span></button>)}
             </div>
             {me.role !== 'viewer' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <Lookup label={`File “${it.subject}” to`} placeholder="File to… search tasks" empty="No matching tasks" style={{ flex: '1 1 220px' }} value={to[it.id] || ''} onChange={v => setTo({ ...to, [it.id]: v })}
