@@ -69,7 +69,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
           <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)' }}>Admins only · changes save as you go, secrets have their own Save</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : '200px minmax(0,1fr)', gap: 20, alignItems: 'start' }}>
-          <nav aria-label="Admin sections" className="noscroll" style={{ position: 'sticky', top: 16, zIndex: 5, display: 'flex', flexDirection: narrow ? 'row' : 'column', gap: 2, overflowX: 'auto', background: 'var(--bg)' }}>
+          <nav aria-label="Admin sections" className="noscroll drag-x" style={{ position: 'sticky', top: 16, zIndex: 5, display: 'flex', flexDirection: narrow ? 'row' : 'column', gap: 2, overflowX: 'auto', background: 'var(--bg)' }}>
             {tabs.map(([k, label, b]) => (
               <button key={k} className="plain hov" aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 10, fontSize: 14, background: tab === k ? 'var(--accs)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)', whiteSpace: 'nowrap' }}>
                 <span style={{ flex: 1, minWidth: 0 }}>{label}</span>{b && (label === 'People & roles' ? <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 999, background: b.bg, color: b.fg }}>{b.t}</span> : <span role="img" aria-label={b.t} title={b.t} style={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', background: b.fg }} />)}

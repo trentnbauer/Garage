@@ -787,7 +787,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     </div>}
     {me.role !== 'viewer' && <>
     <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
-      <div role="radiogroup" aria-label="Entry type" className="noscroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: narrow ? 'nowrap' : 'wrap' }}>
+      <div role="radiogroup" aria-label="Entry type" className="noscroll drag-x" style={{ display: 'flex', gap: 6, overflowX: 'auto', flexWrap: narrow ? 'nowrap' : 'wrap' }}>
         {DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => { const on = dtype === x[0]; return <button key={x[0]} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setDtype(x[0])} style={{ height: 30, padding: '0 11px', borderRadius: 999, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? x[3] || 'var(--fg)' : 'var(--line2)'}`, background: on ? tint(x[3] || '#ffffff', '1f') : 'transparent' }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: x[3] || 'var(--mut)' }} />{x[1]}</button>; })}
       </div>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
@@ -1235,7 +1235,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         {steps ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Tick steps off as you go; Save for later keeps them. Done · log it records the job in History{rem ? ' and sets the next due date' : ''}.</span> : <Grid><L label={`Odometer (${calc.u})`}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label="Date"><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>}
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
-        {narrow && <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
+        {narrow && <div role="tablist" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
           {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
           {wbBtn}
         </div>}

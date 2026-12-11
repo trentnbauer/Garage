@@ -73,7 +73,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   };
   const title = (n: Note) => n.title.map(([t, b], i) => (b ? <b key={i} style={{ fontWeight: 600 }}>{t}</b> : <span key={i}>{t}</span>));
   const tabs = (h: number) => (
-    <div style={{ display: 'flex', gap: narrow ? 6 : 4, padding: narrow ? '0 16px 12px' : '4px 6px 8px', overflowX: 'auto', flexShrink: 0 }} className="noscroll">
+    <div style={{ display: 'flex', gap: narrow ? 6 : 4, padding: narrow ? '0 16px 12px' : '4px 6px 8px', overflowX: 'auto', flexShrink: 0 }} className="noscroll drag-x">
       {TABS.filter(t => !narrow || t[0] !== 'board').map(([k, l, ks]) => { const on = tab === k, n = k === 'all' ? all.length : all.filter(x => ks.includes(x.key)).length; return (
         <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setTab(k)} style={{ height: h, padding: narrow ? '0 14px' : '0 10px', borderRadius: 999, fontSize: narrow ? 13 : 12, display: 'flex', alignItems: 'center', gap: 6, flex: 'none', background: on && !narrow ? 'var(--accs)' : 'transparent', border: narrow ? `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}` : undefined, color: on ? 'var(--fg)' : 'var(--mut)' }}>
           {l}{!narrow && <span className="mono" style={{ fontSize: 10, color: 'var(--mut)' }}>{n}</span>}

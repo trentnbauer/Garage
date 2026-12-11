@@ -10,5 +10,8 @@ import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource-variable/newsreader/opsz.css'; // optical sizing, like the design
 import './styles.css';
 import { App } from './App.tsx';
+import { dragScroll } from './lib/dragscroll.ts';
+
+dragScroll(); // mouse drag on wide tab bars (drag-x)
 
 createRoot(document.getElementById('root')!).render(<App />);

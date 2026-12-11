@@ -39,7 +39,7 @@ export function History({ calc, car, nav, me, narrow }: Tab) {
 
   return <>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-      <div role="tablist" className="noscroll" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
+      <div role="tablist" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, flexWrap: narrow ? 'nowrap' : 'wrap', overflowX: 'auto', maxWidth: '100%' }}>
         {[['All', yRecs.length] as const, ...types].map(([t, n]) => (
           <button key={t} role="tab" aria-selected={filter === t} className="plain" onClick={() => setFilter(t)} style={{ flex: 'none', padding: '6px 12px', borderRadius: 9, fontSize: 13, background: filter === t ? 'var(--card2)' : 'transparent', color: filter === t ? 'var(--fg)' : 'var(--mut)' }}>
             {t} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span>
