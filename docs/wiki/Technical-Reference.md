@@ -196,6 +196,14 @@ A reminder with a distance interval but no due odometer counts from the odometer
 
 Monday's email digest (weekly or daily) also lists cars with distance reminders whose newest odometer reading is more than 60 days old. Cars marked as in storage are left out.
 
+## Saved jobs
+
+A saved job is a reminder set to **Only when I start it** (Reminders → New saved job, or the **When** switch on any reminder). It is never due: it stays out of Due lists, digests, the calendar file, the paperwork pack's schedule and To-do, however long it goes. It keeps both a checklist and parts.
+
+- **Starting one:** use **Start** on Reminders → Saved jobs, or pick it in New task. New task offers saved jobs in every lane: Maintenance lists them beside its schedules, and the other lanes ask "Start from a saved job?" first, while the car has any and the job isn't already done. The new task gets the job's description, checklist, parts (as Needed) and labour estimate, and starts at the job's priority. The job stays, ready to start again.
+- **Save as a job:** in a task's ⋯ menu. It saves the task's title, description, priority, lane, labour, checklist and parts (not labour lines) as a saved job on that car.
+- **Labour and priority on any reminder:** every reminder has a labour estimate and priority. A scheduled reminder puts them on the task it raises, as it does its notes, checklist and parts. Picking a schedule in New task before it has raised its task now brings those too.
+
 ## Costs that aren't yours
 
 Tick **Not my cost** on a history entry or a task, for example work paid for before you owned the car. The cost stays on the entry but is left out of your totals, averages, charts and the monthly email report. **Total recorded** at the bottom of the Costs tab includes it.

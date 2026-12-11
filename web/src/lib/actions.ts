@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isLabour, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -229,15 +229,20 @@ export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: str
 }
 
 // ---------- reminders, odometer, vehicles ----------
-export type RemForm = { id?: string; title: string; dueDate: string; dueOdo: string; repeatDays: string; repeatDist: string; isCheck: boolean; checklist: string[]; newItem: string; notes: string; repeatFrom: 'done' | 'fixed'; tpl: { cost: boolean; odo: boolean; notes: boolean }; recId?: string; parts: RemPart[] }; // recId: the history entry it was set from
+export type RemForm = { id?: string; manual?: boolean; labour: string; priority: Task['priority']; title: string; dueDate: string; dueOdo: string; repeatDays: string; repeatDist: string; isCheck: boolean; checklist: string[]; newItem: string; notes: string; repeatFrom: 'done' | 'fixed'; tpl: { cost: boolean; odo: boolean; notes: boolean }; recId?: string; parts: RemPart[] }; // recId: the history entry it was set from
 export const TPL0 = { cost: true, odo: true, notes: true };
-export const remEditForm = (r: Reminder): RemForm => ({ id: r.id, title: r.title, dueDate: r.dueDate || '', dueOdo: r.dueOdo === '' || r.dueOdo == null ? '' : String(r.dueOdo), repeatDays: r.repeatDays ? String(r.repeatDays) : '', repeatDist: r.repeatDist ? String(r.repeatDist) : '', isCheck: !!r.isCheck, checklist: [...(r.checklist || [])], newItem: '', notes: r.notes || '', repeatFrom: r.repeatFrom === 'fixed' ? 'fixed' : 'done', tpl: { ...TPL0, ...((r as { fields?: RemForm['tpl'] }).fields || {}) }, parts: (r.parts || []).map(p => ({ ...p })) });
-export const newRemForm = (): RemForm => ({ title: '', dueDate: '', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], newItem: '', notes: '', repeatFrom: 'done', tpl: { ...TPL0 }, parts: [] });
+export const remEditForm = (r: Reminder): RemForm => ({ id: r.id, manual: !!r.manual, labour: r.labour ? String(r.labour) : '', priority: r.priority || 'Medium', title: r.title, dueDate: r.dueDate || '', dueOdo: r.dueOdo === '' || r.dueOdo == null ? '' : String(r.dueOdo), repeatDays: r.repeatDays ? String(r.repeatDays) : '', repeatDist: r.repeatDist ? String(r.repeatDist) : '', isCheck: !!r.isCheck, checklist: [...(r.checklist || [])], newItem: '', notes: r.notes || '', repeatFrom: r.repeatFrom === 'fixed' ? 'fixed' : 'done', tpl: { ...TPL0, ...((r as { fields?: RemForm['tpl'] }).fields || {}) }, parts: (r.parts || []).map(p => ({ ...p })) });
+export const newRemForm = (manual = false): RemForm => ({ manual, labour: '', priority: 'Medium', title: '', dueDate: '', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], newItem: '', notes: '', repeatFrom: 'done', tpl: { ...TPL0 }, parts: [] });
 
 export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | null, TODAY = today()): Garage {
-  const data = { title: f.title.trim(), dueDate: f.dueDate || '', dueOdo: f.dueOdo ? +f.dueOdo : '' as const, repeatDays: f.repeatDays ? +f.repeatDays : '' as const, repeatDist: f.repeatDist ? +f.repeatDist : '' as const, isCheck: !!f.isCheck, fields: { ...f.tpl }, parts: f.isCheck ? [] : f.parts.map(p => ({ name: p.name.trim(), partNo: p.partNo.trim(), qty: toQty(p.qty), ...(p.unit ? { unit: p.unit } : {}) })).filter(p => p.name),
-    checklist: f.isCheck ? [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean) : [], notes: f.notes.trim(), repeatFrom: f.repeatFrom };
-  if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, `edited reminder "${data.title}"`);
+  // A saved job is never due, and keeps both a checklist and parts. Scheduled ones keep one or the other, by kind.
+  const job = !!f.manual, sched = job ? { dueDate: '', dueOdo: '' as const, repeatDays: '' as const, repeatDist: '' as const, isCheck: false } : {};
+  const data = { title: f.title.trim(), dueDate: f.dueDate || '', dueOdo: f.dueOdo ? +f.dueOdo : '' as const, repeatDays: f.repeatDays ? +f.repeatDays : '' as const, repeatDist: f.repeatDist ? +f.repeatDist : '' as const, isCheck: !!f.isCheck, fields: { ...f.tpl },
+    manual: job || undefined, labour: +f.labour > 0 ? Math.round(+f.labour * 100) / 100 : undefined, priority: f.priority !== 'Medium' ? f.priority : undefined, parts: f.isCheck && !job ? [] : f.parts.map(p => ({ name: p.name.trim(), partNo: p.partNo.trim(), qty: toQty(p.qty), ...(p.unit ? { unit: p.unit } : {}) })).filter(p => p.name),
+    checklist: f.isCheck || job ? [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean) : [], notes: f.notes.trim(), repeatFrom: f.repeatFrom, ...sched };
+  const what = job ? 'saved job' : 'reminder';
+  if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, `edited ${what} "${data.title}"`);
+  if (job) return track({ ...g, reminders: [...g.reminders, { id: uid(), vid, ...data, done: false }] }, by, vid, `added saved job "${data.title}"`);
   const id = uid(), rec = f.recId ? g.records.find(x => x.id === f.recId) : undefined;
   // A new reminder is due now (shows overdue) until it's first done; then the repeat counts from that.
   if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, dueDate: data.dueDate || TODAY, done: false }] }, by, vid, `added reminder "${data.title}"`);
@@ -272,12 +277,38 @@ export function addVehicle(g: Garage, f: VehForm, by: string | null, TODAY = tod
   return { id, g: track({ ...g, vehicles, reminders: [...syncRego(vehicles, g.reminders), ...seeded], boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
 }
 
+// ---------- saved jobs ----------
+
+/** What a reminder or saved job adds to a task just started from it: its description (after any the task has), labour, checklist and parts as Needed. */
+export function applyJob(g: Garage, vid: string, id: string, r: Reminder): Garage {
+  const hit = findCard(g, vid, id); if (!hit) return g;
+  const t = hit.c, add = t.labour ? 0 : r.labour || 0;
+  const card: Task = { ...t, note: [t.note, r.notes].filter(Boolean).join('\n\n'), labour: (t.labour || 0) + add, est: Math.round(((t.est || 0) + add) * 100) / 100,
+    ...(!t.checklist?.length && r.checklist?.some(Boolean) ? { checklist: r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) } : {}) };
+  const parts = schedParts(r, id).map(({ src, ...p }) => p); // the task's own parts, not the app's
+  const b = g.boards[vid];
+  return { ...g, parts: [...g.parts, ...parts], boards: { ...g.boards, [vid]: { ...b, [hit.k]: b[hit.k].map(x => (x.id === id ? card : x)) } } };
+}
+
+/** Start a saved job: a new Backlog task in its lane with everything the job lists. pid: the new task's id. */
+export function startJob(g: Garage, r: Reminder, by: string | null, pid: string, TODAY = today()): Garage {
+  const g1 = g.boards[r.vid] ? g : { ...g, boards: { ...g.boards, [r.vid]: emptyBoard() } };
+  const g2 = saveCard(g1, r.vid, { ...newCardForm('backlog'), pid, title: r.title, priority: r.priority || 'Medium', lane: r.lane || 'maintenance' }, by, TODAY);
+  return applyJob(g2, r.vid, pid, r);
+}
+
+/** A task as a saved job: its title, description, labour, priority, checklist and parts (not labour lines), for starting again later. */
+export function jobFromTask(g: Garage, vid: string, t: Pick<Task, 'title' | 'note' | 'priority' | 'lane' | 'checklist'> & { labour?: number }, cardId: string): Reminder {
+  return { id: uid(), vid, title: t.title.trim(), dueDate: '', dueOdo: '', done: false, manual: true, notes: t.note || '', labour: t.labour || undefined, priority: t.priority !== 'Medium' ? t.priority : undefined, lane: t.lane,
+    checklist: (t.checklist || []).map(c => c.label).filter(Boolean), parts: g.parts.filter(p => p.cardId === cardId && !isLabour(p)).map(p => ({ name: p.name, partNo: p.partNo || '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}) })) };
+}
+
 // ---------- schedules on the board ----------
 
 /** The card a schedule raises. by: null when the app raised it because it came due. */
 export function schedCard(r: Reminder, by: string | null): Task {
   const type = remType(r);
-  return { id: uid(), title: r.title, type: type === 'Service' ? 'General' : type === 'Insurance' ? 'Registration' : type, priority: 'Medium', est: 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
+  return { id: uid(), title: r.title, type: type === 'Service' ? 'General' : type === 'Insurance' ? 'Registration' : type, priority: r.priority || 'Medium', est: r.labour || 0, labour: r.labour || 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
     checklist: r.checklist?.some(Boolean) ? r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
 }
 
@@ -296,7 +327,7 @@ export function raiseDue(g: Garage, TODAY = today()): Garage {
   for (const v of g.vehicles || []) {
     if (v.sold) continue;
     const odo = c.stats(v).odo, b0 = boards[v.id] || emptyBoard();
-    const due = (r: Reminder) => { const i = c.remInfo(r, odo); return i.rank === 0 || parseInt(i.pct) >= 90; };
+    const due = (r: Reminder) => { if (r.manual) return false; const i = c.remInfo(r, odo); return i.rank === 0 || parseInt(i.pct) >= 90; };
     const stale = (t: Task) => {
       if (!t.scheduleId) return false;
       const r = (g.reminders || []).find(x => x.id === t.scheduleId);

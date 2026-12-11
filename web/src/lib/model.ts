@@ -45,6 +45,8 @@ export interface Reminder {
   repeatMonths?: number; repeatDist?: number | ''; isCheck?: boolean; checklist?: string[]; notes?: string;
   repeatFrom?: 'done' | 'fixed'; lastDone?: string; done: boolean; auto?: 'rego' | 'ins'; src?: string;
   parts?: RemPart[]; // added to each card it raises on To-do, as Needed
+  labour?: number; priority?: Task['priority']; // copied onto the task it starts, with notes (as its description) and the checklist
+  manual?: boolean; lane?: Lane; // a saved job: never due, started by hand from New task or Reminders. lane: where Start puts it
 }
 export interface RemPart { name: string; partNo: string; qty: number; unit?: string }
 
@@ -416,7 +418,7 @@ export class Calc {
   stale = (i: RemInfo) => i.late > 365;
 
   activeRems(v: Vehicle, odo = this.stats(v).odo) {
-    return this.g.reminders.filter(r => r.vid === v.id && !r.done).map(r => ({ r, i: this.remInfo(r, odo) })).sort((a, b) => a.i.rank - b.i.rank || (a.i.rank ? 0 : a.i.every - b.i.every) || a.i.sortKey - b.i.sortKey);
+    return this.g.reminders.filter(r => r.vid === v.id && !r.done && !r.manual).map(r => ({ r, i: this.remInfo(r, odo) })).sort((a, b) => a.i.rank - b.i.rank || (a.i.rank ? 0 : a.i.every - b.i.every) || a.i.sortKey - b.i.sortKey);
   }
 
   /** One Due list: reminders plus tasks that block driving or have a target date. */
@@ -431,7 +433,7 @@ export class Calc {
       const b = this.g.boards[v.id] || ({} as Board), open = OPEN.flatMap(k => b[k] || []);
       // A schedule's card stands for it, so the schedule is listed once (as itself) and hidden while its card is snoozed.
       const snoozed = new Set(open.filter(c => c.scheduleId && c.snoozedUntil && c.snoozedUntil > this.TODAY).map(c => c.scheduleId));
-      this.g.reminders.filter(r => r.vid === v.id && !r.done && !snoozed.has(r.id)).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, grp: 0, every: i.rank ? 0 : i.every, key: i.sortKey }); });
+      this.g.reminders.filter(r => r.vid === v.id && !r.done && !r.manual && !snoozed.has(r.id)).forEach(r => { const i = this.remInfo(r, odo); if (!withUpcoming && i.rank === 2) return; items.push({ kind: 'rem', v, r, i, rank: i.rank, grp: 0, every: i.rank ? 0 : i.every, key: i.sortKey }); });
       OPEN.forEach(k => (b[k] || []).forEach(c => {
         if (c.scheduleId) return;
         const d = c.drive ? DRIVE[c.drive] : null, blk = !!(d && d.rank > 0), dd = c.due ? days(this.TODAY, c.due) : null;
@@ -594,7 +596,7 @@ export function buildIcs(c: Calc) {
   const ev: [string, string, string, string][] = [];
   c.g.vehicles.filter(v => !v.sold).forEach(v => {
     const nm = v.nickname || v.model, odo = c.stats(v).odo;
-    c.g.reminders.filter(r => r.vid === v.id && !r.done).forEach(r => {
+    c.g.reminders.filter(r => r.vid === v.id && !r.done && !r.manual).forEach(r => {
       let d = r.dueDate, est = false;
       if (!d && r.dueOdo !== '' && r.dueOdo != null) { d = addDays(c.TODAY, Math.max(0, Math.round((+r.dueOdo - odo) / c.kmPerDay(v.id)))); est = true; }
       if (d) ev.push(['rem-' + r.id, d, `${r.title} · ${nm}`, (est ? 'Estimated from average distance. Due at ' + c.dist(r.dueOdo) + '. ' : '') + 'Garage reminder']);

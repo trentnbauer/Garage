@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fdate, fmtEvery, fmtMonths, TEMPLATES, templateRem, tplApplies } from '../lib/model.ts';
 import { Modal } from '../ui/Dialog.tsx';
-import { openSchedule } from '../ui/Dialogs.tsx';
+import { openSchedule, startSaved } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 import { newRemForm, remEditForm, remForm } from '../lib/actions.ts';
@@ -13,7 +13,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const [tplOpen, setTplOpen0] = useState(!!nav.ui.tplOpen);
   const setTplOpen = (v: boolean) => { setTplOpen0(v); if (!v && nav.ui.tplOpen) nav.go({ tplOpen: false }); };
   const odo = calc.stats(car).odo, active = calc.activeRems(car, odo);
-  const done = g.reminders.filter(r => r.vid === car.id && r.done);
+  const done = g.reminders.filter(r => r.vid === car.id && r.done && !r.manual), jobs = g.reminders.filter(r => r.vid === car.id && r.manual);
   const have = new Set(active.map(x => x.r.title.toLowerCase()));
   const presets = TEMPLATES.filter(tp => tplApplies(tp, car) && !(tp[0] === 'Battery tender check' && have.has('storage check')));
   const del = (id: string, title: string, body: string) => nav.ask({ title: 'Delete this reminder?', body: `“${title}” ${body}`, label: 'Delete reminder', fn: () => store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== id) })) });
@@ -30,9 +30,9 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
     const add = (sched?.jobs || []).filter(j => j.on).map(j => ({ ...templateRem([j.title, new RegExp(j.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), j.days || 0, j.km || '', false, []], car.id, odo, u, g2.records, calc.TODAY), ...(j.days ? {} : { repeatDays: '' as const, dueDate: '' }), notes: j.src ? `Interval from ${j.src}` : '' }));
     return add.length ? { ...g2, reminders: [...g2.reminders, ...add], log: [{ id: add[0].id, at: new Date().toISOString(), by: me.id, vid: car.id, text: `added ${add.length} reminder${add.length === 1 ? '' : 's'} from the manual's schedule` }, ...g2.log] } : g2;
   }); };
-  const [tab, setTab] = useState<'all' | 'over' | 'soon' | 'done'>('all');
+  const [tab, setTab] = useState<'all' | 'over' | 'soon' | 'jobs' | 'done'>('all');
   const over = active.filter(x => x.i.rank === 0), soon = active.filter(x => x.i.rank > 0);
-  const tabs = [['all', 'All', active.length + done.length], ['over', 'Overdue', over.length], ['soon', 'Coming up', soon.length], ['done', 'Completed', done.length]] as const;
+  const tabs = [['all', 'All', active.length + jobs.length + done.length], ['over', 'Overdue', over.length], ['soon', 'Coming up', soon.length], ['jobs', 'Saved jobs', jobs.length], ['done', 'Completed', done.length]] as const;
   const last = (r: (typeof active)[0]['r']) => r.lastDone || calc.g.records.filter(x => x.vid === car.id && x.title.toLowerCase() === r.title.toLowerCase()).map(x => x.date).sort().pop() || '';
   // Grouped rows like the Overview Due card. Clicking a row edits it; Delete lives in the edit dialog.
   const group = (label: string, dot: string, list: typeof active) => list.length > 0 && <>
@@ -72,6 +72,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
         {canAi && <button className="plain to-fg" onClick={readSched} title="AI reads the maintenance schedule in the workshop manual" style={{ fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="sparkle" s={13} />From the manual</button>}
         <button className="plain to-fg" onClick={() => setTplOpen(true)} style={{ fontSize: 13, color: 'var(--mut)' }}>From template</button>
+        <button className="plain to-fg" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm(true) })} title="A job you repeat but not on a schedule. Start it whenever you need it." style={{ fontSize: 13, color: 'var(--mut)' }}>New saved job</button>
         <button className="btn-p" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm() })}><Icon n="plus" s={15} w={2.2} />New reminder</button>
       </span>
     </div>
@@ -124,7 +125,23 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
 
     {(tab === 'all' || tab === 'over') && group('Overdue', 'var(--down)', over)}
     {(tab === 'all' || tab === 'soon') && group('Coming up', 'var(--up)', soon)}
-    {!active.length && tab !== 'done' && <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '28px 18px', color: 'var(--mut)', fontSize: 14 }}>No reminders yet. Add one, or start from a template.</div>}
+    {(tab === 'all' || tab === 'jobs') && jobs.length > 0 && <>
+      <div className="label" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}><Icon n="file" s={13} />Saved jobs <span className="mono">{jobs.length}</span></div>
+      <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
+        {jobs.map((r, n) => {
+          const edit = () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) }), cl = (r.checklist || []).length, pn = (r.parts || []).length;
+          const sub = [cl ? `${cl} checklist item${cl === 1 ? '' : 's'}` : '', pn ? `${pn} part${pn === 1 ? '' : 's'}` : '', r.labour ? calc.money(r.labour, true) + ' labour' : ''].filter(Boolean).join(' · ') || 'Only when you start it';
+          return (
+            <div key={r.id} className="trow" role="button" tabIndex={0} title="Edit saved job" onClick={edit} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && edit()}
+              style={{ display: 'flex', gap: 16, alignItems: 'center', padding: narrow ? '14px 16px' : '12px 18px', borderTop: n ? '1px solid var(--line)' : undefined, cursor: 'pointer' }}>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</div></div>
+              {me.role !== 'viewer' && <button className="btn-p" onClick={e => { e.stopPropagation(); startSaved(calc, store, nav, me, r); }} title="Start a task from this job" style={{ height: 34, padding: '0 14px', fontSize: 13, flex: 'none' }}><Icon n="plus" s={14} w={2.4} />Start</button>}
+            </div>
+          );
+        })}
+      </div>
+    </>}
+    {!active.length && !jobs.length && tab !== 'done' && <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, padding: '28px 18px', color: 'var(--mut)', fontSize: 14 }}>No reminders yet. Add one, or start from a template.</div>}
 
     {(tab === 'all' || tab === 'done') && done.length > 0 && <>
       <div className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', marginTop: 8 }}>Completed</div>
