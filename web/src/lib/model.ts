@@ -125,7 +125,7 @@ export interface Garage {
   inbox?: InboxItem[]; // emailed-in paperwork that named no task, waiting to be filed
   mailIn?: MailInCfg;
   stepUp?: boolean; // this admin must confirm a second factor before Admin settings open
-  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; tfaRequire?: 'off' | 'admins' | 'all' | 'settings'; google?: boolean; oEnforce?: boolean;
+  auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; cfAccess?: boolean; tfaRequire?: 'off' | 'admins' | 'all' | 'settings'; google?: boolean; oEnforce?: boolean;
     sso?: { key: string; name: string }[]; // providers switched on and set up: one sign-in button each
     providers?: Record<string, OAuthProvider> }; // every provider's settings (admins); secrets stay on the server
   log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];
@@ -136,7 +136,7 @@ export interface Garage {
 }
 export type OAuthProvider = { on: boolean; oName: string; issuer: string; clientId: string; scopes: string; allowed: string; googleRole: 'admin' | 'member'; hasSecret?: boolean };
 export type CsCfg = { enabled: boolean; lapiUrl: string; proxies: string; failure: 'pass' | 'ban' | 'captcha'; fail2ban?: boolean; logAuth: boolean; banAfter: number; rateLimit: number; banScanners: boolean; turnstileSite: string; hasTurnstileSecret: boolean; hasKey: boolean; machineId: string; hasMachinePass: boolean };
-export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };
+export type TunCfg = { enabled: boolean; accountId: string; appUrl: string; allow: string; appliedAt: string | null; error: string | null; hasToken: boolean; accessAud?: string; accessDomain?: string; status: 'stopped' | 'starting' | 'connected' | 'error'; since: string | null; runError: string | null; service: string };
 export type AiCfg = { enabled: boolean; provider: 'anthropic' | 'openai' | 'ollama'; model: string; baseUrl: string; shareSpecs: boolean; shareHistory: boolean; shareNotes: boolean; shareManual: boolean; hasKey: boolean; small: 'auto' | 'on' | 'off'; ctx: number }; // small: small-model mode, auto = on for Ollama; ctx: Ollama's context size in tokens
 export type SmtpCfg = { enabled: boolean; host: string; port: number; security: 'starttls' | 'ssl' | 'none'; user: string; fromName: string; fromAddr: string; replyTo: string; to: string; digest: 'off' | 'daily' | 'weekly'; overdue: boolean; blockers: boolean; summary: boolean; signin: boolean; hasPass: boolean; defaults?: 'app' | 'urgent' }; // digest/overdue/blockers/signin/to: before per-person settings
 

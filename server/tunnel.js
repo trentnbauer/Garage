@@ -40,9 +40,9 @@ async function zoneFor(api, host) {
   throw new Error(`No domain for ${host} on this Cloudflare account. Add the domain to Cloudflare, or check the token’s zone access.`);
 }
 
-/** Make or update everything for cfg. Returns the tunnel id, the token cloudflared runs with, and what changed. */
+/** Make or update everything for cfg. Returns the tunnel id, the token cloudflared runs with, what changed, and what signing in through Access needs. */
 export async function applyTunnel({ accountId, appUrl, prevUrl, allow, service }, token, doFetch) {
-  const api = cf(token, doFetch), a = `/accounts/${accountId}`, log = [];
+  const api = cf(token, doFetch), a = `/accounts/${accountId}`, log = [], access = { aud: '', authDomain: '' };
   const host = hostOf(appUrl), prev = hostOf(prevUrl);
   let t = (await api('GET', `${a}/cfd_tunnel?name=${NAME}&is_deleted=false`))[0];
   if (t) log.push(`Found tunnel "${NAME}"`);
@@ -69,11 +69,15 @@ export async function applyTunnel({ accountId, appUrl, prevUrl, allow, service }
     const pol = accessPolicy(allow), old = (await api('GET', `${a}/access/policies`)).find(x => x.name === pol.name);
     const saved = await api(old ? 'PUT' : 'POST', `${a}/access/policies${old ? '/' + old.id : ''}`, pol);
     const apps = await api('GET', `${a}/access/apps`), app = apps.find(x => x.domain === host) || apps.find(x => x.name === NAME);
-    await api(app ? 'PUT' : 'POST', `${a}/access/apps${app ? '/' + app.id : ''}`, { name: NAME, domain: host, type: 'self_hosted', session_duration: '24h', policies: [{ id: saved.id, precedence: 1 }] });
+    const put = await api(app ? 'PUT' : 'POST', `${a}/access/apps${app ? '/' + app.id : ''}`, { name: NAME, domain: host, type: 'self_hosted', session_duration: '24h', policies: [{ id: saved.id, precedence: 1 }] });
     log.push(`Access application "${NAME}" ${app ? 'updated' : 'created'}: ${pol.decision === 'allow' ? `allow (${pol.include.length} ${pol.include.length === 1 ? 'entry' : 'entries'})` : 'bypass (everyone)'}`);
+    // For signing in through Access: the application's audience tag and the team's domain, which the signed token names.
+    access.aud = put?.aud || app?.aud || '';
+    try { access.authDomain = String((await api('GET', `${a}/access/organizations`))?.auth_domain || ''); }
+    catch (e) { log.push(`Couldn’t read the Access team domain (${e.message}), so signing in through Cloudflare Access can’t work yet. Add the token permission Access: Organizations, Identity Providers, and Groups (Read).`); }
   }
   const runToken = await api('GET', `${a}/cfd_tunnel/${t.id}/token`);
-  return { id: t.id, runToken, log };
+  return { id: t.id, runToken, log, access };
 }
 
 /** Runs cloudflared and keeps its status and last 200 log lines. Restarts it if it dies while it should run. */

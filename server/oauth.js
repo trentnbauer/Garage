@@ -19,7 +19,6 @@ export const PROVIDERS = [
   ['authentik', 'Authentik', '', 'openid email profile'],
   ['authelia', 'Authelia', '', 'openid email profile groups'],
   ['keycloak', 'Keycloak', '', 'openid email profile'],
-  ['cloudflare', 'Cloudflare', '', 'openid email profile'],
   ['custom', 'SSO', '', 'openid email profile'],
 ];
 export const PROVIDER_KEYS = PROVIDERS.map(p => p[0]);
@@ -29,7 +28,8 @@ const LEGACY = ['oProvider', 'oName', 'issuer', 'clientId', 'scopes', 'allowed',
 export function withProviders(raw) {
   const a = { ...raw, providers: { ...(raw.providers || {}) } };
   if (LEGACY.some(k => k in raw)) {
-    const k = PROVIDER_KEYS.includes(raw.oProvider) ? raw.oProvider : 'google';
+    // Cloudflare's own tab is gone (Garage signs in through Cloudflare Access instead); its OIDC settings still work under Other (custom).
+    const k = raw.oProvider === 'cloudflare' ? 'custom' : PROVIDER_KEYS.includes(raw.oProvider) ? raw.oProvider : 'google';
     a.providers[k] = { on: !!raw.google, ...a.providers[k], ...Object.fromEntries(LEGACY.filter(f => f !== 'oProvider' && f in raw).map(f => [f, raw[f]])) };
     for (const f of LEGACY) delete a[f];
     a.legacy = k;

@@ -25,8 +25,9 @@ function fakeCf({ records = [], tunnels = [] } = {}) {
     if (p.endsWith('/access/policies') && m === 'POST') { const x = { id: 'p1', ...body }; acct.policies.push(x); return ok(x); }
     if (p.includes('/access/policies/') && m === 'PUT') { Object.assign(acct.policies[0], body); return ok(acct.policies[0]); }
     if (p.endsWith('/access/apps') && m === 'GET') return ok(acct.apps);
-    if (p.endsWith('/access/apps') && m === 'POST') { acct.apps.push({ id: 'a1', ...body }); return ok({}); }
-    if (p.includes('/access/apps/') && m === 'PUT') { Object.assign(acct.apps[0], body); return ok({}); }
+    if (p.endsWith('/access/apps') && m === 'POST') { const x = { id: 'a1', aud: 'aud-1', ...body }; acct.apps.push(x); return ok(x); }
+    if (p.includes('/access/apps/') && m === 'PUT') { Object.assign(acct.apps[0], body); return ok(acct.apps[0]); }
+    if (p.endsWith('/access/organizations')) return acct.noOrg ? { status: 403, json: async () => ({ success: false, errors: [{ message: 'Authentication error' }] }) } : ok({ auth_domain: 'team.cloudflareaccess.com' });
     if (p.endsWith('/token')) return ok('RUN-TOKEN');
     throw new Error('unexpected ' + m + ' ' + p);
   };
@@ -42,6 +43,10 @@ test('setup makes the tunnel, route, DNS and Access, then moves them when the Ap
   assert.deepEqual(cf.acct.records.map(x => [x.name, x.content, x.proxied]), [['garage.example.com', 't1.cfargotunnel.com', true]]);
   assert.deepEqual(cf.acct.policies[0].include, [{ email: { email: 'me@x.com' } }, { email_domain: { domain: 'family.com' } }]);
   assert.deepEqual(cf.acct.apps[0].policies, [{ id: 'p1', precedence: 1 }]);
+  assert.deepEqual(r.access, { aud: 'aud-1', authDomain: 'team.cloudflareaccess.com' }); // what signing in through Access checks
+  cf.acct.noOrg = true; // without the Organizations permission the tunnel still applies; only Access sign-in waits
+  const r0 = await applyTunnel(cfg, 'tok', cf.fetch); delete cf.acct.noOrg;
+  assert.deepEqual(r0.access, { aud: 'aud-1', authDomain: '' }); assert.ok(r0.log.some(l => /team domain/.test(l)));
   // Second run: same tunnel, old record removed, new one made, app and policy updated in place, now public.
   const r2 = await applyTunnel({ ...cfg, appUrl: 'https://car.example.com', prevUrl: cfg.appUrl, allow: '' }, 'tok', cf.fetch);
   assert.match(r2.log[0], /Found tunnel/);

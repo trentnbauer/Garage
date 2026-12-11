@@ -57,6 +57,7 @@ import { applyTunnel, hostOf, runner } from './tunnel.js';
 import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
+import { createAccessCheck } from './cfaccess.js';
 import { inviteHtml, testHtml } from './emails.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
@@ -93,7 +94,7 @@ export function checkPin(pin, stored) {
 const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, accessFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
   const titles = new Map(); // link → page title; pages are public, so one cache serves everyone
   const releases = createReleases(db, ghFetch);
   let latest = null; // the newest release, when newer than this server (checkUpdate)
@@ -105,7 +106,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const locked = id => { const f = fails.get(id); return f && f.n >= 5 && Date.now() - f.at < lockMs(f.n); };
   const failed = id => { const f = fails.get(id); fails.set(id, { n: f && Date.now() - f.at < 24 * 3600_000 ? f.n + 1 : 1, at: Date.now() }); };
 
-  const AUTH0 = { signins: false, tfaTotp: true, tfaPasskey: true, tfaRequire: 'off', google: false, oEnforce: true, providers: {} };
+  const AUTH0 = { signins: false, tfaTotp: true, tfaPasskey: true, tfaRequire: 'off', google: false, oEnforce: true, cfAccess: false, providers: {} }; // cfAccess: sign in as the person Cloudflare Access let in
   const oauth = createOAuth({ doFetch: oauthFetch });
   const secretOf = k => db.read('secret:oauth:' + k, '');
   const oauthReady = (a, k) => { const p = providerOf(a, k); return !!(p.clientId && secretOf(k) && (k === 'github' || p.issuer)); };
@@ -148,7 +149,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (!c.accountId || !tok) return '';
     try {
       const r = await applyTunnel({ ...c, prevUrl, service: `http://localhost:${PORT}` }, tok, cfFetch);
-      db.write({ tunnel: { ...c, appliedAt: new Date().toISOString(), error: null }, 'secret:tunnelRun': r.runToken });
+      db.write({ tunnel: { ...c, appliedAt: new Date().toISOString(), error: null, accessAud: r.access.aud, accessDomain: r.access.authDomain }, 'secret:tunnelRun': r.runToken });
       return '';
     } catch (e) { db.write({ tunnel: { ...c, error: e.message } }); return e.message; }
   };
@@ -163,6 +164,21 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (l.join('\n') === c.allow) return;
     db.write({ tunnel: { ...c, allow: l.join('\n') } });
     await tunSetup(c.appUrl); // a failure shows on the Cloudflare tunnel tab, as for any change there
+  };
+  // Signing in through Cloudflare Access: only while the tunnel runs behind an allowed list, so Access has checked who it is.
+  const accessCheck = createAccessCheck({ doFetch: accessFetch });
+  const accessReady = () => { const c = tunCfg(); return !!(c.enabled && c.allow.trim() && c.accessAud && c.accessDomain); };
+  /** On a page load with no session: the person Cloudflare Access vouches for, as a session cookie, or a redirect to their second step. */
+  const accessSignIn = async (req, path) => {
+    const t = req.headers['cf-access-jwt-assertion'];
+    if (!t || req.method !== 'GET' || req.unverifiedClient || !auth().cfAccess || !accessReady() || userOf(req)) return null;
+    if (path === '/' && new URL(req.url, 'http://x').searchParams.has('tfa')) return null; // already on the second step
+    const c = tunCfg(), email = await accessCheck(String(t), { authDomain: c.accessDomain, aud: c.accessAud });
+    const u = email && db.read('users', []).find(x => !x.removed && ((x.email || '').toLowerCase() === email || Object.values(x.oauthLinks || {}).includes(email)));
+    if (!u) return null; // someone Access let in who isn't in People & roles: the usual sign-in screen
+    const a = auth(), method = 'Cloudflare Access';
+    if (step2(u)) return { status: 302, headers: { location: `/?tfa=${issueTicket(u.id, method)}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`, 'cache-control': 'no-store' } };
+    return { status: 200, headers: startSession(u.id, req, method) };
   };
   const tunSync = () => { const c = tunCfg(), run = db.read('secret:tunnelRun', ''); if (c.enabled && run) tunnel.start(run); else tunnel.stop(); };
   // Fields set by environment variables can be changed in the app, but the environment wins again on the next start.
@@ -658,6 +674,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           nx.google = b.google;
         }
         if (typeof b.oEnforce === 'boolean') nx.oEnforce = b.oEnforce;
+        if (typeof b.cfAccess === 'boolean') { if (b.cfAccess && !accessReady()) return send(res, 400, { error: 'Set up the Cloudflare tunnel first, with an App URL and an allowed list, and let it apply (Admin settings → Cloudflare tunnel).' }); nx.cfAccess = b.cfAccess; }
         if (b.signins === false) nx.google = false;
         if (typeof b.tfaTotp === 'boolean') nx.tfaTotp = b.tfaTotp;
         if (typeof b.tfaPasskey === 'boolean') nx.tfaPasskey = b.tfaPasskey;
@@ -670,7 +687,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         }
         saveAuth(nx);
         if (oauthMode(a) !== oauthMode(nx)) tickets.clear();
-        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} OAuth2 sign-in` : k === 'oEnforce' ? `${nx.oEnforce ? 'enforced' : 'stopped enforcing'} OAuth2 sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone', settings: 'Admin settings only' })[nx.tfaRequire]}`).join(', ');
+        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} OAuth2 sign-in` : k === 'oEnforce' ? `${nx.oEnforce ? 'enforced' : 'stopped enforcing'} OAuth2 sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : k === 'cfAccess' ? `turned ${nx.cfAccess ? 'on' : 'off'} signing in through Cloudflare Access` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone', settings: 'Admin settings only' })[nx.tfaRequire]}`).join(', ');
         if (what) log(me.id, what);
         return send(res, 200, { auth: nx });
       }
@@ -998,9 +1015,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (p !== STATIC_DIR && !p.startsWith(STATIC_DIR + sep)) { res.writeHead(403); return res.end(); }
     const s = await stat(p).catch(() => null);
     if (!s || s.isDirectory()) p = join(STATIC_DIR, 'index.html'); // app routes fall back to the shell
+    const signIn = p.endsWith(`${sep}index.html`) ? await accessSignIn(req, path) : null;
+    if (signIn?.status === 302) { res.writeHead(302, signIn.headers); return res.end(); }
     const data = await readFile(p).catch(() => null);
-    if (!data) { res.writeHead(404); return res.end('Build the web app first: cd web && npm run build'); }
-    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': p.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' });
+    if (!data) { res.writeHead(404, signIn?.headers); return res.end('Build the web app first: cd web && npm run build'); }
+    res.writeHead(200, { ...signIn?.headers, 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': p.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' });
     res.end(data);
   }
 
@@ -1067,6 +1086,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   { const a = auth(), old = db.read('secret:oauthSecret', ''), k = a.legacy || (old && PROVIDER_KEYS.find(x => a.providers[x]?.clientId));
     if (k && old) db.write({ ['secret:oauth:' + k]: old, 'secret:oauthSecret': '' });
     if (a.legacy) saveAuth(a); }
+  // A Cloudflare OIDC provider set up before its tab was removed moves to the Other (custom) tab, secret and all, so it keeps signing people in.
+  { const raw = db.read('auth', {}) || {}, cfp = raw.providers?.cloudflare;
+    if (cfp) {
+      const { cloudflare, ...rest } = raw.providers, take = !rest.custom?.clientId;
+      db.write({ auth: { ...raw, providers: { ...rest, ...(take ? { custom: { ...cfp, oName: cfp.oName || 'Cloudflare' } } : {}) } }, ...(take ? { 'secret:oauth:custom': db.read('secret:oauth:cloudflare', '') } : {}), 'secret:oauth:cloudflare': '' });
+      // Accounts linked through it move too (they sign in by email, whichever tab; this keeps them listed and removable).
+      const us = db.read('users', null);
+      if (take && us?.some(u => u.oauthLinks?.cloudflare)) db.write({ users: us.map(u => { if (!u.oauthLinks?.cloudflare) return u; const { cloudflare, ...l } = u.oauthLinks; return { ...u, oauthLinks: { custom: cloudflare, ...l } }; }) });
+    } }
   if (env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID) {
     if (env.TUNNEL_ENABLED === undefined) db.write({ tunnel: { ...tunCfg(), enabled: true } });
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
