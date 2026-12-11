@@ -668,9 +668,11 @@ test('signing in through Cloudflare Access: a genuine token for someone in Peopl
   assert.equal(await me(await page(tok('trent@home.com', { aud: ['other'] }))), null); // another Access application
   assert.equal(await me(await page(tok('trent@home.com') + 'x')), null); // tampered
   assert.equal((await fetch(base + '/api/state', { headers: { 'cf-access-jwt-assertion': tok('trent@home.com') } }).then(r => r.json())).me, null); // only page loads sign in
-  const two = await page(tok('two@home.com'));
-  assert.equal(two.status, 302); assert.match(two.headers.get('location'), /^\/\?tfa=[^&]+&name=Two&totp=1/); // the second step still applies
-  assert.equal((await page(tok('two@home.com'), two.headers.get('location'))).status, 200); // and the second-step page doesn't loop
+  assert.equal(await me(await page(tok('two@home.com'))), 'u3'); // Access counts as two-factor: no second step
+  // ...so an admin's Access session opens Admin settings with two-factor required for them, and the state says so.
+  db.write({ auth: { signins: true, cfAccess: true, tfaTotp: true, tfaRequire: 'settings' }, 'totp:u1': 'A'.repeat(16) });
+  const c = (await page(tok('trent@home.com'))).headers.get('set-cookie').split(';')[0], st = await (await fetch(base + '/api/state', { headers: { cookie: c } })).json();
+  assert.deepEqual([st.garage.sessionMfa, st.garage.stepUp, (await fetch(base + '/api/admin/env', { headers: { cookie: c } })).status], [true, false, 200]);
   // Off, or the tunnel no longer behind an allowed list: nobody is signed in this way.
   db.write({ auth: { signins: true, cfAccess: false } }); assert.equal(await me(await page(tok('trent@home.com'))), null);
   db.write({ auth: { signins: true, cfAccess: true }, tunnel: { ...db.read('tunnel'), allow: '' } }); assert.equal(await me(await page(tok('trent@home.com'))), null);

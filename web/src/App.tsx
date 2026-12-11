@@ -67,7 +67,7 @@ export function App() {
   const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
-  const nag = !!meU && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
+  const nag = !!meU && !g.sessionMfa && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
   const car = g.vehicles.find(v => v.id === ui.activeId) || g.vehicles[0];
   // The tour waits for setup's first-car screen and any open dialog (Add a car) to finish.
   const tour = !!meU && !DEMO && !ui.welcome && (!!ui.tour || (!meU.seenTour && !dlg));
