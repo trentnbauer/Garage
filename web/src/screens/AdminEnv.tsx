@@ -1,22 +1,25 @@
 // Admin settings → Export .env. The server writes the file, so secrets never sit in the page unless asked for.
 import { useEffect, useState } from 'react';
 import type { Garage } from '../lib/model.ts';
+import type { Store } from '../lib/store.ts';
+import { StepUp } from './StepUp.tsx';
 import { card } from './AdminMail.tsx';
 import { Toggle } from './Settings.tsx';
 
-export function EnvTab({ g }: { g: Garage }) {
+export function EnvTab({ g, store }: { g: Garage; store: Store }) {
   const [secrets, setSecrets] = useState(false), [env, setEnv] = useState<{ text: string; count: number } | null>(null);
-  const [err, setErr] = useState(''), [copied, setCopied] = useState(false);
+  const [err, setErr] = useState(''), [copied, setCopied] = useState(false), [stepUp, setStepUp] = useState(''), [tries, setTries] = useState(0);
   useEffect(() => {
-    let on = true; setErr('');
+    let on = true; setErr(''); setStepUp('');
     fetch('/api/admin/env' + (secrets ? '?secrets=1' : ''), { credentials: 'same-origin' }).then(r => r.json().then(j => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => { if (!on) return; if (ok) setEnv(j); else setErr(j.error || 'Couldn’t build the file.'); })
+      .then(({ ok, j }) => { if (!on) return; if (ok) setEnv(j); else if (j.stepUp) { setEnv(null); setStepUp(j.error); } else setErr(j.error || 'Couldn’t build the file.'); })
       .catch(() => on && setErr('Can’t reach the Garage server.'));
     return () => { on = false; };
-  }, [secrets, g]); // g: rebuild after any saved change
+  }, [secrets, g, tries]); // g: rebuild after any saved change
   const hasSecrets = !!(g.ai?.hasKey || g.smtp?.hasPass || g.tunnel?.hasToken);
   const download = () => { if (!env) return; const url = URL.createObjectURL(new Blob([env.text], { type: 'text/plain' })); const a = document.createElement('a'); a.href = url; a.download = '.env'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); };
   const copy = () => { if (!env) return; navigator.clipboard?.writeText(env.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); };
+  if (stepUp) return <StepUp store={store} why={stepUp} onDone={() => setTries(n => n + 1)} />;
   return (
     <div style={card}>
       <div>

@@ -597,3 +597,49 @@ test('a person added with an email gets their invite by email when email is set 
   assert.ok(text.includes(link) && text.includes(r.code));
   assert.ok(html.includes(`href="${link.replace(/&/g, '&amp;')}"`)); assert.match(html, /Sam &lt;b&gt; invited you to their garage/); assert.ok(html.includes(r.code));
 });
+
+test('two-factor for Admin settings only, and the .env export behind two-factor whenever it is required', async t => {
+  const { newSecret } = await import('./totp.js');
+  const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir);
+  const app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'stopped' }) }, mail: false });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const call = async (method, path, body, cookie) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, json: await r.json(), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const pin = await call('POST', '/api/setup', { name: 'Trent', pin: '123456' }), me = (await call('GET', '/api/state', null, pin.cookie)).json.me;
+  const kit = (await call('POST', '/api/admin/users', { name: 'Kit', role: 'admin' }, pin.cookie)).json;
+  const kitIn = await call('POST', '/api/login', { userId: kit.id, newPin: '2468', setupCode: kit.code });
+  assert.equal(kitIn.status, 200);
+  // Not without your own second factor: you couldn't open Admin settings again.
+  assert.equal((await call('PUT', '/api/admin/auth', { tfaRequire: 'settings' }, pin.cookie)).status, 400);
+  const secret = newSecret(); db.write({ ['totp:' + me]: secret });
+  assert.equal((await call('PUT', '/api/admin/auth', { tfaRequire: 'settings' }, pin.cookie)).status, 200);
+
+  // Signing in still needs no second step; Admin settings do, until this browser confirms one.
+  assert.equal((await call('GET', '/api/admin/tunnel', null, pin.cookie)).json.stepUp, true);
+  assert.equal((await call('GET', '/api/state', null, pin.cookie)).json.garage.stepUp, true);
+  assert.equal((await call('GET', '/api/state', null, kitIn.cookie)).json.garage.stepUp, true);
+  assert.equal((await call('POST', '/api/mfa/start', null, kitIn.cookie)).status, 400); // Kit has no second factor to confirm with
+  const start = await call('POST', '/api/mfa/start', null, pin.cookie);
+  assert.deepEqual([start.json.totp, start.json.passkey], [true, false]);
+  assert.equal((await call('POST', '/api/login/totp', { ticket: start.json.ticket, code: '000000' }, pin.cookie)).status, 401);
+  const ok = await call('POST', '/api/login/totp', { ticket: start.json.ticket, code: codeAt(secret, Date.now() / 1000) }, pin.cookie);
+  assert.equal(ok.status, 200);
+  assert.equal((await call('GET', '/api/admin/tunnel', null, ok.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/state', null, ok.cookie)).json.garage.stepUp, false);
+  assert.equal((await call('GET', '/api/state', null, pin.cookie)).json.me, null); // the unconfirmed session was replaced
+  assert.equal((await call('DELETE', '/api/totp', null, ok.cookie)).status, 400); // an admin's last factor stays while it opens Admin settings
+
+  // Two-factor for admins: the export needs a confirmed session; Kit (no factor yet, PIN only) can use the rest but not export.
+  assert.equal((await call('PUT', '/api/admin/auth', { tfaRequire: 'admins' }, ok.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/admin/env', null, ok.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/admin/tunnel', null, kitIn.cookie)).status, 200);
+  const env = await call('GET', '/api/admin/env?secrets=1', null, kitIn.cookie);
+  assert.deepEqual([env.status, env.json.stepUp, env.json.text], [403, true, undefined]);
+  // Optional: as before.
+  assert.equal((await call('PUT', '/api/admin/auth', { tfaRequire: 'off' }, ok.cookie)).status, 200);
+  assert.equal((await call('GET', '/api/admin/env', null, kitIn.cookie)).status, 200);
+});

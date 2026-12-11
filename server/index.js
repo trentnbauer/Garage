@@ -198,6 +198,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const setupOk = (id, code) => { const s = db.read('setup:' + id, null); return !!s && Date.now() - s.at < 7 * 86_400_000 && checkPin(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), s.hash); };
   // After a PIN or OAuth2: a second step for an authenticator app, and for a passkey only where two-factor is required (by an admin, or by the person in Settings).
   // Otherwise a passkey is its own way in, so the PIN alone is enough.
+  // tfaRequire 'settings': nobody needs a second step to sign in, but admins confirm one before Admin settings open (see adminCheck).
   const must2 = u => { const a = auth(); return !!u.mfa || a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && u.role === 'admin'); };
   const step2 = u => { const a = auth(); return !!((a.tfaTotp && totpOf(u.id)) || (must2(u) && a.tfaPasskey && keysOf(u.id).length)); };
   const state = () => {
@@ -264,14 +265,21 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const revokeTickets = id => {
     for (const [key, t] of tickets) if (t.id === id) tickets.delete(key);
   };
+  /** Why this admin request needs a second factor first, or ''. 'settings' asks it for all of Admin settings; any two-factor requirement asks it for the .env export, which can hold every secret. */
+  const adminCheck = (me, req, path) => {
+    const r = auth().tfaRequire || 'off', t = token(req);
+    if (!(r === 'settings' || (r !== 'off' && path === '/api/admin/env')) || (t && db.sessionMfa(t))) return '';
+    return r === 'settings' ? 'Confirm it’s you with your authenticator app or a passkey to open Admin settings.' : 'Confirm it’s you with your authenticator app or a passkey to export settings.';
+  };
   const userOf = req => { const t = token(req), id = t && db.session(t), u = id && db.read('users', []).find(x => x.id === id && !x.removed); return u || null; };
   const recordSecurity = details => {
     const entry = { id: randomBytes(12).toString('hex'), at: new Date().toISOString(), by: null, vid: null, ...details };
     try { db.write({ securityLog: [entry, ...db.read('securityLog', [])].slice(0, 500) }); }
     catch (error) { console.error('Garage could not record security activity:', error.message); }
   };
-  const startSession = (id, req, method) => {
-    const t = randomBytes(32).toString('hex'); db.addSession(t, id);
+  const startSession = (id, req, method, mfa = false) => { // mfa: signed in with a second factor
+    const old = token(req); if (old && db.session(old) === id) db.dropSession(old); // confirming a second factor replaces this browser's session
+    const t = randomBytes(32).toString('hex'); db.addSession(t, id, mfa);
     const u = db.read('users', []).find(x => x.id === id);
     recordSecurity({
       by: id, text: 'signed in', method, ip: req.clientIp || null,
@@ -282,7 +290,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? state() : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+    if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/') } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
 
     // ---- read-only API, with an API key ----
     if (path === '/api/v1' || path.startsWith('/api/v1/')) {
@@ -433,7 +441,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (locked(t.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
       if (!totpOk(totpOf(t.id), b.code)) { failed(t.id); return send(res, 401, { error: 'That code didn’t match. Check your phone’s clock and try the newest code.' }); }
       tickets.delete(String(b.ticket)); fails.delete(t.id);
-      return send(res, 200, { me: t.id }, startSession(t.id, req, `${t.method} + authenticator code`));
+      return send(res, 200, { me: t.id }, startSession(t.id, req, `${t.method} + authenticator code`, true));
     }
 
     const ulm = path.match(/^\/api\/oauth\/link\/([a-z]{1,20})$/);
@@ -516,7 +524,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         method = `${t.method} + passkey`;
       }
       fails.delete(uid);
-      return send(res, 200, { me: uid }, startSession(uid, req, method)); // a passkey is something you have, unlocked on your device: a full sign-in
+      return send(res, 200, { me: uid }, startSession(uid, req, method, true)); // a passkey is something you have, unlocked on your device: a full sign-in
     }
 
     if (path === '/api/logout' && req.method === 'POST') { const t = token(req); if (t) db.dropSession(t); return send(res, 200, {}, { 'set-cookie': `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` }); }
@@ -527,7 +535,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!me) return send(res, 401, { error: 'Sign in first.' });
       const b = req.method === 'DELETE' ? {} : await body(req), users = db.read('users', []), a = auth();
       const setMe = patch => db.write({ users: users.map(x => (x.id === me.id ? { ...x, ...patch } : x)), version: version() + 1 });
-      const required = a.tfaRequire === 'all' || (a.tfaRequire === 'admins' && me.role === 'admin');
+      const required = a.tfaRequire === 'all' || (['admins', 'settings'].includes(a.tfaRequire) && me.role === 'admin'); // 'settings': an admin's last second factor is what opens Admin settings
       if (path === '/api/me' && req.method === 'POST') {
         const patch = {};
         if (b.name != null) { const n = String(b.name).trim().slice(0, 60); if (!n) return send(res, 400, { error: 'Enter a name.' }); patch.name = n; }
@@ -588,10 +596,20 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
     }
 
+    // A second factor for this session, to confirm it's you before Admin settings (or the .env export) open.
+    if (path === '/api/mfa/start' && req.method === 'POST') {
+      const me = userOf(req); if (!me) return send(res, 401, { error: 'Sign in first.' });
+      const a = auth(), totp = !!(a.tfaTotp && totpOf(me.id)), passkey = !!(a.tfaPasskey && keysOf(me.id).length);
+      if (!totp && !passkey) return send(res, 400, { error: 'Set up an authenticator app or a passkey first, in Settings → Two-factor sign-in.' });
+      return send(res, 200, { ticket: issueTicket(me.id, 'Confirmed for Admin settings'), totp, passkey });
+    }
+
     // ---- admin ----
     if (path.startsWith('/api/admin/')) {
       const me = userOf(req);
       if (!me || me.role !== 'admin') return send(res, 403, { error: 'Admins only.' });
+      const why = adminCheck(me, req, path);
+      if (why) return send(res, 403, { error: why, stepUp: true });
       if (path === '/api/admin/security-activity' && req.method === 'GET') {
         const entries = [...db.read('securityLog', []), ...await localBans.activity()];
         return send(res, 200, { entries: entries.sort((a, b) => b.at.localeCompare(a.at)) });
@@ -645,10 +663,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (typeof b.tfaPasskey === 'boolean') nx.tfaPasskey = b.tfaPasskey;
         if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !pinAutoMode(nx)) return send(res, 400, { error: 'Turn off Sign-ins enabled to sign in without Enter.' }); if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first.' }); nx.pinAuto = b.pinAuto; }
         if (!nx.tfaTotp && !nx.tfaPasskey) nx.tfaRequire = 'off';
-        if (['off', 'admins', 'all'].includes(b.tfaRequire)) { if (b.tfaRequire !== 'off' && !nx.tfaTotp && !nx.tfaPasskey) return send(res, 400, { error: 'Turn on authenticator apps or passkeys first.' }); nx.tfaRequire = b.tfaRequire; }
+        if (['off', 'admins', 'all', 'settings'].includes(b.tfaRequire)) {
+          if (b.tfaRequire !== 'off' && !nx.tfaTotp && !nx.tfaPasskey) return send(res, 400, { error: 'Turn on authenticator apps or passkeys first.' });
+          if (b.tfaRequire === 'settings' && !((nx.tfaTotp && totpOf(me.id)) || (nx.tfaPasskey && keysOf(me.id).length))) return send(res, 400, { error: 'Set up your own authenticator app or passkey first (Settings → Two-factor sign-in), or you couldn’t open Admin settings again.' });
+          nx.tfaRequire = b.tfaRequire;
+        }
         saveAuth(nx);
         if (oauthMode(a) !== oauthMode(nx)) tickets.clear();
-        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} OAuth2 sign-in` : k === 'oEnforce' ? `${nx.oEnforce ? 'enforced' : 'stopped enforcing'} OAuth2 sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone' })[nx.tfaRequire]}`).join(', ');
+        const what = Object.keys(b).map(k => k === 'signins' ? `turned ${nx.signins ? 'on' : 'off'} sign-ins` : k === 'tfaTotp' ? `turned ${nx.tfaTotp ? 'on' : 'off'} authenticator apps` : k === 'tfaPasskey' ? `turned ${nx.tfaPasskey ? 'on' : 'off'} passkeys` : k === 'google' ? `turned ${nx.google ? 'on' : 'off'} OAuth2 sign-in` : k === 'oEnforce' ? `${nx.oEnforce ? 'enforced' : 'stopped enforcing'} OAuth2 sign-in` : k === 'pinAuto' ? `turned ${nx.pinAuto ? 'on' : 'off'} signing in without Enter` : `set two-factor to ${({ off: 'optional', admins: 'admins', all: 'everyone', settings: 'Admin settings only' })[nx.tfaRequire]}`).join(', ');
         if (what) log(me.id, what);
         return send(res, 200, { auth: nx });
       }
