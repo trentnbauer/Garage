@@ -1,9 +1,11 @@
 import { type ChangeEvent, useState } from 'react';
-import { download, fdate, FUELS, fuelSys, syncRego, today, type Vehicle } from '../lib/model.ts';
+import { download, fdate, FUELS, fuelSys, manualName, SPEC_DEF, syncRego, today, type Vehicle } from '../lib/model.ts';
 import { fmtSize, upload } from '../lib/files.ts';
 import { track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Paperwork } from '../ui/Paperwork.tsx';
+import { askSpecs, mergeSpecs, readPages, skip } from '../lib/manual.ts';
+import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
@@ -12,9 +14,31 @@ const card = { breakInside: 'avoid' as const, marginBottom: 12, background: 'var
 
 export function Details({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, u = calc.u, vid = car.id;
-  const [photoMsg, setPhotoMsg] = useState(''), [docMsg, setDocMsg] = useState(''), [pw, setPw] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState(''), [docMsg, setDocMsg] = useState(''), [pw, setPw] = useState(false), [manMsg, setManMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
+  const mans = car.manuals || [];
+  const addManual = async (fl?: File) => {
+    if (!fl) return;
+    setManMsg({ ok: true, t: `Reading ${fl.name}…` });
+    try {
+      const pages = await readPages(fl, t => setManMsg({ ok: true, t }));
+      setManMsg({ ok: true, t: `Uploading ${fl.name}…` });
+      const file = await upload(fl), text = await upload(new File([JSON.stringify(pages)], fl.name + '.pages.json', { type: 'application/json' }));
+      const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src };
+      store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, `uploaded workshop manual "${fl.name}"`));
+      setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. AI will check it first.` });
+      // With AI on, read the new manual's spec pages straight away. Like Fill with AI on Specs, it only fills blanks.
+      if (!g.ai?.enabled) return;
+      setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Reading its specs with AI…` });
+      try {
+        const { reply, source } = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => setManMsg({ ok: true, t: `Added ${fl.name}. AI is reading its ${t.toLowerCase()}…` }));
+        const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF, source), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
+        if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, `filled ${n} specs from the manual with AI`) : g2; });
+        setManMsg({ ok: true, t: n ? `Added ${fl.name}, and AI filled ${n} spec${n === 1 ? '' : 's'} from it. Check them on the Specs tab.${skip(r0.skipped)}` : `Added ${fl.name} · ${pages.length} pages. AI found no new specs in it.${skip(r0.skipped)}` });
+      } catch (e) { setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Couldn’t read specs from it: ${(e as Error).message}` }); }
+    } catch (err) { setManMsg({ ok: false, t: (err as Error).message || 'Couldn’t read that file.' }); }
+  };
   const setCar = (p: Partial<Vehicle>, rego = false) => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, ...p } : x)); return rego ? { ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) } : { ...g2, vehicles }; });
   const onField = (f: Field) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const raw = e.target.value, val = f.num ? (raw === '' ? '' : +raw) : raw;
@@ -110,6 +134,22 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         </div>}
       </div>
 
+      <div style={card}>
+        <div className="card-h" style={{ gap: 12 }}><span className="card-t">Workshop manual</span><span className="mono mut" style={{ fontSize: 11 }}>{mans.length ? `${mans.length} file${mans.length > 1 ? 's' : ''}` : ''}</span></div>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Upload the factory or Haynes manual as a PDF. When you ask AI about a task, it looks up the relevant pages here first and cites them.</span>
+        {mans.map(m => (
+          <div key={m.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
+            <span className="mono" style={{ flex: 'none', fontSize: 10, fontWeight: 700, padding: '3px 6px', borderRadius: 4, background: 'var(--accs)', color: 'var(--acc)' }}>{(m.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)}</span>
+            <div style={{ flex: 1, minWidth: 0 }}><input aria-label={`Name for ${m.name}`} title={`${manualName(m)} — click to rename`} placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              onBlur={e => { const t = e.target.value.trim(); if (t !== (m.title || '')) store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).map(y => (y.id === m.id ? { ...y, title: t || undefined } : y)) } : x)) })); }}
+              style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', `${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
+            <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>Open</a>
+            <button className="plain icon-btn ghost-del" title="Remove manual" aria-label={`Remove ${manualName(m)}`} onClick={() => nav.ask({ title: 'Remove this manual?', body: `“${manualName(m)}” will be removed. AI help stops using it.`, label: 'Remove manual', fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
+          </div>
+        ))}
+        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManual(e.dataTransfer.files[0]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? 'Add another manual' : 'Upload workshop manual (PDF)'}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; void addManual(fl); }} style={{ display: 'none' }} /></label>
+        {manMsg && <span role={manMsg.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: manMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{manMsg.t}</span>}
+      </div>
       <div style={card}>
         <div className="card-h" style={{ gap: 12 }}><span className="card-t">Documents</span><span className="mono mut" style={{ fontSize: 11 }}>{docs.length ? docs.length + ' of 4' : ''}</span></div>
         {DOCS.map(([k, label, hint]) => { const d = docs.find(x => x.kind === k); return (
