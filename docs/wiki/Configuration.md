@@ -28,3 +28,13 @@ Uploading a workshop manual while AI help is on also reads its spec pages and fi
 - **Export paperwork → Write history summary**: AI writes a short summary of the service history into the note to the new owner, for you to edit. Shown only while sharing the service history is on.
 
 Admin settings → AI help shows requests, failures and tokens per month for the last few months. Tokens show where the provider reports them.
+
+## Email-in
+
+Forward receipts and paperwork to a mailbox, and Garage files them. Set it up in Admin settings → Email → Email-in: the IMAP host (port 993, SSL), username, an app password and the folder to read (`MAILIN_*` in .env). Use a mailbox or folder kept for Garage: every unread email there is read.
+
+- Every 5 minutes, or with **Check now**, Garage reads unread mail and marks it read. It never deletes or moves mail.
+- Only mail from an email address in People & roles, or a linked sign-in account, is read. Viewers' and removed people's mail is skipped. The mail server's own `Authentication-Results` header must show that SPF, DKIM or DMARC passed. Mail without it, or that failed DMARC, is skipped, so a forged sender address can't file anything. Skipped mail is logged by the server.
+- `#12` anywhere in the subject attaches the email's attachments to task 12, and the task's feed shows "Emailed in". With no task number, or one that doesn't exist, the email waits in the **Paperwork** inbox on Home, shown only while something is waiting.
+- From the inbox, file each email to an open task or to a new task on a car. **File + read receipt** also opens the task and reads the first PDF, image or email as a receipt, to add its items as parts. **Dismiss** removes it from the inbox without filing it.
+- An email with no attachments is kept as the email itself (`.eml`), so online order confirmations can be read as receipts. Attachments over 15 MB, and emails over 25 MB, are skipped.

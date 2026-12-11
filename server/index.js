@@ -28,6 +28,7 @@ import { createReleases } from './releases.js';
 //   A profile with no PIN needs a one-time setup code from an admin to create one (POST /api/login { newPin, setupCode }).
 //   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
+//   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
 //   Read-only API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks); GET /api/files/:id
@@ -51,6 +52,7 @@ import { openDb, SESSION_SECONDS } from './db.js';
 import { newSecret, verify as totpOk } from './totp.js';
 import { askAI } from './ai.js';
 import { sendMail } from './smtp.js';
+import { filesOf, parse as parseMail, poll as pollMail, senderOf, taskNum } from './inbox.js';
 import { applyTunnel, hostOf, runner } from './tunnel.js';
 import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
@@ -58,7 +60,7 @@ import { createMailer } from './mailer.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
-import { raiseDue } from '../web/src/lib/actions.ts';
+import { fileMail, raiseDue } from '../web/src/lib/actions.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
@@ -77,7 +79,7 @@ const OAUTH_COOKIE = 'garage_oauth_state';
 const TICKET_LIFETIME = 300_000;
 const SCAN = /(^|\/)(\.env|\.git|\.aws|\.ssh|\.svn|\.DS_Store|\.htaccess|wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|cgi-bin|vendor\/phpunit|actuator|HNAP1|boaform)(\/|$|\.)|\.(php\d?|aspx?|jsp|cgi)$/i;
 // Collections the browser may save. Users and auth change only through their own routes.
-const DATA_KEYS = ['vehicles', 'records', 'reminders', 'parts', 'boards', 'notes', 'shelf', 'settings', 'log'];
+const DATA_KEYS = ['vehicles', 'records', 'reminders', 'parts', 'boards', 'notes', 'shelf', 'settings', 'log', 'inbox'];
 const cleanUnits = a => [...new Set(a.filter(u => typeof u === 'string' && u && u.length <= 8))].slice(0, 30);
 
 export function hashPin(pin) { const salt = randomBytes(16); return salt.toString('hex') + ':' + scryptSync(pin, salt, 32).toString('hex'); }
@@ -90,7 +92,7 @@ export function checkPin(pin, stored) {
 const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
   const titles = new Map(); // link → page title; pages are public, so one cache serves everyone
   const releases = createReleases(db, ghFetch);
   let latest = null; // the newest release, when newer than this server (checkUpdate)
@@ -119,6 +121,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     db.write({ aiUsage: Object.fromEntries(Object.entries({ ...all, [m]: x }).sort().slice(-12)) });
   };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
+  // Email-in: the mailbox Garage reads for forwarded receipts. Its password is secret:imapPass.
+  const IN0 = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '' };
+  const inCfg = () => ({ ...IN0, ...db.read('mailIn', {}) });
   // The Cloudflare API token and the tunnel's run token are secrets too.
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
@@ -200,6 +205,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.aiUsage = db.read('aiUsage', {});
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
+    g.mailIn = { ...inCfg(), hasPass: !!db.read('secret:imapPass', ''), ...db.read('mailInRun', {}) };
     g.tunnel = tunView();
     g.crowdsec = { ...csCfg(), fail2ban: !!fail2banDir, hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
     g.envLocked = lockedVars(env);
@@ -732,6 +738,19 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           log(me.id, 'sent a test email'); return send(res, 200, {});
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
+      if (path === '/api/admin/mailin' && req.method === 'PUT') {
+        const nx = { ...inCfg(), ...pick(b, IN0) };
+        if (!Number.isInteger(nx.port) || nx.port < 1 || nx.port > 65535) return send(res, 400, { error: 'The port is a number, usually 993.' });
+        if (nx.address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nx.address)) return send(res, 400, { error: 'That address doesn’t look right.' });
+        db.write({ mailIn: nx, ...(typeof b.pass === 'string' ? { 'secret:imapPass': b.pass } : b.pass === null ? { 'secret:imapPass': '' } : {}) });
+        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} email-in`);
+        if ('pass' in b) log(me.id, b.pass ? 'saved the email-in password' : 'removed the email-in password');
+        return send(res, 200, {});
+      }
+      if (path === '/api/admin/mailin/check' && req.method === 'POST') {
+        const r = await checkMail(true);
+        return r.error ? send(res, 400, { error: r.error }) : send(res, 200, { n: r.n });
+      }
       if (path === '/api/admin/crowdsec' && req.method === 'PUT') {
         const nx = { ...csCfg(), ...pick(b, CS0) };
         if (nx.lapiUrl && !/^https?:\/\/[^\s/]+/i.test(nx.lapiUrl)) return send(res, 400, { error: 'The LAPI URL is a full address, like http://crowdsec:8080.' });
@@ -799,7 +818,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (path === '/api/admin/env' && req.method === 'GET') {
         const secrets = new URL(req.url, 'http://x').searchParams.get('secrets') === '1';
         const a2 = auth(), pk = live(a2)[0] || PROVIDER_KEYS.find(k => a2.providers[k]?.clientId) || 'google', pp = providerOf(a2, pk); // OAUTH_* describe one provider
-        const docs = { settings: () => db.read('settings', null) || {}, auth: () => ({ ...a2, ...pp }), 'secret:oauthSecret': () => secretOf(pk), ai: aiCfg, smtp: smtpCfg, tunnel: tunCfg, crowdsec: csCfg };
+        const docs = { settings: () => db.read('settings', null) || {}, auth: () => ({ ...a2, ...pp }), 'secret:oauthSecret': () => secretOf(pk), ai: aiCfg, smtp: smtpCfg, mailIn: inCfg, tunnel: tunCfg, crowdsec: csCfg };
         if (secrets) log(me.id, 'exported settings as .env (with secrets)');
         return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT, env }));
       }
@@ -959,6 +978,35 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
   const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); }; // settings: the task number counter
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
+  // Email-in: every 5 minutes, unread mail from people in the garage is filed (see inbox.js). One check at a time.
+  const takeMail = async raw => {
+    const m = await parseMail(raw), who = senderOf(m, db.read('users', []));
+    if (!who.user) return console.warn('Garage inbox: skipped an email:', who.why);
+    const { files, dropped } = filesOf(m, raw);
+    if (dropped) console.warn(`Garage inbox: skipped ${dropped} attachment(s) over 15 MB`);
+    if (!files.length) return;
+    await mkdir(filesDir, { recursive: true });
+    const refs = [];
+    for (const f of files) {
+      const rec = { id: randomBytes(12).toString('hex'), name: f.name.replace(/[\\/\0]/g, '_').slice(0, 200), type: f.type.slice(0, 100), size: f.data.length, at: new Date().toISOString(), by: who.user.id };
+      await writeFile(join(filesDir, rec.id), f.data); db.addFile(rec);
+      refs.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, at: rec.at, src: '/api/files/' + rec.id });
+    }
+    const subject = String(m.subject || '').replace(/\s+/g, ' ').trim().slice(0, 200), g = state(), out = fileMail(g, { by: who.user.id, subject, files: refs }, taskNum(subject));
+    db.write({ boards: out.boards, inbox: out.inbox || [], version: version() + 1 });
+  };
+  let mailBusy = false;
+  const checkMail = async (force = false) => {
+    const c = inCfg(), pass = db.read('secret:imapPass', '');
+    if (!force && !c.enabled) return {};
+    if (!c.host || !c.user || !pass) return { error: 'Fill in the server, username and password first.' };
+    if (mailBusy) return { error: 'Garage is checking the mailbox already. Try again in a minute.' };
+    mailBusy = true;
+    try { const n = await pollMail(c, pass, takeMail, imap ? { Client: imap } : {}); db.write({ mailInRun: { last: new Date().toISOString(), error: null } }); return { n }; }
+    catch (e) { const error = e.responseText || e.message || 'Couldn’t reach the mailbox.'; db.write({ mailInRun: { last: new Date().toISOString(), error } }); return { error }; }
+    finally { mailBusy = false; }
+  };
+  if (mail) { setTimeout(() => checkMail().catch(e => console.error(e)), 45_000).unref(); setInterval(() => checkMail().catch(e => console.error(e)), 5 * 60_000).unref(); }
   // The newest Garage release while this server runs an older one, for the admins' update notification. GitHub is asked at most hourly.
   const checkUpdate = () => releases(process.env.GARAGE_VERSION || 'dev').then(r => { latest = r.releases[0] || null; }, () => {});
   if (mail) { setTimeout(checkUpdate, 20_000).unref(); setInterval(checkUpdate, 60 * 60_000).unref(); }

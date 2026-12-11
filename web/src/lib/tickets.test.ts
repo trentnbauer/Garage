@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockers, deleteCard, linksOf, newCardForm, numberTasks, raiseDue, saveCard, setLink } from './actions.ts';
+import { blockers, deleteCard, fileInbox, fileMail, linksOf, newCardForm, numberTasks, raiseDue, saveCard, setLink } from './actions.ts';
 import { mentions, tasks } from './mentions.ts';
 import { seed } from './seed.ts';
 import type { Garage, Task } from './model.ts';
@@ -57,4 +57,17 @@ test('linking tasks: shown from both sides, an open blocker blocks, unlinking re
   // A deleted task's link is left out.
   g = setLink(g, eng.id, gasket.id, 'parent', 'u1');
   assert.deepEqual(linksOf(deleteCard(g, 'v1', gasket.id), eng.id), []);
+});
+
+test('emailed paperwork: to the numbered task, else the inbox, then filed from there', () => {
+  const g = raiseDue(seed('u1', T), T), t = all(g)[0], f = { id: 'f1', name: 'r.pdf', type: 'application/pdf', size: 1, src: '/api/files/f1', at: T };
+  const a = fileMail(g, { by: 'u1', subject: 'Pads #' + t.num, files: [f] }, t.num!);
+  assert.deepEqual([byTitle(a, t.title).files?.at(-1)?.id, byTitle(a, t.title).activity?.at(-1)?.text, a.inbox], ['f1', 'Emailed in: Pads #' + t.num, undefined]);
+  const b = fileMail(g, { by: 'u1', subject: 'Fuel', files: [f] }, 99999);
+  assert.equal(b.inbox!.length, 1);
+  const item = b.inbox![0].id, c = fileInbox(b, item, { task: t.id }, 'u1', T);
+  assert.deepEqual([c.inbox, byTitle(c, t.title).files?.at(-1)?.id], [[], 'f1']);
+  const d = fileInbox(b, item, { vid: 'v1', pid: 'new1' }, 'u1', T), nt = all(d).find(x => x.id === 'new1')!;
+  assert.deepEqual([nt.title, nt.files?.map(x => x.id), d.inbox], ['Fuel', ['f1'], []]);
+  assert.equal(fileInbox(b, item, { task: 'gone' }, 'u1', T), b, 'a deleted task: the item stays in the inbox');
 });

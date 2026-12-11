@@ -114,9 +114,14 @@ export interface Settings {
   taskSeq?: number; // the last task number given out, so a deleted task's number isn't reused
 }
 
+export interface InboxItem { id: string; at: string; by: string; subject: string; files: FileRef[] }
+/** Email-in (Admin › Email): the mailbox Garage reads. The password stays on the server. */
+export interface MailInCfg { enabled: boolean; host: string; port: number; user: string; folder: string; address: string; hasPass?: boolean; last?: string | null; error?: string | null }
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
+  inbox?: InboxItem[]; // emailed-in paperwork that named no task, waiting to be filed
+  mailIn?: MailInCfg;
   auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; tfaRequire?: 'off' | 'admins' | 'all'; google?: boolean; oEnforce?: boolean;
     sso?: { key: string; name: string }[]; // providers switched on and set up: one sign-in button each
     providers?: Record<string, OAuthProvider> }; // every provider's settings (admins); secrets stay on the server

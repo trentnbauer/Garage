@@ -28,6 +28,8 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
   const fv = fuelCar(calc);
   const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />Shopping list<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
+  const inN = (g.inbox || []).length;
+  const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title="Emailed paperwork waiting to be filed to a task" style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" />Paperwork<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
   const addCar = () => nav.open({ kind: 'vehicle', form: vehicleForm() });
 
   return (
@@ -40,13 +42,13 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             <div className="title" style={{ marginTop: 6 }}>Which car today?</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
-            {!narrow && shopBtn}
+            {!narrow && inboxBtn}{!narrow && shopBtn}
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu big bare={narrow} me={me} update={g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
         </div>
 
-        {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{shopBtn}</div>}
+        {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{inboxBtn}{shopBtn}</div>}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {

@@ -44,6 +44,13 @@ export const VARS = [
   ['EMAIL_BLOCKERS', 'smtp', 'blockers', 'bool'],
   ['EMAIL_SUMMARY', 'smtp', 'summary', 'bool'],
   ['EMAIL_SIGNIN', 'smtp', 'signin', 'bool'],
+  ['MAILIN_ENABLED', 'mailIn', 'enabled', 'bool'],
+  ['MAILIN_HOST', 'mailIn', 'host', 'str'],
+  ['MAILIN_PORT', 'mailIn', 'port', 'num'],
+  ['MAILIN_USER', 'mailIn', 'user', 'str'],
+  ['MAILIN_PASSWORD', 'secret:imapPass', null, 'secret'],
+  ['MAILIN_FOLDER', 'mailIn', 'folder', 'str'],
+  ['MAILIN_ADDRESS', 'mailIn', 'address', 'str'],
   ['TUNNEL_ENABLED', 'tunnel', 'enabled', 'bool'],
   ['CLOUDFLARE_ACCOUNT_ID', 'tunnel', 'accountId', 'str'],
   ['CLOUDFLARE_API_TOKEN', 'secret:cfToken', null, 'secret'],
@@ -62,7 +69,7 @@ export const VARS = [
   ['TURNSTILE_SITE_KEY', 'crowdsec', 'turnstileSite', 'str'],
   ['TURNSTILE_SECRET_KEY', 'secret:turnstileSecret', null, 'secret'],
 ];
-const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec', 'secret:crowdsecMachinePass': 'CrowdSec', 'secret:turnstileSecret': 'CrowdSec' };
+const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Sign-in', ai: 'AI help', 'secret:aiKey': 'AI help', smtp: 'Email (SMTP)', 'secret:smtpPass': 'Email (SMTP)', mailIn: 'Email-in (IMAP)', 'secret:imapPass': 'Email-in (IMAP)', tunnel: 'Cloudflare tunnel', 'secret:cfToken': 'Cloudflare tunnel', crowdsec: 'CrowdSec', 'secret:crowdsecKey': 'CrowdSec', 'secret:crowdsecMachinePass': 'CrowdSec', 'secret:turnstileSecret': 'CrowdSec' };
 const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistory', 'history'], ['shareNotes', 'notes']];
 
 /** The variables set in env (an empty value counts: it says "blank"). */

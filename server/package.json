@@ -13,6 +13,8 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@simplewebauthn/server": "13.3.3",
     "cron-parser": "^5.10.7",
+    "imapflow": "^2.12.2",
+    "postal-mime": "^4.2.1",
     "tar": "^8.0.2"
   }
 }

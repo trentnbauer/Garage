@@ -6,9 +6,9 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL,
+  cardForm, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox,
 } from '../lib/actions.ts';
-import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum } from '../lib/model.ts';
+import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -26,7 +26,7 @@ import { Icon, type IconName } from './icons.tsx';
 export type OdoForm = { cur: number; add: string; reading: string; fix: boolean };
 export type Dlg =
   | { kind: 'record'; vid: string; form: RecForm; pick?: boolean }
-  | { kind: 'card'; vid: string; form: CardForm }
+  | { kind: 'card'; vid: string; form: CardForm; receipt?: FileRef } // receipt: an attached file to read for parts as the task opens
   | { kind: 'newtask'; vid: string; pick?: boolean; rem?: string } // pick: ask which car first. rem: a due reminder being marked done
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm; pick?: boolean }
@@ -35,7 +35,8 @@ export type Dlg =
   | { kind: 'part'; vid: string; form: PartForm }
   | { kind: 'sell'; vid: string; form: { date: string; price: string; to: string } }
   | { kind: 'shelf' }
-  | { kind: 'shop'; cardId?: string };
+  | { kind: 'shop'; cardId?: string }
+  | { kind: 'inbox' };
 export type PartForm = { id?: string; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string };
 
 export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {}): RecForm => {
@@ -988,17 +989,18 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
   const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
-  const importReceipt = async (file: File) => {
+  const importReceipt = async (file: File, attached = false) => {
     if (receiptBusy) return;
     setReceiptBusy(true);
     try {
-      const ref = await upload(file);
-      patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev('Attached receipt', me.id)] });
+      if (!attached) { const ref = await upload(file); patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev('Attached receipt', me.id)] }); }
       const items = await receiptItems(file, g.ai?.enabled ? store.ai : undefined);
       setReceipt(items);
     } catch (e) { nav.ask({ title: 'Receipt import', body: (e as Error).message, label: 'OK', fn: () => {} }); }
     finally { setReceiptBusy(false); }
   };
+  // Filed from the paperwork inbox with "read receipt": the file is already on the task, so it's only read.
+  useEffect(() => { const r = d.receipt; if (r) void fetch(r.src).then(x => x.blob()).then(b => importReceipt(new File([b], r.name, { type: r.type }), true)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Suggest parts: AI lists what the job needs, from the manual and the car's part numbers; the owner ticks what to add as Needed.
   const [ideas, setIdeas] = useState<{ busy?: boolean; err?: string; list?: (PartIdea & { on: boolean })[] } | null>(null);
   const suggestParts = async () => {
@@ -1740,6 +1742,53 @@ function ShelfDialog({ calc, store, me, close }: P<Extract<Dlg, { kind: 'shelf' 
   );
 }
 
+const readable = (f: FileRef) => /\.(pdf|eml)$/i.test(f.name) || f.type.startsWith('image/');
+/** Emailed-in paperwork that named no task: file each to a task (or a new one), optionally reading it as a receipt. */
+function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'inbox' }>>) {
+  const g = calc.g, items = g.inbox || [], live = g.vehicles.filter(v => !v.sold), all = tasks(g).filter(x => OPEN.includes(x.col));
+  const [to, setTo] = useState<Record<string, string>>({});
+  const addr = g.mailIn?.enabled ? g.mailIn.address || g.mailIn.user : '';
+  const file = (it: InboxItem, read: boolean) => {
+    const v = to[it.id]; if (!v) return;
+    const dest = v.startsWith('new:') ? { vid: v.slice(4), pid: uid() } : { task: v }, out = fileInbox(g, it.id, dest, me.id, calc.TODAY);
+    if (out === g) return;
+    store.update(g2 => fileInbox(g2, it.id, dest, me.id, calc.TODAY));
+    const id = 'task' in dest ? dest.task : dest.pid, hit = tasks(out).find(x => x.task.id === id);
+    if (read && hit) nav.open({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i), receipt: it.files.find(readable) });
+  };
+  const inp = { height: 40, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 10px', fontSize: 14 };
+  return (
+    <Panel title="Paperwork inbox" sub={addr ? `Emailed to ${addr} without a task number. Put #12 in the subject to file straight to task 12.` : 'Emailed paperwork that didn’t name a task.'} onClose={close}>
+      <div style={{ overflow: 'auto', padding: '0 22px 18px', display: 'flex', flexDirection: 'column' }}>
+        {items.map(it => (
+          <div key={it.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+              <div title={it.subject} style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.subject || '(no subject)'}</div>
+              <span style={{ flex: 'none', fontSize: 12, color: 'var(--mut)' }}>{person(g, it.by)?.name || 'Someone'} · {fdate(it.at.slice(0, 10))}</span>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {it.files.map(f => <a key={f.id} href={f.src} target="_blank" rel="noreferrer" title={f.name} style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%', height: 30, padding: '0 12px', borderRadius: 999, background: 'var(--card2)', color: 'var(--fg)', fontSize: 12, textDecoration: 'none' }}><Icon n="file" s={13} style={{ flex: 'none' }} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span></a>)}
+            </div>
+            {me.role !== 'viewer' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select aria-label={`File “${it.subject}” to`} value={to[it.id] || ''} onChange={e => setTo({ ...to, [it.id]: e.target.value })} style={{ ...inp, flex: '1 1 220px' }}>
+                <option value="">File to…</option>
+                {live.map(v => <optgroup key={v.id} label={v.nickname || v.model}>
+                  <option value={'new:' + v.id}>New task on {v.nickname || v.model}</option>
+                  {all.filter(x => x.vid === v.id).map(x => <option key={x.task.id} value={x.task.id}>{tnum(x.task)} {x.task.title}</option>)}
+                </optgroup>)}
+              </select>
+              <button type="button" className="btn" disabled={!to[it.id]} onClick={() => file(it, false)}>File</button>
+              {it.files.some(readable) && <button type="button" className="btn-p" disabled={!to[it.id]} onClick={() => file(it, true)} title="File it, open the task and read the receipt for parts">File + read receipt</button>}
+              <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Dismiss this email?', body: 'It leaves the inbox without being filed to a task.', label: 'Dismiss', fn: () => store.update(g2 => ({ ...g2, inbox: (g2.inbox || []).filter(x => x.id !== it.id) })) })} style={{ fontSize: 12, color: 'var(--mut)', marginLeft: 'auto' }}>Dismiss</button>
+            </div>}
+          </div>
+        ))}
+        {!items.length && <div style={{ padding: '28px 0', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.5 }}>Nothing waiting.{addr ? ` Forward receipts and paperwork to ${addr}.` : ''}</div>}
+      </div>
+    </Panel>
+  );
+}
+
 function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: 'shop' }>>) {
   const g = calc.g, live = g.vehicles.filter(v => !v.sold), sc = d.cardId;
   const [copied, setCopied] = useState(false);
@@ -1809,5 +1858,6 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
     case 'sell': return <SellDialog d={dlg} set={setDlg} {...common} />;
     case 'shelf': return <ShelfDialog d={dlg} set={setDlg} {...common} />;
     case 'shop': return <ShopDialog d={dlg} set={setDlg} {...common} />;
+    case 'inbox': return <InboxDialog d={dlg} set={setDlg} {...common} />;
   }
 }
