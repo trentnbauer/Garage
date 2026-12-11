@@ -132,7 +132,7 @@ Every task has a number, shown as `#12` on its card, in the list, and at the top
 
 ### Linked tasks
 
-Under **Linked tasks** in a task's details, **Link a task** connects it to another task, in any car: *Blocked by*, *Sub-task of*, *Related to* or *Duplicate of*. The other task shows the link from its side (*Blocks*, *Sub-task*, *Related to*, *Duplicated by*). Each pair of tasks has one link; linking them again replaces it, and × unlinks them. Both tasks note the change in their feed. While a task it's blocked by is still open, its card shows a lock and that task's number.
+Under **Linked tasks** in a task's details, **Link a task** connects it to another task, in any car: *Blocked by*, *Sub-task of*, *Related to* or *Duplicate of*. Type part of the task's title, number, car or column to find it, the same way @ finds tasks in notes: arrow keys and Enter pick one. The task, part and reminder pickers elsewhere (a part's **For task**, **Add from parts list** on an entry, **Tick off a reminder**, and filing from the **Paperwork** inbox) search the same way. The other task shows the link from its side (*Blocks*, *Sub-task*, *Related to*, *Duplicated by*). Each pair of tasks has one link; linking them again replaces it, and × unlinks them. Both tasks note the change in their feed. While a task it's blocked by is still open, its card shows a lock and that task's number.
 
 ### Pinned note
 

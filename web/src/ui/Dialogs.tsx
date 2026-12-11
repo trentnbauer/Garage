@@ -1,5 +1,6 @@
 import { NotMine } from './Dialog.tsx';
 import { Assignee } from './Assignee.tsx';
+import { Lookup } from './Lookup.tsx';
 import { LinkText } from './LinkText.tsx';
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
@@ -407,10 +408,8 @@ function TaskLinks({ g, id, canEdit, open, relink }: { g: Garage; id: string; ca
     </div>}
     {adding && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <select className="field" aria-label="Link type" style={{ ...sel, width: 'auto', flex: '0 0 auto' }} value={kind} onChange={e => setKind(e.target.value as LinkKind)}>{LINKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-      <select className="field" aria-label="Task to link" autoFocus style={{ ...sel, flex: '1 1 200px', width: 'auto', minWidth: 0 }} value={to} onChange={e => setTo(e.target.value)}>
-        <option value="">Pick a task…</option>
-        {others.map(t => <option key={t.task.id} value={t.task.id}>{[tnum(t.task), t.task.title, t.vid !== vid ? '· ' + (car(t.vid)?.nickname || car(t.vid)?.model || '') : '', t.col === 'done' ? '(done)' : ''].filter(Boolean).join(' ')}</option>)}
-      </select>
+      <Lookup label="Task to link" placeholder="Search tasks…" empty="No matching tasks" autoFocus style={{ flex: '1 1 200px' }} value={to} onChange={setTo}
+        items={others.map(t => ({ value: t.task.id, label: t.task.title, detail: [tnum(t.task), t.vid !== vid ? car(t.vid)?.nickname || car(t.vid)?.model : '', COLNAME[t.col]].filter(Boolean).join(' · ') }))} />
       <span style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
         <button type="button" className="btn" onClick={() => { setAdding(false); setTo(''); }}>Cancel</button>
         <button type="button" className="btn-p" disabled={!to} onClick={add}>Link</button>
@@ -438,9 +437,8 @@ function UsedParts({ g, vid, calc, ids, nps, up, recId }: { g: Garage; vid: stri
             </div>
           ))}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) 90px auto', gap: 6, alignItems: 'center' }}>
-            <select aria-label="Add from parts list" className="field" value="" onChange={e => e.target.value && up({ usedParts: [...ids, e.target.value] })} style={{ height: 36, padding: '0 8px', fontSize: 13 }}>
-              <option value="">{avail.length ? 'Add from parts list…' : 'Parts list is empty'}</option>{avail.map(p => <option key={p.id} value={p.id}>{p.name || 'Untitled'} · {p.status}</option>)}
-            </select>
+            <Lookup label="Add from parts list" placeholder={avail.length ? 'Add from parts list…' : 'Parts list is empty'} empty="No matching parts" onChange={v => v && up({ usedParts: [...ids, v] })}
+              items={avail.map(p => ({ value: p.id, label: p.name || 'Untitled', detail: [p.partNo, p.vendor, p.status].filter(Boolean).join(' · ') }))} />
             <input aria-label="New part" className="field" placeholder="or a new part" value={np.name} onChange={e => setNp({ ...np, name: e.target.value })} style={{ height: 36, padding: '0 10px', fontSize: 13 }} />
             <input aria-label="New part price" className="field" type="number" step="0.01" placeholder="Price" value={np.cost} onChange={e => setNp({ ...np, cost: e.target.value })} style={{ height: 36, padding: '0 10px', fontSize: 13, ...mono }} />
             <button type="button" className="plain" onClick={() => { if (!np.name.trim()) return; up({ newParts: [...nps, { id: 'n' + uid(), name: np.name.trim(), cost: np.cost }] }); setNp({ name: '', cost: '' }); }} style={{ height: 36, padding: '0 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: np.name.trim() ? 'var(--acc)' : 'var(--card)', color: np.name.trim() ? 'var(--accfg)' : 'var(--mut)' }}>Add</button>
@@ -591,9 +589,9 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
         ))}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="btn" onClick={() => nav.open({ kind: 'reminder', vid: r.vid, form: { ...newRemForm(), title: rems.length ? '' : r.title, recId: r.id } })} style={{ height: 36 }}><Icon n="plus" s={14} />Set reminder</button>
-          {openRems.length > 0 && <select className="field" aria-label="Tick off a reminder with this entry" value="" style={{ ...sel, height: 36, width: 'auto', fontSize: 13 }} onChange={e => { const x = openRems.find(y => y.id === e.target.value); if (x) nav.ask({ title: `Tick off “${x.title}”?`, body: `This entry (${fdate(r.date)}) counts as the time it was done, and the next due date counts from it.`, label: 'Tick off', fn: () => store.update(g2 => linkReminder(g2, r.id, x.id, me.id)) }); }}>
-            <option value="">{rems.length ? 'Tick off another reminder…' : 'Tick off a reminder…'}</option>{openRems.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
-          </select>}
+          {openRems.length > 0 && <Lookup label="Tick off a reminder with this entry" placeholder={rems.length ? 'Tick off another reminder…' : 'Tick off a reminder…'} empty="No matching reminders" style={{ flex: '1 1 200px' }}
+            items={openRems.map(x => ({ value: x.id, label: x.title, detail: x.priority }))}
+            onChange={v => { const x = openRems.find(y => y.id === v); if (x) nav.ask({ title: `Tick off “${x.title}”?`, body: `This entry (${fdate(r.date)}) counts as the time it was done, and the next due date counts from it.`, label: 'Tick off', fn: () => store.update(g2 => linkReminder(g2, r.id, x.id, me.id)) }); }} />}
         </div>
       </>}
       {card && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, border: '1px solid var(--line)', background: 'var(--card2)' }}>
@@ -1676,7 +1674,8 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
         <L label="Part no."><input className="field" style={mono} value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></L>
         <L label="Vendor"><input className="field" list="part-vendors" value={f.vendor} onChange={e => up({ vendor: e.target.value })} /><datalist id="part-vendors">{vendors.map(x => <option key={x} value={x} />)}</datalist></L>
         <L label="Link" full><input className="field" placeholder="https://…" value={f.url} onChange={e => up({ url: e.target.value })} /></L>
-        <L label="For task" full><select className="field" style={sel} value={f.cardId} onChange={e => up({ cardId: e.target.value })}><option value="">Not linked to a task</option>{(['backlog', 'next', 'parts', 'progress', 'done'] as Col[]).flatMap(k => board[k].map(c => <option key={c.id} value={c.id}>{c.title} · {COLNAME[k]}</option>))}</select></L>
+        <L label="For task" full><Lookup label="For task" placeholder="Not linked to a task" empty="No matching tasks" value={f.cardId} onChange={v => up({ cardId: v })}
+          items={[{ value: '', label: 'Not linked to a task' }, ...(['backlog', 'next', 'parts', 'progress', 'done'] as Col[]).flatMap(k => board[k].map(c => ({ value: c.id, label: c.title, detail: [tnum(c), COLNAME[k]].filter(Boolean).join(' · ') })))]} /></L>
         </>}
       </Grid>
     </Shell>
@@ -1776,7 +1775,6 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
     const id = 'task' in dest ? dest.task : dest.pid, hit = tasks(out).find(x => x.task.id === id);
     if (read && hit) nav.open({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i), receipt: it.files.find(readable) });
   };
-  const inp = { height: 40, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 10px', fontSize: 14 };
   return (
     <Panel title="Paperwork inbox" sub={addr ? `Emailed to ${addr} without a task number. Put #12 in the subject to file straight to task 12.` : 'Emailed paperwork that didn’t name a task.'} onClose={close}>
       <div style={{ overflow: 'auto', padding: '0 22px 18px', display: 'flex', flexDirection: 'column' }}>
@@ -1790,13 +1788,8 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
               {it.files.map(f => <a key={f.id} href={f.src} target="_blank" rel="noreferrer" title={f.name} style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%', height: 30, padding: '0 12px', borderRadius: 999, background: 'var(--card2)', color: 'var(--fg)', fontSize: 12, textDecoration: 'none' }}><Icon n="file" s={13} style={{ flex: 'none' }} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span></a>)}
             </div>
             {me.role !== 'viewer' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <select aria-label={`File “${it.subject}” to`} value={to[it.id] || ''} onChange={e => setTo({ ...to, [it.id]: e.target.value })} style={{ ...inp, flex: '1 1 220px' }}>
-                <option value="">File to…</option>
-                {live.map(v => <optgroup key={v.id} label={v.nickname || v.model}>
-                  <option value={'new:' + v.id}>New task on {v.nickname || v.model}</option>
-                  {all.filter(x => x.vid === v.id).map(x => <option key={x.task.id} value={x.task.id}>{tnum(x.task)} {x.task.title}</option>)}
-                </optgroup>)}
-              </select>
+              <Lookup label={`File “${it.subject}” to`} placeholder="File to… search tasks" empty="No matching tasks" style={{ flex: '1 1 220px' }} value={to[it.id] || ''} onChange={v => setTo({ ...to, [it.id]: v })}
+                items={live.flatMap(v => [{ value: 'new:' + v.id, label: 'New task on ' + (v.nickname || v.model), detail: v.nickname || v.model }, ...all.filter(x => x.vid === v.id).map(x => ({ value: x.task.id, label: x.task.title, detail: [tnum(x.task), v.nickname || v.model, COLNAME[x.col]].filter(Boolean).join(' · ') }))])} />
               <button type="button" className="btn" disabled={!to[it.id]} onClick={() => file(it, false)}>File</button>
               {it.files.some(readable) && <button type="button" className="btn-p" disabled={!to[it.id]} onClick={() => file(it, true)} title="File it, open the task and read the receipt for parts">File + read receipt</button>}
               <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Dismiss this email?', body: 'It leaves the inbox without being filed to a task.', label: 'Dismiss', fn: () => store.update(g2 => ({ ...g2, inbox: (g2.inbox || []).filter(x => x.id !== it.id) })) })} style={{ fontSize: 12, color: 'var(--mut)', marginLeft: 'auto' }}>Dismiss</button>
