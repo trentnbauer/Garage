@@ -126,3 +126,25 @@ test('Fill with AI: a value marked wrong on a row is not put back', async () => 
   const r = mergeSpecs(have, '{"fluids":[{"system":"Engine oil","type":"15W-40","capacity":"5.0 L"}]}', SPEC_DEF, '15W-40 5.0 L');
   assert.deepEqual([r.specs.fluids[0].type, r.specs.fluids[0].capacity, r.filled, r.skipped], ['15W-40', '', 1, 1]);
 });
+
+test('manual references in notes: named, bare with one manual, page in range, PDFs link to the page', async () => {
+  const { manualRefs } = await import('./manual.ts');
+  const haynes = { id: 'm1', name: 'haynes.pdf', title: 'Haynes MX-5', pages: 300, size: 1, at: '', src: '/files/h.pdf', text: '' };
+  const fsm = { id: 'm2', name: 'fsm.txt', pages: 50, size: 1, at: '', src: '/files/f.txt', text: '' };
+  const one = manualRefs('Torque on p.142, see page 12. Not step.3 or p.999 or cap.12', [haynes]);
+  assert.deepEqual(one.map(r => [r.label, r.page, r.href]), [['p.142', 142, '/files/h.pdf#page=142'], ['page 12', 12, '/files/h.pdf#page=12']]);
+  const two = manualRefs('haynes mx-5 p.40 and fsm page 7, but p.9 is ambiguous', [haynes, fsm]);
+  assert.deepEqual(two.map(r => [r.label, r.manual.id, r.href]), [['haynes mx-5 p.40', 'm1', '/files/h.pdf#page=40'], ['fsm page 7', 'm2', '']]);
+  assert.deepEqual(manualRefs('p.4', []), []);
+});
+
+test('finding a page to refer to: all words must be on the page, most hits first; a number is that page', async () => {
+  const { findPages } = await import('./manual.ts');
+  const m = { id: 'm1', name: 'h.pdf', title: 'Haynes', pages: 3, size: 1, at: '', src: '', text: '' };
+  const books = [{ m, pages: ['Thermostat removal.', 'Thermostat housing bolts 10 Nm. Thermostat gasket.', 'Water pump bolts.'] }];
+  assert.deepEqual(findPages(books, 'thermostat').map(r => r.page), [2, 1]);
+  assert.deepEqual(findPages(books, 'housing bolts').map(r => r.page), [2]);
+  assert.deepEqual(findPages(books, 'p.3').map(r => [r.page, r.snip]), [[3, 'Water pump bolts.']]);
+  assert.deepEqual(findPages(books, '9'), []);
+  assert.deepEqual(findPages(books, ''), []);
+});
