@@ -24,6 +24,8 @@ Each person is an **Admin**, a **Member** or **View only**; pick it when you add
 
 **Mechanics**, in the account menu (your name or avatar), is open to admins and members. It lists people who work on your cars but don't use Garage, for example a workshop or a mobile mechanic. They are names only: they can't sign in and get no notifications.
 
+**Install Garage on this device**, also in the account menu, opens the browser's install prompt so Garage runs as an app in its own window. It is hidden once Garage is installed. Browsers without an install prompt (Safari, Firefox) show how to add Garage to the home screen instead.
+
 - Assign a task to a mechanic like anyone else. When the task is completed, its service history entry is recorded as done by them (marked Workshop), not by whoever pressed Complete.
 - When logging a service, **Done by** also lists your mechanics.
 - Removing a mechanic takes them off the assign lists; history they did keeps their name.

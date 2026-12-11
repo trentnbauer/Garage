@@ -14,7 +14,15 @@ let bip: BIP | null = null;
 if (typeof window !== 'undefined') window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); bip = e as BIP; });
 
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
-const installed = () => typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches;
+export const installed = () => typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches;
+
+/** Opens the browser's install prompt: its outcome, or null when this browser offers none (yet). Also used by the account menu. */
+export async function promptInstall() {
+  if (!bip) return null;
+  await bip.prompt(); const r = await bip.userChoice; bip = null;
+  return r.outcome;
+}
+export const installHint = () => ios() ? 'In Safari, tap Share, then Add to Home Screen.' : 'This browser has no install prompt. Use its menu’s Install or Add to Home Screen option, or open Garage in Chrome or Edge.';
 
 const box: CSSProperties = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 18, padding: 18, display: 'flex', flexDirection: 'column', gap: 12, width: '100%', boxSizing: 'border-box' };
 const tag = (c: string, t: string) => <span style={{ flex: 'none', minWidth: 72, boxSizing: 'border-box', textAlign: 'center', fontSize: 11, padding: '3px 10px', borderRadius: 999, background: c + '22', color: c, whiteSpace: 'nowrap' }}>{t}</span>;
@@ -83,9 +91,8 @@ export function Tour({ store, me, calc, nav, narrow, replay }: { store: Store; m
     setI(0);
   };
   const install = async () => {
-    if (!bip) return;
-    await bip.prompt(); const r = await bip.userChoice; bip = null; setCanPrompt(false);
-    if (r.outcome === 'accepted') done(); else setMsg('No problem. You can install it later from the browser menu.');
+    const r = await promptInstall(); setCanPrompt(false);
+    if (r === 'accepted') done(); else setMsg('No problem. You can install it later from the browser menu.');
   };
 
   const installVisual = <div style={box}>
