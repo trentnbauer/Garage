@@ -1,0 +1,34 @@
+name: App data change
+description: Add or change one of Garage's built-in lists, like fuel grades, task areas, specs or units.
+title: "App data: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: For reminder templates, use the Reminder template form instead.
+  - type: dropdown
+    id: list
+    attributes:
+      label: Which list
+      options:
+        - Fuel grades
+        - Task areas (Engine, Brakes, …)
+        - Service history entry types
+        - Specs and fluids (Car → Specs)
+        - Units for parts and fluids
+        - Annual inspection checklist
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What to add, change or remove
+      description: The exact wording you'd like to see in the app.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Who it helps, for example a fuel grade sold in your country, with a source if there is one.
