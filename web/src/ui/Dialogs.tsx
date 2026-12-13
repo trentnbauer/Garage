@@ -993,8 +993,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // A copy of this task to start again later: New task and Reminders list it under Saved jobs.
   const saveAsJob = () => {
     const r = jobFromTask(g, vid, { title: f.title, note: f.note, priority: f.priority, lane: f.lane, checklist: f.checklist, labour: +f.labour || 0 }, cid);
-    store.update(g2 => track({ ...g2, reminders: [...g2.reminders, r] }, me.id, vid, `saved "${r.title}" as a job`));
-    nav.say(`Saved “${r.title}” as a job. Start it again from New task or Reminders.`);
+    store.update(g2 => track({ ...g2, reminders: [...g2.reminders, r] }, me.id, vid, `saved "${r.title}" as a template`));
+    nav.say(`Saved “${r.title}” as a template. Start it from New task or Reminders, under Saved jobs.`);
   };
   // A new reminder filled in from this task (title, description, priority, labour, checklist or parts), to set when it's due.
   const asReminder = () => {
@@ -1203,7 +1203,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       footer={me.role === 'viewer' ? null : job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title="Ask AI about this task" aria-label="Ask AI" style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && 'Ask AI'}</button>}
-          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(f.id ? [['Make a reminder from this', asReminder] as [string, () => void], ['Save as a job', saveAsJob] as [string, () => void], ['Copy link', () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say('Link copied'), () => nav.say('Couldn’t copy the link')); }] as [string, () => void]] : []), ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
+          <Dots items={[...(sched ? [['Snooze 7 days', () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], ['Skip this time', () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), ['Open the full log form', saveDone], ...(f.id ? [['Make a reminder from this', asReminder] as [string, () => void], ['Save as template', saveAsJob] as [string, () => void], ['Copy link', () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say('Link copied'), () => nav.say('Couldn’t copy the link')); }] as [string, () => void]] : []), ...(sched ? [] : [['Delete task', delTask, true] as [string, () => void, boolean]])]} left />
         </span>
         <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={() => setConfirm(' ')} style={{ ...btn, background: 'var(--up)', color: '#0d0e10', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}><Icon n="check" s={16} w={2.2} />{narrow ? 'Complete' : 'Complete job'}</button>
         <button type="submit" className="btn" disabled={!f.title.trim()} style={{ ...btn, boxSizing: 'border-box', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}>{narrow ? 'Update' : 'Update job'}</button>
