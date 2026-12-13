@@ -1,0 +1,71 @@
+name: Reminder template
+description: Add or change one of the built-in reminder templates (Reminders → Templates).
+title: "Reminder template: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Templates are general starting points for any car, not one model's schedule. Each repeats at whichever limit comes first.
+  - type: dropdown
+    id: change
+    attributes:
+      label: Add or change
+      options: [Add a new template, Change an existing template, Remove a template]
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Template name
+      placeholder: Wheel alignment
+    validations:
+      required: true
+  - type: input
+    id: every-time
+    attributes:
+      label: Repeat every (time)
+      description: Leave blank for none.
+      placeholder: 1 year
+  - type: input
+    id: every-distance
+    attributes:
+      label: Repeat every (distance, in km)
+      description: Leave blank for none. Miles users get it converted.
+      placeholder: "10000"
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      description: A check is ticked off as pass or fail (like a tyre check); a service is work that gets logged.
+      options: [Service, Check]
+    validations:
+      required: true
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Checklist
+      description: One item per line, added to the task it raises.
+      placeholder: |
+        Check tyre wear pattern
+        Set toe
+  - type: input
+    id: matches
+    attributes:
+      label: Words that match it in history
+      description: History entries whose title contains these count as the last time it was done.
+      placeholder: alignment
+  - type: checkboxes
+    id: fuel
+    attributes:
+      label: Which cars it applies to
+      description: Leave all unticked for every car.
+      options:
+        - label: Petrol, fuel injection
+        - label: Petrol, carburettor
+        - label: Diesel
+        - label: Electric
+  - type: textarea
+    id: source
+    attributes:
+      label: Source for the interval
+      description: A manufacturer schedule, parts maker or guide the numbers come from.

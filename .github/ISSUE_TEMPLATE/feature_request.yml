@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest something new, or a change to how Garage works.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like
+      description: What it should do, and where in the app.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem it solves, or what you do today instead.

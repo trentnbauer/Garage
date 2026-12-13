@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in Garage doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a car's Service history
+        2. Tap …
+        3. See …
+  - type: input
+    id: version
+    attributes:
+      label: Garage version
+      description: Shown at the bottom of your account menu.
+      placeholder: "1.104.0"
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where
+      multiple: true
+      options: [Phone, Tablet, Desktop browser, Installed app (PWA)]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or logs
+      description: Don't paste API keys, tokens, passwords or anything else secret.
