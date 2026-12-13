@@ -4,6 +4,7 @@ import { fmtSize, upload } from '../lib/files.ts';
 import { track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Paperwork } from '../ui/Paperwork.tsx';
+import { BookImport } from '../ui/BookImport.tsx';
 import { askSpecs, mergeSpecs, readPages, skip } from '../lib/manual.ts';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
@@ -15,6 +16,7 @@ const card = { breakInside: 'avoid' as const, marginBottom: 12, background: 'var
 export function Details({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, u = calc.u, vid = car.id;
   const [photoMsg, setPhotoMsg] = useState(''), [docMsg, setDocMsg] = useState(''), [pw, setPw] = useState(false), [manMsg, setManMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [book, setBook] = useState(false);
   const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
   const mans = car.manuals || [];
@@ -166,6 +168,10 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       {groups.slice(2).map(group)}
     </div>
     <span style={{ fontSize: 12, color: 'var(--mut)' }}>Changes save as you type.</span>
+    <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+      <div><div className="card-t">Service book</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Photograph the stamped pages and AI adds the entries to the service history, after you check them.</div></div>
+      <button className="btn" onClick={() => setBook(true)}><Icon n="camera" s={15} />Import from service book</button>
+    </div>
     <div style={{ background: 'var(--card)', border: '1px solid rgba(242,104,95,.25)', borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
       <div><div className="card-t">Sold it, or remove it</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Mark as sold to archive the car and keep its history. Delete removes everything — export a backup first.</div></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -175,6 +181,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         <button className="plain" onClick={removeCar} style={{ height: 36, padding: '0 14px', borderRadius: 999, background: 'rgba(242,104,95,.14)', color: 'var(--down)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>Remove car</button>
       </div>
     </div>
+    {book && <BookImport calc={calc} car={car} store={store} me={me} nav={nav} onClose={() => setBook(false)} />}
     {pw && <Paperwork calc={calc} car={car} store={store} me={me.id} seller0={me.name !== 'You' ? me.name : ''} onClose={() => setPw(false)} />}
   </>;
 }
