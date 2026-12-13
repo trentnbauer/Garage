@@ -151,8 +151,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
       </div>}
 
       {step === 'which' && <>
-        <button type="button" className="btn-p" onClick={() => { up({ scheduleId: undefined, jobId: undefined, newItem: true, title: '' }); setSi(si + 1); }} style={{ height: 44, justifyContent: 'space-between', padding: '0 16px', fontSize: 14 }}>{maint ? '+ Log a new item' : '+ Start from scratch'}<span style={{ fontSize: 12, fontWeight: 400, opacity: 0.7 }}>{maint ? 'not in the list' : 'no saved job'}</span></button>
-        <input className="field" aria-label={maint ? 'Search maintenance' : 'Search saved jobs'} placeholder={maint ? 'Search maintenance' : 'Search saved jobs'} value={q} onChange={e => setQ(e.target.value)} style={{ borderRadius: 999, height: 44, padding: '0 16px' }} />
+        <input className="field" aria-label={maint ? 'Search maintenance' : 'Search saved jobs'} placeholder={maint ? 'Search maintenance' : 'Search saved jobs'} value={q} onChange={e => setQ(e.target.value)} style={{ borderRadius: 999, height: 48, flex: 'none', padding: '0 16px' }} />
         <div role="radiogroup" aria-label={maint ? 'Maintenance items' : 'Saved jobs'} style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 14, overflow: 'hidden', flex: 'none' }}>
           {maint && dueL.length > 0 && <>{sect(`Due · ${dueL.length}`)}{dueL.map(({ r, i }) => { const s = calc.stuck(w.vid, r.id); return remRow(r.id, r.title, i.color, [i.rank === 0 ? 'Overdue' : i.short, s?.text].filter(Boolean).join(' · '), w.scheduleId === r.id, () => pickRem(r.id, r.title)); })}</>}
           {offerJobs && jobL.length > 0 && <>{sect(`Saved jobs · ${jobL.length}`)}{jobRows}</>}
@@ -162,6 +161,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
           {!maint && !jobL.length && <span style={{ padding: '14px', fontSize: 13, color: 'var(--mut)' }}>No saved jobs match.</span>}
         </div>
         {w.jobId ? help('Starts with the job’s description, checklist, parts and labour.', 'var(--up)') : !maint ? help('Pick a saved job, or start from scratch.') : picked ? help(w.done ? `Saving clears the ${picked.title} reminder and rolls it forward.` : `Finishing the task clears the ${picked.title} reminder and rolls it forward.`, 'var(--up)') : help('Pick one to link its reminder, or log a new item.')}
+        <button type="button" className="btn-p" onClick={() => { up({ scheduleId: undefined, jobId: undefined, newItem: true, title: '' }); setSi(si + 1); }} style={{ height: 48, flex: 'none', position: 'sticky', bottom: 0, zIndex: 1, boxShadow: '0 -12px 16px var(--card)', justifyContent: 'space-between', padding: '0 16px', fontSize: 14 }}>{maint ? '+ Log a new item' : '+ Start from scratch'}<span style={{ fontSize: 12, fontWeight: 400, opacity: 0.7 }}>{maint ? 'not in the list' : 'no saved job'}</span></button>
       </>}
 
       {step === 'what' && <>
