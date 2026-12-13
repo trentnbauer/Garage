@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyJob, jobFromTask, newCardForm, newRemForm, raiseDue, saveCard, saveReminder, schedCard, startJob } from './actions.ts';
+import { applyJob, jobFromTask, newCardForm, remFormFromTask, newRemForm, raiseDue, saveCard, saveReminder, schedCard, startJob } from './actions.ts';
 import { tasks } from './mentions.ts';
 import { Calc, type Garage, type Reminder } from './model.ts';
 import { seed } from './seed.ts';
@@ -43,4 +43,15 @@ test('a task saved as a job keeps its parts but not its labour lines', () => {
   g = { ...g, parts: [...g.parts, { id: 'a', vid: 'v1', cardId: 'p1', name: 'DOT4 fluid', partNo: 'X1', vendor: '', qty: 1, unit: 'L', cost: 12, status: 'Needed', url: '' }, { id: 'b', vid: 'v1', cardId: 'p1', name: 'Labour', partNo: '', vendor: '', qty: 1, cost: 50, status: 'Needed', url: '' }] } as Garage;
   const t = tasks(g).find(x => x.task.id === 'p1')!.task, r = jobFromTask(g, 'v1', t, 'p1');
   assert.deepEqual([r.manual, r.title, r.notes, r.labour, r.priority, r.lane, r.parts], [true, 'Clutch bleed', 'Use DOT4', 30, 'Low', 'repairs', [{ name: 'DOT4 fluid', partNo: 'X1', qty: 1, unit: 'L' }]]);
+});
+
+test('a task as a new reminder: filled in from the task, not yet due, parts or checklist by kind', () => {
+  let g = saveCard(g0(), 'v1', { ...newCardForm('backlog'), pid: 'p1', title: 'Clutch bleed', note: 'Use DOT4', priority: 'Low', labour: '30', lane: 'repairs' }, 'u1', T);
+  g = { ...g, parts: [...g.parts, { id: 'a', vid: 'v1', cardId: 'p1', name: 'DOT4 fluid', partNo: 'X1', vendor: '', qty: 1, cost: 12, status: 'Needed', url: '' }] } as Garage;
+  const t = tasks(g).find(x => x.task.id === 'p1')!.task, f = remFormFromTask(g, 'v1', t, 'p1');
+  assert.deepEqual([f.id, f.manual, f.title, f.notes, f.labour, f.priority, f.dueDate, f.isCheck, f.parts.map(p => p.name)], [undefined, false, 'Clutch bleed', 'Use DOT4', '30', 'Low', '', false, ['DOT4 fluid']]);
+  const n = saveReminder(g, 'v1', { ...f, repeatDays: '365' }, 'u1', T).reminders.at(-1)!;
+  assert.deepEqual([n.title, n.manual, n.repeatDays, n.parts?.length], ['Clutch bleed', undefined, 365, 1]);
+  const check = remFormFromTask(g0(), 'v1', { title: 'Pre-track check', note: '', priority: 'Medium', checklist: [{ id: 'c', label: 'Tyres', result: null }] }, 'none');
+  assert.deepEqual([check.isCheck, check.checklist], [true, ['Tyres']]);
 });
