@@ -303,6 +303,13 @@ export function jobFromTask(g: Garage, vid: string, t: Pick<Task, 'title' | 'not
     checklist: (t.checklist || []).map(c => c.label).filter(Boolean), parts: g.parts.filter(p => p.cardId === cardId && !isLabour(p)).map(p => ({ name: p.name, partNo: p.partNo || '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}) })) };
 }
 
+/** A task as the starting point of a new scheduled reminder: everything a saved job keeps, with no due date yet.
+ *  A checklist and no parts makes it a check (reminders keep one or the other). */
+export function remFormFromTask(g: Garage, vid: string, t: Parameters<typeof jobFromTask>[2], cardId: string): RemForm {
+  const r = jobFromTask(g, vid, t, cardId), f = remEditForm({ ...r, manual: false });
+  return { ...f, id: undefined, manual: false, isCheck: !!r.checklist?.length && !r.parts?.length };
+}
+
 // ---------- schedules on the board ----------
 
 /** The card a schedule raises. by: null when the app raised it because it came due. */
