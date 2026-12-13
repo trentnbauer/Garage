@@ -492,16 +492,17 @@ export const fmtMonths = (m: number) => (m === 1 ? 'month' : m === 12 ? 'year' :
 export const fmtEvery = (d: number) => (!d ? '' : d % 365 === 0 ? (d === 365 ? 'year' : `${d / 365} years`) : d >= 28 ? fmtMonths(Math.round(d / 30.42)) : d === 7 ? 'week' : `${d} days`);
 
 // [title, history match, repeat days, repeat km, pass/fail check, checklist]
+/** General intervals (whichever comes first) from common manufacturer schedules; a car's own manual wins. */
 export const TEMPLATES: [string, RegExp, number, number | '', boolean, string[]][] = [
-  ['Oil change', /oil change|oil &|oil and/i, 182, 8000, false, ['Engine oil', 'Oil filter']],
-  ['Air filter', /air filter/i, 365, 15000, false, ['Air filter']],
+  ['Oil change', /oil change|oil &|oil and/i, 365, 10000, false, ['Engine oil', 'Oil filter']],
+  ['Air filter', /air filter/i, 730, 40000, false, ['Air filter']],
   ['Brake fluid change', /brake fluid/i, 730, '', false, ['Check brake pads', 'Check rotors', 'Flush fluid']],
   ['Tyre check', /tyre|tire/i, 30, '', true, ['Inspect tyre tread', 'Check sidewalls for cracks or bulges', 'Pump up tyre pressure']],
   ['Coolant flush', /coolant/i, 730, '', false, ['Drain coolant', 'Flush system', 'Refill 50/50 mix', 'Bleed air from system']],
-  ['Spark plugs', /spark plug|plugs/i, 730, 48000, false, ['Remove and inspect plugs', 'Check and set gaps', 'Inspect leads for cracks', 'Anti-seize on threads']],
+  ['Spark plugs', /spark plug|plugs/i, 1825, 100000, false, ['Remove and inspect plugs', 'Check and set gaps', 'Inspect leads for cracks', 'Anti-seize on threads']],
   ['Wheel alignment', /alignment/i, 365, 10000, false, ['Check tyre wear pattern', 'Set toe', 'Check camber and caster', 'Centre the steering wheel']],
-  ['Timing belt', /timing belt/i, 1460, 60000, false, ['Timing belt', 'Tensioner and roller', 'Water pump', 'Cam and crank seals', 'Set timing marks']],
-  ['Diff oil change', /diff/i, 730, '', false, ['Drain diff', 'Inspect drain plug magnet', 'Refill 75W-90', 'Check for leaks after a drive']],
+  ['Timing belt', /timing belt/i, 1825, 100000, false, ['Timing belt', 'Tensioner and roller', 'Water pump', 'Cam and crank seals', 'Set timing marks']],
+  ['Diff oil change', /diff/i, 1460, 60000, false, ['Drain diff', 'Inspect drain plug magnet', 'Refill 75W-90', 'Check for leaks after a drive']],
   ['Carburettor tune', /carb/i, 182, '', false, ['Balance carbs', 'Set idle mixture', 'Top up dashpot oil', 'Check linkage free play']],
   ['Cooling system check', /cooling/i, 30, '', true, ['Coolant level at cold', 'Hoses firm, no cracks', 'Radiator cap seal', 'Fan kicks in at temperature']],
   ['Battery tender check', /battery/i, 30, '', true, ['Tender connected', 'Terminals clean and tight', 'Resting voltage above 12.6 V']],
