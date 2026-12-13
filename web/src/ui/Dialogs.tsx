@@ -7,7 +7,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -1113,6 +1113,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [mtab, setMtab] = useState<'details' | 'parts' | 'check' | 'diag'>('details'), showT = (k: typeof mtab) => !narrow || pf || k === mtab;
   // Desktop: the left side's tabs. Diagnosis is always open on the right.
   const [ltab, setLtab] = useState<'parts' | 'check' | 'photos'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
+  const [hist, setHist] = useState(false), [back, setBack] = useState({ date: '', odo: '', err: '' });
   const [look, setLook] = useState(false), [cite, setCite] = useState<{ label: string; n: number }>(), mans = veh.manuals || [];
   const manBtn = mans.length ? <button type="button" className="plain to-fg" onClick={() => setLook(true)} title="Search this car's manuals" style={{ flex: 'none', height: 32, alignSelf: 'center', padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--mut)', ...(narrow ? { width: 32, padding: 0, justifyContent: 'center' } : {}) }} aria-label="Manual"><Icon n="book" s={13} />{!narrow && 'Manual'}</button> : null;
   const [wbAdd, setWbAdd] = useState<string[]>([]), [wb, setWb] = useState(false), drawOn = (src: string) => { setWbAdd([src]); setWb(true); };
@@ -1184,7 +1185,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </label>}
         </div>
       </div>
-      {lastDone && <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}><Icon n="history" s={14} style={{ flex: 'none' }} /><span>Last done <b style={{ color: 'var(--fg)' }}>{lastDone}</b></span></div>}
+      {rem && f.id && <button type="button" className="plain to-fg" onClick={() => setHist(true)} title="Pick from service history" style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}><Icon n="history" s={14} style={{ flex: 'none' }} /><span>Last done {lastDone ? <b style={{ color: 'var(--fg)' }}>{lastDone}</b> : 'not logged yet'}</span><Icon n="chevron" s={12} style={{ flex: 'none', transform: 'rotate(-90deg)' }} /></button>}
       {rem && !insp && <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(91,132,255,.12)', color: '#8fa9ff', fontSize: 13, lineHeight: 1.45 }}>
         <Icon n="bell" s={16} style={{ flex: 'none' }} />
         <span style={{ flex: 1 }}>From the <b>{rem.title}</b> schedule.{ri && (rem.dueDate || rem.dueOdo !== '') ? ` ${ri.rank === 0 ? 'Was due' : 'Due'} ${[rem.dueDate ? short(rem.dueDate) : '', rem.dueOdo !== '' && rem.dueOdo != null ? `${(+rem.dueOdo).toLocaleString()} ${calc.u}` : ''].filter(Boolean).join(' or ')}.` : ''} Moving this to Done logs it to History and sets the next due date.</span>
@@ -1340,6 +1341,46 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </div>
       </div>
     </div>}
+    {hist && rem && (() => {
+      // Matches for this schedule first, then the rest of the car's history, in case it was logged under another name.
+      const mine = remHistory(g, rem), rest = g.records.filter(x => x.vid === vid && x.type !== 'Fuel' && !mine.includes(x)).sort((a, b) => b.date.localeCompare(a.date));
+      // After the schedule moves on: if it isn't due any more, offer to close the job.
+      const after = (g2: Garage, what: string) => {
+        const nr = g2.reminders.find(x => x.id === rem.id)!;
+        store.update(() => g2); setHist(false); setBack({ date: '', odo: '', err: '' });
+        if (nr.done || calc.remInfo(nr, odoNow).rank === 2) nav.ask({ title: 'Close this job?', body: `With ${what} counted, ${rem.title} isn't due ${nr.done ? 'again' : `until ${calc.remInfo(nr, odoNow).due}`}. Close the job and take it off the board? Service history is not affected.`, label: 'Close job', fn: () => { store.update(g3 => deleteCard(g3, vid, f.id!)); close(); } });
+        else nav.say(`Counted ${what} as the last ${rem.title}`);
+      };
+      const pick = (rec: typeof mine[0]) => after(linkReminder(g, rec.id, rem.id, me.id), `“${rec.title}” on ${fdate(rec.date)}`);
+      // Not in history: add an entry for it (linked like a picked one), or just set the date.
+      const addEntry = () => {
+        const r1 = saveRecord(g, vid, { ...remForm(rem, odoNow), date: back.date, odo: back.odo, checks: [], fromReminder: undefined }, me.id);
+        if ('odoErr' in r1) { setBack({ ...back, err: r1.odoErr }); return; }
+        after(linkReminder(r1.g, r1.g.records[0].id, rem.id, me.id), fdate(back.date));
+      };
+      const dateOnly = () => after(setLastDone(g, rem.id, back.date, odoNow, me.id), fdate(back.date));
+      const hrow = (rec: typeof mine[0]) => { const on = recRems(rec).includes(rem.id); return (
+        <button key={rec.id} type="button" className="plain hov" onClick={() => pick(rec)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, textAlign: 'left', width: '100%' }}>
+          <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rec.title || rec.type}</span><span className="mono" style={{ fontSize: 12, color: 'var(--mut)' }}>{[fdate(rec.date), +rec.odo > 0 ? calc.dist(+rec.odo) : ''].filter(Boolean).join(' · ')}</span></span>
+          {on && <span style={{ fontSize: 12, color: 'var(--up)', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}><Icon n="check" s={12} w={2.4} />Counted</span>}
+        </button>); };
+      return <div onClick={() => setHist(false)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
+        <div role="dialog" aria-modal="true" aria-label="Service history" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setHist(false); } }} style={{ width: narrow ? '100%' : 'min(520px,100%)', maxHeight: '80vh', overflowY: 'auto', boxSizing: 'border-box', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, padding: 20, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Icon n="history" s={18} /><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 22, flex: 1 }}>Service history</span>
+            <button type="button" className="plain icon-btn" onClick={() => setHist(false)} title="Close" aria-label="Close"><Icon n="x" /></button></div>
+          <div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45, marginBottom: 6 }}>Pick the entry when {rem.title} was last done. The next due date counts from it.</div>
+          {mine.length > 0 && <><span className="label" style={{ marginTop: 4 }}>{rem.title}</span>{mine.map(hrow)}</>}
+          <span className="label" style={{ marginTop: mine.length ? 14 : 4 }}>Not in the list? Add it</span>
+          <Grid><L label="Date done"><input className="field" type="date" aria-label="Date done" max={calc.TODAY} value={back.date} onChange={e => setBack({ ...back, date: e.target.value, err: '' })} /></L><L label={`Odometer (${calc.u}, optional)`}><input className="field" type="number" aria-label="Odometer" style={mono} value={back.odo} onChange={e => setBack({ ...back, odo: e.target.value, err: '' })} /></L></Grid>
+          {back.err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{back.err}</span>}
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button type="button" className="btn" disabled={!back.date || back.date > calc.TODAY} onClick={dateOnly} title="Count the schedule from this date without adding a history entry" style={{ height: 40, padding: '0 16px', boxSizing: 'border-box' }}>Set date only</button>
+            <button type="button" className="btn-p" disabled={!back.date || back.date > calc.TODAY} onClick={addEntry} style={{ height: 40, padding: '0 16px' }}>Add to history</button>
+          </div>
+          {rest.length > 0 && <><span className="label" style={{ marginTop: 10 }}>Other entries</span>{rest.map(hrow)}</>}
+          {!mine.length && !rest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing in this car's service history yet.</span>}
+        </div>
+      </div>; })()}
     {look && <div onClick={() => setLook(false)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
       <div role="dialog" aria-modal="true" aria-label="Search the manual" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setLook(false); } }} style={{ width: narrow ? '100%' : 'min(620px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, padding: 20, display: 'flex', flexDirection: 'column', gap: 12, boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Icon n="book" s={18} /><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 22, flex: 1 }}>Search the manual</span>
