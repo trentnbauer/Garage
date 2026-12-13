@@ -1097,6 +1097,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const src = onBoard?.sourceInspectionId ? g.records.find(r => r.id === onBoard.sourceInspectionId) : undefined;
   const snoozed = !!onBoard?.snoozedUntil && onBoard.snoozedUntil > T;
   const dueSt = f.col !== 'backlog' || snoozed ? '' : ri ? (ri.rank === 0 ? 'Overdue · ' + ri.short.replace(/ overdue| over/, '') : ri.rank === 1 ? 'Due · ' + ri.short : '') : src ? 'Due' : '';
+  // When the schedule was last done: the newest history entry for it (with its odometer), else the reminder's own date.
+  const lastRec = rem ? remHistory(g, rem)[0] : undefined, lastDate = lastRec?.date || rem?.lastDone || '';
+  const lastDone = lastDate ? [lastRec && +lastRec.odo > 0 ? calc.dist(+lastRec.odo) : '', fdate(lastDate)].filter(Boolean).join(' · ') : '';
   const every = rem ? [rem.repeatDays ? fmtEvery(+rem.repeatDays) : rem.repeatMonths ? fmtMonths(+rem.repeatMonths) : '', rem.repeatDist ? `${(+rem.repeatDist).toLocaleString()} ${calc.u}` : ''].filter(Boolean).join(' or ') : '';
   const lane = f.lane || laneOf({ type: f.type } as Task), laneC = LANES.find(l => l[0] === lane)![3];
   const remCl = useState(() => (rem?.checklist || []).filter(Boolean).map(label => ({ id: uid(), label, result: null } as CheckItem)))[0];
@@ -1133,7 +1136,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const dateRef = useRef<HTMLInputElement>(null);
   const drive = f.drive || 'N/A', dc = DRIVE[drive].color, tc = TCOL[f.type] || 'var(--mut)';
   const added = f.createdAt ? new Date(f.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
-  const kicker = rem ? [tnum(onBoard || {}), rem.title, every ? '↻ every ' + every : '', rem.lastDone ? 'last done ' + short(rem.lastDone) : ''].filter(Boolean).join(' · ')
+  const kicker = rem ? [tnum(onBoard || {}), rem.title, every ? '↻ every ' + every : '', ].filter(Boolean).join(' · ')
     : src ? [tnum(onBoard || {}), `Raised by ${src.title}`, short(src.date)].filter(Boolean).join(' · ') : f.id ? [tnum(onBoard || {}), f.createdBy ? `Added by ${f.createdBy === me.id ? 'You' : who(f.createdBy).name}` : '', added].filter(Boolean).join(' · ') : 'New task';
   const btn = { height: 44, padding: '0 20px', fontSize: 14 };
   const row = (i: number) => ({ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 14px', borderTop: i ? '1px solid var(--line)' : undefined });
@@ -1181,6 +1184,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </label>}
         </div>
       </div>
+      {lastDone && <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}><Icon n="history" s={14} style={{ flex: 'none' }} /><span>Last done <b style={{ color: 'var(--fg)' }}>{lastDone}</b></span></div>}
       {rem && !insp && <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, background: 'rgba(91,132,255,.12)', color: '#8fa9ff', fontSize: 13, lineHeight: 1.45 }}>
         <Icon n="bell" s={16} style={{ flex: 'none' }} />
         <span style={{ flex: 1 }}>From the <b>{rem.title}</b> schedule.{ri && (rem.dueDate || rem.dueOdo !== '') ? ` ${ri.rank === 0 ? 'Was due' : 'Due'} ${[rem.dueDate ? short(rem.dueDate) : '', rem.dueOdo !== '' && rem.dueOdo != null ? `${(+rem.dueOdo).toLocaleString()} ${calc.u}` : ''].filter(Boolean).join(' or ')}.` : ''} Moving this to Done logs it to History and sets the next due date.</span>

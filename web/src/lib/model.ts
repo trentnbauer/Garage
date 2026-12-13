@@ -499,6 +499,7 @@ export const TEMPLATES: [string, RegExp, number, number | '', boolean, string[]]
   ['Tyre check', /tyre|tire/i, 30, '', true, ['Inspect tyre tread', 'Check sidewalls for cracks or bulges', 'Pump up tyre pressure']],
   ['Coolant flush', /coolant/i, 730, '', false, ['Drain coolant', 'Flush system', 'Refill 50/50 mix', 'Bleed air from system']],
   ['Spark plugs', /spark plug|plugs/i, 730, 48000, false, ['Remove and inspect plugs', 'Check and set gaps', 'Inspect leads for cracks', 'Anti-seize on threads']],
+  ['Wheel alignment', /alignment/i, 365, 10000, false, ['Check tyre wear pattern', 'Set toe', 'Check camber and caster', 'Centre the steering wheel']],
   ['Timing belt', /timing belt/i, 1460, 60000, false, ['Timing belt', 'Tensioner and roller', 'Water pump', 'Cam and crank seals', 'Set timing marks']],
   ['Diff oil change', /diff/i, 730, '', false, ['Drain diff', 'Inspect drain plug magnet', 'Refill 75W-90', 'Check for leaks after a drive']],
   ['Carburettor tune', /carb/i, 182, '', false, ['Balance carbs', 'Set idle mixture', 'Top up dashpot oil', 'Check linkage free play']],
