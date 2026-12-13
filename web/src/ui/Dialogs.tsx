@@ -1370,15 +1370,18 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <button type="button" className="plain icon-btn" onClick={() => setHist(false)} title="Close" aria-label="Close"><Icon n="x" /></button></div>
           <div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45, marginBottom: 6 }}>Pick the entry when {rem.title} was last done. The next due date counts from it.</div>
           {mine.length > 0 && <><span className="label" style={{ marginTop: 4 }}>{rem.title}</span>{mine.map(hrow)}</>}
-          <span className="label" style={{ marginTop: mine.length ? 14 : 4 }}>Not in the list? Add it</span>
+          {rest.length > 0 && <><span className="label" style={{ marginTop: 10 }}>Other entries</span>{rest.map(hrow)}</>}
+          {!mine.length && !rest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing in this car's service history yet.</span>}
+          {/* Stays at the bottom while the history scrolls. */}
+          <div style={{ position: 'sticky', bottom: 0, margin: '10px -20px -20px', padding: '14px 20px 20px', background: 'var(--card)', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span className="label">Not in the list? Add it</span>
           <Grid><L label="Date done"><input className="field" type="date" aria-label="Date done" max={calc.TODAY} value={back.date} onChange={e => setBack({ ...back, date: e.target.value, err: '' })} /></L><L label={`Odometer (${calc.u}, optional)`}><input className="field" type="number" aria-label="Odometer" style={mono} value={back.odo} onChange={e => setBack({ ...back, odo: e.target.value, err: '' })} /></L></Grid>
           {back.err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{back.err}</span>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <button type="button" className="btn" disabled={!back.date || back.date > calc.TODAY} onClick={dateOnly} title="Count the schedule from this date without adding a history entry" style={{ height: 40, padding: '0 16px', boxSizing: 'border-box' }}>Set date only</button>
             <button type="button" className="btn-p" disabled={!back.date || back.date > calc.TODAY} onClick={addEntry} style={{ height: 40, padding: '0 16px' }}>Add to history</button>
           </div>
-          {rest.length > 0 && <><span className="label" style={{ marginTop: 10 }}>Other entries</span>{rest.map(hrow)}</>}
-          {!mine.length && !rest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing in this car's service history yet.</span>}
+          </div>
         </div>
       </div>; })()}
     {look && <div onClick={() => setLook(false)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
