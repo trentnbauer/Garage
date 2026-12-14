@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<br>
+
 <p align="center">
   <a href="https://trentnbauer.github.io/Garage/"><b>Live demo</b></a> ·
   <a href="docs/wiki/Home.md">Documentation</a> ·
@@ -13,6 +15,8 @@
 </p>
 
 <p align="center"><sub>This project is coded by AI.</sub></p>
+
+<br>
 
 - **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
 - **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
@@ -27,18 +31,24 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.webp" alt="Your garage"><br><sub><b>Your garage</b>: every car and what's due</sub></td>
-    <td width="50%"><img src="docs/screenshots/car.webp" alt="A car at a glance"><br><sub><b>A car at a glance</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/home.webp" alt="Your garage"><br><br><sub><b>Your garage</b>: every car and what's due</sub><br><br></td>
+    <td width="50%"><img src="docs/screenshots/car.webp" alt="A car at a glance"><br><br><sub><b>A car at a glance</b></sub><br><br></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/jobs.webp" alt="The jobs board"><br><sub><b>The jobs board</b></sub></td>
-    <td width="50%"><img src="docs/screenshots/logbook.webp" alt="The logbook"><br><sub><b>The logbook</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/jobs.webp" alt="The jobs board"><br><br><sub><b>The jobs board</b></sub><br><br></td>
+    <td width="50%"><img src="docs/screenshots/logbook.webp" alt="The logbook"><br><br><sub><b>The logbook</b></sub><br><br></td>
   </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/brakes-fading.webp" alt="A job card: Brakes Fading" width="100%"><br><sub><b>A job card</b>: diagnosis, checklist, parts and photos in one place</sub></p>
+<br>
+
+<p align="center"><img src="docs/screenshots/brakes-fading.webp" alt="A job card: Brakes Fading" width="100%"><br><br><sub><b>A job card</b>: diagnosis, checklist, parts and photos in one place</sub></p>
+
+<br>
 
 <p align="center"><a href="docs/wiki/Home.md"><b>Explore the documentation →</b></a></p>
+
+<br>
 
 ## Why Garage?
 
