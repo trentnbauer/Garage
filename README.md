@@ -14,18 +14,8 @@ A home for everything about your cars, from daily drivers to long-term projects.
 - **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage file them.
 - **Multiple users:** Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
 - **Notifications and integrations:** Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
-- **Your data:** Self-host it with backups, passkeys and two-factor sign-in, plus optional AI help for repairs and receipts.
-
-## Security
-
-- **Built-in Cloudflare tunnel:** put Garage on the internet without opening a port on your router.
-- **CrowdSec or Fail2Ban support:** block repeated failed sign-ins automatically.
-- **Passkeys and two-factor sign-in:** with optional single sign-on through Google, Microsoft, GitHub, Authentik, Authelia, Keycloak or your own provider.
-- **Roles for everyone:** admins, members and view-only people.
-- **Private by default:** shared paperwork uses private links, and emailed-in paperwork is only accepted from people in your garage.
-- **Your server, your data:** self-hosted with scheduled backups, and nothing goes to an AI provider unless you turn it on.
-
-Found a vulnerability? Please [report it privately](https://github.com/trentnbauer/Garage/security/advisories/new).
+- **Security:** Built-in Cloudflare tunnel, CrowdSec or Fail2Ban support, passkeys and two-factor sign-in, single sign-on, and roles for everyone.
+- **Your data:** Self-host it with backups, plus optional AI help for repairs and receipts.
 
 ## Screenshots
 
