@@ -183,7 +183,7 @@ The API uses the existing 5 MiB JSON request limit, including embedded scene ima
 
 Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
 
-Send the key as `Authorization: Bearer <key>`. The API can read everything, and add odometer readings and fill-ups. Anything else gets 405.
+Send the key as `Authorization: Bearer <key>`. The API can read everything, add odometer readings, fill-ups and tasks, and mark reminders done. Anything else gets 405.
 
 | Request | Returns |
 |---|---|
@@ -192,6 +192,8 @@ Send the key as `Authorization: Bearer <key>`. The API can read everything, and 
 | `GET /api/files/:id` | A file that the data points to (`src: "/api/files/…"`) |
 | `POST /api/v1/cars/:id/odometer` | Adds an odometer reading. Returns `{ updated, odometer }`. |
 | `POST /api/v1/cars/:id/fuel` | Adds a fill-up. Returns `{ record }`, the new fuel entry. |
+| `POST /api/v1/cars/:id/tasks` | Adds a To-do task, such as one for a fault code. Returns `{ created, task }`. |
+| `POST /api/v1/cars/:id/reminders/:rid/done` | Marks a reminder done. Returns `{ record, reminder }`. |
 
 Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`. Distances are in the garage's units (km or miles) and volumes in litres or gallons to match.
 
@@ -211,6 +213,29 @@ Writes are saved as the key's owner and show in the activity log, like changes m
 
 A fill-up moves the car's odometer up to its reading. Bad or missing values get 400 with an `error` explaining what to send.
 
+**Tasks** takes JSON with:
+
+| Field | |
+|---|---|
+| `code` | An OBD-II fault code, such as `P0171`. Makes a Repair task named after the code, with the description as its symptoms. |
+| `title` | The task's name. Required without `code`; with one it defaults to the code and the first line of the description. |
+| `description` | Optional. The task's note, and the symptoms for a fault code. |
+| `priority` | Optional: `High`, `Medium` or `Low`. Defaults to High for a fault code and Medium otherwise. |
+
+New tasks go in **Backlog** and return 201 with `created: true`. While a task for a code is open, the same code again adds a "reported again" update to that task and returns 200 with `created: false`, so an OBD-II adapter can send every code it reads without filling the board.
+
+**Reminder done** logs the job in history, like **Done** on the reminder, and works out when it's next due. A one-off reminder is marked done. Its id is in the car's `reminders`. It takes optional JSON:
+
+| Field | |
+|---|---|
+| `date` | `YYYY-MM-DD`, not in the future. Defaults to today. |
+| `odometer` | The reading when it was done. Defaults to the car's odometer. |
+| `cost` | The total paid. |
+| `notes` | Notes for the history entry. |
+| `result` | `pass` (the default) or `fail`, for a check. |
+
+A saved job (one that's never due) gets 400, and a one-off reminder that's already done gets 409.
+
 For example:
 
 ```bash
@@ -220,6 +245,11 @@ curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" 
 curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
   -d '{"odometer": 48650, "volume": 42.1, "cost": 81.30, "grade": "E10"}' \
   https://garage.example.com/api/v1/cars/v123/fuel
+curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
+  -d '{"code": "P0171", "description": "System too lean, bank 1"}' \
+  https://garage.example.com/api/v1/cars/v123/tasks
+curl -X POST -H "Authorization: Bearer $GARAGE_KEY" \
+  https://garage.example.com/api/v1/cars/v123/reminders/r456/done
 ```
 
 ## Develop
