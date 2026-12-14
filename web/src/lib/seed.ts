@@ -174,7 +174,7 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   return {
     vehicles, records, reminders, parts, boards,
     notes: { v1: 'Wheel lug torque: 65–80 ft-lb\nCoolant: 50/50, 6.0 L\nIdle drops with A/C on — check IAC valve', v2: '', v3: '' },
-    shelf: [], consumables: [], tools: [],
+    ...workshop(addDays(TODAY, -30) + 'T09:00:00.000Z'),
     users: [{ id: 'u1', name: 'You', color: '#5b84ff', role: 'admin', hasPin: false }],
     settings: { ...SETTINGS0, accent: '#5b84ff' },
     auth: { signins: false },
@@ -182,3 +182,33 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   };
 }
 
+
+// The demo's workshop: a few tools, spares and consumables, one running low and one tool on the wishlist.
+function workshop(at: string): Pick<Garage, 'shelf' | 'consumables' | 'tools'> {
+  const t = (id: string, type: string, name: string, model: string, loc: string, specs: [string, string, boolean?][], extra: Partial<Garage['tools'][0]> = {}) => ({ id, type, name, model, loc, lent: '', notes: '', at, specs: specs.map(([k, v, ai]) => ({ k, v, ...(ai ? { ai: true } : {}) })), ...extra });
+  return {
+    tools: [
+      t('tl1', 'Impact wrench', 'Ryobi 18V ONE+ HP brushless impact wrench', 'R18IW7-0', 'Shelf above the bench', [['Drive', '1/2"'], ['Max torque', '1,016 Nm', true], ['Battery', '18V ONE+']]),
+      t('tl2', 'Ratchet', 'Ryobi 18V ONE+ 3/8" ratchet wrench', 'R18RW3-0', 'Shelf above the bench', [['Drive', '3/8"'], ['Max torque', '54 Nm', true]]),
+      t('tl3', 'Torque wrench', 'Kincrome 1/2" drive torque wrench', 'K2905', 'Top drawer', [['Drive', '1/2"'], ['Range', '28–210 Nm']]),
+      t('tl4', 'Socket set', 'Kincrome 3/8" drive sockets (12)', '', 'Top drawer', [['Drive', '3/8"'], ['Sizes', '8–19mm']]),
+      t('tl5', 'Spanner set', 'Combination spanners (14)', '', 'Second drawer', [['Sizes', '8–22mm']]),
+      t('tl6', 'Jack', '2 tonne trolley jack', '', 'Under the bench', [['Capacity', '2 t'], ['Lift', '135–385 mm']]),
+      t('tl7', 'Axle stands', 'Axle stands (pair)', '', 'Under the bench', [['Capacity', '3 t']], { lent: 'Sam', lentAt: at }),
+      t('tl8', 'Multimeter', 'Digital multimeter', '', 'Second drawer', []),
+      t('tl9', '', 'Ball joint separator', '', '', [], { notes: 'For the front lower ball joints', want: true }),
+    ],
+    consumables: [
+      { id: 'cn1', name: 'WD-40', qty: 2, unit: 'cans', low: 1, loc: 'Shelf above the bench', at },
+      { id: 'cn2', name: 'Brake cleaner', qty: 1, unit: 'cans', low: 2, loc: 'Shelf above the bench', at },
+      { id: 'cn3', name: 'Nitrile gloves', qty: 60, unit: 'gloves', low: 20, loc: 'Top drawer', at },
+      { id: 'cn4', name: 'Engine oil 10W-40', qty: 4, unit: 'L', low: 5, loc: 'Under the bench', at },
+      { id: 'cn5', name: 'Cable ties', qty: 80, unit: '', low: null, loc: 'Second drawer', at },
+    ],
+    shelf: [
+      { id: 'sp1', name: 'Oil filter', partNo: '', qty: 2, fits: 'Mariner (MX-5)', at },
+      { id: 'sp2', name: 'H4 headlight globe', partNo: '', qty: 1, fits: '', at },
+      { id: 'sp3', name: 'Blade fuses (assorted)', partNo: '', qty: 20, fits: '', at },
+    ],
+  };
+}

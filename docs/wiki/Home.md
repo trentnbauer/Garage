@@ -12,6 +12,7 @@ Garage is a self-hosted vehicle logbook for service history, fuel, reminders, pr
 
 - **Vehicles and servicing:** service history, fuel, expenses and recurring reminders.
 - **Projects and faults:** tasks, a build board, parts, notes and photos or other attachments.
+- **Workshop:** tools, spare parts and consumables for the whole garage, with barcode scanning, low-stock alerts on the shopping list and a tool wishlist. AI can fill in a tool's specs from its model number and check a job's tools against what you own.
 - **Documents:** receipts, manuals and other vehicle files, with optional OCR/AI assistance.
 - **People and access:** shared vehicle records and configurable sign-in options.
 

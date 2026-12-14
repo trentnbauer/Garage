@@ -1,4 +1,4 @@
-import type { Consumable, Garage, ShelfItem, Tool, ToolSpec } from './model.ts';
+import type { Consumable, Garage, InboxItem, ShelfItem, Tool, ToolSpec } from './model.ts';
 
 /** Consumables at or below their low mark: these go on the Shopping list. */
 export const lowStock = (g: Pick<Garage, 'consumables'>) => (g.consumables || []).filter(c => c.low != null && c.qty <= c.low);
@@ -93,4 +93,27 @@ export function groupSets(lines: string): string {
     g.sizes!.push(size);
   }
   return out.map(t => [`${t.type ? t.type + ': ' : ''}${t.name}${t.sizes ? ` (${t.sizes.length})` : ''}`, ...(t.model ? [`Model: ${t.model}`] : []), ...t.specs.map(s => `${s.k}: ${s.v}`), ...(t.sizes ? [`Sizes: ${t.sizes.join(', ')}`] : [])].join(' | ')).join('\n');
+}
+
+export type ReceiptAs = 'tool' | 'consumable' | 'spare' | 'skip';
+const CONSUMABLE = /\b(oil(?! filter)|wd-?40|grease|lubric|spray|cleaner|degreaser|fluid|coolant|antifreeze|tape|gloves?|rags?|wipes|sealant|silicone|loctite|thread ?lock|cable ties?|zip ties?|sandpaper|abrasive|polish|wax|solvent|adhesive|glue|primer|paint|rust|penetrat|contact cleaner|brake clean|shop towel|absorbent)/i;
+const TOOL = /\b(socket|spanner|wrench|ratchet|screwdriver|driver|pliers|cutters?|hammer|mallet|jack|stands?|gauge|tester|multimeter|meter|torch|light|drill|grinder|saw|vice|clamp|puller|separator|press|kit|set|tool|charger|inflator|compressor|creeper|funnel|scanner|obd)\b/i;
+/** Where a receipt line most likely belongs in the workshop: consumables first, as "brake cleaner spray" isn't a tool. */
+export const guessAs = (name: string, g?: Pick<Garage, 'consumables' | 'shelf'>): ReceiptAs => {
+  const n = name.trim().toLowerCase(), has = (l: { name: string }[] = []) => l.some(x => x.name.trim().toLowerCase() === n); // something you already stock goes back where it is
+  return has(g?.consumables) ? 'consumable' : has(g?.shelf) ? 'spare' : CONSUMABLE.test(name) ? 'consumable' : TOOL.test(name) ? 'tool' : 'spare';
+};
+
+/** Files an emailed receipt's items to the workshop and takes the email out of the inbox. A consumable or spare with the same name gets the quantity added; a tool keeps the receipt and its price. */
+export function fileToWorkshop(g: Garage, itemId: string, items: { name: string; qty: number; cost: number; as: ReceiptAs }[], id: () => string, at: string): Garage {
+  const it: InboxItem | undefined = (g.inbox || []).find(x => x.id === itemId); if (!it) return g;
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase(), day = it.at.slice(0, 10);
+  let { tools, consumables, shelf } = g;
+  for (const x of items.filter(x => x.as !== 'skip' && x.name.trim() && x.qty >= 1)) {
+    const name = x.name.trim().slice(0, 120), qty = Math.round(x.qty);
+    if (x.as === 'consumable') consumables = consumables.some(c => same(c.name, name)) ? consumables.map(c => (same(c.name, name) ? { ...c, qty: c.qty + qty } : c)) : [...consumables, { id: id(), name, qty, unit: '', low: null, loc: '', at }];
+    else if (x.as === 'spare') shelf = shelf.some(c => same(c.name, name)) ? shelf.map(c => (same(c.name, name) ? { ...c, qty: c.qty + qty } : c)) : [...shelf, { id: id(), name, partNo: '', qty, fits: '', at }];
+    else for (let i = 0; i < Math.min(qty, 20); i++) tools = [...tools, { id: id(), type: '', name, model: '', specs: [...(x.cost > 0 ? [{ k: 'Price', v: x.cost.toFixed(2) }] : []), { k: 'Bought', v: day }], loc: '', lent: '', notes: it.subject ? `From the receipt “${it.subject}”` : '', at, files: it.files }];
+  }
+  return { ...g, tools, consumables, shelf, inbox: (g.inbox || []).filter(x => x.id !== itemId) };
 }

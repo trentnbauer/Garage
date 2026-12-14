@@ -112,7 +112,7 @@ export interface ShelfItem { id: string; name: string; partNo: string; qty: numb
 export interface Consumable { id: string; name: string; qty: number; unit: string; low: number | null; loc: string; at: string; code?: string }
 /** ai: filled from the AI's memory and not checked by anyone yet; cleared when the value is edited. */
 export interface ToolSpec { k: string; v: string; ai?: boolean }
-export interface Tool { id: string; type: string; name: string; model: string; specs: ToolSpec[]; loc: string; lent: string; lentAt?: string; notes: string; at: string; code?: string; want?: boolean } // want: on the wishlist, not owned yet
+export interface Tool { id: string; type: string; name: string; model: string; specs: ToolSpec[]; loc: string; lent: string; lentAt?: string; notes: string; at: string; code?: string; want?: boolean; files?: FileRef[] } // want: on the wishlist, not owned yet; files: its receipt, when filed from the paperwork inbox
 
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;

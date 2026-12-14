@@ -20,6 +20,7 @@
 
 - **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
 - **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
+- **Workshop:** Keep your tools, spare parts and consumables (oil, WD-40, brake cleaner) in one place, by location and barcode. Type a tool's model number and AI fills in its specs, such as an impact wrench's torque; paste a kit's contents or a page from a brand's site and AI sorts it into tools, keeping socket and spanner sets together; or email a receipt in and file its items straight to the workshop. Consumables running low go on the shopping list.
 - **Tyre tracking:** Track tyre sets and tread depth (in mm or 32nds, to match your garage), with warnings when wear points to alignment or pressures.
 - **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage OCR and file them.
 - **Multiple users:** Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
@@ -59,6 +60,7 @@ Garage is built around jobs. Most car logbooks only record what already happened
 - **Job history:** A diagnosis timeline, activity feed, @mentions, checklist, photos, files and a whiteboard (Excalidraw).
 - **Linked jobs:** Link jobs across cars (blocked by, sub-task of, related to), and limit the car ("around town only", "not road-safe") until it's fixed.
 - **Parts, costs and email:** Parts and costs stay on the job, and a receipt forwarded with `#12` in the subject is filed on job 12.
+- **Tools for the job:** Ask AI on a job card for the parts and tools a job needs. It checks the list against your workshop: tools you already own start unticked, and the ones you're missing can go on the tool wishlist, a tab of the shopping list, in one tap.
 - **Done writes the logbook:** Finishing a job adds it to the service history and sets the next due date.
 
 ## Garage compared with similar apps
@@ -79,7 +81,7 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Service plan or schedule import</td><td align="center">👑</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Cost reports and charts</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
 <tr><td>Repair/project board</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
-<tr><td>Parts and inventory</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td></tr>
+<tr><td>Parts and inventory</td><td align="center" title="Parts on each job, plus a workshop of tools, spare parts and consumables with low-stock alerts, barcode scanning and a tool wishlist.">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Spec sheet</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Workshop manual library</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Vehicle lookup (VIN or catalogue)</td><td align="center" title="Details are typed in or filled from a photo or document. Garage cannot look up a VIN or a parts catalogue.">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
