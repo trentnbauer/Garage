@@ -9,14 +9,14 @@ import { privateAddress, safeLookup } from './linktitle.js';
 export function directLink(raw) {
   let u; try { u = new URL(String(raw).trim()); } catch { return null; }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
-  const h = u.hostname.toLowerCase();
+  const h = u.hostname.toLowerCase(), on = d => h === d || h.endsWith('.' + d); // the domain or one under it, not evildropbox.com
   if (h === 'drive.google.com' || h === 'docs.google.com') {
     const id = u.pathname.match(/\/d\/([\w-]{10,})/)?.[1] || u.searchParams.get('id');
     return id ? `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t` : u.href;
   }
-  if (h.endsWith('dropbox.com')) { u.searchParams.delete('dl'); u.searchParams.set('dl', '1'); return u.href; }
-  if (h === '1drv.ms' || h.endsWith('onedrive.live.com')) return `https://api.onedrive.com/v1.0/shares/u!${Buffer.from(u.href).toString('base64url')}/root/content`;
-  if (h.endsWith('sharepoint.com')) { u.searchParams.set('download', '1'); return u.href; }
+  if (on('dropbox.com')) { u.searchParams.delete('dl'); u.searchParams.set('dl', '1'); return u.href; }
+  if (h === '1drv.ms' || on('onedrive.live.com')) return `https://api.onedrive.com/v1.0/shares/u!${Buffer.from(u.href).toString('base64url')}/root/content`;
+  if (on('sharepoint.com')) { u.searchParams.set('download', '1'); return u.href; }
   if (/\/s\/[A-Za-z0-9]{6,}\/?$/.test(u.pathname)) { u.pathname = u.pathname.replace(/\/?$/, '/download'); return u.href; } // a Nextcloud or ownCloud public share
   return u.href;
 }

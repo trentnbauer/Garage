@@ -1,18 +1,24 @@
 # Garage: web app built with Vite, served with its API by a small Node server.
-FROM node:22-alpine AS web
+# Both build stages run on the builder's own CPU, even for the arm64 image: their output (the built web app, and the
+# server's packages, which are plain JavaScript) is the same on every CPU, and building under emulation is slow.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
+FROM --platform=$BUILDPLATFORM node:22-alpine AS deps
+WORKDIR /app/server
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev
+
 FROM node:22-alpine
 ARG VERSION=dev
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data BACKUP_DIR=/backups STATIC_DIR=/app/web/dist GARAGE_VERSION=$VERSION
 WORKDIR /app
-COPY server/package.json server/package-lock.json ./server/
-RUN cd server && npm ci --omit=dev
 COPY server/ ./server/
+COPY --from=deps /app/server/node_modules ./server/node_modules
 COPY --from=web /app/web/dist ./web/dist
 # The server's emails use the app's reminder logic straight from its source (Node 22.18+ runs TypeScript files).
 COPY web/src/lib/model.ts web/src/lib/notify.ts web/src/lib/mentions.ts web/src/lib/actions.ts web/src/lib/ai.ts web/src/lib/tyres.ts web/src/lib/manual.ts ./web/src/lib/
