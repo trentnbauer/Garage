@@ -12,6 +12,13 @@ A home for everything about your cars, from daily drivers to long-term projects.
 - Share your garage with the people who work on your cars.
 - Get optional AI help with repairs and projects.
 
+## Screenshots
+
+![Your garage](docs/screenshots/home.webp)
+
+| ![A car at a glance](docs/screenshots/car.webp) | ![The jobs board](docs/screenshots/jobs.webp) | ![The logbook](docs/screenshots/logbook.webp) |
+|---|---|---|
+
 [Explore the documentation](docs/wiki/Home.md)
 
 
