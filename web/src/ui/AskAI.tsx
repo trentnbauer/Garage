@@ -202,20 +202,20 @@ function Wrong({ store, vid, me, q }: { store: Store; vid: string; me?: string; 
   );
 }
 
-const ACT_LABEL: Record<AiAction['k'], string> = { note: 'Diagnosis note', step: 'Checklist step', part: 'Part (Needed)' };
+const ACT_LABEL: Record<AiAction['k'], string> = { note: 'Diagnosis note', step: 'Add step', set: 'New steps', part: 'Part (Needed)' };
 /** What the AI proposes to add to the task. Nothing changes until the owner ticks and applies (#153). */
 function Proposals({ acts, onApply }: { acts: AiAction[]; onApply: (acts: AiAction[]) => void }) {
   const [on, setOn] = useState(() => acts.map(() => true)), [done, setDone] = useState(0), n = on.filter(Boolean).length;
-  if (done) return <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Added {done} to the task.</span>;
+  if (done) return <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Applied {done} to the task.</span>;
   return (
     <div role="group" aria-label="Changes AI suggests" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-      <span style={{ fontSize: 12, color: 'var(--mut)' }}>AI suggests adding to this task. Nothing is added until you choose:</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>AI suggests changes to this task{acts.some(a => a.k === 'set') ? ' (New steps replace its steps)' : ''}. Nothing changes until you choose:</span>
       {acts.map((a, i) => <label key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
         <input type="checkbox" checked={on[i]} onChange={e => setOn(on.map((x, j) => (j === i ? e.target.checked : x)))} style={{ marginTop: 3 }} />
-        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{a.text}</span>
+        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{a.text}{a.spec && <span className="mono" style={{ marginLeft: 8, color: 'var(--acc)' }}>{a.spec}</span>}</span>
       </label>)}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" className="btn-p" disabled={!n} onClick={() => { onApply(acts.filter((_, i) => on[i])); setDone(n); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Add {n} to task</button>
+        <button type="button" className="btn-p" disabled={!n} onClick={() => { onApply(acts.filter((_, i) => on[i])); setDone(n); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Apply {n} to task</button>
       </div>
     </div>
   );
