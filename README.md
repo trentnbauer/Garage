@@ -6,11 +6,13 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ### Live demo: https://trentnbauer.github.io/Garage/
 
-- Track servicing, fuel, costs and reminders.
-- Plan projects on a build board, with tasks, parts, photos and notes.
-- Keep vehicle documents and workshop manuals together.
-- Share your garage with the people who work on your cars.
-- Get optional AI help with repairs and projects.
+- Log servicing, fuel and costs, and set reminders by date or distance.
+- Run repairs and projects on a job board, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
+- Track tyre sets and tread depth (in mm or 32nds), with warnings when wear points to alignment or pressures.
+- Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage file them.
+- Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
+- Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
+- Self-host it with backups, passkeys and two-factor sign-in, plus optional AI help for repairs and receipts.
 
 ## Screenshots
 
