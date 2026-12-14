@@ -672,6 +672,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     return out;
   };
   const [filter, setFilter] = useState<DType | 'note' | 'all'>('all'), [chatOpen, setChatOpen] = useState('');
+  const [editingNote, setEditingNote] = useState(''), [editDraft, setEditDraft] = useState(''), [historyOpen, setHistoryOpen] = useState('');
   const [dtype, setDtype] = useState<DType | 'note'>('note');
   // Hide updates: the change log (moves, edits) out of the feed; kept on this device.
   // Automatic updates are folded unless this person chose to show them.
@@ -766,12 +767,23 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     setNewNote(''); setPics([]); setLinkOpen(false); setChosenMentions({}); moveMention(null);
   };
   const del = (a: Activity) => nav.ask({ title: 'Delete this entry?', body: 'It will be removed from the diagnosis.', label: 'Delete', fn: () => patchActivity(f.activity.filter(x => x.id !== a.id)) });
+  const startEdit = (a: Activity) => { setEditingNote(a.id); setEditDraft(a.text); };
+  const saveEdit = (a: Activity) => {
+    const text = encodeNote(editDraft.trim());
+    if (!text || text === a.text) { setEditingNote(''); setEditDraft(''); return; }
+    const editedAt = new Date().toISOString();
+    patchActivity(f.activity.map(x => x.id === a.id ? {
+      ...x, text,
+      editHistory: [...(x.editHistory || []), { text: x.text, editedAt, editedBy: me.id }]
+    } : x));
+    setEditingNote(''); setEditDraft('');
+  };
   const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(refText(a.text.slice(pos, m.start), 't' + pos)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }} title={m.label.startsWith('#') ? m.task.task.title : undefined}>{m.label.startsWith('#') ? m.label : '@' + m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(refText(a.text.slice(pos), 'end')); return nodes; };
   const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
   // One note can be pinned: it shows at the top of the feed as the task's current status.
   const pin = (a: Activity) => patchActivity(f.activity.map(x => (x.id === a.id ? { ...x, pinned: !a.pinned || undefined } : x.pinned ? { ...x, pinned: undefined } : x)));
   const pinned = f.activity.find(a => a.pinned && a.kind === 'note');
-  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && me.role !== 'viewer' && <button type="button" className="plain to-fg" aria-pressed={!!a.pinned} onClick={() => pin(a)} title={a.pinned ? 'Unpin' : 'Pin to the top as the current status'} style={{ fontSize: 11, color: a.pinned ? 'var(--acc)' : 'var(--mut)', alignSelf: 'center', display: 'flex', alignItems: 'center', gap: 3 }}><Icon n="pin" s={11} />{a.pinned ? 'Pinned' : 'Pin'}</button>}{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
+  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 12, color: 'var(--mut)', flex: 1 }}>{meta}</span>{a && a.kind === 'note' && me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => startEdit(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Edit</button>}{a && me.role !== 'viewer' && <button type="button" className="plain to-fg" aria-pressed={!!a.pinned} onClick={() => pin(a)} title={a.pinned ? 'Unpin' : 'Pin to the top as the current status'} style={{ fontSize: 11, color: a.pinned ? 'var(--acc)' : 'var(--mut)', alignSelf: 'center', display: 'flex', alignItems: 'center', gap: 3 }}><Icon n="pin" s={11} />{a.pinned ? 'Pinned' : 'Pin'}</button>}{a && <button type="button" className="plain ghost-del" onClick={() => del(a)} style={{ fontSize: 11, color: 'var(--mut)' }}>Delete</button>}</div>;
   const thumbs = (ps: { id: string; src: string; video?: boolean; audio?: boolean }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>{ps.map(x => x.audio ? <span key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}><audio controls preload="metadata" src={x.src} aria-label="Voice note" style={{ height: 40, width: 260, maxWidth: '100%' }} />{rm && <button type="button" className="plain icon-btn" aria-label="Remove voice note" onClick={() => rm(x.id)}><Icon n="x" s={14} /></button>}</span> : <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label={x.video ? 'Play video' : 'View photo'} onClick={() => nav.view(x.src, x.video)} style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: x.video ? 'pointer' : 'zoom-in', display: 'block' }}>{x.video ? <VideoThumb src={x.src} /> : <img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}</button>{rm && <button type="button" className="plain" aria-label={x.video ? 'Remove video' : 'Remove photo'} onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
@@ -897,7 +909,22 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
         return (
           <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 }}>
             {node(color, rep && !done)}{head(t![1], k === 'note' ? 'var(--mut)' : color, rep ? (done ? 'Done' : 'Planned' + (waiting ? ' · waiting on part' : '')) : `${w.name} · ${ftime(a.at)}`, a)}
-            <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !done ? 'var(--mut)' : undefined }}>{body(a)}</div>
+            {editingNote === a.id ? <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <textarea autoFocus aria-label="Edit note" rows={3} value={editDraft} onChange={e => setEditDraft(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 9, borderRadius: 9, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', font: 'inherit', fontSize: 13, lineHeight: 1.5 }} />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn-p" onClick={() => saveEdit(a)} disabled={!editDraft.trim()} style={{ height: 30, padding: '0 12px', fontSize: 12 }}>Save</button>
+                <button type="button" className="btn" onClick={() => { setEditingNote(''); setEditDraft(''); }} style={{ height: 30, padding: '0 12px', fontSize: 12 }}>Cancel</button>
+              </div>
+            </div> : <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !done ? 'var(--mut)' : undefined }}>{body(a)}</div>}
+            {!!a.editHistory?.length && <>
+              <button type="button" className="plain" aria-expanded={historyOpen === a.id} onClick={() => setHistoryOpen(historyOpen === a.id ? '' : a.id)} style={{ alignSelf: 'flex-start', fontSize: 11, color: 'var(--mut)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{historyOpen === a.id ? 'Hide edit history' : 'Edit history'}</button>
+              {historyOpen === a.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 11px', borderRadius: 10, background: 'var(--card2)' }}>
+                {[...a.editHistory].reverse().map((entry, index) => <div key={index} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <span className="mono" style={{ fontSize: 10, color: 'var(--mut)' }}>{who(entry.editedBy).name} · {ftime(entry.editedAt)}</span>
+                  <div style={{ fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{body({ ...a, text: entry.text })}</div>
+                </div>)}
+              </div>}
+            </>}
             {!!a.chat?.length && <>
               <button type="button" className="plain" aria-expanded={chatOpen === a.id} onClick={() => setChatOpen(chatOpen === a.id ? '' : a.id)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--acc)' }}>{chatOpen === a.id ? 'Hide chat' : `View chat · ${a.chat.length} message${a.chat.length === 1 ? '' : 's'}`}</button>
               {chatOpen === a.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
