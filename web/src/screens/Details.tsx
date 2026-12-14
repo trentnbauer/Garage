@@ -43,6 +43,17 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       } catch (e) { setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Couldn’t read specs from it: ${(e as Error).message}` }); }
     } catch (err) { setManMsg({ ok: false, t: (err as Error).message || 'Couldn’t read that file.' }); }
   };
+  // A manual from a download or public share link: the server fetches the PDF, then it's read and uploaded like a picked file.
+  const [link, setLink] = useState('');
+  const fromLink = async () => {
+    setManMsg({ ok: true, t: 'Downloading…' });
+    try {
+      const r = await fetch('/api/manuals/fetch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: link.trim() }), credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Couldn’t fetch that file.');
+      const name = decodeURIComponent(r.headers.get('x-file-name') || 'manual.pdf');
+      setLink(''); await addManual(new File([await r.blob()], name, { type: 'application/pdf' }));
+    } catch (e) { setManMsg({ ok: false, t: (e as Error).message || 'Couldn’t fetch that file.' }); }
+  };
   const setCar = (p: Partial<Vehicle>, rego = false) => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, ...p } : x)); return rego ? { ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) } : { ...g2, vehicles }; });
   const onField = (f: Field) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const raw = e.target.value, val = f.num ? (raw === '' ? '' : +raw) : raw;
@@ -154,6 +165,10 @@ export function Details({ calc, car, nav, store, me }: Tab) {
           </div>
         ))}
         <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManual(e.dataTransfer.files[0]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? 'Add another manual' : 'Upload workshop manual (PDF)'}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; void addManual(fl); }} style={{ display: 'none' }} /></label>
+        <form onSubmit={e => { e.preventDefault(); void fromLink(); }} style={{ display: 'flex', gap: 8 }}>
+          <input className="field" type="url" aria-label="Link to a manual" title="A download link to a PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud" placeholder="Or paste a link to the PDF (Drive, Dropbox, OneDrive…)" value={link} onChange={e => setLink(e.target.value)} style={{ flex: 1, minWidth: 0, fontSize: 13 }} />
+          <button className="btn" type="submit" disabled={!link.trim()} style={{ flex: 'none' }}>Import</button>
+        </form>
         {manMsg && <span role={manMsg.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: manMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{manMsg.t}</span>}
       </div>
       <div style={card}>

@@ -19,6 +19,26 @@ export function bestPages(books: { name: string; pages: string[] }[], query: str
 /** "From the manual: Haynes p.12, 40" for the pages an answer used. */
 export const refsLine = (ex: Excerpt[]) => (ex.length ? 'From the manual: ' + [...new Set(ex.map(x => x.name))].map(n => n + ' p.' + ex.filter(x => x.name === n).map(x => x.page).sort((a, b) => a - b).join(', ')).join(' · ') : '');
 
+/** A search's terms, lower case: "quoted phrases" stay whole (spacing ignored), other words of two or more letters or digits. */
+export function queryTerms(q: string) {
+  const low = q.toLowerCase(), phrases = [...low.matchAll(/"([^"]+)"/g)].map(m => (m[1].match(/[a-z0-9]+/g) || []).join(' ')).filter(p => p.includes(' '));
+  const words = (low.replace(/"[^"]+"/g, ' ').match(/[a-z0-9]+/g) || []).filter(t => t.length > 1);
+  return [...new Set([...phrases, ...words])];
+}
+export type Hit = { mid: string; page: number; hits: number; snip: string; mark: string };
+/** Pages of any of the manuals with every term, in its text or in the owner's bookmark for it, in manual and page order. */
+export function searchBooks(books: { id: string; pages: string[]; marks?: Manual['marks'] }[], terms: string[]): Hit[] {
+  if (!terms.length) return [];
+  return books.flatMap(b => b.pages.flatMap((txt, i) => {
+    const mark = (b.marks || []).filter(k => k.page === i + 1).map(k => k.label).join(' · ');
+    const flat = txt.replace(/\s+/g, ' '), low = flat.toLowerCase(), all = (low + ' ' + mark.toLowerCase()).replace(/[^a-z0-9]+/g, ' ');
+    if (!terms.every(t => all.includes(t))) return [];
+    let hits = 0; terms.forEach(t => { let at = low.indexOf(t); while (at > -1) { hits++; at = low.indexOf(t, at + t.length); } });
+    const first = Math.min(...terms.map(t => low.indexOf(t)).filter(n => n > -1)), st = Number.isFinite(first) ? Math.max(0, first - 70) : 0;
+    return [{ mid: b.id, page: i + 1, hits, mark, snip: (st ? '…' : '') + flat.slice(st, st + 180) + (flat.length > st + 180 ? '…' : '') }];
+  }));
+}
+
 const cache = new Map<string, Promise<string[]>>();
 /** A manual's text, page by page (fetched once). */
 export const pagesOf = (m: Manual) => { if (!cache.has(m.id)) cache.set(m.id, fetch(m.text, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : [])).catch(() => [])); return cache.get(m.id)!; };

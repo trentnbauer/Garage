@@ -1,6 +1,6 @@
-// Workshop manual: search every page's text, read the PDF page by page with matches highlighted.
+// Workshop manual: search every page of the car's manuals and your bookmarks, read the PDF page by page with matches highlighted.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { pagesOf, pdfOf } from '../lib/manual.ts';
+import { pagesOf, pdfOf, queryTerms, searchBooks } from '../lib/manual.ts';
 import { manualName } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AskAI } from '../ui/AskAI.tsx';
@@ -17,24 +17,21 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
   const ms = car.manuals || [], ai = !!calc.g.ai?.enabled, fixes = car.aiFixes || [];
   const [asking, setAsking] = useState(false), [showFix, setShowFix] = useState(false);
   const [id, setId] = useState(ms[0]?.id || ''), m = ms.find(x => x.id === id) || ms[0];
-  const [q, setQ] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState(1), [pages, setPages] = useState<string[] | null>(null), [err, setErr] = useState('');
+  const [q, setQ] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState(1), [err, setErr] = useState('');
+  const [texts, setTexts] = useState<Record<string, string[]>>({}), pages = m ? texts[m.id] || null : null, jump = useRef(0);
   const cv = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null);
   // Redraw when the viewer gets its real size (the first draw can run before layout) or is resized.
   const [boxW, setBoxW] = useState(0);
   useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, [m?.id]);
   // The PDF's own bookmarks, shown until you search.
   const [toc, setToc] = useState<{ title: string; page: number; depth: number }[] | null>(null);
-  useEffect(() => { setPages(null); setPage(1); if (m) pagesOf(m).then(setPages); }, [m?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const terms = useMemo(() => [...new Set(q.toLowerCase().match(/[a-z0-9]+/g) || [])].filter(t => t.length > 1), [q]);
-  const results = useMemo(() => {
-    if (!pages || !terms.length) return [];
-    return pages.flatMap((txt, i) => {
-      const low = txt.toLowerCase(); if (!terms.every(t => low.includes(t))) return [];
-      let hits = 0; terms.forEach(t => { let at = low.indexOf(t); while (at > -1) { hits++; at = low.indexOf(t, at + t.length); } });
-      const st = Math.max(0, low.indexOf(terms[0]) - 70);
-      return [{ page: i + 1, hits, snip: (st ? '…' : '') + txt.slice(st, st + 180) + (txt.length > st + 180 ? '…' : '') }];
-    });
-  }, [pages, terms]);
+  useEffect(() => { setPage(jump.current || 1); jump.current = 0; }, [m?.id]);
+  // Every manual's text, so a search covers them all.
+  const ids = ms.map(x => x.id).join();
+  useEffect(() => { let live = true; ms.forEach(x => pagesOf(x).then(p => { if (live) setTexts(t => ({ ...t, [x.id]: p })); })); return () => { live = false; }; }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  const terms = useMemo(() => queryTerms(q), [q]), words = useMemo(() => [...new Set(terms.flatMap(t => t.split(' ')))], [terms]);
+  const loaded = ms.every(x => texts[x.id]);
+  const results = useMemo(() => searchBooks(ms.map(x => ({ id: x.id, pages: texts[x.id] || [], marks: x.marks })), terms), [ms, texts, terms]);
   const isPdf = !!m && /\.pdf$/i.test(m.name);
   useEffect(() => {
     setToc(null); if (!m || !isPdf) return;
@@ -68,18 +65,18 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
       const scale = (w / base.width) * zoom, vp = pg.getViewport({ scale }), dpr = window.devicePixelRatio || 1, c = cv.current;
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr); c.style.width = Math.floor(vp.width) + 'px'; c.style.height = Math.floor(vp.height) + 'px';
       const ctx = c.getContext('2d')!, t = pg.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined }); task = t;
-      await t.promise; if (!live || !terms.length) return;
+      await t.promise; if (!live || !words.length) return;
       const tc = await pg.getTextContent(); ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgba(255,210,0,.6)';
       for (const it of tc.items) {
         if (!('str' in it) || !it.str) continue;
         const str = it.str.toLowerCase(), tx = [vp.transform[0] * it.transform[0] + vp.transform[2] * it.transform[1], vp.transform[1] * it.transform[0] + vp.transform[3] * it.transform[1], vp.transform[0] * it.transform[2] + vp.transform[2] * it.transform[3], vp.transform[1] * it.transform[2] + vp.transform[3] * it.transform[3], vp.transform[0] * it.transform[4] + vp.transform[2] * it.transform[5] + vp.transform[4], vp.transform[1] * it.transform[4] + vp.transform[3] * it.transform[5] + vp.transform[5]];
         const fh = Math.hypot(tx[2], tx[3]), wd = (it.width || 0) * scale;
-        for (const term of terms) { let at = str.indexOf(term); while (at > -1) { ctx.fillRect(tx[4] + (wd * at) / str.length - 1, tx[5] - fh * 0.95, (wd * term.length) / str.length + 2, fh * 1.25); at = str.indexOf(term, at + term.length); } }
+        for (const term of words) { let at = str.indexOf(term); while (at > -1) { ctx.fillRect(tx[4] + (wd * at) / str.length - 1, tx[5] - fh * 0.95, (wd * term.length) / str.length + 2, fh * 1.25); at = str.indexOf(term, at + term.length); } }
       }
       ctx.restore(); setErr('');
     }).catch(e => { if (live && !/cancel/i.test(String(e?.name))) setErr(e?.message || 'Couldn’t show this page.'); });
     return () => { live = false; try { task?.cancel(); } catch { /* already done */ } };
-  }, [m, isPdf, page, zoom, terms, boxW]);
+  }, [m, isPdf, page, zoom, words, boxW]);
 
   if (!m) return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 32, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
@@ -88,6 +85,10 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
     </div>
   );
   const go = (n: number) => setPage(Math.min(Math.max(1, n), m.pages));
+  const open = (mid: string, n: number) => { if (mid === m.id) return go(n); jump.current = n; setId(mid); };
+  // Your own bookmarks: one per page, kept with the manual.
+  const marks = [...(m.marks || [])].sort((a, b) => a.page - b.page), marked = marks.some(k => k.page === page);
+  const setMarks = (next: NonNullable<typeof m.marks>) => store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, manuals: (v.manuals || []).map(x => (x.id === m.id ? { ...x, marks: next } : x)) } : v)) }));
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px,320px) minmax(0,1fr)', gap: 12, alignItems: 'start', height: 'calc(100vh - 110px)' }}>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
@@ -102,11 +103,24 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
         {asking && <AskAI calc={calc} store={store} vid={car.id} me={me.id} onClose={() => setAsking(false)} />}
         {ms.length > 1 && <select className="field" aria-label="Manual" value={m.id} onChange={e => setId(e.target.value)} style={{ padding: '0 10px', fontSize: 13 }}>{ms.map(x => <option key={x.id} value={x.id}>{manualName(x)}</option>)}</select>}
         <div style={{ position: 'relative' }}>
-          <input className="field" type="search" aria-label="Search the manual" placeholder="Search the manual" value={q} onChange={e => setQ(e.target.value)} style={{ paddingRight: 34 }} />
+          <input className="field" type="search" aria-label={ms.length > 1 ? 'Search the manuals' : 'Search the manual'} title="Every word must be on the page. Put a phrase in quotes to find it as written." placeholder={ms.length > 1 ? 'Search all manuals' : 'Search the manual'} value={q} onChange={e => setQ(e.target.value)} style={{ paddingRight: 34 }} />
           {q && <button type="button" className="plain to-fg" aria-label="Clear search" title="Clear search" onClick={() => setQ('')} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'flex', padding: 2, color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
         </div>
-        <span className="mono mut" style={{ fontSize: 11 }}>{!terms.length ? `${m.pages} pages${toc?.length ? ' · contents' : ''} · type to search` : !pages ? 'Loading text…' : results.length ? `${results.length} page${results.length > 1 ? 's' : ''} match` : 'No matches'}</span>
+        <span className="mono mut" style={{ fontSize: 11 }}>{!terms.length ? `${m.pages} pages${toc?.length ? ' · contents' : ''} · type to search` : !loaded ? 'Loading text…' : results.length ? `${results.length} page${results.length > 1 ? 's' : ''} match${ms.length > 1 ? ` in ${new Set(results.map(r => r.mid)).size} of ${ms.length} manuals` : ''}` : 'No matches'}</span>
         <div style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 2, margin: '0 -6px', minHeight: 0 }}>
+          {!terms.length && marks.length > 0 && <>
+            <span className="label" style={{ padding: '4px 8px 2px' }}>Your bookmarks</span>
+            {marks.map(k => (
+              <div key={k.page} className="hov" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px 2px 8px', borderRadius: 8, background: k.page === page ? 'var(--accs)' : undefined }}>
+                <Icon n="pin" s={12} style={{ flex: 'none', color: 'var(--acc)' }} />
+                <input aria-label={`Bookmark on page ${k.page}`} title="Click to rename" defaultValue={k.label} key={k.label} onFocus={() => go(k.page)} onBlur={e => { const t = e.target.value.trim().slice(0, 200); if (t && t !== k.label) setMarks(marks.map(x => (x.page === k.page ? { ...x, label: t } : x))); else e.target.value = k.label; }}
+                  onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} style={{ flex: 1, minWidth: 0, background: 'none', border: 0, color: 'var(--fg)', fontSize: 13, padding: '4px 0' }} />
+                <button type="button" className="plain mono mut to-fg" onClick={() => go(k.page)} title={`Go to page ${k.page}`} style={{ fontSize: 10, flex: 'none' }}>{k.page}</button>
+                <button type="button" className="plain ghost-del" title="Remove bookmark" aria-label={`Remove the bookmark on page ${k.page}`} onClick={() => setMarks(marks.filter(x => x.page !== k.page))} style={{ flex: 'none', display: 'flex', padding: 2 }}><Icon n="x" s={12} /></button>
+              </div>
+            ))}
+            {!!toc?.length && <span className="label" style={{ padding: '8px 8px 2px' }}>Contents</span>}
+          </>}
           {!terms.length && toc?.map((t, i) => (
             <button key={i} type="button" className="plain hov" onClick={() => go(t.page)} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 8px', paddingLeft: 8 + t.depth * 14, borderRadius: 8, fontSize: t.depth ? 12 : 13, fontWeight: t.depth ? 400 : 500, color: t.depth ? 'var(--mut)' : 'var(--fg)', background: t.page === page ? 'var(--accs)' : undefined }}>
               <span style={{ minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left' }}>{t.title}</span><span className="mono mut" style={{ fontSize: 10, flex: 'none' }}>{t.page}</span>
@@ -114,9 +128,10 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
           ))}
           {!terms.length && isPdf && toc && !toc.length && <span style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 8px', lineHeight: 1.5 }}>This PDF has no table of contents. Search above to find pages.</span>}
           {results.slice(0, 200).map(r => (
-            <button key={r.page} type="button" className="plain hov" onClick={() => go(r.page)} style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 10, background: r.page === page ? 'var(--accs)' : undefined }}>
-              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="mono" style={{ fontSize: 11, fontWeight: 600 }}>Page {r.page}</span><span className="mono mut" style={{ fontSize: 10 }}>{r.hits} hit{r.hits > 1 ? 's' : ''}</span></span>
-              <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{seg(r.snip, terms)}</span>
+            <button key={r.mid + r.page} type="button" className="plain hov" onClick={() => open(r.mid, r.page)} style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 10, background: r.mid === m.id && r.page === page ? 'var(--accs)' : undefined }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left' }}>{ms.length > 1 ? `${manualName(ms.find(x => x.id === r.mid)!)} · ` : ''}Page {r.page}</span><span className="mono mut" style={{ fontSize: 10 }}>{r.hits} hit{r.hits > 1 ? 's' : ''}</span></span>
+              {r.mark && <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--fg)', textAlign: 'left' }}><Icon n="pin" s={11} style={{ flex: 'none', color: 'var(--acc)' }} />{seg(r.mark, terms)}</span>}
+              <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45, overflowWrap: 'anywhere', textAlign: 'left' }}>{seg(r.snip, terms)}</span>
             </button>
           ))}
         </div>
@@ -133,6 +148,8 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
             <span className="mono mut" style={{ fontSize: 12, minWidth: 40, textAlign: 'center' }}>{zoom === 1 ? 'Fit width' : Math.round(zoom * 100) + '%'}</span>
             <button type="button" className="plain icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => setZoom(Math.min(3, zoom + 0.25))} style={iconBtn}><Icon n="plus" /></button>
           </>}
+          <button type="button" className="plain icon-btn" title={marked ? 'Remove this page’s bookmark' : 'Bookmark this page'} aria-label={marked ? 'Remove this page’s bookmark' : 'Bookmark this page'} aria-pressed={marked}
+            onClick={() => { setMarks(marked ? marks.filter(k => k.page !== page) : [...marks, { page, label: toc?.filter(t => t.page <= page).at(-1)?.title || `Page ${page}` }]); }} style={{ ...iconBtn, color: marked ? 'var(--acc)' : undefined }}><Icon n="pin" /></button>
           <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 32, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>Open file</a>
         </div>
         {err && <div role="alert" style={{ padding: '10px 14px', fontSize: 13, color: 'var(--down)' }}>{err}</div>}

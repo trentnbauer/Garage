@@ -63,7 +63,7 @@ Garage is built around jobs. Most car logbooks only record what already happened
 
 ## Garage compared with similar apps
 
-How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, after checking each open-source app's code and Garage's own.
+How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, when workshop manuals gained search across every manual, page bookmarks, import from a link and API search.
 
 👑 = best of all 8 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
 
@@ -81,7 +81,7 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Repair/project board</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Parts and inventory</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Spec sheet</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
-<tr><td>Workshop manual library</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Workshop manual library</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Vehicle lookup (VIN or catalogue)</td><td align="center" title="Details are typed in or filled from a photo or document. Garage cannot look up a VIN or a parts catalogue.">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Tyre sets and tread depth</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Insurance, rego and renewals</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
@@ -96,7 +96,7 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Automatic trip tracking (GPS)</td><td align="center" title="Garage does not track trips. Odometer readings are entered by hand or sent to the API.">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Sharing and roles</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
 <tr><td>Sign-in security</td><td align="center">👑</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
-<tr><td>API</td><td align="center" title="The API reads everything, adds odometer readings, fill-ups, history entries, tasks, task notes and tread depth, marks reminders done, and edits or deletes history entries, tasks, reminders and parts.">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>API</td><td align="center" title="The API reads everything, searches workshop manuals, adds odometer readings, fill-ups, history entries, tasks, task notes and tread depth, marks reminders done, and edits or deletes history entries, tasks, reminders and parts.">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
 <tr><td>Importing from other apps</td><td align="center">👑</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🟠</td></tr>
 <tr><td>Export and reports</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
 <tr><td>Public link or QR for a buyer or workshop</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td></tr>

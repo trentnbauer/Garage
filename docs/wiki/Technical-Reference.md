@@ -194,6 +194,16 @@ A task you link this way gets a “Linked from” entry pointing back to the tas
 
 You can also type a task's number, such as `#12`, and it becomes a link to that task.
 
+### Workshop manuals
+
+Upload a manual as a PDF in **Car details → Workshop manual**, or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page, with scanned pages read by OCR in your browser.
+
+The **Manual** tab searches every manual on the car at once:
+
+- Every word you type must be on the page. Put a phrase in quotes, such as `"brake pad"`, to find those words together and in that order.
+- Each result names its manual and page. Choosing one opens that manual at that page, with the matches highlighted.
+- The pin button beside **Open file** bookmarks the page you're reading. A bookmark is named after the PDF's chapter for that page; click its name to rename it. Bookmarks are listed above the contents, everyone on the garage sees them, and search matches their names as well as the page text.
+
 ### Manual references
 
 Type a page into a Diagnosis entry, such as `Haynes p.142` or `Haynes page 142`, and it becomes a link that opens that manual at the page (a PDF opens in a new tab). With one manual on the car, `p.142` on its own works too. The name is the manual's title as shown on its Manual tab, and a page beyond the end of the manual isn't linked. The same page references are links in a task's Description, in a history entry's notes, and under a reminder's Notes (so an AI-suggested reminder's "Interval from m102 engine manual p.875" opens that page).
@@ -236,13 +246,15 @@ The API uses the existing 5 MiB JSON request limit, including embedded scene ima
 
 Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
 
-Send the key as `Authorization: Bearer <key>`. The API can read everything, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, mark reminders done, and edit or delete history entries, tasks, reminders and parts. Anything else gets 405.
+Send the key as `Authorization: Bearer <key>`. The API can read everything, search workshop manuals, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, mark reminders done, and edit or delete history entries, tasks, reminders and parts. Anything else gets 405.
 
 | Request | Returns |
 |---|---|
 | `GET /api/v1/cars` | `{ cars }`: every car's details |
 | `GET /api/v1/cars/:id` | `{ car, history, reminders, parts, notes, tasks }`. History includes fill-ups. Each task has its `column`, updates (`activity`), checklist, photos, its `parts` and its `whiteboard` scene, or null. |
 | `GET /api/files/:id` | A file that the data points to (`src: "/api/files/…"`) |
+| `GET /api/v1/cars/:id/manuals?q=` | `{ manuals }`: the car's workshop manuals, with their bookmarks. With `q`, also `{ results, truncated }`: every page matching the search, as in the Manual tab, each with `manual`, `page`, `hits`, an `excerpt` and any `bookmark`. Up to 200 results. |
+| `GET /api/v1/cars/:id/manuals/:mid/pages/:n` | `{ manual, page, text, marks }`: one page's text and its bookmarks |
 | `POST /api/v1/cars/:id/odometer` | Adds an odometer reading. Returns `{ updated, odometer }`. |
 | `POST /api/v1/cars/:id/fuel` | Adds a fill-up. Returns `{ record }`, the new fuel entry. |
 | `POST /api/v1/cars/:id/tasks` | Adds a To-do task, such as one for a fault code. Returns `{ created, task }`. |
