@@ -20,7 +20,7 @@
 
 - **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
 - **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
-- **Tyre tracking:** Track tyre sets and tread depth (in mm or 32nds), with warnings when wear points to alignment or pressures.
+- **Tyre tracking:** Track tyre sets and tread depth (in mm or 32nds, to match your garage), with warnings when wear points to alignment or pressures.
 - **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage OCR and file them.
 - **Multiple users:** Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
 - **Notifications and integrations:** Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
@@ -63,7 +63,7 @@ Garage is built around jobs. Most car logbooks only record what already happened
 
 ## Garage compared with similar apps
 
-How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, when tread depth in 32nds and a fuller API were added.
+How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, when the API gained editing and deleting and tread depth followed the garage's units.
 
 👑 = best of all 8 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
 
@@ -96,14 +96,14 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Automatic trip tracking (GPS)</td><td align="center" title="Garage does not track trips. Odometer readings are entered by hand or sent to the API.">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Sharing and roles</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
 <tr><td>Sign-in security</td><td align="center">👑</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
-<tr><td>API</td><td align="center" title="The API reads everything and can add odometer readings, fill-ups, history entries, tasks, task notes and tread depth, and mark reminders done. It cannot edit or delete saved data.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>API</td><td align="center" title="The API reads everything, adds odometer readings, fill-ups, history entries, tasks, task notes and tread depth, marks reminders done, and edits or deletes history entries, tasks, reminders and parts.">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
 <tr><td>Importing from other apps</td><td align="center">👑</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🟠</td></tr>
 <tr><td>Export and reports</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
 <tr><td>Public link or QR for a buyer or workshop</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Mobile app</td><td align="center" title="Garage is an installable web app with a phone layout, not a native iOS or Android app.">🟠</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Entering data offline</td><td align="center" title="Garage needs a connection to its server. Entries cannot be queued while offline.">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Languages</td><td align="center" title="The interface is in English only (issue #231).">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td></tr>
-<tr><td>Units and currency</td><td align="center" title="Distance and part units can be switched, and tread depth can be shown in mm or 32nds per person. Distance units and currency are set for the whole garage, not per person.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
+<tr><td>Units and currency</td><td align="center" title="Distance and part units can be switched, and tread depth follows the garage (mm for km, 32nds for miles). Nothing is converted between metric and imperial, and distance units and currency are set for the whole garage, not per person.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
 <tr><td>You own the data, with backups</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td></tr>
 <tr><td>Price</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td></tr>
 <tr><td>Still maintained</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
@@ -122,8 +122,7 @@ The apps compared:
 - Insurance and registration renewals as their own feature
 - Offline entry and a native app
 - Languages ([#231](https://github.com/trentnbauer/Garage/issues/231))
-- Per-person distance units and currency (tread depth is already per person: mm or 32nds)
-- Editing and deleting through the API (it can read everything and add readings, history entries, tasks and notes, but can't change what's saved)
+- Per-person distance units and currency
 
 ## Notes
 

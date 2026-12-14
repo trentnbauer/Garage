@@ -1,6 +1,6 @@
 // LubeLogger → Garage: turns LubeLogger's collections into Garage objects for the review screen and the import.
 // Follows the design's LUBELOGGER_IMPORT.md field by field. The server reads the source; this does the mapping.
-import { addMonths, type Col, type FileRef, type Garage, type OdoReading, type Part, type Rec, type Reminder, type ShelfItem, type Task, syncRego, today, uid, type Units, type Vehicle, emptyBoard } from './model.ts';
+import { addMonths, type Col, type FileRef, type Garage, type OdoReading, type Part, type Rec, type Reminder, type ShelfItem, type Task, syncRego, today, uid, type Vehicle, emptyBoard } from './model.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Dump = Record<string, any>;
@@ -11,7 +11,7 @@ export type Plan = {
   notes: Record<string, string>; noteKeys: Record<string, string[]>; odo: Record<string, { max: number; at: string; log: OdoReading[] }>;
   carInfo: { lid: number; name: string; target: string; why: string }[]; gaps: Record<string, number>; dup: Record<string, number>; allFiles: LubeFile[];
 };
-export type PlanOpts = { files: Record<string, number>; srcSet: Set<string>; vehicles: Vehicle[]; targets: Record<string, string>; unitsIn: Units; unitsOut: Units; me: string | null; noFiles?: boolean; apiReminders?: boolean; TODAY?: string };
+export type PlanOpts = { files: Record<string, number>; srcSet: Set<string>; vehicles: Vehicle[]; targets: Record<string, string>; me: string | null; noFiles?: boolean; apiReminders?: boolean; TODAY?: string };
 
 /** Collections keyed by lower-case name, as LubeLogger's exports vary in case. */
 export const lubeColls = (obj: Dump) => { const o: Dump = {}; Object.keys(obj || {}).forEach(k => { const v = obj[k]; if (Array.isArray(v)) o[k.toLowerCase().replace(/[^a-z]/g, '')] = v; }); if (obj?.config) o.config = obj.config; return o; };
@@ -20,7 +20,7 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', p
 export function lubePlan(dump: Dump, o: PlanOpts): Plan {
   const TODAY = o.TODAY || today();
   const D = lubeColls(dump), F = o.files || {}, has = (k: string) => o.srcSet.has(k), gaps: Record<string, number> = {}, gap = (k: string, n = 1) => { gaps[k] = (gaps[k] || 0) + n; }, dup: Record<string, number> = {}, dupe = (k: string) => { dup[k] = (dup[k] || 0) + 1; };
-  const conv = (d: any) => { if (d == null || d === '' || (+d === 0 && typeof d !== 'string')) return null; let x = +d; if (isNaN(x) || !x) return null; if (o.unitsIn !== o.unitsOut) x = o.unitsIn === 'mi' ? x * 1.609344 : x / 1.609344; return Math.round(x); };
+  const conv = (d: any) => { if (d == null || d === '' || (+d === 0 && typeof d !== 'string')) return null; let x = +d; if (isNaN(x) || !x) return null; return Math.round(x); }; // as LubeLogger has it: Garage never converts, and the import is refused when the units differ
   // Dates in Melbourne time, as LubeLogger stores UTC and entries near midnight would otherwise shift a day.
   const dt = (v: any): string => { if (v && typeof v === 'object' && v.$date) v = v.$date; if (!v) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; const x = new Date(v); return isNaN(+x) ? String(v).slice(0, 10) : x.toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }); };
   const money = (v: any) => (+v ? Math.round(+v * 100) / 100 : null);
@@ -62,7 +62,7 @@ export function lubePlan(dump: Dump, o: PlanOpts): Plan {
   })));
   (D.gasrecords || D.fuelrecords || []).forEach((r: any) => mk('gasrecords', r, (key, vid) => {
     const d = dt(r.Date) || TODAY, km = conv(r.Mileage), q = +(r.Gallons ?? r.Quantity ?? 0);
-    const vol = o.unitsIn === o.unitsOut ? q : o.unitsIn === 'mi' ? q * 3.78541 : q / 3.78541;
+    const vol = q;
     const rec = { id: uid(), src: key, vid, type: 'Fuel', date: d, odo: km || 0, title: 'Fill-up', cost: money(r.Cost), gallons: Math.round(vol * 100) / 100, notes: [r.Notes, extra(r)].filter(Boolean).join('\n'), files: files(r, d) } as Rec;
     if (r.IsFillToFull === false) rec.partial = true; if (r.MissedFuelUp) rec.missed = true;
     out.records.push(rec); odoMax(vid, d, km);

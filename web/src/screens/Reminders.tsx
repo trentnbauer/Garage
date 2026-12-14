@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fdate, fmtEvery, fmtMonths, TEMPLATES, templateRem, tplApplies } from '../lib/model.ts';
+import { distIn, fdate, fmtEvery, fmtMonths, TEMPLATES, templateRem, tplApplies } from '../lib/model.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { openSchedule, startSaved } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -25,7 +25,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const readSched = async () => {
     setSched({ busy: true, est: !fromManual });
     try {
-      const r = fromManual ? await askSchedule(car, store.ai, isSmall(cfg)) : await askTypicalSchedule(car, store.ai);
+      const r = fromManual ? await askSchedule(car, store.ai, isSmall(cfg), u) : await askTypicalSchedule(car, store.ai, u);
       setSched({ est: !fromManual, fill: true, jobs: r.jobs.map(j => ({ ...j, on: !have.has(j.title.toLowerCase()) && ![...have].some(h => key(h) === key(j.title)) })), skipped: r.skipped });
     } catch (e) { setSched({ est: !fromManual, err: (e as Error).message }); }
   };
@@ -40,7 +40,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
     }
     const what = sched.est ? 'suggested by AI' : "from the manual's schedule";
     store.update(g2 => {
-      const add = picked.map(j => ({ ...templateRem([j.title, new RegExp(j.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), j.days || 0, j.km || '', false, []], car.id, odo, u, g2.records, calc.TODAY), ...(j.days ? {} : { repeatDays: '' as const, dueDate: '' }),
+      const add = picked.map(j => ({ ...templateRem([j.title, new RegExp(j.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), j.days || 0, j.dist || '', false, []], car.id, odo, u, g2.records, calc.TODAY), ...(j.days ? {} : { repeatDays: '' as const, dueDate: '' }),
         ...(parts[j.title]?.length ? { parts: parts[j.title] } : {}),
         notes: j.src ? `Interval from ${j.src}` : sched.est ? 'Interval suggested by AI from the make and model. Check it against the owner’s manual.' : '' }));
       return add.length ? { ...g2, reminders: [...g2.reminders, ...add], log: [{ id: add[0].id, at: new Date().toISOString(), by: me.id, vid: car.id, text: `added ${add.length} reminder${add.length === 1 ? '' : 's'} ${what}` }, ...g2.log] } : g2;
@@ -102,7 +102,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
         {sched.err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '14px 0' }}>{sched.err}</div>}
         {sched.jobs && !sched.jobs.length && <div style={{ fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}>{sched.est ? 'AI didn’t suggest any intervals for this car. Check its make, model and engine on Details.' : 'AI found no intervals it could check against the manual.'}</div>}
         {sched.jobs?.map((j, n) => {
-          const link = srcLink(j.src, car.manuals || []), dist = j.km ? (u === 'km' ? j.km.toLocaleString() + ' km' : (Math.round((j.km * 0.62) / 100) * 100).toLocaleString() + ' mi') : '';
+          const link = srcLink(j.src, car.manuals || []), dist = j.dist ? j.dist.toLocaleString() + ' ' + u : '';
           return (
             <label key={n} className="row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', cursor: 'pointer' }}>
               <input type="checkbox" checked={j.on} onChange={e => setSched({ ...sched, jobs: sched.jobs!.map((x, i) => (i === n ? { ...x, on: e.target.checked } : x)) })} style={{ marginTop: 3 }} />
@@ -123,7 +123,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
       <Modal title="Reminder templates" sub="Due dates count from the last matching entry in this car's history." onClose={() => setTplOpen(false)}>
         {presets.map(tp => {
           const added = have.has(tp[0].toLowerCase()) || (tp[0] === 'Brake fluid change' && have.has('brake fluid'));
-          const km = tp[3] ? (u === 'km' ? tp[3].toLocaleString() + ' km' : (Math.round((tp[3] * 0.62) / 100) * 100).toLocaleString() + ' mi') : '';
+          const km = distIn(tp[3], u) ? distIn(tp[3], u).toLocaleString() + ' ' + u : '';
           return (
             <div key={tp[0]} className="row" style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '14px 0' }}>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>

@@ -633,22 +633,58 @@ test('API with API keys', async t => {
   assert.equal((await call('POST', `/api/v1/cars/v2/tasks/${ft.json.task.id}/notes`, { text: 'wrong car' }, K)).status, 404);
   const nt = await call('POST', `/api/v1/cars/v1/tasks/${ft.json.task.id}/notes`, { text: 'Smoke test found a cracked hose' }, K);
   assert.deepEqual([nt.status, nt.json.task.activity.at(-1).kind, nt.json.task.activity.at(-1).text], [201, 'note', 'Smoke test found a cracked hose']);
-  // Tread depth: needs a tyre set on the car; depths in mm or 32nds are stored in mm.
+  // Tread depth: needs a tyre set on the car; depths are in the garage's own unit (mm here) and stored as sent, never converted.
   assert.equal((await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 6 } } }, K)).status, 409);
   const cur = (await call('GET', '/api/state', null, A)).json;
   assert.equal((await call('PUT', '/api/state', { version: cur.version, garage: { vehicles: cur.garage.vehicles.map(c => (c.id === 'v1' ? { ...c, tyres: { sets: [{ id: 's1', name: 'Summer' }], on: 's1', reads: [] } } : c)) } }, A)).status, 200);
   assert.equal((await call('POST', '/api/v1/cars/v1/tread', {}, K)).status, 400);
   assert.equal((await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 'deep' } } }, K)).status, 400);
   assert.equal((await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 30 } } }, K)).status, 400); // over 20 mm
-  assert.equal((await call('POST', '/api/v1/cars/v1/tread', { unit: 'in', wheels: { fl: { inner: 6 } } }, K)).status, 400);
   const mmRead = await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 6.5, centre: 7, outer: 7.2, pressure: 2.2 }, rr: { centre: 5 } }, rotated: true }, K);
   assert.deepEqual([mmRead.status, mmRead.json.reading.set, mmRead.json.reading.odo, mmRead.json.reading.w.fl, mmRead.json.reading.w.rr.c, mmRead.json.reading.rotated], [201, 's1', 1800, { i: 6.5, c: 7, o: 7.2, bar: 2.2 }, 5, true]);
-  const inRead = await call('POST', '/api/v1/cars/v1/tread', { unit: '32', odometer: 1900, wheels: { fl: { inner: '8/32', centre: 8, outer: 8 } } }, K);
+  const inRead = await call('POST', '/api/v1/cars/v1/tread', { unit: '32', odometer: 1900, wheels: { fl: { inner: '8/32', centre: 8, outer: 8 } } }, K); // a unit in the request is ignored
   assert.equal(inRead.status, 201);
-  assert.ok(Math.abs(inRead.json.reading.w.fl.i - 6.35) < 1e-9); // 8/32 in = 6.35 mm
+  assert.equal(inRead.json.reading.w.fl.i, 8); // as sent: no conversion
   assert.equal(inRead.json.reading.odo, 1900);
   const tyres = (await call('GET', '/api/v1/cars/v1', null, K)).json.car.tyres;
   assert.deepEqual(tyres.reads.map(r => r.id), [mmRead.json.reading.id, inRead.json.reading.id]);
+  // Edit (PATCH) and delete (DELETE) saved items, as the app does.
+  assert.equal((await call('GET', '/api/v1/cars/v1/records/r1', null, K)).status, 405);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/records/r1', { title: 'x' })).status, 401);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/records/nope', { title: 'x' }, K)).status, 404);
+  assert.equal((await call('PATCH', '/api/v1/cars/v2/records/r1', { title: 'x' }, K)).status, 404); // another car's
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/records/r1', { title: '  ' }, K)).status, 400);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/records/r1', { cost: 'lots' }, K)).status, 400);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/records/r1', { type: 'Fuel' }, K)).status, 400);
+  const er = await call('PATCH', '/api/v1/cars/v1/records/r1', { title: 'Oil and filter', cost: 95.5, notes: 'Castrol', date: '2026-01-02' }, K);
+  assert.deepEqual([er.status, er.json.record.title, er.json.record.cost, er.json.record.notes, er.json.record.date, er.json.record.vid], [200, 'Oil and filter', 95.5, 'Castrol', '2026-01-02', 'v1']);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/records/r1', { cost: null }, K)).json.record.cost, null);
+  assert.equal((await call('GET', '/api/v1/cars/v1', null, K)).json.history.find(r => r.id === 'r1').title, 'Oil and filter'); // only the fields sent changed
+  const tmp = (await call('POST', '/api/v1/cars/v1/records', { title: 'Throwaway' }, K)).json.record.id;
+  assert.equal((await call('DELETE', `/api/v1/cars/v1/records/${tmp}`, null, K)).status, 200);
+  assert.equal((await call('DELETE', `/api/v1/cars/v1/records/${tmp}`, null, K)).status, 404);
+  const tt = (await call('POST', '/api/v1/cars/v1/tasks', { title: 'Check wipers' }, K)).json.task;
+  assert.equal((await call('PATCH', `/api/v1/cars/v1/tasks/${tt.id}`, { priority: 'Urgent' }, K)).status, 400);
+  assert.equal((await call('PATCH', `/api/v1/cars/v1/tasks/${tt.id}`, { column: 'nowhere' }, K)).status, 400);
+  const et = await call('PATCH', `/api/v1/cars/v1/tasks/${tt.id}`, { title: 'Replace wipers', priority: 'Low', description: 'Front pair', column: 'progress' }, K);
+  assert.deepEqual([et.status, et.json.task.title, et.json.task.priority, et.json.task.note, et.json.task.activity.some(a => /Moved from Backlog to In progress/.test(a.text))], [200, 'Replace wipers', 'Low', 'Front pair', true]);
+  assert.equal((await call('GET', '/api/v1/cars/v1', null, K)).json.tasks.find(t => t.id === tt.id).column, 'progress');
+  assert.equal((await call('DELETE', `/api/v1/cars/v1/tasks/${tt.id}`, null, K)).status, 200);
+  assert.equal((await call('GET', '/api/v1/cars/v1', null, K)).json.tasks.some(t => t.id === tt.id), false);
+  const er2 = await call('PATCH', '/api/v1/cars/v1/reminders/m2', { title: 'Fit tow bar (Thule)', dueDate: '2027-02-03', repeatDays: 365, notes: 'Booked' }, K);
+  assert.deepEqual([er2.status, er2.json.reminder.title, er2.json.reminder.dueDate, er2.json.reminder.repeatDays, er2.json.reminder.notes], [200, 'Fit tow bar (Thule)', '2027-02-03', 365, 'Booked']);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/reminders/m2', { dueDate: 'soon' }, K)).status, 400);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/reminders/m2', { repeatDist: -5 }, K)).status, 400);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/reminders/m3', { title: 'x' }, K)).status, 404); // another car's
+  assert.equal((await call('DELETE', '/api/v1/cars/v1/reminders/m2', null, K)).status, 200);
+  assert.equal((await call('GET', '/api/v1/cars/v1', null, K)).json.reminders.some(r => r.id === 'm2'), false);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/parts/p1', { status: 'Lost' }, K)).status, 400);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1/parts/p1', { qty: 0 }, K)).status, 400);
+  const ep = await call('PATCH', '/api/v1/cars/v1/parts/p1', { name: 'Coolant hose', cost: 18.2, qty: 2, status: 'Ordered' }, K);
+  assert.deepEqual([ep.status, ep.json.part.name, ep.json.part.cost, ep.json.part.qty, ep.json.part.status], [200, 'Coolant hose', 18.2, 2, 'Ordered']);
+  assert.equal((await call('DELETE', '/api/v1/cars/v1/parts/p1', null, K)).status, 200);
+  assert.equal((await call('GET', '/api/v1/cars/v1', null, K)).json.parts.length, 0);
+  assert.equal((await call('PATCH', '/api/v1/cars/v1', { name: 'x' }, K)).status, 405); // the car itself is read only
   // Push destinations (Admin settings): the address and token stay on the server.
   assert.equal((await call('POST', '/api/admin/push', { type: 'pager' }, A)).status, 400);
   const pid = (await call('POST', '/api/admin/push', { type: 'ntfy' }, A)).json.id;

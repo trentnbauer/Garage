@@ -4,7 +4,7 @@ import { applyPlan, LUBE_SAMPLE, lubePlan, planTotal, srcSetOf } from './lube.ts
 import { seed } from './seed.ts';
 
 const T = '2026-11-27';
-const opts = (g: ReturnType<typeof seed>, extra = {}) => ({ files: { '3f2a-invoice.pdf': 1200 }, srcSet: srcSetOf(g), vehicles: g.vehicles, targets: {}, unitsIn: 'km' as const, unitsOut: 'km' as const, me: 'u1', TODAY: T, ...extra });
+const opts = (g: ReturnType<typeof seed>, extra = {}) => ({ files: { '3f2a-invoice.pdf': 1200 }, srcSet: srcSetOf(g), vehicles: g.vehicles, targets: {}, me: 'u1', TODAY: T, ...extra });
 
 test('LubeLogger sample: maps every collection, stores files, and a second run brings in nothing', () => {
   const g0 = seed('u1', T), p = lubePlan(LUBE_SAMPLE, opts(g0));
@@ -35,9 +35,9 @@ test('LubeLogger: miles convert to km, plates match existing cars, API reminders
   const g0 = seed('u1', T);
   const car = g0.vehicles[0];
   const dump = { vehicles: [{ Id: 5, Year: 1991, Make: 'Mazda', Model: 'MX-5', LicensePlate: (car.plate || 'X').toLowerCase() }], gasrecords: [{ Id: 1, VehicleId: 5, Date: '2025-01-02', Mileage: 100, Gallons: 10 }], reminderrecords: [{ Id: 2, VehicleId: 5, Description: 'Oil', Metric: 'Date', Date: '2026-01-01' }], servicerecords: [{ Id: 3, VehicleId: 5, Date: '2025-01-02', Files: [{ Name: 'a.pdf', Location: '/documents/a.pdf' }] }] };
-  const p = lubePlan(dump, opts(g0, { unitsIn: 'mi', files: {}, apiReminders: true }));
+  const p = lubePlan(dump, opts(g0, { files: {}, apiReminders: true }));
   if (car.plate) assert.equal(p.carInfo[0].target, car.id);
   const fuel = p.records.find(r => r.type === 'Fuel')!;
-  assert.deepEqual([fuel.odo, fuel.gallons], [161, 37.85]);
+  assert.deepEqual([fuel.odo, fuel.gallons], [100, 10]); // as written, not converted
   assert.deepEqual([p.gaps.apirem, p.allFiles[0]._missing], [1, true]);
 });

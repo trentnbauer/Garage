@@ -80,23 +80,29 @@ export function typeValues(rows: string[][], m: ImportMap): [string, RecType][] 
 const TYPES: [RecType, RegExp][] = [['Fuel', /fuel|fill|refuel|gas|petrol|diesel|charg|tank|abastec|carbur|benzin|rifornim|repost/i], ['Repair', /repair|fix/i], ['Inspection', /inspect|check|mot|wof|rwc|safety/i],
   ['Upgrade', /upgrade|mod|accessor/i], ['Registration', /regis|rego|tax/i], ['Insurance', /insur/i], ['Service', /servi|maint|oil|wartung|entretien|manuten|mantenim|tagliando|revis/i]];
 
+/** Why a file can't be imported as it is: its distances or fuel are in the other system. Garage doesn't convert, so the numbers go in as written, and only into a garage that counts the same way. */
+export function unitClash(m: ImportMap, unit: 'km' | 'mi', fuel: boolean): string {
+  const want = unit === 'km' ? 'L' : 'gal', odo = m.odoUnit !== unit, vol = fuel && m.volUnit !== want;
+  if (!odo && !vol) return '';
+  const file = [odo ? (m.odoUnit === 'km' ? 'kilometres' : 'miles') : '', vol ? (m.volUnit === 'L' ? 'litres' : 'gallons') : ''].filter(Boolean).join(' and ');
+  return `This file is in ${file}, but this garage counts in ${unit === 'km' ? 'kilometres and litres' : 'miles and gallons'}. Garage doesn’t convert between them: change the garage’s units in Settings, or pick the units the file really uses.`;
+}
+
 /** The file's rows as entries, kept only where they make sense: a real date not in the future, and a description, or fuel added for a fill-up. */
-export function applyMap(rows: string[][], m: ImportMap, unit: 'km' | 'mi', TODAY: string): ImportRow[] {
+export function applyMap(rows: string[][], m: ImportMap, TODAY: string): ImportRow[] {
   const at = (r: string[], f: Field) => (m.cols[f] === undefined ? '' : r[m.cols[f]!] ?? '');
-  const kOdo = m.odoUnit === unit ? 1 : unit === 'km' ? 1.609344 : 1 / 1.609344, want = unit === 'km' ? 'L' : 'gal';
-  const kVol = m.volUnit === want ? 1 : want === 'L' ? 3.78541 : 1 / 3.78541;
   const out: ImportRow[] = [];
   for (const r of rows) {
     const date = toDate(at(r, 'date'), m.dates);
     if (!date || date > TODAY || date < '1900-01-01') continue;
-    const tx = at(r, 'type'), vol = toNum(at(r, 'volume')), o = Math.round(toNum(at(r, 'odo'), true) * kOdo), ppu = toNum(at(r, 'ppu'));
+    const tx = at(r, 'type'), vol = toNum(at(r, 'volume')), o = Math.round(toNum(at(r, 'odo'), true)), ppu = toNum(at(r, 'ppu'));
     const cost = m.cols.cost !== undefined ? toNum(at(r, 'cost'), true) : ppu * vol; // some apps (Fuelly) give only the price per unit
     const type: RecType = tx ? m.types?.[tx.trim()] || TYPES.find(([, re]) => re.test(tx))?.[0] || 'Other' : m.kind === 'fuel' || (vol > 0 && !at(r, 'title')) ? 'Fuel' : 'Service';
     const title = at(r, 'title').replace(/\s+/g, ' ').trim().slice(0, 120) || (type === 'Fuel' ? 'Fill-up' : tx.trim().slice(0, 120));
     if (!title) continue;
     const full = at(r, 'full'), part = at(r, 'partial');
     out.push({ type, date, odo: o > 0 && o < 2_000_000 ? o : '', title, cost: cost > 0 && cost < 1_000_000 ? Math.round(cost * 100) / 100 : null,
-      volume: type === 'Fuel' && vol > 0 && vol < 10_000 ? Math.round(vol * kVol * 100) / 100 : null,
+      volume: type === 'Fuel' && vol > 0 && vol < 10_000 ? Math.round(vol * 100) / 100 : null,
       partial: type === 'Fuel' && (part ? yes(part) : full ? !yes(full) : false), notes: at(r, 'notes').replace(/\s+/g, ' ').trim().slice(0, 500) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));

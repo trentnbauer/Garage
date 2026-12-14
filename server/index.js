@@ -36,6 +36,7 @@ import { createReleases } from './releases.js';
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
 //   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/files/:id
 //   POST /api/v1/cars/:id/{odometer,fuel,tasks,records,tread}, POST /api/v1/cars/:id/tasks/:taskId/notes, POST /api/v1/cars/:id/reminders/:id/done
+//   PATCH (only the fields sent) or DELETE /api/v1/cars/:id/{records,tasks,reminders,parts}/:itemId
 //   POST /api/ai { prompt } → { text }   (anyone signed in, while AI help is on)
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
@@ -67,9 +68,9 @@ import { inviteHtml, testHtml } from './emails.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
-import { cardEvent, fileMail, newCardForm, raiseDue, remForm, saveCard, saveRecord, setOdometer } from '../web/src/lib/actions.ts';
+import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEditForm, remForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, track } from '../web/src/lib/actions.ts';
 import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
-import { toMm, WHEELS } from '../web/src/lib/tyres.ts';
+import { depthUnit, parseDepth, WHEELS } from '../web/src/lib/tyres.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
@@ -323,12 +324,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     // ---- the API, with an API key: reads, plus odometer readings, fill-ups, history entries, tasks and task notes, tread depth and reminders done ----
     if (path === '/api/v1' || path.startsWith('/api/v1/')) {
       const wm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/(odometer|fuel|tasks|records|tread|tasks\/([^/]{1,128})\/notes|reminders\/([^/]{1,128})\/done)$/);
-      if (wm ? req.method !== 'POST' : !['GET', 'HEAD'].includes(req.method)) return send(res, 405, { error: wm ? 'Use POST.' : 'This address is read only.' }, { allow: wm ? 'POST' : 'GET, HEAD' });
+      const em = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/(records|tasks|reminders|parts)\/([^/]{1,128})$/); // one saved item, to edit or delete
+      const ok = wm ? ['POST'] : em ? ['PATCH', 'DELETE'] : ['GET', 'HEAD'];
+      if (!ok.includes(req.method)) return send(res, 405, { error: wm ? 'Use POST.' : em ? 'Use PATCH to edit or DELETE to remove it.' : 'This address is read only.' }, { allow: ok.join(', ') });
       const who = apiUser(req);
       if (!who) return send(res, 401, { error: 'Send an API key: Authorization: Bearer <key>. Make one in Settings → API keys.' }, { 'www-authenticate': 'Bearer' });
       const cars = db.read('vehicles', []) || [];
-      if (wm) {
-        const vid = uri(wm[1]);
+      if (wm || em) {
+        const vid = uri((wm || em)[1]);
         if (!cars.some(c => c?.id === vid)) return send(res, 404, { error: 'No car with that id.' });
         const b = (await body(req)) || {}, g = state(), cur = new Calc(g).stats(g.vehicles.find(c => c.id === vid)).odo, bad = error => send(res, 400, { error });
         const text = (x, n) => String(x ?? '').trim().slice(0, n);
@@ -338,6 +341,63 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const dateOf = () => { const d = b.date == null ? today() : String(b.date); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today() ? d : null; };
         const costOk = b.cost == null || (Number.isFinite(Number(b.cost)) && Number(b.cost) >= 0), cost = b.cost == null ? '' : String(Number(b.cost));
         const DATE = 'Send date as YYYY-MM-DD, not in the future, or leave it out for today.', COST = 'Send cost as a number, or leave it out.';
+        if (em) { // edit (PATCH, only the fields sent) or delete (DELETE) a saved item, as the app does
+          const kind = em[2], id = uri(em[3]), del = req.method === 'DELETE', has = k => b[k] !== undefined, miss = what => send(res, 404, { error: `No ${what} with that id on this car.` });
+          const num = (x, max) => x == null || x === '' ? '' : Number.isFinite(Number(x)) && Number(x) >= 0 && Number(x) < max ? Number(x) : NaN;
+          if (kind === 'records') {
+            const r = g.records.find(x => x.id === id && x.vid === vid);
+            if (!r) return miss('history entry');
+            if (del) { save(track({ ...g, records: g.records.filter(x => x !== r) }, who.id, vid, `deleted entry "${r.title}"`)); return send(res, 200, {}); }
+            const TYPES = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Registration', 'Insurance', 'Other'], type = has('type') ? b.type : r.type, date = has('date') ? dateOf() : r.date, title = has('title') ? text(b.title, 120) : r.title, odo = has('odometer') ? odoOf() : r.odo;
+            if (type !== r.type && (r.type === 'Fuel' || !TYPES.includes(type))) return bad('Send type as Service, Repair, Inspection, Upgrade, Registration, Insurance or Other. A fill-up stays a fill-up.');
+            if (!title) return bad('Send title: what was done.');
+            if (!date) return bad(DATE);
+            if (!costOk) return bad(COST);
+            if (has('where') && b.where != null && !['diy', 'shop'].includes(b.where)) return bad('Send where as diy or shop, or null to clear it.');
+            if (has('odometer') && !odo) return bad('Send odometer as a number.');
+            const nr = { ...r, type, date, title, odo, cost: has('cost') ? (b.cost == null || b.cost === '' ? null : Number(b.cost)) : r.cost, notes: has('notes') ? text(b.notes, 2000) : r.notes };
+            if (has('where')) { if (b.where) nr.where = b.where; else delete nr.where; }
+            const out = save(track({ ...g, records: g.records.map(x => (x === r ? nr : x)) }, who.id, vid, `edited entry "${title}"`));
+            return send(res, 200, { record: out.records.find(x => x.id === id) });
+          }
+          if (kind === 'tasks') {
+            const hit = Object.entries(g.boards?.[vid] || {}).flatMap(([col, l]) => (Array.isArray(l) ? l : []).map((c, i) => ({ c, col, i }))).find(x => x.c?.id === id);
+            if (!hit) return miss('task');
+            if (del) { save(track(deleteCard(g, vid, id), who.id, vid, `deleted task "${hit.c.title}"`)); return send(res, 200, {}); }
+            const title = has('title') ? text(b.title, 60) : hit.c.title, col = has('column') ? b.column : hit.col;
+            if (!title) return bad('Send title: the task’s name.');
+            if (has('priority') && !['High', 'Medium', 'Low'].includes(b.priority)) return bad('Send priority as High, Medium or Low.');
+            if (!Object.keys(emptyBoard()).includes(col)) return bad('Send column as backlog, next, parts (on hold), progress or done.');
+            const f = { ...cardForm(hit.c, hit.col, hit.i), title, col, ...(has('priority') ? { priority: b.priority } : {}), ...(has('description') || has('note') ? { note: text(b.description ?? b.note, 2000) } : {}) };
+            const out = save(saveCard(g, vid, f, who.id));
+            return send(res, 200, { task: Object.values(out.boards[vid]).flat().find(t => t.id === id) });
+          }
+          if (kind === 'reminders') {
+            const rem = g.reminders.find(x => x.id === id && x.vid === vid);
+            if (!rem) return miss('reminder');
+            if (del) { save({ ...g, reminders: g.reminders.filter(x => x !== rem) }); return send(res, 200, {}); }
+            const f = remEditForm(rem), dist = k => (b[k] == null || b[k] === '' ? '' : String(Math.round(Number(b[k]))));
+            if (has('title') && !text(b.title, 120)) return bad('Send title: the reminder’s name.');
+            if (has('dueDate') && b.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.dueDate)) return bad('Send dueDate as YYYY-MM-DD, or null to clear it.');
+            for (const k of ['dueOdo', 'repeatDays', 'repeatDist']) if (has(k) && Number.isNaN(num(b[k], 1e8))) return bad(`Send ${k} as a number, or null to clear it.`);
+            const out = save(saveReminder(g, vid, { ...f, ...(has('title') ? { title: text(b.title, 120) } : {}), ...(has('dueDate') ? { dueDate: b.dueDate || '' } : {}), ...(has('notes') ? { notes: text(b.notes, 2000) } : {}),
+              ...Object.fromEntries(['dueOdo', 'repeatDays', 'repeatDist'].filter(has).map(k => [k, dist(k)])) }, who.id));
+            return send(res, 200, { reminder: out.reminders.find(x => x.id === id) });
+          }
+          const p = g.parts.find(x => x.id === id && x.vid === vid); // parts
+          if (!p) return miss('part');
+          if (del) { save(track({ ...g, parts: g.parts.filter(x => x !== p) }, who.id, vid, `removed part "${p.name}"`)); return send(res, 200, {}); }
+          const qty = has('qty') ? Number(b.qty) : p.qty, pc = has('cost') ? num(b.cost, 1e7) : p.cost;
+          if (!(qty > 0 && qty < 1e5)) return bad('Send qty as a number above 0.');
+          if (Number.isNaN(pc)) return bad('Send cost as a number (per unit), or null to clear it.');
+          if (has('status') && !['Needed', 'Ordered', 'In stock', 'Installed'].includes(b.status)) return bad('Send status as Needed, Ordered, In stock or Installed.');
+          if (has('name') && !text(b.name, 120)) return bad('Send name: the part’s name.');
+          const np = { ...p, qty, cost: pc, name: has('name') ? text(b.name, 120) : p.name, partNo: has('partNo') ? text(b.partNo, 60) : p.partNo, vendor: has('vendor') ? text(b.vendor, 120) : p.vendor };
+          let g2 = { ...g, parts: g.parts.map(x => (x === p ? np : x)) };
+          if (has('status') && b.status !== p.status) g2 = setPartStatus(g2, id, b.status, who.id).g;
+          const out = save(track(g2, who.id, vid, `edited part "${np.name}"`));
+          return send(res, 200, { part: out.parts.find(x => x.id === id) });
+        }
         if (wm[2] === 'odometer') {
           const odo = odoOf();
           if (!odo) return bad('Send odometer: the reading as a number, in the garage’s units.');
@@ -381,20 +441,19 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const id = r.g.records[0].id;
           return send(res, 201, { record: save(r.g).records.find(x => x.id === id) });
         }
-        if (wm[2] === 'tread') { // tread depth for each tyre on the set that's on the car, in mm or 32nds of an inch
-          const car = g.vehicles.find(c => c.id === vid), set = car.tyres?.sets?.find(s => s.id === car.tyres.on), unit = b.unit == null ? 'mm' : b.unit;
+        if (wm[2] === 'tread') { // tread depth for each tyre on the set that's on the car, in the garage's own unit: mm (km garages) or 32nds of an inch (mile garages), never converted
+          const car = g.vehicles.find(c => c.id === vid), set = car.tyres?.sets?.find(s => s.id === car.tyres.on), unit = depthUnit(g.settings.units), max = unit === '32' ? 32 : 20;
           if (!set) return send(res, 409, { error: 'No tyre set is on this car. Add and fit one in the app first.' });
-          if (!['mm', '32'].includes(unit)) return bad('Send unit as mm or 32 (32nds of an inch), or leave it out for mm.');
           const date = dateOf();
           if (!date) return bad(DATE);
           const odo = b.odometer == null ? cur : odoOf();
           if (!odo) return bad('Send odometer as a number, or leave it out for the car’s current reading.');
-          const depth = x => (x == null || x === '' ? null : toMm(String(x), unit)), w = {};
+          const depth = x => (x == null || x === '' ? null : parseDepth(String(x))), w = {};
           for (const [k] of WHEELS) {
             const t = b.wheels?.[k];
             if (t == null) continue;
             const gr = { i: depth(t.inner), c: depth(t.centre), o: depth(t.outer), bar: t.pressure == null || t.pressure === '' ? null : Number(t.pressure) };
-            if ([gr.i, gr.c, gr.o].some(d => d != null && !(d >= 0 && d <= 20)) || (gr.bar != null && !(gr.bar >= 0 && gr.bar < 1e3))) return bad(`Send ${k} depths as numbers from 0 to ${unit === '32' ? 25 : 20} in ${unit === '32' ? '32nds of an inch' : 'mm'}, and pressure as a number.`);
+            if ([gr.i, gr.c, gr.o].some(d => d != null && !(d >= 0 && d <= max)) || (gr.bar != null && !(gr.bar >= 0 && gr.bar < 1e3))) return bad(`Send ${k} depths as numbers from 0 to ${max} in ${unit === '32' ? '32nds of an inch' : 'mm'}, as this garage counts in ${g.settings.units === 'mi' ? 'miles' : 'km'}, and pressure as a number.`);
             if (gr.i != null || gr.c != null || gr.o != null) w[k] = gr;
           }
           if (!Object.keys(w).length) return bad('Send wheels: for fl, fr, rl or rr, an object with inner, centre and outer groove depths.');
@@ -694,7 +753,6 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         }
         // Units offered for parts: short unit names only; absent or null means the default set.
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
-        if (b.treadUnit === 'mm' || b.treadUnit === '32') patch.treadUnit = b.treadUnit;
         if (typeof b.seenTour === 'boolean') patch.seenTour = b.seenTour; // the quick tour shows once per person
         setMe(patch); return send(res, 200, {});
       }

@@ -3,7 +3,7 @@ import type { Nav } from '../App.tsx';
 import type { Calc, User, Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type AppFile, detectApp } from '../lib/appimport.ts';
-import { applyMap, askMap, FIELDS, guessMap, type ImportMap, importRows, isDup, parseCsv, REC_TYPES, typeValues } from '../lib/fileimport.ts';
+import { applyMap, askMap, FIELDS, guessMap, type ImportMap, importRows, isDup, parseCsv, REC_TYPES, typeValues, unitClash } from '../lib/fileimport.ts';
 import type { RecType } from '../lib/model.ts';
 import { Modal } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
@@ -39,9 +39,9 @@ export function FileImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
   const useApp = (a: AppFile, name: string) => { const fl = { name, head: a.head, rows: a.rows }; setFile(fl); if (!a.rows.length) setErr(`${a.label} has no entries to import.`); pick(a.map, fl.rows); };
   const pick = (m: ImportMap, rows = file!.rows) => {
     setMap(m);
-    setOff(new Set(applyMap(rows, m, u, calc.TODAY).flatMap((e, i) => (isDup(g, car.id, e) ? [i] : [])))); // already in the history: left unticked
+    setOff(new Set(applyMap(rows, m, calc.TODAY).flatMap((e, i) => (isDup(g, car.id, e) ? [i] : [])))); // already in the history: left unticked
   };
-  const got = file && map ? applyMap(file.rows, map, u, calc.TODAY) : [];
+  const got = file && map ? applyMap(file.rows, map, calc.TODAY) : [], clash = map ? unitClash(map, u, got.some(e => e.volume)) : '';
   const chosen = got.filter((_, i) => !off.has(i)), dups = got.filter(e => isDup(g, car.id, e)).length;
   const col = (f: keyof ImportMap['cols'], v: string) => { const cols = { ...map!.cols }; if (v === '') delete cols[f]; else cols[f] = +v; pick({ ...map!, cols }); };
   const add = () => {
@@ -93,8 +93,8 @@ export function FileImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>
         {got.length} of {file.rows.length} rows make an entry{file.rows.length > got.length ? ' (rows with no real date, a future date or no description are skipped)' : ''}.
         {dups > 0 && ` ${dups} already in the history ${dups === 1 ? 'is' : 'are'} unticked.`}
-        {u !== map.odoUnit || (u === 'km' ? 'L' : 'gal') !== map.volUnit ? ` Readings are converted to ${u === 'km' ? 'km and litres' : 'miles and gallons'}.` : ''}
       </span>
+      {clash && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{clash}</span>}
       {got.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--line)', borderRadius: 14, maxHeight: 360, overflowY: 'auto' }}>
         {got.slice(0, SHOW).map((e, i) => <label key={i} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: i ? '1px solid var(--line)' : undefined, opacity: off.has(i) ? 0.5 : 1, fontSize: 13, cursor: 'pointer' }}>
           <input type="checkbox" checked={!off.has(i)} onChange={() => setOff(s => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })} style={{ width: 18, height: 18, flex: 'none' }} />
@@ -109,7 +109,7 @@ export function FileImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
     </>}
     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
       <button type="button" className="btn" onClick={onClose} style={{ height: 40, padding: '0 16px', boxSizing: 'border-box' }}>Cancel</button>
-      <button type="button" className="btn-p" disabled={busy || !chosen.length || map?.cols.date === undefined} onClick={add} style={{ height: 40, padding: '0 16px' }}>Add {chosen.length || ''} entr{chosen.length === 1 ? 'y' : 'ies'}</button>
+      <button type="button" className="btn-p" disabled={busy || !chosen.length || map?.cols.date === undefined || !!clash} onClick={add} style={{ height: 40, padding: '0 16px' }}>Add {chosen.length || ''} entr{chosen.length === 1 ? 'y' : 'ies'}</button>
     </div>
   </Modal>;
 }

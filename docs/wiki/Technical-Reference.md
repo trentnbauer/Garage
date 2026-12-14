@@ -32,6 +32,8 @@ Admins open Admin settings → Data → Migrate from another app. Garage shows w
 - **Docker volume (everything):** mount LubeLogger's data folder (the one with `cartracker.db`) into Garage read-only, for example `- /path/to/lubelogger/data:/import/lubelogger:ro`, then scan `/import/lubelogger`. Garage reads the database, attachments and vehicle photos.
 - **API:** Set `LUBELOGGER_API_URL` in Garage’s deployment environment to the exact trusted LubeLogger base URL (including any reverse-proxy subpath). Restart Garage and enter that same address in the importer. Redirects are rejected. Only configure a destination and DNS you trust; use HTTPS when crossing an untrusted network.  give LubeLogger's address and an API key or a username and password. Only a username and password can download attachments. Reminders come in without their repeat settings, because the API doesn't send them.
 
+LubeLogger's distances and fuel have to be in the same units as the garage (kilometres and litres, or miles and gallons). Garage doesn't convert, so if they differ the import waits until the garage's units match.
+
 ### First run and the quick tour
 
 The first admin sets up their account and the garage, then adds a first car (or imports one). After that, and the first time anyone else signs in, Garage asks for **your driving defaults**: the car you drive most (it becomes the daily driver, which Fill-up and the quick-log menu start on from Home) and your part units. A six-slide **quick tour** follows. It shows once per person, is marked seen even when skipped, and can be replayed from **Settings → App → Help**. Its last slide offers to install Garage as an app: Chrome and Edge show their install prompt, iPhone and iPad need Share → Add to Home Screen, and other browsers can bookmark it.
@@ -70,7 +72,7 @@ Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups
 
 Car → Tyres keeps the car's tyre sets (summer, winter, track…) with the tyre, size, DOT date and where each is stored. **Fit** swaps a set onto the car today at the current odometer, and each set adds up the distance it has done. Fitting a set opens **Log tread depth** straight away, and until the set has a reading the page asks you to check its tread, so wear is measured from the day it went on. Only readings from the set's current time on the car count towards the chart, the distance left and the wear checks. A DOT date (week and year, such as 2423) shows the tyres' age: amber from 5 years, when they should be inspected yearly, and red from 10, when they should be replaced.
 
-**Log tread depth** takes the inner, centre and outer groove of each tyre in mm or in 32nds of an inch (inner is the side facing the engine), and the cold pressure if you like. The page shows the latest depths, a chart of every tyre's lowest groove over distance against the 3 mm and 1.6 mm lines (4/32 and 2/32 in 32nds), and roughly how far until the lowest groove reaches 3 mm (4/32) at the rate it has been wearing.
+**Log tread depth** takes the inner, centre and outer groove of each tyre (inner is the side facing the engine), and the cold pressure if you like. The page shows the latest depths, a chart of every tyre's lowest groove over distance against the replace-soon and legal lines, and roughly how far until the lowest groove reaches the replace-soon line at the rate it has been wearing.
 
 Garage reads the wear pattern on each tyre, measured from the first reading since the set went on, the last rotation or the last service history entry with "alignment" in its title, so tyres that started uneven aren't blamed. With only one reading, or two less than 1,000 km (600 mi) apart, it judges each tyre's shape and assumes it wore evenly from new.
 
@@ -78,7 +80,7 @@ Garage reads the wear pattern on each tyre, measured from the first reading sinc
 - The centre worn 0.8 mm more than both edges (too hard), or both edges 0.8 mm more than the centre (too soft or overloaded): **Check tyre pressures**.
 - After rotating the tyres, tick **Rotated the tyres today** on the next reading, with the tyres in their new places. Wear is then judged from that reading.
 
-**mm or 32nds:** the **mm | 32nds** switch above the wheel tiles is saved on your own profile. Until you pick one, Garage shows 32nds when it counts in miles and mm when it counts in kilometres. Depths are stored in mm, so changing the switch converts every reading, and you can type `6` or `6/32` in 32nds. In 32nds the replace-soon line is 4/32 (about 3.2 mm) and the legal line 2/32 (about 1.6 mm); the 1.0 mm and 0.8 mm wear checks stay in mm and are shown converted.
+**mm or 32nds:** depths are in the garage's own unit, the one you chose for it: **mm** when it counts in kilometres and **32nds of an inch** when it counts in miles. Garage never converts between metric and imperial: a depth is stored and shown as you typed it (`6` or `6/32` both mean 6 in a 32nds garage). The replace-soon and legal lines are 3 mm and 1.6 mm in a km garage, and 4/32 and 2/32 in a miles garage. If you switch the garage's units later, existing depths keep their numbers.
 
 ### Editing a fill-up
 
@@ -108,7 +110,7 @@ With AI help on, **Import from service book** reads the stamped pages of a car's
 
 Everything read is shown for you to check before anything is saved: untick an entry, or fix its title, date, odometer or cost. Each entry also shows the car's reminders it probably did, guessed from its title and items (the reminder's name, its template's words, or an item on its checklist). Tap one to remove it, or add another with **+ Reminder…**. Entries are added to the history as "From the service book" and tick off their reminders, oldest first, so each reminder counts its next due date from its newest entry. A reminder's due date never moves earlier on import (for example one you set by hand that was never done); its entries are still linked.
 
-Entries whose date is impossible, in the future or unreadable, or that have no description, are dropped. Odometer readings are taken to be in the car's units, and the car's odometer only moves up to the newest one.
+Entries whose date is impossible, in the future or unreadable, or that have no description, are dropped. Odometer readings are taken to be in the car's units (a file in the other system is refused, not converted), and the car's odometer only moves up to the newest one.
 
 ### Importing a service schedule
 
@@ -126,7 +128,7 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 - **Files:** CSV, TSV or any text file with a header row and one entry per line, separated by commas, semicolons or tabs. Up to 20 MB and 5,000 rows.
 - **Matching the columns:** with AI help on, AI matches the file's columns to Garage's fields (date, odometer, type, description, cost, fuel added, price per litre or gallon, full tank or partial fill, notes) and works out the date order and units, whatever language the file is in. AI sees only the column names, the first 5 rows and the words used in short columns such as Type; the rest of the file stays in your browser. With AI help off, or if AI can't answer, Garage matches the columns by their names. Either way you can change any match.
 - **Types:** when the file has a type column, each word in it (such as "Refuel" or "Abastecimento") is shown with the kind of entry it becomes; change any of them. Rows without a type are service history or fill-ups, as you choose. A fill-up with no description is called "Fill-up".
-- **Units:** odometer readings in miles or kilometres and fuel in litres or gallons are converted to the garage's units. With no total cost, a fill-up's cost is the price per litre or gallon times the fuel added.
+- **Units:** Garage doesn't convert between kilometres and miles or litres and gallons. The file's odometer and fuel units (set from the column names or by AI, and shown for you to change) have to match the garage's, or the import is refused with a note to change the garage's units first. With no total cost, a fill-up's cost is the price per litre or gallon times the fuel added.
 - **Checking:** Garage lists the entries the file makes. Rows with no real date, a date in the future or no description are skipped. Entries the car already has (same kind, day and reading) are unticked, so importing the same file twice adds nothing twice. Untick anything else you don't want, then **Add**. Each entry's notes say which file it came from, and the car's odometer moves up to the newest reading.
 
 ### Sharing the paperwork pack
@@ -234,7 +236,7 @@ The API uses the existing 5 MiB JSON request limit, including embedded scene ima
 
 Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
 
-Send the key as `Authorization: Bearer <key>`. The API can read everything, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, and mark reminders done. It can't edit or delete anything that's already saved. Anything else gets 405.
+Send the key as `Authorization: Bearer <key>`. The API can read everything, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, mark reminders done, and edit or delete history entries, tasks, reminders and parts. Anything else gets 405.
 
 | Request | Returns |
 |---|---|
@@ -248,8 +250,13 @@ Send the key as `Authorization: Bearer <key>`. The API can read everything, add 
 | `POST /api/v1/cars/:id/tasks/:tid/notes` | Adds a note to a task's updates. Returns `{ task }`. |
 | `POST /api/v1/cars/:id/tread` | Logs tread depth for the tyre set on the car. Returns `{ reading }`. |
 | `POST /api/v1/cars/:id/reminders/:rid/done` | Marks a reminder done. Returns `{ record, reminder }`. |
+| `PATCH /api/v1/cars/:id/records/:rid` | Edits a history entry. Returns `{ record }`. |
+| `PATCH /api/v1/cars/:id/tasks/:tid` | Edits a task, or moves it to another column. Returns `{ task }`. |
+| `PATCH /api/v1/cars/:id/reminders/:rid` | Edits a reminder. Returns `{ reminder }`. |
+| `PATCH /api/v1/cars/:id/parts/:pid` | Edits a part. Returns `{ part }`. |
+| `DELETE /api/v1/cars/:id/{records,tasks,reminders,parts}/:itemid` | Deletes that item. Returns `{}`. |
 
-Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`, and a task's in that car's `tasks`. A car's tyre sets and tread readings are in its `car.tyres`. Distances are in the garage's units (km or miles) and volumes in litres or gallons to match.
+Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`, and a task's in that car's `tasks`. A car's tyre sets and tread readings are in its `car.tyres`. Distances are in the garage's units (km or miles), volumes in litres or gallons to match and tread depths in mm or 32nds to match. Garage never converts between them.
 
 **Odometer** takes JSON `{ "odometer": 48210 }`. The reading is rounded to a whole number and logged like **Update odometer**, so reminders due by distance follow it. Odometers only go up: a reading at or below the car's current odometer changes nothing and returns `{ "updated": false, "odometer": <current> }`, so a device such as Home Assistant or an OBD-II adapter can send every reading it gets.
 
@@ -299,12 +306,12 @@ Returns 201.
 | Field | |
 |---|---|
 | `wheels` | Required. An object with any of `fl`, `fr`, `rl` and `rr` (front left… rear right). Each has `inner`, `centre` and `outer` groove depths, and optionally `pressure` (cold). Send at least one depth. |
-| `unit` | Optional: `mm` (the default) or `32` for 32nds of an inch, where `"6/32"` also works. Depths are stored in mm. A depth must be from 0 to 20 mm (25 in 32nds). |
+| `unit` | Ignored. Depths are in the garage's own unit: mm for a km garage and 32nds of an inch for a miles garage (`"6/32"` also works). They are stored as sent. A depth must be from 0 to 20 mm, or 0 to 32 in 32nds. |
 | `odometer` | Optional. Defaults to the car's odometer. |
 | `date` | Optional, `YYYY-MM-DD`, not in the future. Defaults to today. |
 | `rotated` | Optional, `true` after rotating the tyres. |
 
-Returns 201 with `{ reading }`, with the depths in mm. The app shows the reading in each person's own unit.
+Returns 201 with `{ reading }`, with the depths as sent.
 
 **Reminder done** logs the job in history, like **Done** on the reminder, and works out when it's next due. A one-off reminder is marked done. Its id is in the car's `reminders`. It takes optional JSON:
 
@@ -334,7 +341,7 @@ curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" 
   -d '{"title": "Replaced wiper blades", "type": "Repair", "cost": 24.50}' \
   https://garage.example.com/api/v1/cars/v123/records
 curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
-  -d '{"unit": "32", "wheels": {"fl": {"inner": 6, "centre": 7, "outer": 7}}}' \
+  -d '{"wheels": {"fl": {"inner": 6, "centre": 7, "outer": 7}}}' \
   https://garage.example.com/api/v1/cars/v123/tread
 curl -X POST -H "Authorization: Bearer $GARAGE_KEY" \
   https://garage.example.com/api/v1/cars/v123/reminders/r456/done
@@ -381,7 +388,7 @@ Monday's email digest (weekly or daily) also lists cars with distance reminders 
 | Annual inspection | 1 year | |
 | Tyre, cooling system, battery tender, storage, pre-track and monthly safety checks | 1 month | |
 
-Distances are converted for cars in miles. Reminders already added keep their own intervals. To suggest a template or a change, use the **Reminder template** issue form.
+Cars in miles get their own mile figures (6,000 miles for oil, 25,000 for the air filter, 60,000 for spark plugs and the timing belt, 40,000 for diff oil and 6,000 for alignment), not the km figures converted. Reminders already added keep their own intervals. To suggest a template or a change, use the **Reminder template** issue form.
 
 **Last done in an open task.** A task raised by a schedule shows **Last done** under its pills: the odometer and date of the newest history entry for that schedule, or the schedule's own last-done date. Tap it to open the service history picker:
 - The schedule's matching entries come first (the one counted now is marked **Counted**), then the rest of the car's history, for work logged under another name. Picking one links it to the schedule and counts the next due date from it. An entry older than the current last-done date links without moving the schedule back.

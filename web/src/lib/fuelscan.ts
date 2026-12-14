@@ -2,7 +2,7 @@
 import { FUELS } from './model.ts';
 
 /** total in money, volume in the photo's unit, ppu in money per that unit (never cents). */
-export type FuelScan = { total?: number; volume?: number; ppu?: number; unit?: 'L' | 'gal'; grade?: string; ai?: boolean };
+export type FuelScan = { total?: number; volume?: number; ppu?: number; unit?: 'L' | 'gal'; other?: 'L' | 'gal'; grade?: string; ai?: boolean };
 const n = (s?: string) => (s ? +s.replace(',', '.') : 0), r2 = (x: number) => Math.round(x * 100) / 100, r3 = (x: number) => Math.round(x * 1000) / 1000;
 /** Prices over 20 a unit are cents (or pence) a unit. shortcut: wrong for currencies priced in hundreds a litre (yen, rupees); add a per-currency scale if Garage supports them. */
 const money = (p: number) => (p > 20 ? p / 100 : p);
@@ -48,8 +48,10 @@ export async function askFuel(ai: Ask, text: string, image?: string): Promise<Fu
   return { ...(total ? { total: r2(total) } : {}), ...(volume ? { volume: r2(volume) } : {}), ...(ppu ? { ppu: r3(ppu) } : {}), unit: /gal/i.test(String(d.unit)) ? 'gal' : 'L', grade: gradeOf(String(d.grade || '')) || gradeOf(text), ai: true };
 }
 
-/** The scan in the form's units: litres for km garages, gallons for miles. */
+/** The scan in the form's units: litres for km garages, gallons for miles. A receipt in the other unit isn't converted: its volume and price per unit are left out, and `other` says what it was in. */
 export function toForm(s: FuelScan, u: 'km' | 'mi'): FuelScan {
-  const want = u === 'km' ? 'L' : 'gal', k = !s.unit || s.unit === want ? 1 : s.unit === 'gal' ? 3.78541 : 1 / 3.78541;
-  return { ...s, unit: want, ...(s.volume ? { volume: r2(s.volume * k) } : {}), ...(s.ppu ? { ppu: r3(s.ppu / k) } : {}) };
+  const want = u === 'km' ? 'L' : 'gal';
+  if (!s.unit || s.unit === want) return { ...s, unit: want };
+  const { volume, ppu, ...rest } = s;
+  return { ...rest, unit: want, other: s.unit };
 }

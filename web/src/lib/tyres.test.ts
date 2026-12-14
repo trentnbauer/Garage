@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyse, depthColor, depthText, depthUnit, distLeft, dotAge, findingText, inUnit, toMm, type TreadRead } from './tyres.ts';
+import { analyse, depthColor, depthText, depthUnit, distLeft, dotAge, findingText, parseDepth, type TreadRead } from './tyres.ts';
 
 const g = (i: number, c: number, o: number) => ({ i, c, o });
 const even = g(8, 8, 8);
@@ -8,7 +8,7 @@ const read = (odo: number, w: TreadRead['w'], x: Partial<TreadRead> = {}): Tread
 
 test('an inner edge wearing faster suggests an alignment', () => {
   const r = analyse([read(0, { fl: even, fr: even }), read(5000, { fl: g(5, 6.4, 6.6), fr: g(6.5, 6.5, 6.5) })], '', 1000);
-  assert.deepEqual(r.findings.map(f => [f.wheel, f.kind, f.fix, f.mm]), [['fl', 'inner', 'alignment', 1.6]]);
+  assert.deepEqual(r.findings.map(f => [f.wheel, f.kind, f.fix, f.n]), [['fl', 'inner', 'alignment', 1.6]]);
 });
 
 test('wear is measured from the start, so a tyre that began uneven is fine', () => {
@@ -23,7 +23,7 @@ test('centre and both-edge wear point at pressures', () => {
 
 test('one side of an axle wearing faster suggests an alignment', () => {
   const r = analyse([read(0, { rl: even, rr: even }), read(5000, { rl: g(5, 5, 5), rr: g(6.5, 6.5, 6.5) })], '', 1000);
-  assert.deepEqual(r.findings.map(f => [f.axle, f.worse, f.mm]), [['rear', 'rl', 1.5]]);
+  assert.deepEqual(r.findings.map(f => [f.axle, f.worse, f.n]), [['rear', 'rl', 1.5]]);
 });
 
 test('one reading is judged on its shape; a rotation or an alignment starts again', () => {
@@ -40,30 +40,33 @@ test('distance to 3 mm and DOT age', () => {
   assert.equal(dotAge('99', '2026-12-14'), null);
 });
 
-test('tread depth in 32nds: typed, stored in mm and shown back unchanged', () => {
-  assert.equal(depthUnit({}, 'mi'), '32');
-  assert.equal(depthUnit({}, 'km'), 'mm');
-  assert.equal(depthUnit({ treadUnit: 'mm' }, 'mi'), 'mm');
-  assert.equal(inUnit(toMm('6', '32')!, '32'), 6);
-  assert.equal(depthText(toMm('5.5', '32'), '32'), '5.5');
-  assert.equal(toMm('6/32', '32'), toMm('6', '32'));
-  assert.equal(toMm('4,5', 'mm'), 4.5);
-  assert.equal(toMm('', '32'), null);
-  assert.equal(depthText(4.7, 'mm'), '4.7');
+test('depths are kept as entered in the garage unit, never converted', () => {
+  assert.equal(depthUnit('mi'), '32');
+  assert.equal(depthUnit('km'), 'mm');
+  assert.equal(parseDepth('6'), 6);
+  assert.equal(parseDepth('6/32'), 6);
+  assert.equal(parseDepth('4,5'), 4.5);
+  assert.equal(parseDepth(''), null);
+  assert.equal(depthText(5.5), '5.5');
+  assert.equal(depthText(6), '6');
+  assert.equal(depthText(null), '');
 });
 
-test('the 32nds lines are 2/32 and 4/32, so those readings are not flagged early', () => {
-  assert.equal(depthColor(toMm('4', '32'), '32'), 'var(--up)');
-  assert.equal(depthColor(toMm('3', '32'), '32'), 'var(--warn)');
-  assert.equal(depthColor(toMm('2', '32'), '32'), 'var(--warn)');
-  assert.equal(depthColor(toMm('1', '32'), '32'), 'var(--down)');
-  // 8 mm to 7 mm over 5,000 km, to the 4/32 line (3.175 mm) rather than 3 mm
-  const rs = [read(5000, { fl: even }), read(10000, { fl: g(7, 7, 7) })];
-  assert.equal(distLeft(rs, '32'), 19100);
+test('the 32nds lines are 2/32 and 4/32, the mm lines 1.6 and 3', () => {
+  assert.equal(depthColor(4, '32'), 'var(--up)');
+  assert.equal(depthColor(3, '32'), 'var(--warn)');
+  assert.equal(depthColor(2, '32'), 'var(--warn)');
+  assert.equal(depthColor(1, '32'), 'var(--down)');
+  assert.equal(depthColor(3, 'mm'), 'var(--up)');
+  assert.equal(depthColor(1.5, 'mm'), 'var(--down)');
+  // 8/32 to 7/32 over 5,000 km: 1/32 per 5,000, so 3/32 more to reach 4/32 is 15,000 on from 10,000
+  const rs = [read(5000, { fl: g(8, 8, 8) }), read(10000, { fl: g(7, 7, 7) })];
+  assert.equal(distLeft(rs, '32'), 15000);
 });
 
-test('findings read in 32nds when asked', () => {
+test('findings read in the garage unit', () => {
   const f = analyse([read(0, { fl: even }), read(5000, { fl: g(5, 6.4, 6.6) })], '', 1000).findings[0];
   assert.match(findingText(f), /1\.6 mm more than the outer/);
-  assert.match(findingText(f, '32'), /2\/32 more than the outer/);
+  const f32 = analyse([read(0, { fl: g(8, 8, 8) }), read(5000, { fl: g(6, 7, 8) })], '', 1000, '32').findings[0];
+  assert.match(findingText(f32, '32'), /2\/32 more than the outer/);
 });

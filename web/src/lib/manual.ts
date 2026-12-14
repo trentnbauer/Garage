@@ -1,5 +1,5 @@
 // Workshop manuals: text page by page for search and AI help, and the PDF for reading. pdf.js loads only when needed.
-import { type Manual, manualName, SPEC_DEF, type Vehicle } from './model.ts';
+import { type Manual, manualName, SPEC_DEF, type Units, type Vehicle } from './model.ts';
 
 const STOP = new Set('the and for with from this that what how should does into your have has are was not but can will its out off any all fix check replace install help need needs about when then than them they there their which would could just only also more most some very'.split(' '));
 export type Excerpt = { name: string; page: number; score: number; text: string };
@@ -253,36 +253,38 @@ const exText = (ex: Excerpt[]) => ex.map(x => `[${x.name} p.${x.page}]\n${x.text
 const srcOf = (r: { src?: unknown; page?: unknown }) => { const m = String(r.src ?? r.page ?? '').trim().match(/^(.*?)\s*(?:p(?:age)?\.?\s*)?(\d+)$/i); return m ? (m[1] ? m[1] + ' p.' : 'p.') + m[2] : ''; };
 
 export const SCHED_QUERY = 'maintenance schedule service interval every km miles months years change replace inspect routine servicing lubrication';
-export type SchedJob = { title: string; days: number; km: number; src: string };
+/** dist is in the garage's own unit. */
+export type SchedJob = { title: string; days: number; dist: number; src: string };
 /** The manual's maintenance intervals, for the owner to pick reminders from. Every number must be in the pages read; jobs with neither a time nor a distance are dropped. */
-export async function askSchedule(car: Vehicle, ai: Ask, small = false): Promise<{ jobs: SchedJob[]; skipped: number }> {
+export async function askSchedule(car: Vehicle, ai: Ask, small = false, unit: Units = 'km'): Promise<{ jobs: SchedJob[]; skipped: number }> {
   const ex = bestPages(await booksOf(car), SCHED_QUERY, small ? 1800 : 2600).slice(0, small ? 3 : 5);
   if (!ex.length) throw new Error('Couldn’t find a maintenance schedule in the manual. Check its text is searchable on the Manual tab.');
   const name = [car.year, car.make, car.model, car.engine].filter(Boolean).join(' ');
-  const r = await ai({ json: true, temperature: 0, prompt: `You read the routine maintenance schedule for a ${name} from its workshop manual. Use ONLY intervals stated in the excerpts below. List each job once with its normal-use interval, writing the time and distance exactly as the manual does. Omit time or distance if the manual doesn't give it. Reply with JSON only:\n{"jobs": [{"job": "Engine oil and filter change", "time": "12 months", "distance": "10,000 km", "src": "${ex[0].name} p.${ex[0].page}"}]}\n\n--- WORKSHOP MANUAL EXCERPTS ---\n${exText(ex)}\n--- END ---` });
+  const r = await ai({ json: true, temperature: 0, prompt: `You read the routine maintenance schedule for a ${name} from its workshop manual. Use ONLY intervals stated in the excerpts below. List each job once with its normal-use interval, writing the time and distance exactly as the manual does (both kilometres and miles where it gives both). Omit time or distance if the manual doesn't give it. Reply with JSON only:\n{"jobs": [{"job": "Engine oil and filter change", "time": "12 months", "distance": "10,000 km", "src": "${ex[0].name} p.${ex[0].page}"}]}\n\n--- WORKSHOP MANUAL EXCERPTS ---\n${exText(ex)}\n--- END ---` });
   if (r.error) throw new Error(r.error);
-  return parseSchedule(r.text || '', ex.map(x => x.text).join('\n'));
+  return parseSchedule(r.text || '', ex.map(x => x.text).join('\n'), unit);
 }
 /** Without a manual: the maker's usual schedule for this car, from what the AI knows. Nothing to check the numbers against, so each job says it's an estimate. */
-export async function askTypicalSchedule(car: Vehicle, ai: Ask): Promise<{ jobs: SchedJob[]; skipped: number }> {
+export async function askTypicalSchedule(car: Vehicle, ai: Ask, unit: Units = 'km'): Promise<{ jobs: SchedJob[]; skipped: number }> {
   const name = [car.year, car.make, car.model, car.engine, car.transmission, car.fuelType].filter(Boolean).join(' ');
-  const r = await ai({ json: true, temperature: 0, prompt: `List the manufacturer's routine maintenance schedule for a ${name} in normal use, as its owner's manual or service book gives it. Include only jobs you are confident the maker specifies for this model, each once, with its interval in time and/or distance. Leave out one-off checks, recalls and jobs with no interval. Reply with JSON only:\n{"jobs": [{"job": "Engine oil and filter change", "time": "12 months", "distance": "10,000 km"}]}` });
+  const r = await ai({ json: true, temperature: 0, prompt: `List the manufacturer's routine maintenance schedule for a ${name} in normal use, as its owner's manual or service book gives it. Include only jobs you are confident the maker specifies for this model, each once, with its interval in time and/or distance, with distances in ${unit === 'km' ? 'kilometres' : 'miles'}. Leave out one-off checks, recalls and jobs with no interval. Reply with JSON only:\n{"jobs": [{"job": "Engine oil and filter change", "time": "12 months", "distance": "${unit === 'km' ? '10,000 km' : '6,000 miles'}"}]}` });
   if (r.error) throw new Error(r.error);
-  const out = parseSchedule(r.text || '', r.text || ''); // the reply is the only source, so every figure in it counts as seen
+  const out = parseSchedule(r.text || '', r.text || '', unit); // the reply is the only source, so every figure in it counts as seen
   return { ...out, jobs: out.jobs.map(j => ({ ...j, src: '' })) };
 }
-export function parseSchedule(reply: string, source: string): { jobs: SchedJob[]; skipped: number } {
+/** The distance is the one written in the garage's unit; if the text only gives the other unit, there is none (it's never converted). */
+export function parseSchedule(reply: string, source: string, unit: Units = 'km'): { jobs: SchedJob[]; skipped: number } {
   const data = jsonOf(reply); if (!data) throw new Error('The AI reply wasn’t in a format Garage could read. Try again.');
   const jobs: SchedJob[] = []; let skipped = 0;
   for (const j of Array.isArray(data.jobs) ? data.jobs : []) {
     const title = String(j?.job ?? '').trim(), time = String(j?.time ?? '').trim(), dist = String(j?.distance ?? '').trim();
     if (!title || title.length > 60 || JUNK.test(title) || jobs.some(x => key(x.title) === key(title))) continue;
     if (unseen(time + ' ' + dist, source).length) { skipped++; continue; }
-    const t = time.match(/(\d+(?:\.\d+)?)\s*(year|yr|month|mo|week|wk|day)/i), d = dist.match(/(\d[\d,. ]*)\s*(km|kilomet|mi|mile)/i);
+    const t = time.match(/(\d+(?:\.\d+)?)\s*(year|yr|month|mo|week|wk|day)/i), d = [...dist.matchAll(/(\d[\d,. ]*)\s*(km|kilomet|mi|mile)/gi)].find(m => (/^mi/i.test(m[2]) ? 'mi' : 'km') === unit);
     const days = t ? Math.round(+t[1] * { y: 365, m: 365 / 12, w: 7, d: 1 }[t[2][0].toLowerCase() as 'y' | 'm' | 'w' | 'd']) : 0;
-    const n = d ? +d[1].replace(/[ ,]/g, '') : 0, km = d ? Math.round(/^mi/i.test(d[2]) ? n / 0.621371 : n) : 0;
-    if (!days && !km) { skipped++; continue; }
-    jobs.push({ title: title[0].toUpperCase() + title.slice(1), days, km, src: srcOf(j) });
+    const n = d ? Math.round(+d[1].replace(/[ ,]/g, '')) : 0;
+    if (!days && !n) { skipped++; continue; }
+    jobs.push({ title: title[0].toUpperCase() + title.slice(1), days, dist: n, src: srcOf(j) });
   }
   return { jobs, skipped };
 }

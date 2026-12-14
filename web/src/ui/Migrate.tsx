@@ -36,7 +36,8 @@ export function Migrate({ calc, store, me, onClose }: { calc: Calc; store: Store
   const [scan, setScan] = useState<Scan | null>(null), [unitsIn, setUnitsIn] = useState<Units>(calc.u), [targets, setTargets] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(''), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
-  const plan = useMemo(() => (scan ? lubePlan(scan.dump, { files: scan.files, srcSet: srcSetOf(g), vehicles: g.vehicles, targets, unitsIn, unitsOut: calc.u, me: me.id, noFiles: scan.noFiles, apiReminders: scan.apiReminders }) : null), [scan, g, targets, unitsIn, calc.u, me.id]);
+  const plan = useMemo(() => (scan ? lubePlan(scan.dump, { files: scan.files, srcSet: srcSetOf(g), vehicles: g.vehicles, targets, me: me.id, noFiles: scan.noFiles, apiReminders: scan.apiReminders }) : null), [scan, g, targets, me.id]);
+  const clash = unitsIn !== calc.u; // never converted: the import waits until the garage counts the same way
   const total = plan ? planTotal(plan) : 0;
 
   const doScan = async (e: FormEvent) => {
@@ -133,6 +134,7 @@ export function Migrate({ calc, store, me, onClose }: { calc: Calc; store: Store
             {!lines.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing new.</span>}
           </div>
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, flexWrap: 'wrap' }}><span>LubeLogger distances are in</span><select className="field" value={unitsIn} onChange={e => setUnitsIn(e.target.value as Units)} style={sel}><option value="km">Kilometres</option><option value="mi">Miles</option></select></label>
+          {clash && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>LubeLogger is in {unitsIn === 'km' ? 'kilometres and litres' : 'miles and gallons'}, but this garage counts in {calc.u === 'km' ? 'kilometres and litres' : 'miles and gallons'}. Garage doesn’t convert between them: change the garage’s units in Settings first.</span>}
           {(gaps.length > 0 || miss > 0) && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12, borderRadius: 12, background: 'rgba(232,176,75,.1)' }}>
             <span className="label" style={{ color: '#e8b04b' }}>Brought across differently</span>
             {gaps.map(([n, t]) => <div key={t} style={{ fontSize: 13, lineHeight: 1.45 }}><b>{n}</b> {t}</div>)}
@@ -140,7 +142,7 @@ export function Migrate({ calc, store, me, onClose }: { calc: Calc; store: Store
           </div>}
           <div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{dupN ? `Already imported, so skipped: ${Object.entries(plan.dup).map(([k, n]) => `${n} ${DL[k] || k}${n === 1 ? '' : /entry$/.test(DL[k] || '') ? '' : 's'}`).join(', ')}. Running this again only brings in what’s new.` : 'Nothing here has been imported before. Each item remembers where it came from, so running this again won’t make duplicates.'}</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn-p" disabled={!total} onClick={run} style={{ opacity: total ? 1 : 0.45 }}>{busy === 'Importing…' ? 'Importing…' : total ? `Import ${total} item${total === 1 ? '' : 's'}` : 'Nothing new to import'}</button>
+            <button type="button" className="btn-p" disabled={!total || clash} onClick={run} style={{ opacity: total && !clash ? 1 : 0.45 }}>{busy === 'Importing…' ? 'Importing…' : total ? `Import ${total} item${total === 1 ? '' : 's'}` : 'Nothing new to import'}</button>
             <button type="button" className="btn" onClick={() => setScan(null)} style={{ padding: '0 16px' }}>Cancel</button>
           </div>
         </div>}
