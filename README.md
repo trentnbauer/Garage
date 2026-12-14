@@ -34,7 +34,7 @@ How Garage's features compare with other self-hosted and paid vehicle logbooks. 
 
 👑 = best of all 11 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
 
-| Feature | **Garage** | Torq | LubeLogger | May / OdoDash | MyGarage | Mashina | Hammond | Fuelly | Drivvo | Simply Auto | AUTOsist |
+| Feature | **Garage**<br><sub>Unreleased · repository snapshot</sub> | Torq<br><sub>v1.33.2</sub> | LubeLogger<br><sub>v1.7.5</sub> | May / OdoDash<br><sub>May v0.50.0 · OdoDash version unverified</sub> | MyGarage<br><sub>v3.11.3</sub> | Mashina<br><sub>v1.18.1</sub> | Hammond<br><sub>2022.07.06</sub> | Fuelly<br><sub>Android 5.6.13 · iOS 3.3.7</sub> | Drivvo<br><sub>Android 14.2 · iOS 5.2.2</sub> | Simply Auto<br><sub>Android 53.7 · iOS 50.1.1.1</sub> | AUTOsist<br><sub>v8.4</sub> |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Service history | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | ✅ | ✅ | ✅ | ✅ |
 | Fuel log and economy | ✅ | 🔴 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -99,8 +99,7 @@ The apps compared:
   - **LubeLogger migration:** does not require AI. The Docker-volume route reads the database and attachments. The API route has different limitations: attachments require username/password authentication, and reminder repeat settings are not available from the API.
   - **Receipt and pump-photo reading:** depends on the configured AI provider/model and image quality. Treat OCR as assisted extraction, not guaranteed accuracy.
 - These Garage features have not yet been validated end-to-end in a real deployment: AI-assisted column matching with representative exports; shared paperwork links through a live Cloudflare setup; and the 1.0 mm / 0.8 mm tyre-wear thresholds against real tyres. The tyre thresholds are starting values and may need tuning.
+- **Version labels:** version numbers are the latest identifiable releases for the comparison snapshot dated 14 December 2026, not necessarily the versions originally installed or tested. Android and iOS versions are shown separately where they differ. Garage has no published application release number, so its label refers to the repository snapshot. OdoDash's version could not be independently verified; May's release is shown separately.
+- Version references: [Torq releases](https://github.com/app-torq/torq), [LubeLogger roadmap](https://docs.lubelogger.com/Misc/Roadmap/), [May releases](https://github.com/dannymcc/may), [MyGarage releases](https://github.com/homelabforge/mygarage/releases), [Mashina releases](https://github.com/kosavan/mashina/releases), [Hammond README](https://github.com/akhilrex/hammond), [Fuelly iOS listing](https://apps.apple.com/au/app/fuelly-mpg-service-tracker/id295905460) and [Android release history](https://appinsider.io/apps/fuelly-mpg-service-tracker-295905460), [Drivvo iOS listing](https://apps.apple.com/au/app/drivvo-vehicle-management/id1206041425) and [Android version history](https://appmetis.com/apps/app-store/drivvo-vehicle-management--1206041425), [Simply Auto iOS listing](https://apps.apple.com/au/app/simply-auto-mileage-tracker/id893278325) and [Android version history](https://simply-auto-car-maintenance.appcompare.net/download), [AUTOsist iOS listing](https://apps.apple.com/au/app/autosist-car-maintenance-log/id897916520) and [Android version history](https://appbrain.com/app/autosist-auto-maintenance-app/com.AutoSist.Screens).
 - This is a point-in-time snapshot dated 14 December 2026, not a definitive buying guide. Recheck competitor products and Garage before relying on it.
-
-[View the comparison as a separate document](Comparison.md).
-
 </details>
