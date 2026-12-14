@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestPages, refsLine } from './manual.ts';
+import { bestPages, manualRefs, refsLine } from './manual.ts';
 
 test('manual search: pages ranked by matching terms, common words ignored, citations grouped', () => {
   const pages = ['Introduction and safety. Read this first.', 'Cylinder head bolt torque: 76-81 Nm in sequence. Head gasket.', 'Wheel nut torque 88-118 Nm. Tyre pressure 180 kPa.', 'Wiring diagram for the headlights.'];
@@ -158,4 +158,12 @@ test('suggested schedule without a manual: the AI reply is parsed as-is, with no
   assert.deepEqual(r.jobs, [{ title: 'Engine oil and filter change', days: 365, km: 15000, src: '' }, { title: 'Spark plugs', days: 0, km: 96561, src: '' }]);
   assert.equal(r.skipped, 1); // the wiper check has no interval
   await assert.rejects(askTypicalSchedule({ id: 'v' } as never, async () => ({ error: 'No AI key.' })), /No AI key/);
+});
+
+test('an AI reminder note naming the manual and page becomes a page link', () => {
+  const man = { id: 'm1', name: 'm102 engine manual.pdf', type: 'application/pdf', size: 1, src: '/files/m1', at: '2026-01-01T00:00:00Z' } as never;
+  const note = 'Interval from m102 engine manual p.875';
+  const [r] = manualRefs(note, [man]);
+  assert.equal(r.label, 'm102 engine manual p.875'); assert.equal(r.href, '/files/m1#page=875');
+  assert.equal(manualRefs(note, [man, { ...(man as object), id: 'm2', name: 'other.pdf', src: '/files/m2' } as never]).length, 1); // the name picks the manual
 });

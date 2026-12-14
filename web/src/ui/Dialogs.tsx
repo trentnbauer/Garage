@@ -9,7 +9,7 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { type Manual, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -563,7 +563,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 8 }}>
         {facts.map(x => <div key={x.k} style={{ padding: '10px 12px', borderRadius: 12, background: 'var(--card2)', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}><span className="label">{x.k}</span><span className="mono" style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.v}</span></div>)}
       </div>
-      {r.notes && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Notes</span><div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.notes}</div></div>}
+      {r.notes && <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Notes</span><div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><RefText text={r.notes} mans={g.vehicles.find(x => x.id === r.vid)?.manuals || []} /></div></div>}
       {!!r.files?.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Head label="Attachments" count={String(r.files.length)} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(88px,1fr))', gap: 8 }}>
@@ -651,6 +651,19 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
 // #47: diagnosis timeline. Typed entries (observation, test, result, repair) plus notes and plain events, newest first.
 const DT: [DType | 'note', string, string, string, string][] = [['observation', 'Observation', 'Observations', '#4fc3d9', 'What did you notice? e.g. Smells rich at idle once warm'], ['test', 'Test', 'Tests', '#5b84ff', 'What did you check? e.g. Vacuum at idle = 17 inHg (17–21)'], ['result', 'Result', 'Results', '#b48cff', 'What did the tests show?'], ['repair', 'Repair', 'Repairs', '#3fcf8e', 'What will fix it? e.g. Replace the regulator, then re-test'], ['note', 'Note', 'Notes', '', 'Add an update — what you did, found, or what’s next. @ to mention'], ['inspection', 'Inspection', 'Inspection', '#c9d65b', ''], ['ai', 'AI', 'AI', '#8fa9ff', '']];
 const VERD = { low: ['Low', 'var(--down)', '#f2685f22'], high: ['High', 'var(--down)', '#f2685f22'], ok: ['OK', 'var(--up)', '#3fcf8e22'] } as const;
+/** Text with its manual page references ("Haynes p.142", or a bare "p.142" when the car has one manual) linked to that page. */
+export function RefText({ text, mans }: { text: string; mans: Manual[] }): ReactNode {
+  const rs = manualRefs(text, mans); if (!rs.length) return <LinkText text={text} />;
+  let pos = 0; const out: ReactNode[] = [];
+  rs.forEach(r => {
+    out.push(<LinkText key={'t' + pos} text={text.slice(pos, r.start)} />);
+    out.push(r.href ? <a key={'r' + r.start} href={r.href} target="_blank" rel="noopener noreferrer" title={`Open ${manualName(r.manual)} at page ${r.page}`} style={{ color: 'var(--acc)', whiteSpace: 'nowrap' }}><Icon n="book" s={12} style={{ verticalAlign: -2, marginRight: 3 }} />{r.label}</a>
+      : <span key={'r' + r.start} title={`${manualName(r.manual)}, page ${r.page}`} style={{ color: 'var(--acc)', whiteSpace: 'nowrap' }}>{r.label}</span>);
+    pos = r.end;
+  });
+  out.push(<LinkText key="end" text={text.slice(pos)} />);
+  return <>{out}</>;
+}
 function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActivity }: { f: CardForm; g: Calc['g']; car?: Vehicle; cite?: { label: string; n: number }; me: User; nav: Nav; narrow: boolean; done: boolean; waiting: boolean; patchActivity: (a: CardForm['activity']) => void }) {
   // Manual references: the book button (or the task's Manual lookup) puts "Haynes p.142" in the entry; the feed links it to the page.
   const mans = car?.manuals || [], [refOpen, setRefOpen] = useState(false);
@@ -659,18 +672,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     setRefOpen(false); requestAnimationFrame(() => noteRef.current?.focus());
   };
   useEffect(() => { if (cite) putRef(cite.label); }, [cite?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const refText = (t: string, k: string): ReactNode => {
-    const rs = manualRefs(t, mans); if (!rs.length) return <LinkText key={k} text={t} />;
-    let pos = 0; const out: ReactNode[] = [];
-    rs.forEach(r => {
-      out.push(<LinkText key={k + 't' + pos} text={t.slice(pos, r.start)} />);
-      out.push(r.href ? <a key={k + 'r' + r.start} href={r.href} target="_blank" rel="noopener noreferrer" title={`Open ${manualName(r.manual)} at page ${r.page}`} style={{ color: 'var(--acc)', whiteSpace: 'nowrap' }}><Icon n="book" s={12} style={{ verticalAlign: -2, marginRight: 3 }} />{r.label}</a>
-        : <span key={k + 'r' + r.start} title={`${manualName(r.manual)}, page ${r.page}`} style={{ color: 'var(--acc)', whiteSpace: 'nowrap' }}>{r.label}</span>);
-      pos = r.end;
-    });
-    out.push(<LinkText key={k + 'end'} text={t.slice(pos)} />);
-    return out;
-  };
+  const refText = (t: string, k: string): ReactNode => <RefText key={k} text={t} mans={mans} />;
   const [filter, setFilter] = useState<DType | 'note' | 'all'>('all'), [chatOpen, setChatOpen] = useState('');
   const [editingNote, setEditingNote] = useState(''), [editDraft, setEditDraft] = useState(''), [historyOpen, setHistoryOpen] = useState('');
   const [dtype, setDtype] = useState<DType | 'note'>('note');
@@ -1280,7 +1282,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
               <div style={{ display: 'flex', alignItems: 'center' }}><span className="label" style={{ color: 'var(--fg)' }}>{repair ? 'What’s wrong' : 'Description'}</span>
                 <button type="button" className="plain to-fg" onClick={() => setWw0({ note: f.note, fault: f.fault })} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="pencil" s={12} />Edit</button></div>
-              {(f.note || f.fault?.symptoms) && <span style={{ fontSize: 14, lineHeight: 1.5 }}>{f.note || f.fault?.symptoms}</span>}
+              {(f.note || f.fault?.symptoms) && <span style={{ fontSize: 14, lineHeight: 1.5 }}><RefText text={f.note || f.fault?.symptoms || ''} mans={veh.manuals || []} /></span>}
               {f.fault && (f.fault.conditions.length > 0 || f.fault.since || f.fault.suspect || f.fault.freq) && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: 'var(--mut)' }}>
                 {f.fault.conditions.map(c => <span key={c} style={{ height: 22, padding: '0 9px', borderRadius: 999, border: '1px solid var(--line2)', display: 'inline-flex', alignItems: 'center' }}>{c}</span>)}
                 {f.fault.since && <span>Since <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{f.fault.since}</b></span>}
@@ -1612,6 +1614,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
         <L label="Priority"><select className="field" aria-label="Priority" style={sel} value={f.priority} onChange={e => up({ priority: e.target.value as RemForm['priority'] })}>{['High', 'Medium', 'Low'].map(x => <option key={x}>{x}</option>)}</select></L>
       </Grid>
       <L label={job ? 'Description' : 'Notes'}><textarea className="field" placeholder={job ? 'Copied into the task, e.g. torque wheel nuts to 100 Nm, recheck after 50 km' : 'Anything to remember, e.g. use the Motul oil, check the rear diff too'} value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', minHeight: 64, resize: 'vertical', padding: '10px 12px', lineHeight: 1.5 }} /></L>
+      {manualRefs(f.notes, calc.g.vehicles.find(x => x.id === d.vid)?.manuals || []).length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: -6 }}>Manual pages: <RefText text={f.notes} mans={calc.g.vehicles.find(x => x.id === d.vid)?.manuals || []} /></span>}
       {!more && !job && <MoreLink onClick={() => setMore(true)} sub={f.id ? moreSub : 'check instead of service, what to ask when done'}>More options</MoreLink>}
       {f.recId && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Set from a history entry: the repeat counts from that entry.</span>}
     </Shell>
