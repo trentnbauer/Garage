@@ -15,6 +15,7 @@ import { Reminders } from './Reminders.tsx';
 import { Notes } from './Notes.tsx';
 import { Details } from './Details.tsx';
 import { Specs } from './Specs.tsx';
+import { TyresTab } from './Tyres.tsx';
 import { Parts } from './Parts.tsx';
 import { Photos } from './Photos.tsx';
 import { Manual } from './Manual.tsx';
@@ -28,10 +29,10 @@ const groupsFor = (phone: boolean, manual: boolean, totals: boolean): Group[] =>
   { k: 'overview', label: 'Overview', ic: 'grid', secs: ['overview'] },
   { k: 'jobs', label: 'Jobs', ic: 'board', secs: ['board', 'reminders', 'parts'] },
   { k: 'logbook', label: 'Logbook', ic: 'wrench', secs: ['history', 'fuel', ...(totals ? ['costs' as Sec] : [])] },
-  { k: 'car', label: 'Car', ic: 'car', secs: ['details', 'specs', 'photos', 'notes', ...(phone && manual ? ['manual' as Sec] : [])] },
+  { k: 'car', label: 'Car', ic: 'car', secs: ['details', 'specs', 'tyres', 'photos', 'notes', ...(phone && manual ? ['manual' as Sec] : [])] },
   ...(!phone && manual ? [{ k: 'manual', label: 'Manual', ic: 'book' as IconName, secs: ['manual' as Sec] }] : []),
 ];
-const SUB: Record<Sec, string> = { overview: 'Overview', board: 'To-do', reminders: 'Reminders', parts: 'Parts', history: 'Service history', fuel: 'Fuel log', costs: 'Costs', details: 'Details', specs: 'Specs', photos: 'Photos', notes: 'Notes', manual: 'Manual' };
+const SUB: Record<Sec, string> = { overview: 'Overview', board: 'To-do', reminders: 'Reminders', parts: 'Parts', history: 'Service history', fuel: 'Fuel log', costs: 'Costs', details: 'Details', specs: 'Specs', tyres: 'Tyres', photos: 'Photos', notes: 'Notes', manual: 'Manual' };
 // The last sub-tab used in each group, so a group opens where you left it.
 const lastSub: Record<string, Sec> = {};
 
@@ -163,6 +164,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             : sec === 'notes' ? <Notes {...tab} />
             : sec === 'details' ? <Details {...tab} />
             : sec === 'specs' ? <Specs {...tab} />
+            : sec === 'tyres' ? <TyresTab {...tab} />
             : sec === 'parts' ? <Parts {...tab} />
             : sec === 'photos' ? <Photos {...tab} />
             : sec === 'manual' ? <Manual {...tab} />

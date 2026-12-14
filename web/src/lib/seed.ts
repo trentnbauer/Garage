@@ -67,7 +67,16 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   const vehicles: Vehicle[] = [
     { id: 'v1', year: 1991, make: 'Mazda', model: 'MX-5 Miata', nickname: 'Mariner', odometer: 128450, purchasePrice: 4800, purchaseDate: '2023-03-12', plate: 'MX5-091', colour: 'Mariner Blue', engine: '1.6L B6 I4', transmission: '5-speed manual', vin: 'JM1NA3510M0212345', usage: 'daily', regoExpiry: '2027-06-01', regoTerm: 12, insuranceRenewal: '2027-03-15', fuelType: 'Petrol — 91 / Regular',
       specs: { torque: [{ item: 'Wheel nuts', value: '65–80 ft-lb' }], fluids: [{ system: 'Coolant', type: '50/50', capacity: '6.0 L' }], tyres: [], parts: [{ item: 'Oil filter', partNo: 'Wix 51358' }] } },
-    { id: 'v2', year: 1987, make: 'BMW', model: '325i', nickname: 'E30', odometer: 186200, purchasePrice: 7500, plate: 'E30-221', colour: 'Alpine White', engine: '2.5L M20 I6', transmission: '5-speed manual', usage: 'track', regoExpiry: '2026-12-08', regoTerm: 6, fuelType: 'Petrol — 91 / Regular' },
+    { id: 'v2', year: 1987, make: 'BMW', model: '325i', nickname: 'E30', odometer: 186200, purchasePrice: 7500, plate: 'E30-221', colour: 'Alpine White', engine: '2.5L M20 I6', transmission: '5-speed manual', usage: 'track', regoExpiry: '2026-12-08', regoTerm: 6, fuelType: 'Petrol — 91 / Regular' ,
+      // Demo tyres: the front left is wearing on its inner edge, so the Tyres tab suggests an alignment.
+      tyres: { on: 'ts1', sets: [
+        { id: 'ts1', name: 'Summer', tyre: 'Michelin Pilot Sport 4', size: '205/55 R16', dot: '2423', fitted: { date: addDays(TODAY, -270), odo: 182400 } },
+        { id: 'ts2', name: 'Winter', tyre: 'Nokian Hakkapeliitta R5', size: '205/55 R16', dot: '1921', where: 'Shelf B', dist: 9800 },
+        { id: 'ts3', name: 'Track', tyre: 'Toyo R888R', size: '205/50 R15', dot: '3124', where: 'With Mike', dist: 2100 }],
+      reads: [
+        { id: 'tr1', set: 'ts1', date: addDays(TODAY, -270), odo: 182400, w: { fl: { i: 8, c: 8, o: 8, bar: 2.2 }, fr: { i: 8, c: 8, o: 8, bar: 2.2 }, rl: { i: 8, c: 8, o: 8, bar: 2.4 }, rr: { i: 8, c: 8, o: 8, bar: 2.4 } } },
+        { id: 'tr2', set: 'ts1', date: addDays(TODAY, -120), odo: 184300, w: { fl: { i: 6.6, c: 7.2, o: 7.4, bar: 2.2 }, fr: { i: 7.3, c: 7.3, o: 7.2, bar: 2.2 }, rl: { i: 7.5, c: 7.5, o: 7.5, bar: 2.4 }, rr: { i: 7.8, c: 7.7, o: 7.8, bar: 2.4 } } },
+        { id: 'tr3', set: 'ts1', date: addDays(TODAY, -6), odo: 186200, w: { fl: { i: 4.9, c: 5.9, o: 6.5, bar: 2.2 }, fr: { i: 6.1, c: 6.2, o: 6.0, bar: 2.2 }, rl: { i: 6.5, c: 6.6, o: 6.5, bar: 2.4 }, rr: { i: 7.0, c: 6.9, o: 7.0, bar: 2.4 } } }] } },
     { id: 'v3', year: 1972, make: 'Datsun', model: '240Z', nickname: 'Zed', odometer: 64310, purchasePrice: 14500, usage: 'weekend', insuranceRenewal: '2027-03-01' },
   ];
   const checks = (failed: string[] = []) => INSPECTION.map(text => ({ text, done: !failed.includes(text) }));
