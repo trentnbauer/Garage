@@ -59,9 +59,14 @@ The apps compared:
 
 ## Notes
 
-- The other apps' scores come from their READMEs and web pages, not from using them.
-- 👑 marks the single best app on a row. When apps tie for best, they keep ✅.
-- These Garage features have not yet been tried for real:
-  - the AI column matching in the CSV import, with a real AI provider
-  - shared links through a real Cloudflare setup
-  - the 1.0 mm (one edge or one side of an axle) and 0.8 mm (centre or both edges) thresholds in the alignment and pressure checks, against real tyres. They are starting values and may need tuning.
+- Competitor scores are a desk-research snapshot based on public documentation, feature pages and pricing information; they have not been independently verified through hands-on testing. Features, limits and availability can vary by version, platform, region and subscription tier. Check each vendor's current documentation before relying on a score.
+- A score describes the feature as publicly documented, not necessarily its depth, quality or ease of use. **Full**, **partial**, and **weak or missing** are comparative judgements, not vendor claims. 🔴 can mean weak support or no documented feature; it does not always prove that a product lacks it.
+- 👑 marks the best-documented fit on a row in this comparison, not an objective product-quality award. These are editorial assessments and should be read with the research limitation above.
+- **Garage import requirements:**
+  - **Service book import:** requires AI help and a model that accepts images. It reads up to eight photos; entries are shown for review before saving.
+  - **Service schedule import:** manual entry works without AI. Scanning photos or PDFs requires AI help. For PDFs, intervals not present in extractable PDF text are dropped; use page photos for scanned schedules.
+  - **Import from file (CSV/TSV/text):** works without AI. With AI enabled, Garage can map column names and infer date order/units; the provider sees the column names, first five rows and short categorical values, not the full file. With AI disabled or if AI cannot answer, Garage falls back to column-name matching, which may need correction.
+  - **LubeLogger migration:** does not require AI. The Docker-volume route reads the database and attachments. The API route has different limitations: attachments require username/password authentication, and reminder repeat settings are not available from the API.
+  - **Receipt and pump-photo reading:** depends on the configured AI provider/model and image quality. Treat OCR as assisted extraction, not guaranteed accuracy.
+- These Garage features have not yet been validated end-to-end in a real deployment: AI-assisted column matching with representative exports; shared paperwork links through a live Cloudflare setup; and the 1.0 mm / 0.8 mm tyre-wear thresholds against real tyres. The tyre thresholds are starting values and may need tuning.
+- This is a point-in-time snapshot dated 14 December 2026, not a definitive buying guide. Recheck competitor products and Garage before relying on it.
