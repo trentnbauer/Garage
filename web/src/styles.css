@@ -6,6 +6,7 @@
   --up: #3fcf8e; --warn: #e8b04b; --down: #f2685f;
   --dim: #a8a8a8; --hover: rgba(255,255,255,.03); --shadow: 0 16px 40px rgba(0,0,0,.5);
   --fuel: #e8b04b; --fuelfg: #1a1408; --dangerfg: #140f05; --upfg: #0b0b0b; --info: #8fa9ff; --check: #c9d65b; --grid: rgba(255,255,255,.05);
+  --tyre-front: #338ced; --tyre-rear: #e24d8b; /* tread chart: front and rear axle */
   --serif: 'Newsreader Variable', 'Newsreader', serif; --mono: 'JetBrains Mono', monospace;
   color-scheme: dark;
 }
@@ -17,6 +18,7 @@
   --up: #157a4f; --warn: #8a5a00; --down: #c0392b;
   --dim: #555555; --hover: rgba(0,0,0,.03); --shadow: 0 16px 40px rgba(0,0,0,.16);
   --fuel: #b9821b; --fuelfg: #1a1408; --dangerfg: #ffffff; --upfg: #ffffff; --info: #2f55c9; --check: #5f6a00; --grid: rgba(0,0,0,.06);
+  --tyre-front: #1b64be; --tyre-rear: #e24d8b;
   color-scheme: light;
 }
 * { box-sizing: border-box; }

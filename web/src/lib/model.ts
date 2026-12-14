@@ -1,4 +1,5 @@
 // Garage data model (see DATA_MODEL.md in the design handoff) and the pure logic around it.
+import type { Tyres } from './tyres.ts';
 
 export type Units = 'km' | 'mi';
 export type Col = 'backlog' | 'next' | 'parts' | 'progress' | 'done'; // 'parts' is shown as On hold
@@ -24,6 +25,7 @@ export interface Vehicle {
   src?: string; srcKeys?: string[]; noteKeys?: string[];
   lanes?: Partial<Record<Lane, { name?: string; hidden?: boolean }>>; // To-do lanes renamed or hidden for this car
   aiFixes?: { id: string; text: string; at: string; by?: string }[]; // "This was wrong" notes on AI answers, sent with later questions about this car
+  tyres?: Tyres; // tyre sets and tread readings
 }
 
 export type SpecRow = Record<string, string>;
@@ -180,7 +182,7 @@ export function taskCounts(board: Partial<Board> | undefined) {
   return { done, open, total: done + open, text: `${done} of ${done + open} done` };
 }
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
-export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs' } as const;
+export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', tyres: 'Tyres', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs' } as const;
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];

@@ -66,6 +66,20 @@ Open a car and choose **Logbook → Costs** to view its spending. This section i
 
 Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups**; until then the card shows your progress, with no estimate. Fill-ups are partial unless you tick **Full tank**. Fuel cost per km works from the second fill-up and never includes the purchase price.
 
+### Tyres and tread depth
+
+Car → Tyres keeps the car's tyre sets (summer, winter, track…) with the tyre, size, DOT date and where each is stored. **Fit** swaps a set onto the car today at the current odometer, and each set adds up the distance it has done. Fitting a set opens **Log tread depth** straight away, and until the set has a reading the page asks you to check its tread, so wear is measured from the day it went on. Only readings from the set's current time on the car count towards the chart, the distance left and the wear checks. A DOT date (week and year, such as 2423) shows the tyres' age: amber from 5 years, when they should be inspected yearly, and red from 10, when they should be replaced.
+
+**Log tread depth** takes the inner, centre and outer groove of each tyre in mm (inner is the side facing the engine), and the cold pressure if you like. The page shows the latest depths, a chart of every tyre's lowest groove over distance against the 3 mm and 1.6 mm legal lines, and roughly how far until the lowest groove reaches 3 mm at the rate it has been wearing.
+
+Garage reads the wear pattern on each tyre, measured from the first reading since the set went on, the last rotation or the last service history entry with "alignment" in its title, so tyres that started uneven aren't blamed. With only one reading, or two less than 1,000 km (600 mi) apart, it judges each tyre's shape and assumes it wore evenly from new.
+
+- One edge worn 1.0 mm or more than the other, or one side of an axle worn 1.0 mm more than the other: **Wheel alignment check suggested**. **Make alignment due now** makes the car's wheel alignment reminder due today, with the reason in its notes, and adds the reminder from the template if the car has none. Logging the alignment in Service history starts the comparison again.
+- The centre worn 0.8 mm more than both edges (too hard), or both edges 0.8 mm more than the centre (too soft or overloaded): **Check tyre pressures**.
+- After rotating the tyres, tick **Rotated the tyres today** on the next reading, with the tyres in their new places. Wear is then judged from that reading.
+
+Depths are always in mm.
+
 ### Editing a fill-up
 
 Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status, or delete it. Garage updates the existing record and recalculates fuel-log totals and economy.
