@@ -101,7 +101,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
     fn: () => { store.update(g2 => { const boards = { ...g2.boards }, notes = { ...g2.notes }; delete boards[vid]; delete notes[vid];
       return { ...g2, vehicles: g2.vehicles.filter(x => x.id !== vid), records: g2.records.filter(x => x.vid !== vid), reminders: g2.reminders.filter(x => x.vid !== vid), parts: g2.parts.filter(x => x.vid !== vid), boards, notes }; }); nav.go({ view: 'home' }); } });
   const unsell = () => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, sold: null } : x)); return track({ ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) }, me.id, vid, 'undid the sale'); });
-  const backup = () => { const { vehicles, records, reminders, parts, boards, notes, settings, shelf } = g; download(`garage-backup-${today()}.json`, JSON.stringify({ app: 'garage', version: 3, vehicles, records, reminders, parts, boards, notes, settings, shelf }, null, 2), 'application/json'); };
+  const backup = () => { const { vehicles, records, reminders, parts, boards, notes, settings, shelf, consumables, tools } = g; download(`garage-backup-${today()}.json`, JSON.stringify({ app: 'garage', version: 3, vehicles, records, reminders, parts, boards, notes, settings, shelf, consumables, tools }, null, 2), 'application/json'); };
 
   const group = (gr: (typeof groups)[0]) => { const on = !!editing[gr.title]; return (
         <div key={gr.title} style={card}>

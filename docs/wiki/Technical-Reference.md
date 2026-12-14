@@ -58,7 +58,21 @@ A task can limit the car to **Around town** or mark it **Not road-safe** until i
 
 ### Parts and labour
 
-A car's **Jobs → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. **Search parts** finds a part by its name, part number, supplier, status or the job it belongs to; each word you type has to match, in any order. A search looks across every status, so the chips are dimmed until you clear it. **Add cost** (here, and on a job's Parts tab) records **Labour** or **Shipping** as an amount on a job, not as a part: it has no part number, quantity or status, is listed under **Labour and shipping**, still counts towards the job's estimate and cost, and never appears on the Shopping list, in the Needed count or holds a job up. Choose the type at the top of Add part / Add cost; a part whose name starts with Labour, Shipping, Freight or Postage, or ends in Shipping, Freight or Postage (older data and receipt imports), is treated as a cost until you set its type to Part. In history entries and the paperwork pack, a cost shows as Labour or Shipping instead of a part number. In the API, each part has `kind`: `labour`, `shipping`, `part`, or absent when it was worked out from the name.
+A car's **Workshop → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. **Search parts** finds a part by its name, part number, supplier, status or the job it belongs to; each word you type has to match, in any order. A search looks across every status, so the chips are dimmed until you clear it. **Add cost** (here, and on a job's Parts tab) records **Labour** or **Shipping** as an amount on a job, not as a part: it has no part number, quantity or status, is listed under **Labour and shipping**, still counts towards the job's estimate and cost, and never appears on the Shopping list, in the Needed count or holds a job up. Choose the type at the top of Add part / Add cost; a part whose name starts with Labour, Shipping, Freight or Postage, or ends in Shipping, Freight or Postage (older data and receipt imports), is treated as a cost until you set its type to Part. In history entries and the paperwork pack, a cost shows as Labour or Shipping instead of a part number. In the API, each part has `kind`: `labour`, `shipping`, `part`, or absent when it was worked out from the name.
+
+### Workshop
+
+A car's **Workshop** tab holds its **Parts** list and three lists kept for the whole garage, the same on every car:
+
+- **Spares**: parts you keep for any car, such as filters, bulbs and fuses. **Use on…** moves one to a car's parts list as In stock.
+- **Consumables**: things that get used up, such as WD-40, brake cleaner, gloves and oil by the litre. Change the count with **−** and **+**. Give an item a **Low at** number and it goes on the Shopping list by itself when the count falls to it or below; leave it blank and it never does.
+- **Tools**: each tool's type, make and model number, specs, where it's kept and who it's lent to. With AI help turned on, **Look up specs** fills in the specs from the model number, such as an impact wrench's torque. These come from the AI's memory, not a web search, so they're marked with a sparkle and a dotted underline until you edit them: check them against the maker's page before relying on them.
+
+**Scan** reads a barcode with the camera, or takes one typed in or from a USB or Bluetooth barcode scanner. A barcode you've saved on an item opens that item; a new one starts a new item on the tab you're on, with the barcode filled in. Nothing is looked up online. The camera needs the page open over HTTPS. Browsers without a built-in barcode reader (Safari, Firefox) load one from cdn.jsdelivr.net the first time you scan.
+
+#### Shopping list and tool wishlist
+
+The **Shopping list** has two tabs. **To buy** lists parts marked Needed, grouped by supplier, and consumables running low. **Tool wishlist** lists tools you want: add one there, or from a job, where **Ask AI → Parts & tools** can suggest tools. A suggested tool you don't have is ticked to go on the wishlist, with the job it was for; one you already have, or have on the wishlist, says so and starts unticked. **Got it** moves a wishlist tool into your Tools.
 
 ### Vehicle costs
 

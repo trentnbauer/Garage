@@ -107,7 +107,12 @@ export const fmtQty = (p: { qty: number; unit?: string }) => (p.unit ? `${+p.qty
 /** A typed quantity: positive, up to 3 decimals, else 1. */
 export const toQty = (v: unknown) => (+(v as number) > 0 ? Math.round(+(v as number) * 1000) / 1000 : 1);
 
-export interface ShelfItem { id: string; name: string; partNo: string; qty: number; fits: string; at: string; src?: string }
+export interface ShelfItem { id: string; name: string; partNo: string; qty: number; fits: string; at: string; src?: string; code?: string } // code: a scanned barcode
+/** Workshop stock that gets used up: sprays, fluids, gloves. low: at or below it, it goes on the Shopping list (null: never). */
+export interface Consumable { id: string; name: string; qty: number; unit: string; low: number | null; loc: string; at: string; code?: string }
+/** ai: filled from the AI's memory and not checked by anyone yet; cleared when the value is edited. */
+export interface ToolSpec { k: string; v: string; ai?: boolean }
+export interface Tool { id: string; type: string; name: string; model: string; specs: ToolSpec[]; loc: string; lent: string; lentAt?: string; notes: string; at: string; code?: string; want?: boolean } // want: on the wishlist, not owned yet
 
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;
@@ -131,7 +136,7 @@ export interface MailInCfg { enabled: boolean; host: string; port: number; user:
 export interface PushDest { id: string; type: 'discord' | 'ntfy' | 'homeassistant' | 'webhook'; name: string; enabled: boolean; events: string[]; host: string; hasToken: boolean; last?: string | null; error?: string | null }
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
-  notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
+  notes: Record<string, string>; shelf: ShelfItem[]; consumables: Consumable[]; tools: Tool[]; users: User[]; settings: Settings;
   inbox?: InboxItem[]; // emailed-in paperwork that named no task, waiting to be filed
   mailIn?: MailInCfg;
   push?: PushDest[];
@@ -188,7 +193,7 @@ export function taskCounts(board: Partial<Board> | undefined) {
   return { done, open, total: done + open, text: `${done} of ${done + open} done` };
 }
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
-export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', tyres: 'Tyres', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs' } as const;
+export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', tyres: 'Tyres', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs', spares: 'Spare parts', consumables: 'Consumables', tools: 'Tools' } as const;
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];

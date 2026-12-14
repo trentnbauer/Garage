@@ -9,12 +9,13 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
+import { lowStock, wantTool } from '../lib/workshop.ts';
 import { askParts, findPages, manualRefs, pagesOf, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { FuelDialog } from './FuelDialog.tsx';
@@ -35,7 +36,6 @@ export type Dlg =
   | { kind: 'entry'; vid: string; id: string; edit?: boolean }
   | { kind: 'part'; vid: string; form: PartForm }
   | { kind: 'sell'; vid: string; form: { date: string; price: string; to: string } }
-  | { kind: 'shelf' }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'inbox' };
 export type PartForm = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string };
@@ -1019,7 +1019,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     store.update(g2 => {
       const b = structuredClone(g2.boards[vid]);
       if (f.id) (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? put(x) : x)); });
-      return { ...g2, boards: { ...g2.boards, [vid]: b }, parts: [...g2.parts, ...parts.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.text, url: '', cost: '' as const, qty: x.qty || 1, status: 'Needed' as const }))] };
+      return { ...g2, boards: { ...g2.boards, [vid]: b }, tools: [...g2.tools, ...acts.filter(a => a.k === 'tool').map(a => wantTool(a.text, `For “${live.current.form.title || f.title}”`, new Date().toISOString(), uid()))], parts: [...g2.parts, ...parts.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.text, url: '', cost: '' as const, qty: x.qty || 1, status: 'Needed' as const }))] };
     });
   };
   // A copy of this task to start again later: New task and Reminders list it under Saved jobs.
@@ -1795,7 +1795,7 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
   );
 }
 
-// ---------- Panels: sell, shelf, shopping list ----------
+// ---------- Panels: sell, shopping list ----------
 function Panel({ title, sub, onClose, children, foot }: { title: string; sub: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
   return (
@@ -1831,45 +1831,6 @@ function SellDialog({ d, set, calc, store, me, close, done }: P<Extract<Dlg, { k
         <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>Archives the car and stops its reminders. History stays, and you can undo it. Export the paperwork first if the buyer needs it.</span>
         <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ padding: '0 18px' }}>Mark as sold</button><button type="button" className="btn" onClick={close}>Cancel</button></div>
       </form>
-    </Panel>
-  );
-}
-
-function ShelfDialog({ calc, store, me, close }: P<Extract<Dlg, { kind: 'shelf' }>>) {
-  const g = calc.g, live = g.vehicles.filter(v => !v.sold);
-  const [f, setF] = useState({ name: '', partNo: '', qty: '1', fits: '' }), [msg, setMsg] = useState('');
-  const add = (e: FormEvent) => {
-    e.preventDefault(); const name = f.name.trim(); if (!name) return;
-    store.update(g2 => track({ ...g2, shelf: [...g2.shelf, { id: uid(), name, partNo: f.partNo.trim(), qty: Math.max(1, +f.qty || 1), fits: f.fits.trim(), at: new Date().toISOString() }] }, me.id, null, `put “${name}” on the shelf`));
-    setF({ name: '', partNo: '', qty: '1', fits: '' }); setMsg('');
-  };
-  const use = (id: string, vid: string) => {
-    const p = g.shelf.find(x => x.id === id), v = g.vehicles.find(x => x.id === vid); if (!p || !v) return;
-    store.update(g2 => track({ ...g2, shelf: g2.shelf.flatMap(x => (x.id !== id ? [x] : x.qty > 1 ? [{ ...x, qty: x.qty - 1 }] : [])),
-      parts: [...g2.parts, { id: uid(), vid, cardId: null, name: p.name, partNo: p.partNo || '', vendor: 'From the shelf', qty: 1, cost: '', status: 'In stock', url: '', at: new Date().toISOString() }] }, me.id, vid, `took “${p.name}” from the shelf`));
-    setMsg(`Moved one “${p.name}” to ${v.nickname || v.model}.`);
-  };
-  const inp = { height: 40, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14 };
-  return (
-    <Panel title="Spare-parts shelf" sub="Spares kept for any car. Use one and it moves to that car’s parts list as In stock." onClose={close}
-      foot={<form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '14px 22px', borderTop: '1px solid var(--line)' }}>
-        <input aria-label="Part" placeholder="Part, e.g. 5W-30 oil 5 L" style={{ ...inp, flex: '2 1 180px' }} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-        <input aria-label="Part no." placeholder="Part no." style={{ ...inp, flex: '1 1 110px', ...mono }} value={f.partNo} onChange={e => setF({ ...f, partNo: e.target.value })} />
-        <input aria-label="Qty" type="number" min="1" placeholder="Qty" style={{ ...inp, width: 70, flex: 'none' }} value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} />
-        <input aria-label="Fits" placeholder="Fits (optional)" style={{ ...inp, flex: '1 1 130px' }} value={f.fits} onChange={e => setF({ ...f, fits: e.target.value })} />
-        <button type="submit" className="btn-p">Add to shelf</button>
-      </form>}>
-      <div style={{ overflow: 'auto', padding: '6px 22px 18px', display: 'flex', flexDirection: 'column' }}>
-        {g.shelf.map(p => (
-          <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 180 }}><div style={{ fontSize: 14 }}>{p.name} <span className="mono mut" style={{ fontSize: 12 }}>×{p.qty || 1}</span></div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{[p.partNo, p.fits ? 'Fits ' + p.fits : 'Any car'].filter(Boolean).join(' · ')}</div></div>
-            <select aria-label={`Use ${p.name} on a car`} value="" onChange={e => e.target.value && use(p.id, e.target.value)} title="Move one to a car's parts list" style={{ ...inp, height: 32, fontSize: 12, padding: '0 8px', flex: 'none' }}><option value="">Use on…</option>{live.map(v => <option key={v.id} value={v.id}>{v.nickname || v.model}</option>)}</select>
-            <button type="button" className="plain ghost-del" onClick={() => store.update(g2 => ({ ...g2, shelf: g2.shelf.filter(x => x.id !== p.id) }))} style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>Remove</button>
-          </div>
-        ))}
-        {!g.shelf.length && <div style={{ padding: '28px 0', textAlign: 'center', color: 'var(--mut)', fontSize: 14 }}>The shelf is empty. Add spares you keep for any car — oil, filters, bulbs, fuses.</div>}
-        {msg && <span role="status" style={{ fontSize: 12, color: 'var(--up)', paddingTop: 10 }}>{msg}</span>}
-      </div>
     </Panel>
   );
 }
@@ -1919,7 +1880,12 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
 
 function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: 'shop' }>>) {
   const g = calc.g, live = g.vehicles.filter(v => !v.sold), sc = d.cardId;
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false), [tab, setTab] = useState<'buy' | 'wish'>('buy'), [wish, setWish] = useState('');
+  const wants = (g.tools || []).filter(t => t.want);
+  // Got it: the tool moves off the wishlist into the Workshop's Tools tab.
+  const gotIt = (t: Tool) => store.update(g2 => track({ ...g2, tools: g2.tools.map(x => (x.id === t.id ? { ...x, want: undefined, at: new Date().toISOString() } : x)) }, me.id, null, `got the ${t.name || t.type}`));
+  const addWish = (e: FormEvent) => { e.preventDefault(); const n = wish.trim(); if (!n) return; store.update(g2 => track({ ...g2, tools: [...g2.tools, wantTool(n, '', new Date().toISOString(), uid())] }, me.id, null, `added the ${n} to the tool wishlist`)); setWish(''); };
+  const tabBtn = (k: 'buy' | 'wish', label: string, n: number) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: tab === k ? 600 : 400, color: tab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: tab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{label}{n > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>;
   const cardT: Record<string, string> = {};
   Object.values(g.boards).forEach(b => Object.values(b).forEach(l => l.forEach(c => { cardT[c.id] = c.title; })));
   const need = g.parts.filter(p => p.status === 'Needed' && !isCost(p) && live.some(v => v.id === p.vid) && (!sc || p.cardId === sc));
@@ -1930,14 +1896,29 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   const keys = Object.keys(by).sort((x, y) => Number(x === NS) - Number(y === NS) || sum(by[y]) - sum(by[x]));
   // Marking ordered goes through setPartStatus, so a Backlog task moves to On hold.
   const mark = (ids: string[]) => store.update(g2 => track(ids.reduce((acc, id) => setPartStatus(acc, id, 'Ordered', me.id).g, g2), me.id, null, `marked ${ids.length} part${ids.length === 1 ? '' : 's'} as ordered`));
-  const txt = keys.map(k => [k, ...by[k].map(p => '- [ ] ' + p.name + (p.partNo ? ' · ' + p.partNo : '') + (fmtQty(p) ? ' ' + fmtQty(p) : '') + ' · ' + vName(p.vid) + (+p.cost ? ' · ' + calc.money(+p.cost * (p.qty || 1), true) : '') + (p.url ? ' · ' + p.url : ''))].join('\n')).join('\n\n');
+  const low = sc ? [] : lowStock(g);
+  const lowTxt = low.length ? ['Workshop stock', ...low.map(c => `- [ ] ${c.name} · ${c.qty}${c.unit ? ' ' + c.unit : ''} left`)].join('\n') : '';
+  const txt = [...keys.map(k => [k, ...by[k].map(p => '- [ ] ' + p.name + (p.partNo ? ' · ' + p.partNo : '') + (fmtQty(p) ? ' ' + fmtQty(p) : '') + ' · ' + vName(p.vid) + (+p.cost ? ' · ' + calc.money(+p.cost * (p.qty || 1), true) : '') + (p.url ? ' · ' + p.url : ''))].join('\n')), lowTxt].filter(Boolean).join('\n\n');
   return (
-    <Panel title="Shopping list" sub={need.length ? `${need.length} part${need.length === 1 ? '' : 's'} · ${keys.length} shop${keys.length === 1 ? '' : 's'}` : 'Parts marked Needed show up here'} onClose={close}
-      foot={<div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 22px', borderTop: '1px solid var(--line)' }}>
+    <Panel title="Shopping list" sub={need.length ? `${need.length} part${need.length === 1 ? '' : 's'} · ${keys.length} shop${keys.length === 1 ? '' : 's'}` : low.length ? `${low.length} workshop item${low.length === 1 ? '' : 's'} running low` : 'Parts marked Needed, and workshop stock running low, show up here'} onClose={close}
+      foot={tab === 'wish' ? <form onSubmit={addWish} style={{ display: 'flex', gap: 8, padding: '14px 22px', borderTop: '1px solid var(--line)' }}>
+        <input className="field" aria-label="Tool you want" placeholder="A tool you want, e.g. Ball joint separator" value={wish} onChange={e => setWish(e.target.value)} />
+        <button type="submit" className="btn-p" disabled={!wish.trim()}>Add</button>
+      </form> : <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 22px', borderTop: '1px solid var(--line)' }}>
         <span style={{ fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{calc.money(sum(need), true)}</b></span>
         <button className="btn-p" style={{ marginLeft: 'auto' }} onClick={() => navigator.clipboard?.writeText(txt).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy as checklist'}</button>
       </div>}>
-      <div style={{ overflow: 'auto', padding: '6px 22px 18px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {!sc && <div role="tablist" aria-label="Shopping list" style={{ display: 'flex', gap: 8, padding: '0 22px', borderBottom: '1px solid var(--line)' }}>{tabBtn('buy', 'To buy', need.length + low.length)}{tabBtn('wish', 'Tool wishlist', wants.length)}</div>}
+      {tab === 'wish' ? <div style={{ overflow: 'auto', padding: '6px 22px 18px', display: 'flex', flexDirection: 'column' }}>
+        {wants.map(t => (
+          <div key={t.id} className="row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{t.name || t.type}</div>{t.notes && <div style={{ fontSize: 12, color: 'var(--mut)', overflowWrap: 'anywhere' }}>{t.notes}</div>}</div>
+            <button type="button" className="plain ghost-del" onClick={() => store.update(g2 => ({ ...g2, tools: g2.tools.filter(x => x.id !== t.id) }))} style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>Remove</button>
+            <button type="button" className="btn" onClick={() => gotIt(t)} title="Move it to your Tools in the Workshop" style={{ flex: 'none', height: 30, padding: '0 12px', fontSize: 12 }}>Got it</button>
+          </div>
+        ))}
+        {!wants.length && <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.5 }}>No tools on the wishlist. Add one below, or from a job: ask AI for the parts and tools, and tick the tools you don’t have.</div>}
+      </div> : <div style={{ overflow: 'auto', padding: '6px 22px 18px', display: 'flex', flexDirection: 'column', gap: 18 }}>
         {sc && <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginTop: 10, borderRadius: 12, background: 'var(--card2)', fontSize: 13 }}><span style={{ flex: 1 }}>Parts for “{cardT[sc] || 'this task'}”</span><button type="button" className="link" onClick={() => set({ kind: 'shop' })}>Show everything to buy</button></div>}
         {keys.map(k => (
           <div key={k} style={{ display: 'flex', flexDirection: 'column' }}>
@@ -1956,8 +1937,12 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
             ))}
           </div>
         ))}
-        {!need.length && <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--mut)', fontSize: 14 }}>Nothing to buy. Every part is ordered, in stock or fitted.</div>}
-      </div>
+        {low.length > 0 && <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ padding: '12px 0 6px', display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}><span className="card-t">Workshop stock</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>Running low. Top up the count on the Workshop tab once bought.</span></div>
+          {low.map(c => <div key={c.id} className="row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0' }}><div style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{c.name}</div><span className="mono" style={{ fontSize: 13, color: 'var(--warn)' }}>{c.qty}{c.unit ? ' ' + c.unit : ''} left</span></div>)}
+        </div>}
+        {!need.length && !low.length && <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--mut)', fontSize: 14 }}>Nothing to buy. Every part is ordered, in stock or fitted.</div>}
+      </div>}
     </Panel>
   );
 }
@@ -1984,7 +1969,6 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
     case 'vehicle': return <VehicleDialog d={dlg} set={setDlg} {...common} />;
     case 'part': return <PartDialog d={dlg} set={setDlg} {...common} />;
     case 'sell': return <SellDialog d={dlg} set={setDlg} {...common} />;
-    case 'shelf': return <ShelfDialog d={dlg} set={setDlg} {...common} />;
     case 'shop': return <ShopDialog d={dlg} set={setDlg} {...common} />;
     case 'inbox': return <InboxDialog d={dlg} set={setDlg} {...common} />;
   }
