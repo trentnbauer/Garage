@@ -18,7 +18,7 @@ import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
 export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void; preview: (f: FileRef) => void };
 
 export function App() {
