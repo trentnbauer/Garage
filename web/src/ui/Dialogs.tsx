@@ -1655,14 +1655,15 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
 // ---------- Add vehicle ----------
 function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
   const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(1), [then, setThen] = useState<'' | 'book' | 'schedule'>('');
   const valid = !!(f.year && f.make.trim() && f.model.trim());
   const save = () => {
     // The first car in the garage is the daily driver unless someone says otherwise.
     const r = addVehicle(calc.g, { ...f, usage: calc.g.vehicles.some(v => !v.sold) ? f.usage : 'daily' }, me.id, calc.TODAY);
     store.update(() => r.g);
     const seeded = SVC_TPL.some(t => f.last?.[t]?.date || f.last?.[t]?.unsure);
-    close(); nav.go(seeded ? { view: 'car', activeId: r.id } : { view: 'car', activeId: r.id, sec: 'reminders', tplOpen: true });
+    // An import chosen on the last step opens on Service history; otherwise reminders are next.
+    close(); nav.go(then ? { view: 'car', activeId: r.id, sec: 'history', importOpen: then } : seeded ? { view: 'car', activeId: r.id } : { view: 'car', activeId: r.id, sec: 'reminders', tplOpen: true });
   };
   const fld = (label: string, input: ReactNode, full?: boolean) => <L label={label} full={full}>{input}</L>;
   const svc: [(typeof SVC_TPL)[number], string][] = [['Oil change', 'Engine oil'], ['Air filter', 'Air filter'], ['Brake fluid change', 'Brake fluid']];
@@ -1694,7 +1695,12 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
               <button type="button" className="plain" aria-pressed={s.unsure} onClick={() => put({ unsure: !s.unsure, date: '' })} style={{ height: 40, padding: '0 12px', borderRadius: 10, fontSize: 13, border: `1px solid ${s.unsure ? 'var(--fg)' : 'var(--line2)'}`, color: s.unsure ? 'var(--fg)' : 'var(--mut)' }}>Not sure</button>
             </div>
           </div>); })}
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>You can add more reminders later from the car.</span>
+        <span className="label" style={{ marginTop: 6 }}>Got the paperwork?</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {([['book', 'Import service book', 'camera'], ['schedule', 'Import service schedule', 'file']] as const).map(([k, l, ic]) => (
+            <button key={k} type="button" className="plain" aria-pressed={then === k} onClick={() => setThen(then === k ? '' : k)} style={{ height: 40, padding: '0 14px', borderRadius: 10, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${then === k ? 'var(--fg)' : 'var(--line2)'}`, color: then === k ? 'var(--fg)' : 'var(--mut)' }}><Icon n={ic} s={14} />{l}</button>))}
+        </div>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{then ? `After adding the car, Garage opens the ${then === 'book' ? 'service book' : 'service schedule'} import.` : 'You can add more reminders later from the car, or import the service book or schedule from its Details.'}</span>
       </>}
     </Stepped>
   );

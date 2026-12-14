@@ -72,11 +72,20 @@ The search box in **Logbook → Service history** looks at an entry's title, not
 
 ### Importing a service book
 
-With AI help on, **Import from service book** reads the stamped pages of a car's service book. It is on the car's **Details** page, and in **Service history** while the car has no service entries. Take or choose up to 8 photos of the pages; AI reads each entry's date, odometer, what was done, cost, workshop and the items listed (it needs a model that can see images).
+With AI help on, **Import from service book** reads the stamped pages of a car's service book. It is on the car's **Details** page, in **Service history** while the car has no service entries, and on the last step of **Add a car** (choose it under **Got the paperwork?** and it opens once the car is added). Take or choose up to 8 photos of the pages; AI reads each entry's date, odometer, what was done, cost, workshop and the items listed (it needs a model that can see images).
 
 Everything read is shown for you to check before anything is saved: untick an entry, or fix its title, date, odometer or cost. Each entry also shows the car's reminders it probably did, guessed from its title and items (the reminder's name, its template's words, or an item on its checklist). Tap one to remove it, or add another with **+ Reminder…**. Entries are added to the history as "From the service book" and tick off their reminders, oldest first, so each reminder counts its next due date from its newest entry. A reminder's due date never moves earlier on import (for example one you set by hand that was never done); its entries are still linked.
 
 Entries whose date is impossible, in the future or unreadable, or that have no description, are dropped. Odometer readings are taken to be in the car's units, and the car's odometer only moves up to the newest one.
+
+### Importing a service schedule
+
+**Import service schedule** turns the maker's maintenance intervals into reminders. It sits beside the service book import: on the car's **Details** page, in **Service history** while the car has no service entries, and on the last step of **Add a car**.
+
+- **Type it in:** each item has a name and an interval in months, distance, or both (whichever comes first). Typing a template's name (the list suggests them) fills in the template's intervals if you haven't entered any.
+- **Scan photos** (up to 8) or **Upload PDF** (with AI help on): AI reads the schedule and adds its items to the list. From a PDF, an interval whose numbers aren't in the PDF's text is dropped; a scanned PDF has no text, so photograph its pages instead. From photos there's nothing to check against, so check each one.
+- **Matching templates:** each item is matched to a reminder template where one fits, by name or by a service template's words ("Engine oil and filter" is an Oil change). Check templates such as Tyre check only match by name. A matched item is added under the template's name with its checklist, using the schedule's intervals. Change or clear the match with **Template**.
+- Items the car already has a reminder for are unticked. Due dates count from the last matching entry in the car's history, as with templates, and the reminders' notes say "From the service schedule".
 
 ### Service history duplicates
 
