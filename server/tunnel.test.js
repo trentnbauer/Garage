@@ -22,11 +22,11 @@ function fakeCf({ records = [], tunnels = [] } = {}) {
     if (p.startsWith('/zones/z1/dns_records/') && m === 'DELETE') { acct.records = acct.records.filter(r => !p.endsWith(r.id)); return ok({}); }
     if (p.startsWith('/zones/z1/dns_records/') && m === 'PUT') return ok({});
     if (p.endsWith('/access/policies') && m === 'GET') return ok(acct.policies);
-    if (p.endsWith('/access/policies') && m === 'POST') { const x = { id: 'p1', ...body }; acct.policies.push(x); return ok(x); }
-    if (p.includes('/access/policies/') && m === 'PUT') { Object.assign(acct.policies[0], body); return ok(acct.policies[0]); }
+    if (p.endsWith('/access/policies') && m === 'POST') { const x = { id: 'p' + (acct.policies.length + 1), ...body }; acct.policies.push(x); return ok(x); }
+    if (p.includes('/access/policies/') && m === 'PUT') { const x = acct.policies.find(y => p.endsWith('/' + y.id)); Object.assign(x, body); return ok(x); }
     if (p.endsWith('/access/apps') && m === 'GET') return ok(acct.apps);
-    if (p.endsWith('/access/apps') && m === 'POST') { const x = { id: 'a1', aud: 'aud-1', ...body }; acct.apps.push(x); return ok(x); }
-    if (p.includes('/access/apps/') && m === 'PUT') { Object.assign(acct.apps[0], body); return ok(acct.apps[0]); }
+    if (p.endsWith('/access/apps') && m === 'POST') { const n = acct.apps.length + 1, x = { id: 'a' + n, aud: 'aud-' + n, ...body }; acct.apps.push(x); return ok(x); }
+    if (p.includes('/access/apps/') && m === 'PUT') { const x = acct.apps.find(y => p.endsWith('/' + y.id)); Object.assign(x, body); return ok(x); }
     if (p.endsWith('/access/organizations')) return acct.noOrg ? { status: 403, json: async () => ({ success: false, errors: [{ message: 'Authentication error' }] }) } : ok({ auth_domain: 'team.cloudflareaccess.com' });
     if (p.endsWith('/token')) return ok('RUN-TOKEN');
     throw new Error('unexpected ' + m + ' ' + p);
@@ -43,6 +43,8 @@ test('setup makes the tunnel, route, DNS and Access, then moves them when the Ap
   assert.deepEqual(cf.acct.records.map(x => [x.name, x.content, x.proxied]), [['garage.example.com', 't1.cfargotunnel.com', true]]);
   assert.deepEqual(cf.acct.policies[0].include, [{ email: { email: 'me@x.com' } }, { email_domain: { domain: 'family.com' } }]);
   assert.deepEqual(cf.acct.apps[0].policies, [{ id: 'p1', precedence: 1 }]);
+  // Shared paperwork links get their own application that lets everyone through, for that path only.
+  assert.deepEqual([cf.acct.apps[1].domain, cf.acct.apps[1].policies, cf.acct.policies[1].decision, cf.acct.policies[1].include], ['garage.example.com/p', [{ id: 'p2', precedence: 1 }], 'bypass', [{ everyone: {} }]]);
   assert.deepEqual(r.access, { aud: 'aud-1', authDomain: 'team.cloudflareaccess.com' }); // what signing in through Access checks
   cf.acct.noOrg = true; // without the Organizations permission the tunnel still applies; only Access sign-in waits
   const r0 = await applyTunnel(cfg, 'tok', cf.fetch); delete cf.acct.noOrg;
@@ -52,7 +54,7 @@ test('setup makes the tunnel, route, DNS and Access, then moves them when the Ap
   assert.match(r2.log[0], /Found tunnel/);
   assert.deepEqual(cf.acct.records.map(x => x.name), ['car.example.com']);
   assert.equal(cf.acct.tunnels.length, 1);
-  assert.equal(cf.acct.apps.length, 1); assert.equal(cf.acct.apps[0].domain, 'car.example.com');
+  assert.deepEqual(cf.acct.apps.map(x => x.domain), ['car.example.com', 'car.example.com/p']);
   assert.deepEqual([cf.acct.policies[0].decision, cf.acct.policies[0].include], ['bypass', [{ everyone: {} }]]);
 });
 

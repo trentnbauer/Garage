@@ -503,6 +503,27 @@ test('view-only people can read and manage their own sign-in but change no garag
   assert.equal((await call('POST', '/api/ai', { messages: [{ role: 'user', content: 'hi' }] }, vi.cookie)).status, 403);
   assert.equal((await call('PUT', '/api/vehicles/v1/tasks/t1/whiteboard', { elements: [] }, vi.cookie)).status, 403);
   assert.equal((await call('POST', '/api/me', { color: '#3fcf8e' }, vi.cookie)).status, 200); // their own profile is still theirs
+
+  // Shared paperwork: members and admins make a link; anyone can open it, sandboxed; turning it off takes it away.
+  const shareUp = (vid, body, cookie, type = 'text/html') => fetch(base + '/api/shares?vid=' + vid, { method: 'POST', headers: { 'content-type': type, ...(cookie ? { cookie } : {}) }, body });
+  assert.equal((await shareUp('v1', '<p>x</p>')).status, 401);
+  assert.equal((await shareUp('v1', '<p>x</p>', vi.cookie)).status, 403);
+  assert.equal((await shareUp('nope', '<p>x</p>', admin)).status, 404);
+  assert.equal((await shareUp('v1', '<p>x</p>', admin, 'image/png')).status, 415);
+  const sh = await (await shareUp('v1', '<h1>Handover pack</h1>', admin)).json();
+  assert.match(sh.token, /^[\w-]{32}$/);
+  const pub = await fetch(base + '/p/' + sh.token);
+  assert.deepEqual([pub.status, pub.headers.get('content-type'), await pub.text()], [200, 'text/html; charset=utf-8', '<h1>Handover pack</h1>']);
+  assert.match(pub.headers.get('content-security-policy'), /^sandbox allow-scripts allow-modals[^;]*; default-src 'none'/);
+  assert.match(pub.headers.get('content-security-policy'), /form-action 'none'/);
+  assert.equal(pub.headers.get('x-robots-tag'), 'noindex, nofollow');
+  const listed = (await call('GET', '/api/shares', null, vi.cookie)).json.shares;
+  assert.deepEqual(listed.map(x => [x.token, x.vid, x.by]), [[sh.token, 'v1', 'u1']]);
+  assert.equal((await call('DELETE', '/api/shares/' + sh.token, null, vi.cookie)).status, 403);
+  assert.equal((await fetch(base + '/p/' + sh.token.replace(/.$/, c => (c === 'A' ? 'B' : 'A')))).status, 404);
+  assert.equal((await call('DELETE', '/api/shares/' + sh.token, null, admin)).status, 200);
+  assert.equal((await fetch(base + '/p/' + sh.token)).status, 404);
+  assert.equal((await call('DELETE', '/api/shares/' + sh.token, null, admin)).status, 404);
   assert.equal((await call('GET', '/api/state', null, admin)).json.garage.vehicles.length, 1);
 
   // Made a member again, they can save.
