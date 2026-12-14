@@ -1,6 +1,6 @@
 // AI help on tasks: what gets sent, and the canned questions. The server holds the key and talks to the provider.
 import type { CardForm } from './actions.ts';
-import { type AiCfg, type Calc, COLNAME, type Garage, manualName, SPEC_DEF, type SpecRow } from './model.ts';
+import { type AiCfg, type Calc, COLNAME, type Garage, manualName, SPEC_DEF, type SpecRow, stepText } from './model.ts';
 
 export const AI_PROV: Record<AiCfg['provider'], { label: string; key?: boolean; base?: boolean; model: string; basePh?: string; hint: string }> = {
   anthropic: { label: 'Anthropic API', key: true, model: 'claude-opus-5-5', hint: 'Your own key from console.anthropic.com.' },
@@ -14,7 +14,7 @@ export const isSmall = (c: Pick<AiCfg, 'small' | 'provider'>) => c.small === 'on
 export const AI_QUICK: [string, string][] = [
   ['Troubleshoot this', 'Help me troubleshoot this. What are the most likely causes, in order, and how do I test for each?'],
   ['Parts & tools', 'What parts, consumables and tools will I need for this job?'],
-  ['Step-by-step', 'Give me a step-by-step guide for this job, with torque specs where they matter.'],
+  ['Step-by-step', 'Give me a step-by-step guide for this job, with torque specs where they matter, and propose the steps for the task.'],
   ['Time & difficulty', 'How long will this take a competent home mechanic, how hard is it, and what usually goes wrong?'],
 ];
 /** Quick questions when asking about the car from the Manual tab, with no task. */
@@ -40,6 +40,7 @@ export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   if (f.drive && f.drive !== 'N/A') L.push(`Drivability until fixed: ${f.drive}`);
   if (f.note) L.push(`Description: ${f.note}`);
   const ps = g.parts.filter(p => p.cardId === cid);
+  if (f.checklist?.length) { L.push('Steps:'); f.checklist.forEach((c, i) => L.push(`${i + 1}. ${stepText(c)}${c.result === 'pass' ? ' (done)' : ''}`)); }
   if (ps.length) { L.push('Parts:'); ps.forEach(p => L.push(`- ${p.name}${p.partNo ? ' (' + p.partNo + ')' : ''} · ${p.status}`)); }
   const ns = f.activity.filter(a => a.kind === 'note' && a.dtype !== 'ai').slice(-8); // past AI answers aren't evidence
   if (ns.length) { L.push('Updates so far:'); ns.forEach(a => L.push(`- ${a.at.slice(0, 10)}: ${a.text}`)); }
@@ -84,17 +85,19 @@ export function aiGuess(q: string): AiFetch[] {
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
 export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[]; image?: string; images?: string[] }; // image: a data: URL, for models that can see
 export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[]; acts?: AiAction[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
-export type AiAction = { k: 'note' | 'step' | 'part'; text: string; qty?: number };
-/** Changes the AI proposes as "ADD note|step|part: …" lines, taken out of the answer; nothing is applied until the owner approves (#153). */
+export type AiAction = { k: 'note' | 'step' | 'set' | 'part'; text: string; qty?: number; spec?: string }; // set: a step of a new list that replaces the task's steps
+/** Changes the AI proposes as "ADD note|step|part: …" or "SET step: …" lines, taken out of the answer; nothing is applied until the owner approves (#153). */
 export function parseActions(answer: string): { text: string; acts: AiAction[] } {
   const acts: AiAction[] = [];
   const text = answer.split('\n').filter(l => {
-    const m = l.replace(/[`*]/g, '').trim().match(/^[-•]?\s*ADD (note|step|part)\s*:\s*(.+)$/i); if (!m) return true;
-    const k = m[1].toLowerCase() as AiAction['k'], q = k === 'part' ? m[2].match(/^(\d{1,3})\s*[x×]\s+(.+)$/i) : null;
-    acts.push({ k, text: (q ? q[2] : m[2]).trim().slice(0, 300), ...(q ? { qty: Math.max(1, +q[1]) } : {}) });
+    const m = l.replace(/[`*]/g, '').trim().match(/^[-•]?\s*(ADD|SET) (note|step|part)\s*:\s*(.+)$/i); if (!m) return true;
+    const set = m[1].toUpperCase() === 'SET', k = (set ? 'set' : m[2].toLowerCase()) as AiAction['k'], q = k === 'part' ? m[3].match(/^(\d{1,3})\s*[x×]\s+(.+)$/i) : null;
+    if (set && m[2].toLowerCase() !== 'step') return false;
+    const [t, spec] = k === 'step' || k === 'set' ? m[3].split('|').map(x => x.trim()) : [q ? q[2] : m[3]];
+    acts.push({ k, text: t.trim().slice(0, 300), ...(q ? { qty: Math.max(1, +q[1]) } : {}), ...(spec ? { spec: spec.slice(0, 60) } : {}) });
     return false;
   }).join('\n').trim();
-  return { text, acts: acts.slice(0, 20) };
+  return { text, acts: acts.slice(0, 30) };
 }
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[], who = 'Owner') =>
@@ -127,7 +130,7 @@ export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { na
   if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
   if (more.who) B.push(`You are talking to ${more.who}. Call them ${more.who} or "you", never "the owner".`);
   B.push(task
-    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a checklist step>" or "ADD part: <qty> x <part name>". ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
+    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a step of the job> | <its figure, e.g. 25 Nm, if it has one>" or "ADD part: <qty> x <part name>". To rewrite the task's steps instead, give the whole new list in order as "SET step: <step> | <figure>" lines: they replace its steps. ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
     : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
 }
