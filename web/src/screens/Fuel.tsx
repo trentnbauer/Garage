@@ -52,18 +52,18 @@ export function Fuel({ calc, car, nav, store, narrow }: Tab) {
         {chart ? <>
           <div style={{ position: 'relative', flex: 1, minHeight: 140 }}>
             <svg viewBox="0 0 600 140" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} aria-hidden="true">
-              <defs><linearGradient id="fuelArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e8b04b" stopOpacity={0.3} /><stop offset="1" stopColor="#e8b04b" stopOpacity={0} /></linearGradient></defs>
-              <path d="M0 35H600M0 70H600M0 105H600" style={{ stroke: 'rgba(255,255,255,.05)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
+              <defs><linearGradient id="fuelArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style={{ stopColor: 'var(--fuel)', stopOpacity: 0.3 }} /><stop offset="1" style={{ stopColor: 'var(--fuel)', stopOpacity: 0 }} /></linearGradient></defs>
+              <path d="M0 35H600M0 70H600M0 105H600" style={{ stroke: 'var(--grid)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
               <path d={chart.line + ' L600,140 L0,140 Z'} style={{ fill: 'url(#fuelArea)' }} />
-              <path d={chart.line} style={{ fill: 'none', stroke: '#e8b04b', strokeWidth: 2.5, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />
+              <path d={chart.line} style={{ fill: 'none', stroke: 'var(--fuel)', strokeWidth: 2.5, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />
             </svg>
-            {chart.dots.map(d => <div key={d.tip} title={d.tip} style={{ position: 'absolute', left: d.x, top: d.y, width: 10, height: 10, margin: '-5px 0 0 -5px', borderRadius: '50%', background: 'var(--bg)', border: '2px solid #e8b04b'}} />)}
+            {chart.dots.map(d => <div key={d.tip} title={d.tip} style={{ position: 'absolute', left: d.x, top: d.y, width: 10, height: 10, margin: '-5px 0 0 -5px', borderRadius: '50%', background: 'var(--bg)', border: '2px solid var(--fuel)'}} />)}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--mut)' }}><span>{fdate(pts[0].r.date)}</span><span>{eu} · {u === 'km' ? 'lower' : 'higher'} is better</span><span>{fdate(pts[pts.length - 1].r.date)}</span></div>
         </> : <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', fontSize: 13 }}>{pts.length === 1 ? 'Log one more full tank to see a trend.' : 'Economy needs three full-tank fills. Tick “Full tank” when you fill to the top.'}</div>}
       </div>
-      <div style={{ display: narrow ? 'grid' : 'flex', gridColumn: narrow ? '1 / -1' : undefined, gridTemplateColumns: 'repeat(3,minmax(0,1fr))', flexDirection: 'column', gap: 12 }}>
-        <button className="plain fill-big" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 16, background: '#e8b04b', color: '#1a1408', fontWeight: 700, fontSize: 14, gridColumn: '1 / -1' }}><Icon n="plus" s={17} w={2.2} />Add fill-up</button>
+      <div style={{ display: narrow ? 'grid' : 'flex', gridColumn: narrow ? '1 / -1' : undefined, order: narrow ? -1 : undefined, gridTemplateColumns: 'repeat(3,minmax(0,1fr))', flexDirection: 'column', gap: 12 }}>
+        <button className="plain fill-big" onClick={() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id) })} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 16, background: 'var(--fuel)', color: 'var(--fuelfg)', fontWeight: 700, fontSize: 14, gridColumn: '1 / -1' }}><Icon n="plus" s={17} w={2.2} />Add fill-up</button>
         {stats.map(s => <div key={s.k} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', flex: 1 }}><div style={{ fontSize: 12, color: 'var(--mut)' }}>{s.k}</div><div className="mono" style={{ fontWeight: 700, fontSize: narrow ? 18 : 20 }}>{s.v}</div></div>)}
       </div>
     </div>

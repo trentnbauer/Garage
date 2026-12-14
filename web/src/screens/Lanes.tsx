@@ -42,10 +42,10 @@ const srcName = (x: LaneCtx, c: Task) => (c.sourceInspectionId ? x.calc.g.record
 
 const Avatar = ({ x, id, s }: { x: LaneCtx; id?: string; s: number }) => {
   const u = person(x.calc.g, id);
-  return u ? <span title={'Assigned to ' + u.name} style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span> : null;
+  return u ? <span title={'Assigned to ' + u.name} style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span> : null;
 };
 const Bar = ({ c }: { c: Task }) => c.checklist?.length ? <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} title="Checklist">
-  <span style={{ display: 'flex', gap: 3 }}>{c.checklist.map(i => <span key={i.id} style={{ width: 12, height: 4, borderRadius: 2, background: i.result === 'pass' ? '#3fcf8e' : i.result === 'fail' ? '#f2685f' : 'rgba(255,255,255,.16)' }} />)}</span>
+  <span style={{ display: 'flex', gap: 3 }}>{c.checklist.map(i => <span key={i.id} style={{ width: 12, height: 4, borderRadius: 2, background: i.result === 'pass' ? '#3fcf8e' : i.result === 'fail' ? '#f2685f' : 'var(--line2)' }} />)}</span>
   <span className="mono mut" style={{ fontSize: 11 }}>{c.checklist.filter(i => i.result).length}/{c.checklist.length}</span></span> : null;
 const PartsTag = ({ ps }: { ps: Part[] }) => {
   if (!ps.length) return null;
@@ -129,7 +129,7 @@ export function LaneBoard(x: LaneCtx) {
             const cell = laneTasks(x, ln, k, !all), key = ln + ':' + k, shown = more[key] ? cell : cell.slice(0, cap);
             const at = (i: number) => !!(drag && drop && drop.col === k && drop.lane === ln && drop.idx === i);
             return (
-              <div key={k} onDragOver={over(k, ln, cell.length)} onDrop={onDrop} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, minHeight: 52, borderRadius: 12, outline: drag && drop?.col === k && drop.lane === ln ? '1px solid rgba(255,255,255,.25)' : undefined }}>
+              <div key={k} onDragOver={over(k, ln, cell.length)} onDrop={onDrop} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, minHeight: 52, borderRadius: 12, outline: drag && drop?.col === k && drop.lane === ln ? '1px solid var(--mut)' : undefined }}>
                 {shown.map((c, i) => <Fragment key={c.id}>
                   {at(i) && line}
                   <Compact x={x} c={c} col={k} away={laneOf(c) !== ln ? laneName(x.car, laneOf(c)) : ''} dragging={drag?.id === c.id} onDragStart={() => setDrag({ id: c.id, lane: laneOf(c) })} onOver={e => { const r = e.currentTarget.getBoundingClientRect(); over(k, ln, e.clientY < r.top + r.height / 2 ? i : i + 1)(e); }} />
@@ -304,7 +304,7 @@ function PhoneRow({ x, c, col, st, first, away, open, setOpen, onStatus }: { x: 
   return (
     <div style={{ position: 'relative', overflow: 'hidden', borderTop: first ? undefined : '1px solid var(--line)' }}>
       {reveal > 0 && <div aria-hidden={!open} style={{ position: 'absolute', top: 0, bottom: 0, right: 0, display: 'flex' }}>
-        {sched && act('#2e2e2e', 'var(--fg)', 'bell', 'Snooze', () => x.snooze(c.id))}
+        {sched && act('var(--card2)', 'var(--fg)', 'bell', 'Snooze', () => x.snooze(c.id))}
         {act('#3fcf8e', '#0b0b0b', 'check', 'Done', () => x.move(c.id, 'done', 0))}
       </div>}
       <div role="button" tabIndex={0} onClick={() => (open ? setOpen(false) : openCard(x, c, col))} onKeyDown={e => e.key === 'Enter' && openCard(x, c, col)}

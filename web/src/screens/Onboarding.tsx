@@ -50,7 +50,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
         <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 420 }}>
           {STEPS.map(([t, d], i) => (
             <div key={t} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '12px 0' }}>
-              <span className="mono" style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, ...(i < step ? { background: '#3fcf8e22', color: 'var(--up)' } : i === step ? { background: 'var(--acc)', color: 'var(--accfg)' } : { background: 'var(--accs)', color: 'var(--mut)' }) }}>{i < step ? <Icon n="check" s={16} w={2.4} /> : i + 1}</span>
+              <span className="mono" style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, ...(i < step ? { background: 'color-mix(in srgb, var(--up) 13%, transparent)', color: 'var(--up)' } : i === step ? { background: 'var(--acc)', color: 'var(--accfg)' } : { background: 'var(--accs)', color: 'var(--mut)' }) }}>{i < step ? <Icon n="check" s={16} w={2.4} /> : i + 1}</span>
               <div><div style={{ fontSize: 14, fontWeight: 600, color: i > step ? 'var(--mut)' : undefined }}>{t}</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>{i === 0 && step > 0 ? `${f.name.trim()} · PIN set` : d}</div></div>
             </div>
           ))}
@@ -66,7 +66,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
           <form onSubmit={next} style={{ width: 'min(480px,100%)', display: 'flex', flexDirection: 'column', gap: 24 }}>
             <div><div className="kicker">Set up · Step 1 of 3</div><div className="title" style={{ marginTop: 6 }}>Create the admin account</div></div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16, borderRadius: 14, background: 'var(--card2)' }}>
-              <span style={{ width: 64, height: 64, flex: 'none', borderRadius: '50%', background: f.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700 }}>{(f.name.trim() || '?')[0].toUpperCase()}</span>
+              <span style={{ width: 64, height: 64, flex: 'none', borderRadius: '50%', background: f.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700 }}>{(f.name.trim() || '?')[0].toUpperCase()}</span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontWeight: 600, fontSize: 15 }}>{f.name.trim() || 'Your name'}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>Admin · PIN</span></div>
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>How you’ll appear</span>
             </div>
@@ -84,7 +84,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
               <label style={lab}><span className="label">Email (optional)</span><input className="field" type="email" autoComplete="email" placeholder="For reminder emails and OAuth2 sign-in later" value={f.email} onChange={e => up({ email: e.target.value })} /></label>
             </div>
             {err && <span role="alert" style={{ fontSize: 13, color: 'var(--down)' }}>{err}</span>}
-            <div><button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>Continue<Icon n="arrow" s={14} /></button></div>
+            <div><button type="submit" className="btn-p" style={{ padding: '0 20px' }}>Continue<Icon n="arrow" s={14} /></button></div>
             <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Shown only while the garage has no people. Authenticator apps and passkeys can be added later in Settings › Two-factor sign-in.</span>
           </form>
         ) : (
@@ -101,7 +101,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
             </div>
             {err && <span role="alert" style={{ fontSize: 13, color: 'var(--down)' }}>{err}</span>}
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button type="button" className="btn-p" disabled={busy} onClick={finish} style={{ height: 40, padding: '0 20px' }}>{busy ? 'Setting up…' : 'Continue'}<Icon n="arrow" s={14} /></button>
+              <button type="button" className="btn-p" disabled={busy} onClick={finish} style={{ padding: '0 20px' }}>{busy ? 'Setting up…' : 'Continue'}<Icon n="arrow" s={14} /></button>
               <button type="button" className="btn" onClick={() => setStep(0)} style={{ boxSizing: 'border-box', height: 40, padding: '0 18px', fontSize: 14 }}>Back</button>
             </div>
           </div>

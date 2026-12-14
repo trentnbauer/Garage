@@ -102,7 +102,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label={'Ask AI: ' + (form?.title || 'about this car')} onClick={e => e.stopPropagation()} style={{ width: 'min(660px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div role="dialog" aria-modal="true" aria-label={'Ask AI: ' + (form?.title || 'about this car')} onClick={e => e.stopPropagation()} style={{ width: 'min(660px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', minWidth: 0 }}>
             <span style={{ width: 36, height: 36, flex: 'none', borderRadius: 10, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="sparkle" s={18} /></span>

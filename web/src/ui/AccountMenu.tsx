@@ -15,10 +15,10 @@ export function AccountMenu({ me, big, bare, update, onSignOut, go }: { me: User
   return (
     <div style={{ position: 'relative' }}>
       {bare ? <button className="plain" onClick={() => { setOpen(!open); setHint(''); }} title={`${me.name} · account`} aria-label="Account" aria-expanded={open}
-        style={{ width: 36, height: 36, borderRadius: '50%', background: me.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, boxShadow: open ? '0 0 0 2px var(--frame), 0 0 0 4px var(--fg)' : undefined }}>{(me.name || '?')[0].toUpperCase()}</button>
+        style={{ width: 36, height: 36, borderRadius: '50%', background: me.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, boxShadow: open ? '0 0 0 2px var(--frame), 0 0 0 4px var(--fg)' : undefined }}>{(me.name || '?')[0].toUpperCase()}</button>
       : <button className="plain hov" onClick={() => { setOpen(!open); setHint(''); }} title="Account" aria-expanded={open}
         style={{ height: big ? 44 : 36, padding: big ? '0 12px 0 5px' : '0 10px 0 4px', borderRadius: 999, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 8, background: open ? 'var(--card2)' : 'transparent' }}>
-        <span style={{ width: av, height: av, borderRadius: '50%', background: me.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{(me.name || '?')[0].toUpperCase()}</span>
+        <span style={{ width: av, height: av, borderRadius: '50%', background: me.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{(me.name || '?')[0].toUpperCase()}</span>
         <span style={{ fontSize: 13, fontWeight: 500 }}>{me.name}</span>
         <Icon n="chevron" s={14} style={{ opacity: 0.6, transform: open ? 'rotate(180deg)' : 'none' }} />
       </button>}

@@ -1,7 +1,7 @@
 // Checks the logic against the figures shown in the design screenshots (taken on 27 Nov 2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, ownedFor, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
+import { accentTheme, Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, ownedFor, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
 import { seed } from './seed.ts';
 
 const T = '2026-11-27';
@@ -189,4 +189,12 @@ test('history search finds an entry by the parts used on it, its own or its task
   assert.deepEqual(ids('rotor'), []); // checklist
   assert.equal(ids('ignition coil'), null);
   assert.deepEqual(ids(''), []);
+});
+
+test('accentTheme keeps a custom accent dark enough to read on the light theme', () => {
+  const lum = (hex: string) => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.2126 * c[0] ** 2.2 + 0.7152 * c[1] ** 2.2 + 0.0722 * c[2] ** 2.2; };
+  const pale = accentTheme('#ffe08a', true), dark = accentTheme('#ffe08a');
+  assert.ok(lum(pale.acc) < lum(dark.acc));
+  assert.ok((1.05 / (lum(pale.acc) + 0.05)) >= 4.5, 'accent reads as text on a white card');
+  assert.equal(accentTheme(undefined, true).acc, '#1b1b1b');
 });

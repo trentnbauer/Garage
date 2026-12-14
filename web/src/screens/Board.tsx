@@ -12,7 +12,7 @@ type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limit
 const F0: Filter = { q: '', prio: [], types: [], who: [], limits: false, parts: 'any', target: false };
 const tog = (l: string[], x: string) => (l.includes(x) ? l.filter(y => y !== x) : [...l, x]);
 const chip = (on: boolean, color?: string) => ({ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${on ? color || 'var(--acc)' : 'var(--line2)'}`, background: on ? (color ? tint(color, '22') : 'var(--accs)') : 'transparent', color: on ? color || 'var(--fg)' : 'var(--mut)' });
-const av = (u: { name: string; color: string }, s: number) => <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: s < 24 ? 10 : 11, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span>;
+const av = (u: { name: string; color: string }, s: number) => <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: s < 24 ? 10 : 11, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span>;
 
 export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boolean }) {
   const g = calc.g, T = calc.TODAY, set = g.settings;
@@ -94,8 +94,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
     {narrow && <PhoneLaneSwitch x={phone} counts={Object.fromEntries(lanes.map(l => { const t = OPEN.flatMap(c => vis(c).filter(x => laneOf(x) === l).map(x => statusOf(ctx, x, c))); return [l, [t.length, t.some(s => s === 'due' || s === 'overdue')]]; })) as Record<Lane, [number, boolean]>} />}
     {/* One toolbar at every width: search, a Filter button for the rest, and removable pills for what's on. */}
     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13, color: 'var(--mut)' }}>
-      {!narrow && <div role="radiogroup" aria-label="View" style={{ display: 'flex', gap: 2, padding: 3, borderRadius: 12, border: '1px solid var(--line2)' }}>
-        {([['board', 'Board', 'board'], ['list', 'List', 'notes']] as const).map(([k, l, ic]) => { const on = (k === 'list') === list; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setVw({ view: k })} style={{ height: 28, padding: '0 10px', borderRadius: 9, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 0 0 1px var(--line2)' : undefined }}><Icon n={ic} s={14} />{l}</button>; })}
+      {!narrow && <div role="radiogroup" aria-label="View" style={{ display: 'flex', gap: 2, padding: 3, borderRadius: 14, border: '1px solid var(--line2)' }}>
+        {([['board', 'Board', 'board'], ['list', 'List', 'notes']] as const).map(([k, l, ic]) => { const on = (k === 'list') === list; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setVw({ view: k })} style={{ height: 28, padding: '0 10px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 0 0 1px var(--line2)' : undefined }}><Icon n={ic} s={14} />{l}</button>; })}
       </div>}
       {search(narrow ? 'calc(100% - 46px)' : compact ? 260 : 220, 36, narrow ? 'Search jobs' : 'Search jobs and notes', 999)}
       <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${pills.length || panel ? 'var(--acc)' : 'var(--line2)'}`, background: pills.length || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)', ...(narrow ? { width: 36, padding: 0, justifyContent: 'center' } : {}) }} aria-label="Filter">
@@ -123,7 +123,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
       </span>}
         {panel && <>
           <div className="scrim" onClick={() => setPanel(false)} />
-          <div style={{ position: 'absolute', left: 0, top: 42, zIndex: 41, width: 'min(380px, 100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 14, padding: 14, boxShadow: '0 16px 40px rgba(0,0,0,.5)', display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--fg)' }}>
+          <div style={{ position: 'absolute', left: 0, top: 42, zIndex: 41, width: 'min(380px, 100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 14, padding: 14, boxShadow: 'var(--shadow)', display: 'flex', flexDirection: 'column', gap: 14, color: 'var(--fg)' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Type</span>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AREAS.map(t => <button key={t} type="button" className="plain" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={{ ...chip(fl.types.includes(t), typeCol(t)), height: 28, padding: '0 10px' }}>{t}</button>)}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">Priority</span>
