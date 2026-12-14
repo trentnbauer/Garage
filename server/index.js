@@ -1,5 +1,6 @@
 import { fileRange } from './file-range.js';
 import { fetchTitle } from './linktitle.js';
+import { directLink, fileName, openUrl, passPdf } from './remote.js';
 import { excalidrawScene, taskWhiteboardKey } from './whiteboards.js';
 import { crowdsec, proxyList } from './crowdsec.js';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
@@ -17,6 +18,7 @@ import { createReleases } from './releases.js';
 //   Shared paperwork packs: POST /api/shares?vid=… raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
 //   GET /p/:token            the shared pack, public, sandboxed: no scripts reach Garage and nothing is fetched
 //   GET|HEAD /api/files/:id      the file; needs a session
+//   POST /api/manuals/fetch  { url } a download or share link → the PDF (Drive, Dropbox, OneDrive and Nextcloud links are rewritten); public addresses only
 //   POST /api/login/totp     { ticket, code } second step when the profile has an authenticator app
 //   POST /api/me             { name?, color?, email?, notify? }       POST|DELETE /api/pin { pin }
 //   POST /api/totp/start → { secret, uri }; POST /api/totp/verify { code }; DELETE /api/totp
@@ -34,7 +36,7 @@ import { createReleases } from './releases.js';
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
-//   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/files/:id
+//   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/v1/cars/:id/manuals?q= (search), /manuals/:mid/pages/:n; GET /api/files/:id
 //   POST /api/v1/cars/:id/{odometer,fuel,tasks,records,tread}, POST /api/v1/cars/:id/tasks/:taskId/notes, POST /api/v1/cars/:id/reminders/:id/done
 //   PATCH (only the fields sent) or DELETE /api/v1/cars/:id/{records,tasks,reminders,parts}/:itemId
 //   POST /api/ai { prompt } → { text }   (anyone signed in, while AI help is on)
@@ -72,6 +74,7 @@ import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEd
 import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
 import { depthUnit, parseDepth, WHEELS } from '../web/src/lib/tyres.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
+import { queryTerms, searchBooks } from '../web/src/lib/manual.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
 
@@ -496,6 +499,26 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         return send(res, 200, { record: out.records.find(x => x.id === id), reminder: out.reminders.find(x => x.id === rem.id) });
       }
       if (path === '/api/v1/cars') return send(res, 200, { cars });
+      // A car's workshop manuals: search every page and your bookmarks (?q=, "quoted phrases" stay whole), or read one page's text.
+      const mm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/manuals(?:\/([^/]{1,128})\/pages\/(\d{1,6}))?$/);
+      if (mm) {
+        const mcar = cars.find(c => c?.id === uri(mm[1]));
+        if (!mcar) return send(res, 404, { error: 'No car with that id.' });
+        const mans = Array.isArray(mcar.manuals) ? mcar.manuals : [];
+        const textOf = async m => { const id = String(m.text || '').match(/\/api\/files\/([0-9a-f]{24})$/)?.[1]; try { const p = id && JSON.parse(await readFile(join(filesDir, id), 'utf8')); return Array.isArray(p) ? p.map(String) : []; } catch { return []; } };
+        if (mm[2]) {
+          const m = mans.find(x => x.id === uri(mm[2]));
+          if (!m) return send(res, 404, { error: 'No manual with that id on this car.' });
+          const pages = await textOf(m), n = +mm[3];
+          if (n < 1 || n > pages.length) return send(res, 404, { error: `Pages run from 1 to ${pages.length}.` });
+          return send(res, 200, { manual: m.id, page: n, text: pages[n - 1], marks: (m.marks || []).filter(k => k.page === n) });
+        }
+        const q = new URL(req.url, 'http://x').searchParams.get('q') || '';
+        const list = mans.map(m => ({ id: m.id, name: m.title || m.name, file: m.name, pages: m.pages, src: m.src, marks: m.marks || [] }));
+        if (!q.trim()) return send(res, 200, { manuals: list });
+        const hits = searchBooks(await Promise.all(mans.map(async m => ({ id: m.id, pages: await textOf(m), marks: m.marks }))), queryTerms(q.slice(0, 500)));
+        return send(res, 200, { manuals: list, results: hits.slice(0, 200).map(h => ({ manual: h.mid, page: h.page, hits: h.hits, excerpt: h.snip, ...(h.mark ? { bookmark: h.mark } : {}) })), truncated: hits.length > 200 });
+      }
       const cm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})$/), car = cm && cars.find(c => c?.id === uri(cm[1]));
       if (!car) return send(res, 404, { error: cm ? 'No car with that id.' : 'Not found. Try /api/v1/cars.' });
       const of = k => (db.read(k, []) || []).filter(x => x?.vid === car.id), parts = of('parts');
@@ -1165,6 +1188,16 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       // Only titles are kept: a site that refused once (Amazon throttles) gets asked again next time.
       if (!titles.has(url)) { const t = await fetchTitle(url, { allowPrivate: linkTitlesAnywhere }); if (!t) return send(res, 200, { title: '' }); titles.set(url, t); if (titles.size > 500) titles.delete(titles.keys().next().value); }
       return send(res, 200, { title: titles.get(url) });
+    }
+    // A workshop manual from a download or share link, passed back to the browser to read and upload like a picked file.
+    if (path === '/api/manuals/fetch' && req.method === 'POST') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const url = String((await body(req))?.url || '').slice(0, 4096), direct = directLink(url);
+      if (!direct) return send(res, 400, { error: 'Paste a link starting with https://.' });
+      try {
+        const src = await openUrl(direct, { allowPrivate: linkTitlesAnywhere }), err = await passPdf(src, res, fileName(src, direct), MAX_FILE);
+        return err ? send(res, 400, { error: err }) : undefined;
+      } catch (e) { return res.headersSent ? res.destroy() : send(res, 400, { error: e.message || 'Couldn’t fetch that file.' }); }
     }
     // Shared paperwork packs: a snapshot of the handover pack at a link anyone can open, until it's revoked.
     if (path === '/api/shares' || path.startsWith('/api/shares/')) {

@@ -17,6 +17,13 @@ export function privateAddress(ip) {
   return isIP(ip) === 6 ? blocked.check(ip, 'ipv6') : true;
 }
 
+/** A DNS lookup for http(s).request that refuses names resolving to a private address, so the check is on the address connected to. */
+export const safeLookup = allowPrivate => (host, opts, cb) => dnsLookup(host, { ...opts, all: true }, (err, list) => {
+  if (err) return cb(err);
+  if (!allowPrivate && (!list.length || list.some(x => privateAddress(x.address)))) return cb(new Error('private address'));
+  opts.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
+});
+
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const unescape = s => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(parseInt(e[1] === 'x' || e[1] === 'X' ? e.slice(2) : e.slice(1), e[1] === 'x' || e[1] === 'X' ? 16 : 10) || 32) : ENT[e.toLowerCase()] ?? m);
 
@@ -34,11 +41,7 @@ export async function fetchTitle(url, { allowPrivate = false, timeout = 5000, ho
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) return '';
   const literal = u.hostname.replace(/^\[|\]$/g, ''); // Node skips the lookup below for an address written as numbers
   if (isIP(literal) && !allowPrivate && privateAddress(literal)) return '';
-  const lookup = (host, opts, cb) => dnsLookup(host, { ...opts, all: true }, (err, list) => {
-    if (err) return cb(err);
-    if (!allowPrivate && (!list.length || list.some(x => privateAddress(x.address)))) return cb(new Error('private address'));
-    opts.all ? cb(null, list) : cb(null, list[0].address, list[0].family);
-  });
+  const lookup = safeLookup(allowPrivate);
   return new Promise(done => {
     const req = (u.protocol === 'https:' ? httpsGet : httpGet)(u, { method: 'GET', lookup, timeout, headers: { 'user-agent': 'Mozilla/5.0 (compatible; Garage link preview)', accept: 'text/html', 'accept-language': 'en', 'accept-encoding': 'gzip, deflate, br' } }, res => {
       const loc = res.headers.location;

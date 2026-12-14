@@ -824,3 +824,31 @@ test('signing in through Cloudflare Access: a genuine token for someone in Peopl
   db.write({ auth: { signins: true, cfAccess: false } }); assert.equal(await me(await page(tok('trent@home.com'))), null);
   db.write({ auth: { signins: true, cfAccess: true }, tunnel: { ...db.read('tunnel'), allow: '' } }); assert.equal(await me(await page(tok('trent@home.com'))), null);
 });
+
+test('API: search a car’s workshop manuals and read a page', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-'));
+  const db = openDb(dir), app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'stopped' }) }, mail: false, ghFetch: async () => ({ ok: false, status: 503 }) });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const call = async (method, path, body, headers = {}) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body == null ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+    return { status: r.status, json: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const A = { cookie: (await call('POST', '/api/setup', { name: 'Trent', pin: '123456' })).cookie };
+  const text = (await call('POST', '/api/files', JSON.stringify(['Remove the brake pad clips.', 'Torque the caliper to 30 Nm.']), { ...A, 'x-file-name': 'h.pages.json' })).json;
+  const m = { id: 'm1', name: 'haynes.pdf', title: 'Haynes', pages: 2, size: 1, at: '2026-12-14', src: '/api/files/x', text: text.src, marks: [{ page: 2, label: 'Caliper torque' }] };
+  const v = (await call('GET', '/api/state', null, A)).json.version;
+  assert.equal((await call('PUT', '/api/state', { version: v, garage: { vehicles: [{ id: 'v1', name: 'Mariner', manuals: [m] }] } }, A)).status, 200);
+  const K = { authorization: 'Bearer ' + (await call('POST', '/api/apikeys', { name: 'Script' }, A)).json.key };
+
+  assert.equal((await call('GET', '/api/v1/cars/v1/manuals')).status, 401);
+  assert.deepEqual((await call('GET', '/api/v1/cars/v1/manuals', null, K)).json.manuals.map(x => [x.id, x.name, x.pages]), [['m1', 'Haynes', 2]]);
+  const found = (await call('GET', '/api/v1/cars/v1/manuals?q=' + encodeURIComponent('"brake pad"'), null, K)).json;
+  assert.deepEqual(found.results.map(r => [r.manual, r.page]), [['m1', 1]]);
+  assert.deepEqual((await call('GET', '/api/v1/cars/v1/manuals?q=caliper', null, K)).json.results.map(r => [r.page, r.bookmark]), [[2, 'Caliper torque']]);
+  assert.equal((await call('GET', '/api/v1/cars/v1/manuals/m1/pages/2', null, K)).json.text, 'Torque the caliper to 30 Nm.');
+  assert.equal((await call('GET', '/api/v1/cars/v1/manuals/m1/pages/3', null, K)).status, 404);
+  assert.equal((await call('GET', '/api/v1/cars/v1/manuals/nope/pages/1', null, K)).status, 404);
+  assert.equal((await call('GET', '/api/v1/cars/nope/manuals', null, K)).status, 404);
+});

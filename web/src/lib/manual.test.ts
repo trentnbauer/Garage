@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestPages, manualRefs, refsLine } from './manual.ts';
+import { bestPages, manualRefs, queryTerms, refsLine, searchBooks } from './manual.ts';
 
 test('manual search: pages ranked by matching terms, common words ignored, citations grouped', () => {
   const pages = ['Introduction and safety. Read this first.', 'Cylinder head bolt torque: 76-81 Nm in sequence. Head gasket.', 'Wheel nut torque 88-118 Nm. Tyre pressure 180 kPa.', 'Wiring diagram for the headlights.'];
@@ -172,4 +172,17 @@ test('an AI reminder note naming the manual and page becomes a page link', () =>
   const [r] = manualRefs(note, [man]);
   assert.equal(r.label, 'm102 engine manual p.875'); assert.equal(r.href, '/files/m1#page=875');
   assert.equal(manualRefs(note, [man, { ...(man as object), id: 'm2', name: 'other.pdf', src: '/files/m2' } as never]).length, 1); // the name picks the manual
+});
+
+test('search: quoted phrases stay whole, and every manual and bookmark is searched', () => {
+  assert.deepEqual(queryTerms('"Brake  pad" torque "x" a "unclosed'), ['brake pad', 'torque', 'unclosed']);
+  const books = [
+    { id: 'a', pages: ['Fit the brake\n pad and torque the caliper bolts.', 'pad brake wear'], marks: [] },
+    { id: 'b', pages: ['Wiring diagram', 'Torque table'], marks: [{ page: 1, label: 'Brake pad wiring' }] },
+  ];
+  const hits = searchBooks(books, queryTerms('"brake pad"'));
+  assert.deepEqual(hits.map(h => [h.mid, h.page]), [['a', 1], ['b', 1]]); // page 2 of a has both words, not the phrase
+  assert.equal(hits[1].mark, 'Brake pad wiring');
+  assert.deepEqual(searchBooks(books, queryTerms('torque')).map(h => h.mid + h.page), ['a1', 'b2']);
+  assert.deepEqual(searchBooks(books, []), []);
 });
