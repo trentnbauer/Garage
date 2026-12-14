@@ -544,7 +544,7 @@ test('read-only API with API keys', async t => {
   const admin = (await call('POST', '/api/setup', { name: 'Trent', pin: '123456' })).cookie, A = { cookie: admin };
   let v = (await call('GET', '/api/state', null, A)).json.version;
   const board = { backlog: [{ id: 't1', title: 'Rough idle', activity: [{ id: 'a1', text: 'Found a vacuum leak' }] }], next: [], parts: [], progress: [], done: [] };
-  assert.equal((await call('PUT', '/api/state', { version: v, garage: { vehicles: [{ id: 'v1', name: 'Mariner' }, { id: 'v2', name: 'Other' }], records: [{ id: 'r1', vid: 'v1', title: 'Oil' }, { id: 'r2', vid: 'v2', title: 'Tyres' }], parts: [{ id: 'p1', vid: 'v1', cardId: 't1', name: 'Hose' }], reminders: [], boards: { v1: board }, notes: { v1: 'Needs 98' } } }, A)).status, 200);
+  assert.equal((await call('PUT', '/api/state', { version: v, garage: { vehicles: [{ id: 'v1', name: 'Mariner' }, { id: 'v2', name: 'Other' }], records: [{ id: 'r1', vid: 'v1', title: 'Oil' }, { id: 'r2', vid: 'v2', title: 'Tyres' }], parts: [{ id: 'p1', vid: 'v1', cardId: 't1', name: 'Hose' }], reminders: [{ id: 'm1', vid: 'v1', title: 'Oil change', repeatDist: 10000, dueOdo: 1500 }, { id: 'm2', vid: 'v1', title: 'Fit tow bar' }, { id: 'm3', vid: 'v2', title: 'Wipers' }], boards: { v1: board }, notes: { v1: 'Needs 98' } } }, A)).status, 200);
 
   // No key, a wrong key, or a write: refused.
   assert.equal((await call('GET', '/api/v1/cars')).status, 401);
@@ -581,6 +581,21 @@ test('read-only API with API keys', async t => {
   assert.equal(g.records[0].id, fill.json.record.id);
   // The next fill-up keeps the last grade when none is sent.
   assert.equal((await call('POST', '/api/v1/cars/v1/fuel', { odometer: 1800, volume: 30 }, K)).json.record.title, 'E10');
+  // Fault-code tasks: one task per open code; the same code again adds a note to it.
+  assert.equal((await call('POST', '/api/v1/cars/v1/tasks', {}, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/v1/tasks', { code: 'X1' }, K)).status, 400);
+  const ft = await call('POST', '/api/v1/cars/v1/tasks', { code: 'p0171', description: 'System too lean, bank 1' }, K);
+  assert.deepEqual([ft.status, ft.json.created, ft.json.task.title, ft.json.task.priority, ft.json.task.type, ft.json.task.fault.symptoms, typeof ft.json.task.num], [201, true, 'P0171 System too lean, bank 1', 'High', 'Repair', 'System too lean, bank 1', 'number']);
+  const again = await call('POST', '/api/v1/cars/v1/tasks', { code: 'P0171' }, K);
+  assert.deepEqual([again.status, again.json.created, again.json.task.id], [200, false, ft.json.task.id]);
+  assert.match(again.json.task.activity.at(-1).text, /P0171 reported again/);
+  assert.equal((await call('POST', '/api/v1/cars/v2/tasks', { title: 'Check wipers', priority: 'Low' }, K)).json.task.priority, 'Low'); // a car with no board yet
+  // Reminders done: logged in history and rolled on.
+  assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m3/done', {}, K)).status, 404); // another car's
+  const done = await call('POST', '/api/v1/cars/v1/reminders/m1/done', { cost: 95, notes: '5W-30' }, K);
+  assert.deepEqual([done.status, done.json.record.title, done.json.record.odo, done.json.record.cost, done.json.record.remId, done.json.reminder.dueOdo], [200, 'Oil change', 1800, 95, 'm1', 11800]);
+  assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m2/done', {}, K)).json.reminder.done, true);
+  assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m2/done', {}, K)).status, 409);
   // Files the data points to open with the key too.
   const up = await (await fetch(base + '/api/files', { method: 'POST', headers: { ...A, 'x-file-name': 'a.txt', 'content-type': 'text/plain' }, body: 'hello' })).json();
   assert.equal((await fetch(base + up.src)).status, 401);
