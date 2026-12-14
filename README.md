@@ -18,16 +18,14 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ## Security
 
-Garage holds your cars' paperwork and your household's sign-ins, so it's built to be exposed safely.
+- **Built-in Cloudflare tunnel:** put Garage on the internet without opening a port on your router.
+- **CrowdSec or Fail2Ban support:** block repeated failed sign-ins automatically.
+- **Passkeys and two-factor sign-in:** with optional single sign-on through Google, Microsoft, GitHub, Authentik, Authelia, Keycloak or your own provider.
+- **Roles for everyone:** admins, members and view-only people.
+- **Private by default:** shared paperwork uses private links, and emailed-in paperwork is only accepted from people in your garage.
+- **Your server, your data:** self-hosted with scheduled backups, and nothing goes to an AI provider unless you turn it on.
 
-- **Sign-in:** PINs are salted and hashed (scrypt). Passkeys, authenticator-app codes, OAuth2/OIDC providers and Cloudflare Access are all supported, and two-factor can be required for admins, everyone, or just Admin settings.
-- **Brute-force protection:** failed PIN, authenticator, setup-code and passkey attempts are rate-limited, and the bundled Fail2Ban and CrowdSec setups ban repeat offenders. An activity log records each sign-in with its method, IP address and device.
-- **Roles enforced by the server:** admins, members and view-only people. A view-only person's changes are refused by the server, not just hidden in the interface.
-- **Secrets stay server-side:** the AI key, SMTP password and Cloudflare tokens are never sent to the browser, and exporting the `.env` file can require a second factor.
-- **Careful with outside input:** emailed-in paperwork is accepted only from people in your garage, and only when the mail passes SPF, DKIM or DMARC. Shared paperwork packs use private links.
-- **Your data, your server:** everything lives in one data folder you control and back up. Nothing is sent to an AI provider unless an admin turns AI help on, and then only what each request needs.
-
-Found a vulnerability? Please report it privately through the [security advisory form](https://github.com/trentnbauer/Garage/security/advisories/new). See [SECURITY.md](SECURITY.md).
+Found a vulnerability? Please [report it privately](https://github.com/trentnbauer/Garage/security/advisories/new).
 
 ## Screenshots
 
