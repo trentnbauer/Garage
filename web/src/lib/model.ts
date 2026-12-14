@@ -123,7 +123,7 @@ export interface Settings {
   taskSeq?: number; // the last task number given out, so a deleted task's number isn't reused
 }
 
-export interface InboxItem { id: string; at: string; by: string; subject: string; files: FileRef[] }
+export interface InboxItem { id: string; at: string; by: string; subject: string; files: FileRef[]; kind?: 'rego' | 'rwc' | 'insurance' | 'purchase' /* from a #rego, #insurance or #roadworthy tag in the subject */ }
 /** Email-in (Admin › Email): the mailbox Garage reads. The password stays on the server. */
 export interface MailInCfg { enabled: boolean; host: string; port: number; user: string; folder: string; address: string; useSmtp?: boolean; hasPass?: boolean; last?: string | null; error?: string | null }
 /** A push destination (Admin › Email & push). Its URL and token stay on the server: only the host and whether a token is saved. */

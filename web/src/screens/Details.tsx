@@ -1,7 +1,7 @@
 import { type ChangeEvent, useState } from 'react';
 import { download, fdate, FUELS, fuelSys, manualName, SPEC_DEF, syncRego, today, type Vehicle } from '../lib/model.ts';
 import { fmtSize, upload } from '../lib/files.ts';
-import { track } from '../lib/actions.ts';
+import { addPaperwork, track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Paperwork } from '../ui/Paperwork.tsx';
 import { BookImport } from '../ui/BookImport.tsx';
@@ -83,7 +83,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
   const uploadDoc = (kind: (typeof DOCS)[0][0], label: string) => pick(async f => {
     setDocMsg('');
     if (!/^image\//.test(f.type) && f.size > 25 * 1048576) { setDocMsg('That file is over 25 MB. Save a smaller PDF or a photo of it.'); return; }
-    try { const ref = await upload(f); store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, docs: [...(x.docs || []).filter(d => d.kind !== kind), { ...ref, kind }] } : x)) }, me.id, vid, `added the ${label.toLowerCase()}`)); }
+    try { const ref = await upload(f); store.update(g2 => addPaperwork(g2, vid, kind, [ref], me.id, calc.TODAY, label)); } // also a history entry, so each renewal's papers are kept
     catch (e) { setDocMsg((e as Error).message); }
   });
   const removeCar = () => nav.ask({ title: `Remove ${car.nickname || car.model}?`, body: `“${car.year} ${car.make} ${car.model}” and all its history, reminders, parts, tasks and notes will be deleted. Export a backup first if you might want it back.`, label: 'Delete vehicle',
@@ -111,6 +111,8 @@ export function Details({ calc, car, nav, store, me }: Tab) {
           </div>
           {gr.title === 'Registration' && clash.map(t => <span key={t} role="status" style={{ fontSize: 13, color: 'var(--warn)', lineHeight: 1.45 }}>{t}</span>)}
           {gr.note && <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{gr.note}</span>}
+          {(gr.title === 'Registration' ? ['rego', 'rwc'] : gr.title === 'Insurance' ? ['insurance'] : []).map(k => docs.find(d => d.kind === k)).filter(<T,>(d: T | undefined): d is T => !!d).map(d => <button key={d.id} type="button" className="plain" onClick={() => nav.preview(d)} title={`Open ${d.name}`} style={{ alignSelf: 'flex-start', maxWidth: '100%', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{DOCS.find(x => x[0] === d.kind)![1]}: {d.name}</button>)}
+          {(gr.title === 'Registration' || gr.title === 'Insurance') && !docs.some(d => (gr.title === 'Insurance' ? ['insurance'] : ['rego', 'rwc']).includes(d.kind)) && <span style={{ fontSize: 12, color: 'var(--mut)' }}>No paperwork yet. Upload it under Documents below, or email it in with {gr.title === 'Insurance' ? '#insurance' : '#rego'} in the subject.</span>}
         </div>
   ); };
 
@@ -159,7 +161,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         {DOCS.map(([k, label, hint]) => { const d = docs.find(x => x.kind === k); return (
           <div key={k} className="row" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0' }}>
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div>
-              {d ? <a href={d.src} download={d.name} style={{ display: 'block', fontSize: 12, color: 'var(--acc)', textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name} · {[fmtSize(d.size), fdate(d.at.slice(0, 10))].filter(Boolean).join(' · ')}</a>
+              {d ? <button type="button" className="plain" onClick={() => nav.preview(d)} title={`Open ${d.name}`} style={{ display: 'block', maxWidth: '100%', textAlign: 'left', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name} · {[fmtSize(d.size), fdate(d.at.slice(0, 10))].filter(Boolean).join(' · ')}</button>
                 : <div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div>}</div>
             <label className="btn" style={{ height: 30, padding: '0 12px', fontSize: 12, flex: 'none', cursor: 'pointer' }}>{d ? 'Replace' : 'Upload'}<input type="file" accept="image/*,.pdf" style={{ display: 'none' }} onChange={uploadDoc(k, label)} aria-label={`Upload ${label.toLowerCase()}`} /></label>
             {d && <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: `Remove the ${label.toLowerCase()}?`, body: 'The file will be removed from this car.', label: 'Remove', fn: () => setCar({ docs: docs.filter(x => x.kind !== k) }) })} style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>Remove</button>}

@@ -393,16 +393,33 @@ export function setLink(g: Garage, from: string, to: string, kind: LinkKind | nu
   return out;
 }
 
-/** An emailed-in message: its files go to the task the subject names (by number), else to the paperwork inbox. */
+export type PaperKind = NonNullable<Vehicle['docs']>[0]['kind'];
+/** Registration, roadworthy and insurance papers also go into the history, so each renewal's paperwork is kept; a purchase receipt stays a document only. */
+const PAPER_REC: Partial<Record<PaperKind, [RecType, string]>> = { rego: ['Registration', 'Registration certificate'], rwc: ['Inspection', 'Roadworthy certificate'], insurance: ['Insurance', 'Insurance policy'] };
+/** The car's current paperwork of this kind becomes the file(s) (the first is the document), and the history gets an entry holding them. Reminders and dates aren't touched. */
+export function addPaperwork(g: Garage, vid: string, kind: PaperKind, files: FileRef[], by: string | null, TODAY = today(), label = ''): Garage {
+  if (!files.length || !g.vehicles.some(v => v.id === vid)) return g;
+  const vehicles = g.vehicles.map(v => (v.id === vid ? { ...v, docs: [...(v.docs || []).filter(d => d.kind !== kind), { ...files[0], kind }] } : v)), pr = PAPER_REC[kind];
+  const records = pr ? [...g.records, { id: uid(), vid, type: pr[0], date: TODAY, odo: '' as const, title: pr[1], cost: null, notes: '', by, files }] : g.records;
+  return track({ ...g, vehicles, records }, by, vid, `added the ${(label || pr?.[1] || 'paperwork').toLowerCase()}`);
+}
+/** #rego, #insurance or #roadworthy in an email's subject says what kind of paperwork it is. */
+export const paperKind = (s: string): PaperKind | null => { const m = /(?:^|[^\w#&])#(rego|registration|insurance|rwc|roadworthy)(?!\w)/i.exec(s || ''); return m ? ({ rego: 'rego', registration: 'rego', insurance: 'insurance', rwc: 'rwc', roadworthy: 'rwc' } as const)[m[1].toLowerCase() as 'rego'] : null; };
+
+/** An emailed-in message: its files go to the task the subject names (by number); or, tagged #rego, #insurance or #roadworthy, to the one car it can tell (the only car, or the plate in the subject) as paperwork; else to the paperwork inbox. */
 export function fileMail(g: Garage, m: { by: string; subject: string; files: FileRef[] }, n: number | null): Garage {
   const hit = n == null ? null : tasks(g).find(x => x.task.num === n);
   if (hit) return patchAny(g, hit.task.id, t => ({ ...t, files: [...(t.files || []), ...m.files], activity: [...(t.activity || []), ev(`Emailed in: ${m.subject || '(no subject)'}`, m.by)] }));
-  return { ...g, inbox: [...(g.inbox || []), { id: uid(), at: now(), ...m }] };
+  const kind = paperKind(m.subject), live = g.vehicles.filter(v => !v.sold), flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const car = kind && m.files.length ? (live.length === 1 ? live[0] : live.find(v => v.plate && flat(m.subject).includes(flat(v.plate)))) : undefined;
+  if (kind && car) return addPaperwork(g, car.id, kind, m.files, m.by);
+  return { ...g, inbox: [...(g.inbox || []), { id: uid(), at: now(), ...m, ...(kind ? { kind } : {}) }] };
 }
 
 /** File a paperwork-inbox item to a task, or to a new task on a car (pid: its id), and take it out of the inbox. */
-export function fileInbox(g: Garage, itemId: string, to: { task: string } | { vid: string; pid: string }, by: string | null, TODAY = today()): Garage {
+export function fileInbox(g: Garage, itemId: string, to: { task: string } | { vid: string; pid: string } | { vid: string; paper: PaperKind }, by: string | null, TODAY = today()): Garage {
   const it = (g.inbox || []).find(x => x.id === itemId); if (!it) return g;
+  if ('paper' in to) { const out = addPaperwork(g, to.vid, to.paper, it.files, by, TODAY); return out === g ? g : { ...out, inbox: (out.inbox || []).filter(x => x.id !== itemId) }; }
   const id = 'task' in to ? to.task : to.pid;
   if ('vid' in to) g = saveCard({ ...g, boards: { ...g.boards, [to.vid]: g.boards[to.vid] || emptyBoard() } }, to.vid, { ...newCardForm('backlog'), pid: to.pid, title: it.subject || 'Emailed paperwork' }, by, TODAY);
   const out = patchAny(g, id, t => ({ ...t, files: [...(t.files || []), ...it.files], activity: [...(t.activity || []), ev(`Filed from the paperwork inbox: ${it.subject || '(no subject)'}`, by)] }));
