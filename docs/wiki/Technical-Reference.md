@@ -101,6 +101,19 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 - **Units:** odometer readings in miles or kilometres and fuel in litres or gallons are converted to the garage's units. With no total cost, a fill-up's cost is the price per litre or gallon times the fuel added.
 - **Checking:** Garage lists the entries the file makes. Rows with no real date, a date in the future or no description are skipped. Entries the car already has (same kind, day and reading) are unticked, so importing the same file twice adds nothing twice. Untick anything else you don't want, then **Add**. Each entry's notes say which file it came from, and the car's odometer moves up to the newest reading.
 
+### Sharing the paperwork pack
+
+**Export paperwork** (on a car's **Details**) builds the handover pack for the next owner. **Open pack** and **Download .html** give you the file. **Share link + QR** puts the same pack at a private link instead, for a buyer, a workshop or the sale listing:
+
+- The link opens the pack for anyone who has it, without signing in. The address is long and random, so it can't be guessed; anyone you give it to can pass it on.
+- **QR code** shows a code that opens the link, to print for the windscreen or add to a listing. **Download QR** saves it as an image.
+- A link is a snapshot of the pack as it was when you made it, with the sections and privacy choices you picked. After changes, share again and turn the old link off.
+- **Turn off** removes a link and its copy of the pack: anyone who opens it then sees that it's gone. Links also stop working if the car is removed. Every link for the car is listed under **Shared links**, with who made it and when.
+- Members and admins can make and turn off links; view-only people see the list.
+- The shared page can't reach the rest of Garage: it opens in its own sandbox, loads nothing from anywhere, and asks search engines not to index it.
+- Links use the **App URL** (Admin settings → Cloudflare tunnel) when one is set, otherwise the address you're using. A link made on your home network only works there, so set the App URL or open Garage at its public address before sharing.
+- **Cloudflare Access:** when Garage's tunnel has an allow list, Garage adds a second Access application for `<App URL>/p` that lets everyone through, so buyers aren't asked to sign in; the rest of Garage still needs the allow list. If you manage Access yourself, add a bypass for the `/p/` path.
+
 ### Service history duplicates
 
 Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.

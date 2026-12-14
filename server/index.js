@@ -14,6 +14,8 @@ import { createReleases } from './releases.js';
 //   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent, fuelCents }, partUnits? } first admin (only while nobody is set up)
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
+//   Shared paperwork packs: POST /api/shares?vid=… raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
+//   GET /p/:token            the shared pack, public, sandboxed: no scripts reach Garage and nothing is fetched
 //   GET|HEAD /api/files/:id      the file; needs a session
 //   POST /api/login/totp     { ticket, code } second step when the profile has an authenticator app
 //   POST /api/me             { name?, color?, email?, notify? }       POST|DELETE /api/pin { pin }
@@ -77,6 +79,7 @@ const STATIC_DIR = resolve(process.env.STATIC_DIR || join(here, '..', 'web', 'di
 const MAX_BODY = 5 * 1024 * 1024;
 const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: 'an admin', member: 'a member', viewer: 'view-only' };
 const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
+const MAX_SHARE = 100 * 1024 * 1024; // a shared pack with its receipts and photos inlined
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf|video\/(mp4|webm|quicktime|ogg)|audio\/(mpeg|mp4|x-m4a|aac|webm|ogg|wav))$/; // shown in the browser; video and audio play from range requests
 const COOKIE = 'garage_session';
@@ -1057,6 +1060,35 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!titles.has(url)) { const t = await fetchTitle(url, { allowPrivate: linkTitlesAnywhere }); if (!t) return send(res, 200, { title: '' }); titles.set(url, t); if (titles.size > 500) titles.delete(titles.keys().next().value); }
       return send(res, 200, { title: titles.get(url) });
     }
+    // Shared paperwork packs: a snapshot of the handover pack at a link anyone can open, until it's revoked.
+    if (path === '/api/shares' || path.startsWith('/api/shares/')) {
+      const me = userOf(req);
+      if (!me) return send(res, 401, { error: 'Sign in first.' });
+      const shares = db.read('shares', []);
+      if (path === '/api/shares' && req.method === 'GET') return send(res, 200, { shares });
+      if (path === '/api/shares' && req.method === 'POST') {
+        const vid = new URL(req.url, 'http://x').searchParams.get('vid') || '';
+        if (!state().vehicles?.some(v => v.id === vid)) { req.resume(); return send(res, 404, { error: 'No such car.' }); }
+        if (!/^text\/html\b/.test(String(req.headers['content-type'] || ''))) { req.resume(); return send(res, 415, { error: 'Send the pack as text/html.' }); }
+        const id = randomBytes(12).toString('hex'), token = randomBytes(24).toString('base64url');
+        await mkdir(filesDir, { recursive: true });
+        const size = await saveTo(req, join(filesDir, id), MAX_SHARE);
+        const at = new Date().toISOString();
+        db.addFile({ id, name: 'shared-pack.html', type: 'text/html', size, at, by: me.id });
+        db.write({ shares: [...shares, { token, vid, file: id, at, by: me.id, size }] });
+        return send(res, 200, { token });
+      }
+      const sm = path.match(/^\/api\/shares\/([\w-]{32})$/);
+      if (sm && req.method === 'DELETE') {
+        const sh = shares.find(x => x.token === sm[1]);
+        if (!sh) return send(res, 404, { error: 'That link is already gone.' });
+        db.write({ shares: shares.filter(x => x !== sh) });
+        await unlink(join(filesDir, sh.file)).catch(() => {});
+        return send(res, 200, {});
+      }
+      return send(res, 405, { error: 'Method not allowed.' });
+    }
+
     if (path === '/api/files' && req.method === 'POST') {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
@@ -1143,6 +1175,16 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
   async function file(req, res, path) {
+    const pm = path.match(/^\/p\/([\w-]{32})$/);
+    if (pm) {
+      const sh = db.read('shares', []).find(x => x.token === pm[1]), car = sh && state().vehicles?.some(v => v.id === sh.vid);
+      const data = car && await readFile(join(filesDir, sh.file)).catch(() => null);
+      if (!data) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('This link has been turned off, or never existed.'); }
+      // Sandboxed into its own origin: its one script (the print button) can't reach Garage, its cookies or the network.
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+        'content-security-policy': "sandbox allow-scripts allow-modals allow-popups allow-downloads; default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'" });
+      return res.end(req.method === 'HEAD' ? undefined : data);
+    }
     let p = normalize(join(STATIC_DIR, uri(path)));
     if (p !== STATIC_DIR && !p.startsWith(STATIC_DIR + sep)) { res.writeHead(403); return res.end(); }
     const s = await stat(p).catch(() => null);
