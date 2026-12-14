@@ -57,30 +57,7 @@ export function Login({ store }: { store: Store }) {
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 8);
 
   return (
-    <div className="frame" style={{ display: 'flex', flexWrap: 'wrap-reverse', alignContent: 'stretch' }}>
-      <div style={{ flex: '1 1 440px', minWidth: 0, padding: '48px clamp(24px,5vw,72px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 32, background: 'radial-gradient(90% 60% at 0% 0%, var(--accs), transparent 70%)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 11, background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 20 }}>G</span>
-          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 28 }}>Garage</span>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
-          <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 'clamp(32px,3.4vw,46px)', lineHeight: 1.08, textWrap: 'balance' } as CSSProperties}>Every car you keep, and everything you've done to it.</div>
-          <div style={{ fontSize: 15, color: 'var(--mut)', lineHeight: 1.6, textWrap: 'pretty' } as CSSProperties}>A self-hosted logbook for project and daily cars. Service history, reminders, the to-do board and the paperwork, all in one place and shared with whoever works on them with you.</div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,230px),1fr))', gap: '18px 24px', maxWidth: 620 }}>
-          {FEATURES.map(([ic, t, d]) => (
-            <div key={t} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-              <span style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n={ic} /></span>
-              <div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{t}</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>{d}</div></div>
-            </div>
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="label" style={{ letterSpacing: '.14em' }}>Your data</span>
-          <span style={{ fontSize: 13, color: 'var(--mut)' }}>Runs on your own server. Nothing leaves it unless you turn on AI help or email.</span>
-        </div>
-      </div>
-
+    <div className="frame" style={{ display: 'flex', flexDirection: 'row-reverse', flexWrap: 'wrap', alignContent: 'stretch' }}>{/* sign-in first: on top on phones, on the right on desktop. wrap-reverse here opened phones scrolled to the hero, the top cut off */}
       <div style={{ flex: '1 1 440px', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 32px', background: 'var(--card)', borderLeft: '1px solid var(--line)' }}>
         <div style={{ width: 'min(480px,100%)', display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div>
@@ -158,6 +135,29 @@ export function Login({ store }: { store: Store }) {
           <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>
             {only ? `Sign in with ${ssoNames(g.auth)}. Only accounts an admin has allowed can get in.` : oauth ? `Continue with ${ssoNames(g.auth)}, or pick your profile and use your PIN, an authenticator code or a passkey.` : on ? 'Everyone signs in with their PIN, an authenticator code or a passkey. Ask an admin to add you.' : 'Sign-ins are off: anyone here can pick or make a profile. Admin profiles still need a PIN. Turn sign-ins on in Admin settings before opening Garage to the internet.'}
           </span>
+        </div>
+      </div>
+
+      <div style={{ flex: '1 1 440px', minWidth: 0, padding: '48px clamp(24px,5vw,72px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 32, background: 'radial-gradient(90% 60% at 0% 0%, var(--accs), transparent 70%)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ width: 40, height: 40, borderRadius: 11, background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 20 }}>G</span>
+          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 28 }}>Garage</span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
+          <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 'clamp(32px,3.4vw,46px)', lineHeight: 1.08, textWrap: 'balance' } as CSSProperties}>Every car you keep, and everything you've done to it.</div>
+          <div style={{ fontSize: 15, color: 'var(--mut)', lineHeight: 1.6, textWrap: 'pretty' } as CSSProperties}>A self-hosted logbook for project and daily cars. Service history, reminders, the to-do board and the paperwork, all in one place and shared with whoever works on them with you.</div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,230px),1fr))', gap: '18px 24px', maxWidth: 620 }}>
+          {FEATURES.map(([ic, t, d]) => (
+            <div key={t} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <span style={{ width: 32, height: 32, flex: 'none', borderRadius: 9, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n={ic} /></span>
+              <div style={{ minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 600 }}>{t}</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>{d}</div></div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="label" style={{ letterSpacing: '.14em' }}>Your data</span>
+          <span style={{ fontSize: 13, color: 'var(--mut)' }}>Runs on your own server. Nothing leaves it unless you turn on AI help or email.</span>
         </div>
       </div>
     </div>
