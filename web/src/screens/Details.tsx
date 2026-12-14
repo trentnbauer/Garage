@@ -7,7 +7,7 @@ import { Paperwork } from '../ui/Paperwork.tsx';
 import { BookImport } from '../ui/BookImport.tsx';
 import { FileImport } from '../ui/FileImport.tsx';
 import { ScheduleImport } from '../ui/ScheduleImport.tsx';
-import { askSpecs, mergeSpecs, readPages, skip } from '../lib/manual.ts';
+import { askSpecs, buildToc, type Line, mergeSpecs, readPages, skip } from '../lib/manual.ts';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
 
@@ -26,10 +26,10 @@ export function Details({ calc, car, nav, store, me }: Tab) {
     if (!fl) return;
     setManMsg({ ok: true, t: `Reading ${fl.name}…` });
     try {
-      const pages = await readPages(fl, t => setManMsg({ ok: true, t }));
+      const lines: Line[] = [], pages = await readPages(fl, t => setManMsg({ ok: true, t }), true, lines), toc = buildToc(pages, lines);
       setManMsg({ ok: true, t: `Uploading ${fl.name}…` });
       const file = await upload(fl), text = await upload(new File([JSON.stringify(pages)], fl.name + '.pages.json', { type: 'application/json' }));
-      const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src };
+      const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src, ...(toc.length ? { toc } : {}) }; // toc: used only if the PDF has no contents of its own
       store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, `uploaded workshop manual "${fl.name}"`));
       setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. AI will check it first.` });
       // With AI on, read the new manual's spec pages straight away. Like Fill with AI on Specs, it only fills blanks.
