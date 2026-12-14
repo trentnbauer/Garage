@@ -45,3 +45,13 @@ export async function askTool(ai: Ask, type: string, model: string) {
   if (r.error) throw new Error(r.error);
   return parseTool(r.text || '');
 }
+
+/** A pasted list of tools, one a line: "Type: Name | Spec: value | Spec: value". Type and specs are optional; blank lines and # comments are skipped. */
+export function parseToolList(text: string): { type: string; name: string; specs: ToolSpec[] }[] {
+  return text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).slice(0, 500).flatMap(l => {
+    const [head, ...rest] = l.split('|').map(x => x.trim());
+    const m = head.match(/^([^:]{1,40}):\s*(.+)$/), name = (m ? m[2] : head).slice(0, 120);
+    const specs = rest.map(x => x.match(/^([^:]{1,60}):\s*(.+)$/)).filter(Boolean).map(x => ({ k: x![1].trim(), v: x![2].trim().slice(0, 80) })).slice(0, 12);
+    return name ? [{ type: m ? m[1].trim() : '', name, specs }] : [];
+  });
+}
