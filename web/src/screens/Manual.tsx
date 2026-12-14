@@ -1,6 +1,6 @@
 // Workshop manual: search every page of the car's manuals and your bookmarks, read the PDF page by page with matches highlighted.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { pagesOf, pdfOf, queryTerms, searchBooks } from '../lib/manual.ts';
+import { buildToc, type Line, pagesOf, pdfOf, queryTerms, readPages, searchBooks } from '../lib/manual.ts';
 import { manualName } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AskAI } from '../ui/AskAI.tsx';
@@ -50,10 +50,11 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
         }
       };
       await walk(await doc.getOutline(), 0);
-      if (live) setToc(out);
+      if (live) setToc(out.length ? out : m.toc || []); // else the contents Garage built
     }).catch(() => { if (live) setToc([]); });
     return () => { live = false; };
   }, [m, isPdf]);
+  const [building, setBuilding] = useState('');
   // Draw the page to fit the viewer (zoom 1 = fit), then highlight the search terms on it.
   useEffect(() => {
     if (!m || !isPdf || !cv.current || !box.current) return;
@@ -85,6 +86,17 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
     </div>
   );
   const go = (n: number) => setPage(Math.min(Math.max(1, n), m.pages));
+  // A manual uploaded before contents were built: read it again, with its lines, and keep what's found (an empty list means none).
+  const buildContents = async () => {
+    const mid = m.id;
+    setBuilding('Downloading the manual…');
+    try {
+      const blob = await (await fetch(m.src, { credentials: 'same-origin' })).blob(), lines: Line[] = [];
+      const found = buildToc(await readPages(new File([blob], m.name, { type: 'application/pdf' }), t => setBuilding(t), true, lines), lines);
+      store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, manuals: (v.manuals || []).map(x => (x.id === mid ? { ...x, toc: found } : x)) } : v)) }));
+      setBuilding('');
+    } catch (e) { setBuilding(''); setErr(`Couldn’t build contents: ${(e as Error).message}`); }
+  };
   const open = (mid: string, n: number) => { if (mid === m.id) return go(n); jump.current = n; setId(mid); };
   // Your own bookmarks: one per page, kept with the manual.
   const marks = [...(m.marks || [])].sort((a, b) => a.page - b.page), marked = marks.some(k => k.page === page);
@@ -126,7 +138,10 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
               <span style={{ minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left' }}>{t.title}</span><span className="mono mut" style={{ fontSize: 10, flex: 'none' }}>{t.page}</span>
             </button>
           ))}
-          {!terms.length && isPdf && toc && !toc.length && <span style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 8px', lineHeight: 1.5 }}>This PDF has no table of contents. Search above to find pages.</span>}
+          {!terms.length && isPdf && toc && !toc.length && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '6px 8px' }}>
+            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>{building || (m.toc ? 'Garage couldn’t find a contents page or headings in this manual. Search above to find pages, or bookmark them.' : 'This PDF has no table of contents. Garage can build one from its printed contents page or its headings.')}</span>
+            {!m.toc && !building && <button type="button" className="btn" onClick={() => void buildContents()} style={{ height: 32, padding: '0 12px', fontSize: 12 }}>Build contents</button>}
+          </div>}
           {results.slice(0, 200).map(r => (
             <button key={r.mid + r.page} type="button" className="plain hov" onClick={() => open(r.mid, r.page)} style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 10, background: r.mid === m.id && r.page === page ? 'var(--accs)' : undefined }}>
               <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="mono" style={{ fontSize: 11, fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left' }}>{ms.length > 1 ? `${manualName(ms.find(x => x.id === r.mid)!)} · ` : ''}Page {r.page}</span><span className="mono mut" style={{ fontSize: 10 }}>{r.hits} hit{r.hits > 1 ? 's' : ''}</span></span>

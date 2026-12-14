@@ -202,6 +202,7 @@ The **Manual** tab searches every manual on the car at once:
 
 - Every word you type must be on the page. Put a phrase in quotes, such as `"brake pad"`, to find those words together and in that order.
 - Each result names its manual and page. Choosing one opens that manual at that page, with the matches highlighted.
+- The contents list is the PDF's own bookmarks. A PDF without them gets a contents list Garage builds when it's uploaded: from the manual's printed contents page if it has one (each entry placed on the right PDF page, even when the printed page numbers start later), otherwise from headings set larger than the text. Manuals uploaded before this have a **Build contents** button, which reads the manual again. If Garage finds fewer than three entries, it shows none: search or bookmark pages instead.
 - The pin button beside **Open file** bookmarks the page you're reading. A bookmark is named after the PDF's chapter for that page; click its name to rename it. Bookmarks are listed above the contents, everyone on the garage sees them, and search matches their names as well as the page text.
 
 ### Manual references

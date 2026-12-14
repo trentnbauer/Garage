@@ -72,11 +72,12 @@ const idb = async <T>(fn: (s: IDBObjectStore) => IDBRequest<T>, write = false): 
 const sigOf = (f: File) => `${f.name}|${f.size}|${f.lastModified}|`;
 
 /** Extract native text first; OCR image-only pages locally in the browser. */
-export async function readPages(file: File, progress: (msg: string) => void, preserveLines = false): Promise<string[]> {
+/** lines, when given, collects each line of a PDF's own text with its font size, for buildToc to find headings. */
+export async function readPages(file: File, progress: (msg: string) => void, preserveLines = false, lines?: Line[]): Promise<string[]> {
   const pages: string[] = [];
   if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
-    const sig = sigOf(file);
+    const sig = sigOf(file) + (preserveLines ? 'L|' : ''); // pages read without line breaks can't be reused when lines are wanted
     let worker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | undefined;
     try {
       for (let i = 1; i <= doc.numPages; i++) {
@@ -85,6 +86,7 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
         const pg = await doc.getPage(i);
         try {
           const tc = await pg.getTextContent();
+          if (lines) { let t = '', size = 0; for (const x of tc.items) { if (!('str' in x)) continue; t += x.str; if (x.str.trim()) size = Math.max(size, Math.hypot(x.transform[2], x.transform[3]) || x.height || 0); /* the empty item that ends a line has the next line's size */ if (x.hasEOL) { if (t.trim()) lines.push({ page: i, text: t.replace(/\s+/g, ' ').trim(), size }); t = ''; size = 0; } else t += ' '; } if (t.trim()) lines.push({ page: i, text: t.replace(/\s+/g, ' ').trim(), size }); }
           let text = tc.items.map(x => ('str' in x ? x.str + (preserveLines && x.hasEOL ? '\n' : ' ') : '')).join('').replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
           if (!text) {
             progress(`OCR page ${i} of ${doc.numPages}…`);
@@ -329,3 +331,60 @@ export function parseParts(data: { parts?: unknown }, source: string): PartIdea[
   }
   return out;
 }
+
+export type Line = { page: number; text: string; size: number };
+export type TocItem = NonNullable<Manual['toc']>[0];
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * A contents list for a manual whose PDF has none. First from its printed contents page ("Front brakes ..... 9-12" or
+ * "Braking system 9•1"), each entry placed on the PDF page where its title appears; else from headings set larger than the text.
+ * Fewer than three entries found counts as none.
+ */
+export function buildToc(pages: string[], lines: Line[] = []): TocItem[] {
+  const fromContents = (): TocItem[] => {
+    const at = pages.slice(0, Math.max(4, Math.min(30, Math.ceil(pages.length * 0.15)))).findIndex(p => /\b(contents|index of chapters)\b/i.test(p));
+    if (at < 0) return [];
+    const rows: { title: string; ref: number | null }[] = [];
+    let last = at; // the contents can run over a few pages
+    pages.slice(at, at + 4).forEach((pg, k) => pg.split('\n').forEach(ln => {
+      const m = ln.trim().match(/^(?:\d{1,2}[A-Z]?\s+)?([A-Za-z][^\n]{2,79}?)[\s.·…_-]+((\d{1,2})\s*[•·-]\s*\d{1,3}|\d{1,4})$/);
+      if (m && /[a-z]{3}/i.test(m[1])) { rows.push({ title: m[1].trim(), ref: m[3] ? null : +m[2] }); last = at + k; }
+    }));
+    if (rows.length < 3) return [];
+    // A title is placed on the first later page that starts with it (a chapter's own heading), else that mentions it.
+    const start = last + 1, find = (title: string) => {
+      const n = norm(title); if (n.length < 4) return 0;
+      const heads = pages.findIndex((p, i) => i >= start && norm(p.split('\n').slice(0, 4).join(' ')).includes(n));
+      return heads > -1 ? heads + 1 : 0;
+    };
+    const found = rows.map(r => ({ ...r, page: find(r.title) }));
+    // Printed page numbers: the difference to the PDF's page numbers that most found titles agree on.
+    const diffs = new Map<number, number>();
+    found.forEach(r => { if (r.page && r.ref != null) diffs.set(r.page - r.ref, (diffs.get(r.page - r.ref) || 0) + 1); });
+    const best = [...diffs].sort((a, b) => b[1] - a[1])[0], off = best && best[1] >= 2 ? best[0] : null;
+    return found.map(r => ({ title: r.title, page: r.ref != null && off != null ? r.ref + off : r.page, depth: 0 }))
+      .filter(r => r.page >= 1 && r.page <= pages.length);
+  };
+  const fromHeadings = (): TocItem[] => {
+    // The body text's size: the one at the middle of all the characters, so a few big lines don't count for much.
+    const byChar = lines.filter(l => l.size).sort((a, b) => a.size - b.size), total = byChar.reduce((n, l) => n + l.text.length, 0);
+    let seen = 0; const body = byChar.find(l => (seen += l.text.length) >= total / 2)?.size || 0;
+    if (!body) return [];
+    const big = lines.filter(l => l.size >= body * 1.3 && l.text.length >= 3 && l.text.length <= 80 && /[a-z]{3}/i.test(l.text));
+    const pagesOf = new Map<string, Set<number>>();
+    big.forEach(l => { const k = norm(l.text); pagesOf.set(k, (pagesOf.get(k) || new Set()).add(l.page)); });
+    const out: TocItem[] = [];
+    for (const l of big) {
+      if ((pagesOf.get(norm(l.text))?.size || 0) > 3) continue; // a running header, on every page
+      if (out.some(o => o.page === l.page) || out.some(o => norm(o.title) === norm(l.text))) continue; // one per page, each title once
+      out.push({ title: l.text, page: l.page, depth: 0 });
+    }
+    return out.slice(0, 300);
+  };
+  const c = fromContents();
+  if (c.length >= 3) return c;
+  const h = fromHeadings();
+  return h.length >= 3 ? h : [];
+}
+

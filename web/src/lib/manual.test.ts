@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestPages, manualRefs, queryTerms, refsLine, searchBooks } from './manual.ts';
+import { bestPages, buildToc, manualRefs, queryTerms, refsLine, searchBooks } from './manual.ts';
 
 test('manual search: pages ranked by matching terms, common words ignored, citations grouped', () => {
   const pages = ['Introduction and safety. Read this first.', 'Cylinder head bolt torque: 76-81 Nm in sequence. Head gasket.', 'Wheel nut torque 88-118 Nm. Tyre pressure 180 kPa.', 'Wiring diagram for the headlights.'];
@@ -185,4 +185,25 @@ test('search: quoted phrases stay whole, and every manual and bookmark is search
   assert.equal(hits[1].mark, 'Brake pad wiring');
   assert.deepEqual(searchBooks(books, queryTerms('torque')).map(h => h.mid + h.page), ['a1', 'b2']);
   assert.deepEqual(searchBooks(books, []), []);
+});
+
+test('contents: from the printed contents page, placed by printed page numbers or titles', () => {
+  const body = (h: string) => `${h}\nSome text about the job.\nMore text.`;
+  // A cover, the contents (printed pages start two PDF pages later), then chapters.
+  const pages = ['Workshop manual', 'Contents\nIntroduction ...... 1\nEngine 3\n2 Cooling system ..... 5\nBraking system 9•1', body('Introduction'), body('more intro'), body('Engine'), body('engine cont'), body('Cooling system'), body('Braking system')];
+  assert.deepEqual(buildToc(pages), [
+    { title: 'Introduction', page: 3, depth: 0 }, { title: 'Engine', page: 5, depth: 0 },
+    { title: 'Cooling system', page: 7, depth: 0 }, { title: 'Braking system', page: 8, depth: 0 }, // by its title: 9•1 is chapter-page
+  ]);
+  assert.deepEqual(buildToc(['Contents\nEngine 3', 'x']), []); // fewer than three entries
+});
+
+test('contents: else from headings larger than the text, leaving out running headers', () => {
+  const pages = ['a', 'b', 'c', 'd', 'e'];
+  const lines = [1, 2, 3, 4, 5].flatMap(p => [
+    { page: p, text: 'BMW E30 Workshop Manual', size: 14 }, // on every page
+    { page: p, text: 'Remove the four bolts holding the caliper bracket to the hub carrier.', size: 10 }, { page: p, text: 'Fit new pads and torque the bolts to the figure in the specifications.', size: 10 }, { page: p, text: '12', size: 16 },
+  ]).concat([{ page: 2, text: 'Front suspension', size: 16 }, { page: 4, text: 'Rear axle', size: 16 }, { page: 5, text: 'Wiring diagrams', size: 18 }]);
+  assert.deepEqual(buildToc(pages, lines).map(t => [t.title, t.page]), [['Front suspension', 2], ['Rear axle', 4], ['Wiring diagrams', 5]]);
+  assert.deepEqual(buildToc(pages, []), []);
 });
