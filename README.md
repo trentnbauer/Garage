@@ -18,6 +18,8 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ![Your garage](docs/screenshots/home.webp) ![A car at a glance](docs/screenshots/car.webp) ![The jobs board](docs/screenshots/jobs.webp)![The logbook](docs/screenshots/logbook.webp)
 
+![A job card: Brakes Fading](docs/screenshots/brakes-fading.webp)
+
 
 [Explore the documentation](docs/wiki/Home.md)
 
@@ -25,57 +27,59 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 *This was written by Claude and ChatGPT*
 
-<details>
-<summary>Compare Garage with other vehicle logbooks</summary>
-
-# Garage compared with similar apps
+## Garage compared with similar apps
 
 How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, when the Tyres tab was added.
 
-👑 = best of all 11 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
+👑 = best of all 8 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
 
-| Feature | **Garage**<br><sub><a href="https://github.com/trentnbauer/Garage/releases/tag/v0.125.0">v0.125.0</a> · latest release</sub> | Torq<br><sub>v1.33.2</sub> | LubeLogger<br><sub>v1.7.5</sub> | May / OdoDash<br><sub>May v0.50.0 · OdoDash version unverified</sub> | MyGarage<br><sub>v3.11.3</sub> | Mashina<br><sub>v1.18.1</sub> | Hammond<br><sub>2022.07.06</sub> | Fuelly<br><sub>Android 5.6.13 · iOS 3.3.7</sub> | Drivvo<br><sub>Android 14.2 · iOS 5.2.2</sub> | Simply Auto<br><sub>Android 53.7 · iOS 50.1.1.1</sub> | AUTOsist<br><sub>v8.4</sub> |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Service history | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | ✅ | ✅ | ✅ | ✅ |
-| Fuel log and economy | ✅ | 🔴 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Reminders by date and distance | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🔴 | ✅ | ✅ | ✅ | ✅ |
-| Engine-hour meters | 🔴 | ✅ | 🔴 | ✅ | ✅ | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | ✅ |
-| Service plan or schedule import | 👑 | ✅ | 🟠 | 🟠 | ✅ | 🟠 | 🔴 | 🔴 | 🟠 | 🟠 | 🟠 |
-| Cost reports and charts | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Repair/project board | ✅ | ✅ | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Parts and inventory | ✅ | ✅ | ✅ | 🔴 | ✅ | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 | 🟠 |
-| Spec sheet | ✅ | ✅ | 🔴 | 🔴 | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Workshop manual library | 👑 | ✅ | 🔴 | 🔴 | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Vehicle lookup (VIN or catalogue) | 🔴 | ✅ | 🔴 | 🟠 | ✅ | 🔴 | 🔴 | 🟠 | 🟠 | 🔴 | ✅ |
-| Tyre sets and tread depth | 👑 | ✅ | 🔴 | ✅ | ✅ | ✅ | 🔴 | 🔴 | 🔴 | 🔴 | 🟠 |
-| Insurance, rego and renewals | 🟠 | 🔴 | 🟠 | ✅ | ✅ | ✅ | 🔴 | 🔴 | 🟠 | 🟠 | ✅ |
-| Documents and attachments | 👑 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | 🟠 | 🟠 | ✅ | ✅ |
-| Reading receipts and pump photos (OCR) | 👑 | 🟠 | 🔴 | 🔴 | 🟠 | 🔴 | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Email receipts in | 👑 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| AI help | 👑 | 🟠 | 🔴 | 🔴 | 🟠 | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Notification channels | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | 🔴 | 🟠 | ✅ | ✅ | ✅ |
-| Calendar feed | ✅ | 🔴 | 🟠 | ✅ | ✅ | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Home Assistant | ✅ | 🟠 | 🟠 | 👑 | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| OBD2 / live telemetry | 🟠 | 🟠 | 🔴 | 🔴 | 👑 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Automatic trip tracking (GPS) | 🔴 | 🔴 | 🔴 | 🟠 | 🟠 | 🔴 | 🔴 | 🔴 | 🟠 | 👑 | 🟠 |
-| Sharing and roles | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🔴 | 🟠 | 🟠 | ✅ |
-| Sign-in security | 👑 | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 |
-| API | 🟠 | ✅ | ✅ | ✅ | ✅ | 🟠 | 🟠 | 🔴 | 🔴 | 🔴 | 🟠 |
-| Importing from other apps | 👑 | ✅ | ✅ | ✅ | ✅ | 🟠 | ✅ | 🟠 | 🟠 | 🟠 | 🟠 |
-| Export and reports | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | ✅ | ✅ | ✅ | ✅ |
-| Public link or QR for a buyer or workshop | 👑 | ✅ | 🔴 | 🔴 | 🔴 | 🟠 | 🔴 | 🟠 | 🔴 | 🔴 | 🔴 |
-| Mobile app | 🟠 | ✅ | 🟠 | 🟠 | 🟠 | ✅ | 🔴 | ✅ | ✅ | ✅ | ✅ |
-| Entering data offline | 🔴 | 🟠 | 🔴 | 🟠 | 🔴 | ✅ | 🔴 | 🟠 | ✅ | ✅ | 🟠 |
-| Languages | 🔴 | 🟠 | ✅ | ✅ | ✅ | ✅ | 🟠 | 🟠 | ✅ | ✅ | 🟠 |
-| Units and currency | 🟠 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | ✅ | ✅ | ✅ | ✅ |
-| You own the data, with backups | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | 🔴 | 🔴 | 🔴 | 🔴 |
-| Price | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | 🟠 | 🟠 | 🔴 |
-| Still maintained | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🔴 | ✅ | ✅ | ✅ | ✅ |
+Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
+
+<table>
+<thead><tr><th align="left">Feature</th><th><b>Garage</b><br><sub><a href="https://github.com/trentnbauer/Garage/releases/tag/v0.125.0">v0.125.0</a> · latest release</sub></th><th>Torq<br><sub>v1.33.2</sub></th><th>LubeLogger<br><sub>v1.7.5</sub></th><th>May / OdoDash<br><sub>May v0.50.0 · OdoDash version unverified</sub></th><th>MyGarage<br><sub>v3.11.3</sub></th><th>Mashina<br><sub>v1.18.1</sub></th><th>Hammond<br><sub>2022.07.06</sub></th><th>AUTOsist<br><sub>v8.4</sub></th></tr></thead>
+<tbody>
+<tr><td>Service history</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
+<tr><td>Fuel log and economy</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+<tr><td>Reminders by date and distance</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Engine-hour meters</td><td align="center" title="Garage only counts distance and dates. There is no engine-hour meter, so hour-based servicing (generators, tractors, boats) cannot be scheduled.">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Service plan or schedule import</td><td align="center">👑</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td></tr>
+<tr><td>Cost reports and charts</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+<tr><td>Repair/project board</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Parts and inventory</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td></tr>
+<tr><td>Spec sheet</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Workshop manual library</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Vehicle lookup (VIN or catalogue)</td><td align="center" title="Details are typed in or filled from a photo or document. Garage cannot look up a VIN or a parts catalogue.">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Tyre sets and tread depth</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
+<tr><td>Insurance, rego and renewals</td><td align="center" title="Rego and insurance dates, documents and reminders are kept on each car, but they are not a feature of their own: no policy tracking or renewal workflow.">🟠</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Documents and attachments</td><td align="center">👑</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
+<tr><td>Reading receipts and pump photos (OCR)</td><td align="center">👑</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td></tr>
+<tr><td>Email receipts in</td><td align="center">👑</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>AI help</td><td align="center">👑</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Notification channels</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Calendar feed</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Home Assistant</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">👑</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>OBD2 / live telemetry</td><td align="center" title="An OBD-II adapter can post odometer readings and fault codes to the API, which become reminders and tasks. There is no live telemetry or built-in adapter support.">🟠</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">👑</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Automatic trip tracking (GPS)</td><td align="center" title="Garage does not track trips. Odometer readings are entered by hand or sent to the API.">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td></tr>
+<tr><td>Sharing and roles</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
+<tr><td>Sign-in security</td><td align="center">👑</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>API</td><td align="center" title="The API reads cars and can add odometer readings, fill-ups, tasks and mark reminders done. It cannot yet edit or delete most data.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>Importing from other apps</td><td align="center">👑</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🟠</td></tr>
+<tr><td>Export and reports</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
+<tr><td>Public link or QR for a buyer or workshop</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td></tr>
+<tr><td>Mobile app</td><td align="center" title="Garage is an installable web app with a phone layout, not a native iOS or Android app.">🟠</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Entering data offline</td><td align="center" title="Garage needs a connection to its server. Entries cannot be queued while offline.">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
+<tr><td>Languages</td><td align="center" title="The interface is in English only (issue #231).">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>Units and currency</td><td align="center" title="Distance and part units can be switched, but units and currency are set for the whole garage, not per person, and tread depth is not shown in 32nds of an inch for US users.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
+<tr><td>You own the data, with backups</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td></tr>
+<tr><td>Price</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td></tr>
+<tr><td>Still maintained</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
+</tbody>
+</table>
 
 The apps compared:
 
 - **Self-hosted:** Torq, LubeLogger, May / OdoDash, MyGarage, Mashina and Hammond.
-- **Paid or hosted:** Fuelly, Drivvo, Simply Auto and AUTOsist.
+- **Paid or hosted:** AUTOsist.
 
 ## Garage's gaps
 
@@ -99,7 +103,7 @@ The apps compared:
   - **LubeLogger migration:** does not require AI. The Docker-volume route reads the database and attachments. The API route has different limitations: attachments require username/password authentication, and reminder repeat settings are not available from the API.
   - **Receipt and pump-photo reading:** depends on the configured AI provider/model and image quality. Treat OCR as assisted extraction, not guaranteed accuracy.
 - These Garage features have not yet been validated end-to-end in a real deployment: AI-assisted column matching with representative exports; shared paperwork links through a live Cloudflare setup; and the 1.0 mm / 0.8 mm tyre-wear thresholds against real tyres. The tyre thresholds are starting values and may need tuning.
-- **Version labels:** version numbers are the latest identifiable releases for the comparison snapshot dated 14 December 2026, not necessarily the versions originally installed or tested. Android and iOS versions are shown separately where they differ. Garage has no published application release number, so its label refers to the repository snapshot. OdoDash's version could not be independently verified; May's release is shown separately.
-- Version references: [Torq releases](https://github.com/app-torq/torq), [LubeLogger roadmap](https://docs.lubelogger.com/Misc/Roadmap/), [May releases](https://github.com/dannymcc/may), [MyGarage releases](https://github.com/homelabforge/mygarage/releases), [Mashina releases](https://github.com/kosavan/mashina/releases), [Hammond README](https://github.com/akhilrex/hammond), [Fuelly iOS listing](https://apps.apple.com/au/app/fuelly-mpg-service-tracker/id295905460) and [Android release history](https://appinsider.io/apps/fuelly-mpg-service-tracker-295905460), [Drivvo iOS listing](https://apps.apple.com/au/app/drivvo-vehicle-management/id1206041425) and [Android version history](https://appmetis.com/apps/app-store/drivvo-vehicle-management--1206041425), [Simply Auto iOS listing](https://apps.apple.com/au/app/simply-auto-mileage-tracker/id893278325) and [Android version history](https://simply-auto-car-maintenance.appcompare.net/download), [AUTOsist iOS listing](https://apps.apple.com/au/app/autosist-car-maintenance-log/id897916520) and [Android version history](https://appbrain.com/app/autosist-auto-maintenance-app/com.AutoSist.Screens).
+- **Version labels:** version numbers are the latest identifiable releases for the comparison snapshot dated 14 December 2026, not necessarily the versions originally installed or tested. Garage has no published application release number, so its label refers to the repository snapshot. OdoDash's version could not be independently verified; May's release is shown separately.
+- Version references: [Torq releases](https://github.com/app-torq/torq), [LubeLogger roadmap](https://docs.lubelogger.com/Misc/Roadmap/), [May releases](https://github.com/dannymcc/may), [MyGarage releases](https://github.com/homelabforge/mygarage/releases), [Mashina releases](https://github.com/kosavan/mashina/releases), [Hammond README](https://github.com/akhilrex/hammond), [AUTOsist iOS listing](https://apps.apple.com/au/app/autosist-car-maintenance-log/id897916520) and [Android version history](https://appbrain.com/app/autosist-auto-maintenance-app/com.AutoSist.Screens).
 - This is a point-in-time snapshot dated 14 December 2026, not a definitive buying guide. Recheck competitor products and Garage before relying on it.
-</details>
+
