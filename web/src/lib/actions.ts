@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isLabour, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -300,7 +300,7 @@ export function startJob(g: Garage, r: Reminder, by: string | null, pid: string,
 /** A task as a saved job: its title, description, labour, priority, checklist and parts (not labour lines), for starting again later. */
 export function jobFromTask(g: Garage, vid: string, t: Pick<Task, 'title' | 'note' | 'priority' | 'lane' | 'checklist'> & { labour?: number }, cardId: string): Reminder {
   return { id: uid(), vid, title: t.title.trim(), dueDate: '', dueOdo: '', done: false, manual: true, notes: t.note || '', labour: t.labour || undefined, priority: t.priority !== 'Medium' ? t.priority : undefined, lane: t.lane,
-    checklist: (t.checklist || []).map(c => c.label).filter(Boolean), parts: g.parts.filter(p => p.cardId === cardId && !isLabour(p)).map(p => ({ name: p.name, partNo: p.partNo || '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}) })) };
+    checklist: (t.checklist || []).map(c => c.label).filter(Boolean), parts: g.parts.filter(p => p.cardId === cardId && !isCost(p)).map(p => ({ name: p.name, partNo: p.partNo || '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}) })) };
 }
 
 /** A task as the starting point of a new scheduled reminder: everything a saved job keeps, with no due date yet.

@@ -524,6 +524,7 @@ export const BRAKES_PARTS = [
     "vendor": "",
     "at": "2026-12-11T05:06:52.528Z",
     "name": "Caliper Shipping",
+    "kind": "shipping",
     "url": "",
     "cost": 86.44,
     "qty": 1,

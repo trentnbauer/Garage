@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addVehicle, setLastDone } from './actions.ts';
 import { seed } from './seed.ts';
-import { emptyBoard, fuelPerDist, fullTanks, isLabour, type Rec, taskCounts } from './model.ts';
+import { costKind, emptyBoard, fuelPerDist, fullTanks, isCost, type Rec, taskCounts } from './model.ts';
 
 const T = '2026-12-08';
 const g0 = seed('u1', T);
@@ -22,7 +22,7 @@ test('economy waits for three full tanks; fuel cost per km works from the second
 });
 
 test('a part named Labour is labour, not a part', () => {
-  assert.deepEqual(['Labour', 'labor - alignment', ' Labour ', 'Labourer gloves', 'Oil filter'].map(n => isLabour({ name: n })), [true, true, true, false, false]);
+  assert.deepEqual(['Labour', 'labor - alignment', ' Labour ', 'Labourer gloves', 'Oil filter'].map(n => isCost({ name: n })), [true, true, true, false, false]);
 });
 
 test('adding a car: last-service dates seed reminders, "Not sure" starts from today', () => {
@@ -44,4 +44,12 @@ test('setting a stale reminder\'s last service date counts the next due from it'
   assert.ok(nx.dueDate > '2026-10-01');
   if (r.repeatDist) assert.equal(nx.dueOdo, 200000 + +r.repeatDist);
   assert.equal(setLastDone(g0, r.id, '', 0, 'u1'), g0, 'no date, no change');
+});
+
+test('labour and shipping are costs, not parts: by kind, else by what an older part was called', () => {
+  assert.deepEqual(['Caliper Shipping', 'Shipping', 'Freight from the supplier', 'Postage', 'Labour', 'Oil filter', 'Free shipping bracket'].map(n => costKind({ name: n })),
+    ['shipping', 'shipping', 'shipping', 'shipping', 'labour', null, null]);
+  assert.equal(costKind({ name: 'Anything', kind: 'shipping' }), 'shipping');
+  assert.equal(costKind({ name: 'Labour', kind: 'part' }), null); // someone said it really is a part
+  assert.equal(isCost({ name: 'Rear caliper', kind: 'labour' }), true);
 });

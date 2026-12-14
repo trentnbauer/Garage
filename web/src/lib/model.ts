@@ -88,7 +88,10 @@ export type Board = Record<Col, Task[]>;
 export interface Part { // unit: '' or absent = counted; cost is per unit
   id: string; vid: string; cardId: string | null; recId?: string | null; name: string; partNo: string; vendor: string;
   qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed'; url: string; files?: FileRef[]; at?: string; by?: string; src?: string;
+  kind?: 'part' | CostKind; // labour and shipping are costs on a job, not parts; absent: worked out from the name (see costKind)
 }
+export type CostKind = 'labour' | 'shipping';
+export const COSTNAME: Record<CostKind, string> = { labour: 'Labour', shipping: 'Shipping' };
 /** Units a part can be measured in. '' is counted (each) and is always offered. */
 export const UNITS: { u: string; label: string; sys: 'count' | 'metric' | 'imperial' }[] = [
   { u: '', label: 'each', sys: 'count' }, { u: 'pair', label: 'pair', sys: 'count' }, { u: 'set', label: 'set', sys: 'count' }, { u: 'kit', label: 'kit', sys: 'count' },
@@ -188,8 +191,16 @@ export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Spec
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];
-/** Labour is a cost, not a part: no status, never on a shopping list. Older data logged it as a part named "Labour". */
-export const isLabour = (p: Pick<Part, 'name'>) => /^labou?r\b/i.test(p.name.trim());
+/**
+ * Labour and shipping are costs, not parts: no status, never on a shopping list, never "needed", but still in the job's cost.
+ * Older data (and receipt imports) logged them as parts named "Labour" or "Caliper Shipping", so a name says so when `kind` is absent.
+ */
+export const costKind = (p: Pick<Part, 'name' | 'kind'>): CostKind | null => {
+  if (p.kind) return p.kind === 'part' ? null : p.kind;
+  const n = (p.name || '').trim();
+  return /^labou?r\b/i.test(n) ? 'labour' : /^(shipping|freight|postage)\b|\b(shipping|freight|postage)( (cost|fee|charge)s?)?$/i.test(n) ? 'shipping' : null;
+};
+export const isCost = (p: Pick<Part, 'name' | 'kind'>) => costKind(p) !== null;
 export const PSTAT: Part['status'][] = ['Needed', 'Ordered', 'In stock', 'Installed'];
 export const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
 export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e' };
@@ -422,7 +433,7 @@ export class Calc {
     const k = b && OPEN.find(x => (b[x] || []).some(c => c.scheduleId === remId));
     if (!k) return null;
     const c = b[k].find(x => x.scheduleId === remId)!, ps = this.g.parts.filter(p => p.cardId === c.id);
-    const part = ps.some(p => p.status === 'Ordered' && !isLabour(p)) ? 'Ordered' : ps.some(p => p.status === 'Needed' && !isLabour(p)) ? 'Needed' : '';
+    const part = ps.some(p => p.status === 'Ordered' && !isCost(p)) ? 'Ordered' : ps.some(p => p.status === 'Needed' && !isCost(p)) ? 'Needed' : '';
     return { c, k, part, text: part ? 'part ' + part.toLowerCase() : k === 'parts' ? 'job on hold' : '' };
   }
 
