@@ -14,10 +14,10 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ## Screenshots
 
-![Your garage](docs/screenshots/home.webp)
 
-| ![A car at a glance](docs/screenshots/car.webp) | ![The jobs board](docs/screenshots/jobs.webp) | ![The logbook](docs/screenshots/logbook.webp) |
-|---|---|---|
+
+![Your garage](docs/screenshots/home.webp) | ![A car at a glance](docs/screenshots/car.webp) | ![The jobs board](docs/screenshots/jobs.webp) | ![The logbook](docs/screenshots/logbook.webp)
+|---|---|---|---|
 
 [Explore the documentation](docs/wiki/Home.md)
 
