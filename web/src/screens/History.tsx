@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BookImport } from '../ui/BookImport.tsx';
+import { FileImport } from '../ui/FileImport.tsx';
 import { ScheduleImport } from '../ui/ScheduleImport.tsx';
 import { counted, people, recMatch, person, csv, download, econSeries, fdate, fmtQty, recRems, RTYPES, TCOL, tint } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -9,8 +10,8 @@ const typeLabel = (t: string) => (t === 'Upgrade' ? 'Update / Modification' : t)
 
 export function History({ calc, car, nav, store, me, narrow }: Tab) {
   // Opened straight away when the new-car steps asked for an import.
-  const [open, setOpen0] = useState<'' | 'book' | 'schedule'>(nav.ui.importOpen || '');
-  const setOpen = (v: '' | 'book' | 'schedule') => { setOpen0(v); if (!v && nav.ui.importOpen) nav.go({ importOpen: undefined }); };
+  const [open, setOpen0] = useState<'' | 'book' | 'schedule' | 'file'>(nav.ui.importOpen || '');
+  const setOpen = (v: '' | 'book' | 'schedule' | 'file') => { setOpen0(v); if (!v && nav.ui.importOpen) nav.go({ importOpen: undefined }); };
   const g = calc.g, u = calc.u, vol = u === 'km' ? 'L' : 'gal', eu = u === 'km' ? 'L/100km' : 'mpg';
   const [filter, setFilter] = useState('All'), [year, setYear] = useState(''), [q, setQ] = useState('');
   const recs = g.records.filter(r => r.vid === car.id);
@@ -63,13 +64,15 @@ export function History({ calc, car, nav, store, me, narrow }: Tab) {
       {g.settings.showTotals !== false && <span style={{ marginLeft: 'auto', fontSize: 13, color: 'var(--mut)' }}>Total <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{calc.money(rows.reduce((a, r) => a + counted(r), 0), true)}</b></span>}
     </div>
     {!recs.some(r => r.type !== 'Fuel') && <div style={{ background: 'var(--card)', border: '1px dashed var(--line2)', borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-      <div><div className="card-t">No service history yet</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Got the car's service book? Photograph the stamped pages and AI adds the entries, after you check them. Import the maker's service schedule to set up its reminders.</div></div>
+      <div><div className="card-t">No service history yet</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Got the car's service book? Photograph the stamped pages and AI adds the entries, after you check them. Moving from another app? Import its CSV export. Import the maker's service schedule to set up its reminders.</div></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn-p" onClick={() => setOpen('book')}><Icon n="camera" s={15} />Import from service book</button>
+        <button className="btn" onClick={() => setOpen('file')}><Icon n="file" s={15} />Import from a file</button>
         <button className="btn" onClick={() => setOpen('schedule')}><Icon n="file" s={15} />Import service schedule</button>
       </div>
     </div>}
     {open === 'book' && <BookImport calc={calc} car={car} store={store} me={me} nav={nav} onClose={() => setOpen('')} />}
+    {open === 'file' && <FileImport calc={calc} car={car} store={store} me={me} nav={nav} onClose={() => setOpen('')} />}
     {open === 'schedule' && <ScheduleImport calc={calc} car={car} store={store} me={me} nav={nav} onClose={() => setOpen('')} />}
     <div className="noscroll" style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflowX: 'auto' }}>
       {!narrow && <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 660, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Date</span><span>Type</span><span>Description</span><span>Odometer</span><span style={{ textAlign: 'right' }}>Cost</span><span />{/* wraps to a second row, as in the design */}</div>}
