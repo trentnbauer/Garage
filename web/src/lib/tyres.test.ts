@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyse, distLeft, dotAge, type TreadRead } from './tyres.ts';
+import { analyse, depthColor, depthText, depthUnit, distLeft, dotAge, findingText, inUnit, toMm, type TreadRead } from './tyres.ts';
 
 const g = (i: number, c: number, o: number) => ({ i, c, o });
 const even = g(8, 8, 8);
@@ -38,4 +38,32 @@ test('distance to 3 mm and DOT age', () => {
   assert.equal(distLeft([read(0, { fl: even })]), null);
   assert.equal(Math.floor(dotAge('2423', '2026-12-14')!), 3);
   assert.equal(dotAge('99', '2026-12-14'), null);
+});
+
+test('tread depth in 32nds: typed, stored in mm and shown back unchanged', () => {
+  assert.equal(depthUnit({}, 'mi'), '32');
+  assert.equal(depthUnit({}, 'km'), 'mm');
+  assert.equal(depthUnit({ treadUnit: 'mm' }, 'mi'), 'mm');
+  assert.equal(inUnit(toMm('6', '32')!, '32'), 6);
+  assert.equal(depthText(toMm('5.5', '32'), '32'), '5.5');
+  assert.equal(toMm('6/32', '32'), toMm('6', '32'));
+  assert.equal(toMm('4,5', 'mm'), 4.5);
+  assert.equal(toMm('', '32'), null);
+  assert.equal(depthText(4.7, 'mm'), '4.7');
+});
+
+test('the 32nds lines are 2/32 and 4/32, so those readings are not flagged early', () => {
+  assert.equal(depthColor(toMm('4', '32'), '32'), 'var(--up)');
+  assert.equal(depthColor(toMm('3', '32'), '32'), 'var(--warn)');
+  assert.equal(depthColor(toMm('2', '32'), '32'), 'var(--warn)');
+  assert.equal(depthColor(toMm('1', '32'), '32'), 'var(--down)');
+  // 8 mm to 7 mm over 5,000 km, to the 4/32 line (3.175 mm) rather than 3 mm
+  const rs = [read(5000, { fl: even }), read(10000, { fl: g(7, 7, 7) })];
+  assert.equal(distLeft(rs, '32'), 19100);
+});
+
+test('findings read in 32nds when asked', () => {
+  const f = analyse([read(0, { fl: even }), read(5000, { fl: g(5, 6.4, 6.6) })], '', 1000).findings[0];
+  assert.match(findingText(f), /1\.6 mm more than the outer/);
+  assert.match(findingText(f, '32'), /2\/32 more than the outer/);
 });

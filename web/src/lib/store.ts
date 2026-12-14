@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emptyBoard, type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
+import { withDemo } from './demo-brakes.ts';
 import { numberTasks, raiseDue } from './actions.ts';
 import { merge } from './merge.ts';
 import type { AiReq } from './ai.ts';
@@ -57,7 +58,7 @@ export function useStore(): Store {
   const [chan] = useState(() => (typeof BroadcastChannel === 'undefined' || DEMO ? null : new BroadcastChannel('garage')));
 
   const fetchState = useCallback(async (ifChanged = false) => {
-    if (DEMO) { setS({ garage: raiseDue(seed()), me: null }); return; }
+    if (DEMO) { setS({ garage: raiseDue(withDemo(seed())), me: null }); return; }
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { if (!ifChanged) setError('Can’t reach the Garage server.'); return; }
     if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) return;

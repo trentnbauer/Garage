@@ -1,6 +1,5 @@
 // Tyre sets, tread readings and what the wear pattern says (alignment or pressures).
-// Depths are millimetres whatever the distance unit.
-// shortcut: no 32nds-of-an-inch entry for US users; add a per-user depth unit if asked.
+// Depths are stored in millimetres. Each person shows and types them in mm or in 32nds of an inch (DepthUnit).
 
 export type Wheel = 'fl' | 'fr' | 'rl' | 'rr';
 export const WHEELS: [Wheel, string][] = [['fl', 'Front left'], ['fr', 'Front right'], ['rl', 'Rear left'], ['rr', 'Rear right']];
@@ -15,12 +14,27 @@ export interface TyreSet {
 export interface Tyres { sets: TyreSet[]; on?: string; reads: TreadRead[] }
 
 export const LEGAL = 1.6, LOW = 3; // the legal minimum, and where most makers say to replace
+export type DepthUnit = 'mm' | '32';
+export const MM32 = 25.4 / 32;
+/** Someone's depth unit: their own choice, else 32nds when the garage counts in miles and mm otherwise. */
+export const depthUnit = (u: { treadUnit?: DepthUnit } | undefined, sys: 'km' | 'mi'): DepthUnit => u?.treadUnit ?? (sys === 'mi' ? '32' : 'mm');
+/** The replace-soon and legal lines in the unit shown: 4/32 and 2/32 in, 3 mm and 1.6 mm out. */
+export const lowAt = (u: DepthUnit) => (u === '32' ? 4 * MM32 : LOW);
+export const legalAt = (u: DepthUnit) => (u === '32' ? 2 * MM32 : LEGAL);
+/** A depth as typed in the unit, to millimetres. Accepts "6" or "6/32" for 32nds. */
+export const toMm = (text: string, u: DepthUnit) => { const n = parseFloat(text.replace(',', '.').replace(/\s*\/\s*32\s*$/, '')); return isNaN(n) ? null : u === '32' ? n * MM32 : n; };
+/** Millimetres as a number in the unit: one decimal, so 6/32 comes back as 6. */
+export const inUnit = (mm: number, u: DepthUnit) => Number((u === '32' ? mm / MM32 : mm).toFixed(1));
+/** A depth for typing back into a field, or the em dash when unmeasured. */
+export const depthText = (mm: number | null | undefined, u: DepthUnit) => (mm == null ? '' : u === '32' ? String(inUnit(mm, u)) : mm.toFixed(1));
+export const depthWord = (u: DepthUnit) => (u === '32' ? '32nds of an inch' : 'mm');
+const amount = (mm: number, u: DepthUnit) => (u === '32' ? `${inUnit(mm, u)}/32` : `${mm} mm`);
 export const EDGE = 1.0, MID = 0.8, AXLE = 1.0; // mm of uneven wear that count as a pattern
 
 const nums = (g?: Groove) => (g ? [g.i, g.c, g.o].filter((x): x is number => x != null && !isNaN(x)) : []);
 export const lowest = (g?: Groove) => { const n = nums(g); return n.length ? Math.min(...n) : null; };
 const full = (g?: Groove): g is { i: number; c: number; o: number } => nums(g).length === 3 && g!.i != null && g!.c != null && g!.o != null;
-export const depthColor = (mm: number | null) => (mm == null ? 'var(--mut)' : mm < LEGAL ? 'var(--down)' : mm < LOW ? 'var(--warn)' : 'var(--up)');
+export const depthColor = (mm: number | null, u: DepthUnit = 'mm') => (mm == null ? 'var(--mut)' : mm < legalAt(u) ? 'var(--down)' : mm < lowAt(u) ? 'var(--warn)' : 'var(--up)');
 
 /** A set's readings, oldest first. */
 export const readsOf = (t: Tyres | undefined, set: string) => (t?.reads || []).filter(r => r.set === set).sort((a, b) => (+a.odo || 0) - (+b.odo || 0) || a.date.localeCompare(b.date));
@@ -75,24 +89,24 @@ export function analyse(reads: TreadRead[], aligned: string, minGap: number) {
   return { findings, last, base: b };
 }
 
-/** Distance left until the lowest groove on the car reaches LOW, from how fast it has worn on this set. */
-export function distLeft(reads: TreadRead[]) {
+/** Distance left until the lowest groove on the car reaches the replace-soon line (3 mm, or 4/32), from how fast it has worn on this set. */
+export function distLeft(reads: TreadRead[], u: DepthUnit = 'mm') {
   const pts = reads.map(r => ({ odo: +r.odo, mm: Math.min(...WHEELS.map(([k]) => lowest(r.w[k]) ?? Infinity)) })).filter(p => p.odo > 0 && isFinite(p.mm));
   if (pts.length < 2) return null;
   const a = pts[0], z = pts[pts.length - 1], rate = (a.mm - z.mm) / (z.odo - a.odo);
   if (!(rate > 0)) return null;
-  return Math.max(0, Math.round((z.mm - LOW) / rate / 100) * 100);
+  return Math.max(0, Math.round((z.mm - lowAt(u)) / rate / 100) * 100);
 }
 
 /** Distance a set has done: earlier stints plus the current one. */
 export const setDist = (s: TyreSet, odo: number) => (s.dist || 0) + (s.fitted && +s.fitted.odo ? Math.max(0, odo - +s.fitted.odo) : 0);
 
-/** The words for a finding, e.g. "Front left is wearing on its inner edge: 1.6 mm more than the outer". */
-export function findingText(f: Finding) {
+/** The words for a finding, e.g. "Front left is wearing on its inner edge: 1.6 mm more than the outer" (or 1.3/32 in 32nds). */
+export function findingText(f: Finding, u: DepthUnit = 'mm') {
   const name = (k: Wheel) => WHEELS.find(x => x[0] === k)![1];
-  if (f.kind === 'axle') return `${f.axle === 'front' ? 'Front' : 'Rear'} tyres are wearing unevenly: ${name(f.worse!).toLowerCase()} has ${f.mm} mm more gone than the other side`;
+  if (f.kind === 'axle') return `${f.axle === 'front' ? 'Front' : 'Rear'} tyres are wearing unevenly: ${name(f.worse!).toLowerCase()} has ${amount(f.mm, u)} more gone than the other side`;
   const n = name(f.wheel!);
-  if (f.kind === 'inner' || f.kind === 'outer') return `${n} is wearing on its ${f.kind} edge: ${f.mm} mm more than the ${f.kind === 'inner' ? 'outer' : 'inner'}`;
-  if (f.kind === 'centre') return `${n} is wearing in the centre (${f.mm} mm more than the edges), which usually means it's running too hard`;
-  return `${n} is wearing on both edges (${f.mm} mm more than the centre), which usually means it's running too soft or overloaded`;
+  if (f.kind === 'inner' || f.kind === 'outer') return `${n} is wearing on its ${f.kind} edge: ${amount(f.mm, u)} more than the ${f.kind === 'inner' ? 'outer' : 'inner'}`;
+  if (f.kind === 'centre') return `${n} is wearing in the centre (${amount(f.mm, u)} more than the edges), which usually means it's running too hard`;
+  return `${n} is wearing on both edges (${amount(f.mm, u)} more than the centre), which usually means it's running too soft or overloaded`;
 }
