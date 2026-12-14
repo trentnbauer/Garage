@@ -34,7 +34,7 @@ How Garage's features compare with other self-hosted and paid vehicle logbooks. 
 
 👑 = best of all 11 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
 
-| Feature | **Garage**<br><sub>Unreleased · repository snapshot</sub> | Torq<br><sub>v1.33.2</sub> | LubeLogger<br><sub>v1.7.5</sub> | May / OdoDash<br><sub>May v0.50.0 · OdoDash version unverified</sub> | MyGarage<br><sub>v3.11.3</sub> | Mashina<br><sub>v1.18.1</sub> | Hammond<br><sub>2022.07.06</sub> | Fuelly<br><sub>Android 5.6.13 · iOS 3.3.7</sub> | Drivvo<br><sub>Android 14.2 · iOS 5.2.2</sub> | Simply Auto<br><sub>Android 53.7 · iOS 50.1.1.1</sub> | AUTOsist<br><sub>v8.4</sub> |
+| Feature | **Garage**<br><sub><a href="https://github.com/trentnbauer/Garage/releases/tag/v0.125.0">v0.125.0</a> · latest release</sub> | Torq<br><sub>v1.33.2</sub> | LubeLogger<br><sub>v1.7.5</sub> | May / OdoDash<br><sub>May v0.50.0 · OdoDash version unverified</sub> | MyGarage<br><sub>v3.11.3</sub> | Mashina<br><sub>v1.18.1</sub> | Hammond<br><sub>2022.07.06</sub> | Fuelly<br><sub>Android 5.6.13 · iOS 3.3.7</sub> | Drivvo<br><sub>Android 14.2 · iOS 5.2.2</sub> | Simply Auto<br><sub>Android 53.7 · iOS 50.1.1.1</sub> | AUTOsist<br><sub>v8.4</sub> |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Service history | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟠 | ✅ | ✅ | ✅ | ✅ |
 | Fuel log and economy | ✅ | 🔴 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
