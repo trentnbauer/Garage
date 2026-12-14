@@ -91,6 +91,16 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 - **Matching templates:** each item is matched to a reminder template where one fits, by name or by a service template's words ("Engine oil and filter" is an Oil change). Check templates such as Tyre check only match by name. A matched item is added under the template's name with its checklist, using the schedule's intervals. Change or clear the match with **Template**.
 - Items the car already has a reminder for are unticked. Due dates count from the last matching entry in the car's history, as with templates, and the reminders' notes say "From the service schedule".
 
+### Importing from another app's file
+
+**Import from a file** brings in a log exported from another app (Fuelly, Drivvo, aCar, Fuelio, a spreadsheet and so on). It's on the car's **Details** page, in **Service history** while the car has no service entries, and on the last step of **Add a car**. For LubeLogger, use [Importing from LubeLogger](#importing-from-lubelogger) instead: it brings files and reminders too.
+
+- **Files:** CSV, TSV or any text file with a header row and one entry per line, separated by commas, semicolons or tabs. Up to 20 MB and 5,000 rows.
+- **Matching the columns:** with AI help on, AI matches the file's columns to Garage's fields (date, odometer, type, description, cost, fuel added, price per litre or gallon, full tank or partial fill, notes) and works out the date order and units, whatever language the file is in. AI sees only the column names, the first 5 rows and the words used in short columns such as Type; the rest of the file stays in your browser. With AI help off, or if AI can't answer, Garage matches the columns by their names. Either way you can change any match.
+- **Types:** when the file has a type column, each word in it (such as "Refuel" or "Abastecimento") is shown with the kind of entry it becomes; change any of them. Rows without a type are service history or fill-ups, as you choose. A fill-up with no description is called "Fill-up".
+- **Units:** odometer readings in miles or kilometres and fuel in litres or gallons are converted to the garage's units. With no total cost, a fill-up's cost is the price per litre or gallon times the fuel added.
+- **Checking:** Garage lists the entries the file makes. Rows with no real date, a date in the future or no description are skipped. Entries the car already has (same kind, day and reading) are unticked, so importing the same file twice adds nothing twice. Untick anything else you don't want, then **Add**. Each entry's notes say which file it came from, and the car's odometer moves up to the newest reading.
+
 ### Service history duplicates
 
 Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.

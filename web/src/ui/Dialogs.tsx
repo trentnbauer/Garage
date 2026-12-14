@@ -1658,7 +1658,7 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
 // ---------- Add vehicle ----------
 function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
   const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
-  const [step, setStep] = useState(1), [then, setThen] = useState<'' | 'book' | 'schedule'>('');
+  const [step, setStep] = useState(1), [then, setThen] = useState<'' | 'book' | 'schedule' | 'file'>('');
   const valid = !!(f.year && f.make.trim() && f.model.trim());
   const save = () => {
     // The first car in the garage is the daily driver unless someone says otherwise.
@@ -1700,10 +1700,10 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
           </div>); })}
         <span className="label" style={{ marginTop: 6 }}>Got the paperwork?</span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {([['book', 'Import service book', 'camera'], ['schedule', 'Import service schedule', 'file']] as const).map(([k, l, ic]) => (
+          {([['book', 'Import service book', 'camera'], ['schedule', 'Import service schedule', 'file'], ['file', 'Import another app’s CSV', 'file']] as const).map(([k, l, ic]) => (
             <button key={k} type="button" className="plain" aria-pressed={then === k} onClick={() => setThen(then === k ? '' : k)} style={{ height: 40, padding: '0 14px', borderRadius: 10, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${then === k ? 'var(--fg)' : 'var(--line2)'}`, color: then === k ? 'var(--fg)' : 'var(--mut)' }}><Icon n={ic} s={14} />{l}</button>))}
         </div>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{then ? `After adding the car, Garage opens the ${then === 'book' ? 'service book' : 'service schedule'} import.` : 'You can add more reminders later from the car, or import the service book or schedule from its Details.'}</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{then ? `After adding the car, Garage opens the ${then === 'book' ? 'service book' : then === 'file' ? 'file' : 'service schedule'} import.` : 'You can add more reminders later from the car, or import the service book, schedule or another app’s CSV from its Details.'}</span>
       </>}
     </Stepped>
   );
