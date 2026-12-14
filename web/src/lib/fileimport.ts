@@ -43,7 +43,7 @@ export function guessMap(headers: string[], rows: string[][] = []): ImportMap {
   const cols: ImportMap['cols'] = {}, used = new Set<number>();
   for (const [f, re] of HINTS) { const i = headers.findIndex((h, j) => !used.has(j) && re.test(h.trim())); if (i >= 0 && cols[f] === undefined) { cols[f] = i; used.add(i); } }
   const fuel = cols.volume !== undefined && cols.title === undefined;
-  return { cols, kind: fuel ? 'fuel' : 'service', dates: guessDates(rows.map(r => r[cols.date ?? -1] || '')), odoUnit: /mile/i.test(headers[cols.odo ?? -1] || '') ? 'mi' : 'km', volUnit: /gal/i.test(headers[cols.volume ?? -1] || '') ? 'gal' : 'L' };
+  return { cols, kind: fuel ? 'fuel' : 'service', dates: guessDates(rows.map(r => r[cols.date ?? -1] || '')), odoUnit: /mile|\(mi\)/i.test(headers[cols.odo ?? -1] || '') ? 'mi' : 'km', volUnit: /gal/i.test(headers[cols.volume ?? -1] || '') ? 'gal' : 'L' };
 }
 /** Day/month order from the dates themselves: a first part over 12 means day first, a second over 12 month first. Otherwise day first. */
 export function guessDates(ds: string[]): ImportMap['dates'] {

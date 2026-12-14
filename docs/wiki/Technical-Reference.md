@@ -88,6 +88,16 @@ Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can e
 
 The search box in **Logbook → Service history** looks at an entry's title, notes, work done, checklist, attachment names and the parts used on it, including the parts of the task it was logged from (name, part number and supplier). Every word you type has to appear somewhere in the entry. Parts that match are listed under the entry with their part number.
 
+### Importing from other apps' files
+
+**Import from a file** (car Details, an empty Service history, or Add a car) recognises exports whose layout Garage knows from the apps' own code, and matches the columns itself, with no AI:
+
+- **Torq:** its CSV export. The items of one service (same day and reading) become one entry; repairs, accessories and tyre swaps come across too. Parts, tyre sets and service plans aren't imported.
+- **May and OdoDash:** the backup's `data.json` (unzip the backup first) or the JSON export. Fill-ups, expenses and maintenance events come across in the car's own units. A file with several vehicles asks which one to bring in.
+- **MyGarage:** its service and fuel CSVs match by their column names, including the `(mi)` and gallons variants.
+
+Anything else goes through the usual column matching. As always, you check the rows before they're added, and entries already in the history are unticked. Importing from LubeLogger is separate (see above); Mashina, Hammond and AUTOsist files aren't recognised yet, because their export layouts haven't been confirmed.
+
 ### Importing a service book
 
 With AI help on, **Import from service book** reads the stamped pages of a car's service book. It is on the car's **Details** page, in **Service history** while the car has no service entries, and on the last step of **Add a car** (choose it under **Got the paperwork?** and it opens once the car is added). Take or choose up to 8 photos of the pages; AI reads each entry's date, odometer, what was done, cost, workshop and the items listed (it needs a model that can see images).
