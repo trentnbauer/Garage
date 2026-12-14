@@ -25,6 +25,7 @@ Uploading a workshop manual while AI help is on also reads its spec pages and fi
 - **Task → Ask AI → suggested changes**: an answer can suggest adding diagnosis notes, checklist steps or parts (as Needed) to the task. They are listed under the answer with tickboxes, and nothing is added until you press **Add … to task**.
 - **Receipts**: when a dropped receipt isn't in a layout Garage knows, AI reads its items. An item is kept only if its price is printed on the receipt.
 - **Add fill-up → Scan pump or receipt**: take a photo of the pump display or the receipt. Garage reads the text in your browser and fills the cost, fuel added and grade; when it can't find them, AI reads the photo. This needs a model that can see images (for example Claude, GPT-4o, or llava on Ollama). Figures that don't add up (amount × price ≠ total) are left out. Scanning works without AI help too, as far as the browser's text reading gets.
+- **Import from service book** (car Details, or an empty Service history): photograph the service book's pages and AI reads the entries and which reminders they did, for you to check before they're added. See [Importing a service book](Technical-Reference#importing-a-service-book).
 - **Export paperwork → Write history summary**: AI writes a short summary of the service history into the note to the new owner, for you to edit. Shown only while sharing the service history is on.
 
 Admin settings → AI help shows requests, failures and tokens per month for the last few months. Tokens show where the provider reports them.
