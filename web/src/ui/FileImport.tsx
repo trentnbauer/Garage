@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Nav } from '../App.tsx';
 import type { Calc, User, Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
+import { type AppFile, detectApp } from '../lib/appimport.ts';
 import { applyMap, askMap, FIELDS, guessMap, type ImportMap, importRows, isDup, parseCsv, REC_TYPES, typeValues } from '../lib/fileimport.ts';
 import type { RecType } from '../lib/model.ts';
 import { Modal } from './Dialog.tsx';
@@ -15,11 +16,15 @@ export function FileImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
   const [file, setFile] = useState<{ name: string; head: string[]; rows: string[][] } | null>(null);
   const [map, setMap] = useState<ImportMap | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [ai, setAi] = useState(false);
   const [off, setOff] = useState<Set<number>>(new Set());
+  const [known, setKnown] = useState<AppFile[] | null>(null); // a file from an app Garage knows the format of
 
   const open = async (f: File) => {
-    setErr(''); setMap(null); setFile(null);
+    setErr(''); setMap(null); setFile(null); setKnown(null); setAi(false);
     if (f.size > 20 * 1024 * 1024) return setErr('That file is over 20 MB. Export a smaller date range.');
-    const all = parseCsv(await f.text());
+    const text = await f.text(), app = detectApp(text);
+    if (app) { setKnown(app); return useApp(app[0], f.name); }
+    if (/\.json$/i.test(f.name)) return setErr('That JSON file isn’t one Garage knows. May and OdoDash backups (data.json) work; for anything else, export a CSV.');
+    const all = parseCsv(text);
     if (all.length < 2 || all[0].length < 2) return setErr('No columns could be read. Choose a CSV or other delimited text file with a header row.');
     const [head, ...rows] = all, fl = { name: f.name, head, rows };
     setFile(fl);
@@ -31,6 +36,7 @@ export function FileImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
     }
     pick(m, fl.rows);
   };
+  const useApp = (a: AppFile, name: string) => { const fl = { name, head: a.head, rows: a.rows }; setFile(fl); if (!a.rows.length) setErr(`${a.label} has no entries to import.`); pick(a.map, fl.rows); };
   const pick = (m: ImportMap, rows = file!.rows) => {
     setMap(m);
     setOff(new Set(applyMap(rows, m, u, calc.TODAY).flatMap((e, i) => (isDup(g, car.id, e) ? [i] : [])))); // already in the history: left unticked
@@ -48,10 +54,11 @@ export function FileImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
   return <Modal title="Import from a file" sub={map ? `Check how the columns were matched${ai ? ' by AI' : ''}, and the entries they make. Untick anything you don’t want.` : 'Export your log from another app as a CSV (or any file with a header row and one entry per line), then choose it here.'} onClose={onClose} width={720}>
     <label className="btn" style={{ alignSelf: 'flex-start', cursor: busy ? 'default' : 'pointer', padding: '0 16px', height: 44 }}>
       <Icon n="file" s={16} />{file ? 'Choose another file' : 'Choose a file'}
-      <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" disabled={busy} aria-label="File to import" style={{ display: 'none' }}
+      <input type="file" accept=".csv,.tsv,.txt,.json,application/json,text/csv,text/plain,text/tab-separated-values" disabled={busy} aria-label="File to import" style={{ display: 'none' }}
         onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) open(f); }} />
     </label>
     {!file && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{aiOn ? '✦ AI matches the columns. It sees only the column names, the first 5 rows and the words used in columns like Type.' : 'Garage matches the columns by their names, and you can change any of them. With AI help on, AI matches them.'}</span>}
+    {known && <span role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>Recognised as a {known[0].app} export, so the columns are already matched.{known.length > 1 && <> This file has {known.length} vehicles. Entries go onto this car; pick the one to import: <select className="field" aria-label="Vehicle in the file" style={{ height: 30, padding: '0 8px', marginLeft: 4 }} defaultValue={0} onChange={e => useApp(known[+e.target.value], file!.name)}>{known.map((k, i) => <option key={i} value={i}>{k.label}</option>)}</select></>}</span>}
     {busy && <span role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>✦ Matching the columns…</span>}
     {err && <span role="alert" style={{ fontSize: 13, color: 'var(--warn)' }}>{err}</span>}
     {file && map && !busy && <>

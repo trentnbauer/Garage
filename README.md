@@ -102,6 +102,7 @@ The apps compared:
 - **Garage import requirements:**
   - **Service book import:** requires AI help and a model that accepts images. It reads up to eight photos; entries are shown for review before saving.
   - **Service schedule import:** manual entry works without AI. Scanning photos or PDFs requires AI help. For PDFs, intervals not present in extractable PDF text are dropped; use page photos for scanned schedules.
+  - **Torq, May / OdoDash and MyGarage files:** recognised from their export layouts with no AI; you review the rows before they are added. Mashina, Hammond and AUTOsist exports go through the generic file import below.
   - **Import from file (CSV/TSV/text):** works without AI. With AI enabled, Garage can map column names and infer date order/units; the provider sees the column names, first five rows and short categorical values, not the full file. With AI disabled or if AI cannot answer, Garage falls back to column-name matching, which may need correction.
   - **LubeLogger migration:** does not require AI. The Docker-volume route reads the database and attachments. The API route has different limitations: attachments require username/password authentication, and reminder repeat settings are not available from the API.
   - **Receipt and pump-photo reading:** depends on the configured AI provider/model and image quality. Treat OCR as assisted extraction, not guaranteed accuracy.
