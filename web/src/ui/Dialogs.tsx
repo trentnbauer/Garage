@@ -1896,6 +1896,7 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
                   <select className="field" aria-label={`Add ${x.name} as`} value={x.as} onChange={e => setWs({ ...ws, items: ws.items!.map((y, j) => (j === i ? { ...y, as: e.target.value as ReceiptAs } : y)) })} style={{ width: 140, flex: 'none' }}>
                     <option value="tool">Tool</option><option value="consumable">Consumable</option><option value="spare">Spare part</option><option value="skip">Leave out</option>
                   </select>
+                  <button type="button" className="plain icon-btn" aria-label={`Remove ${x.name || 'this item'}`} title="Remove this line" onClick={() => setWs({ ...ws, items: ws.items!.filter((_, j) => j !== i) })} style={{ color: 'var(--mut)', flex: 'none' }}><Icon n="x" s={16} /></button>
                 </div>
               ))}
               {!ws.busy && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

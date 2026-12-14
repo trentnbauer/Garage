@@ -10,7 +10,7 @@ import { dataUrl, shrink } from '../lib/files.ts';
 import { Icon } from './icons.tsx';
 
 const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>;
-const LOOK: Record<Exclude<AiFetch, 'manual'>, string> = { specs: 'Reading the car’s specs', history: 'Reading the service history', notes: 'Reading your notes on the car' };
+const LOOK: Record<Exclude<AiFetch, 'manual'>, string> = { specs: 'Reading the car’s specs', history: 'Reading the service history', notes: 'Reading your notes on the car', workshop: 'Checking your workshop' };
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
 const MAX_TASK_PHOTOS = 8;
@@ -69,7 +69,8 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
     let ex: Excerpt[] = [];
     if (cfg.shareManual && v.manuals?.length) { setStage('Checking the workshop manual'); ex = (await excerpts(v, [q, form?.title, form?.note].filter(Boolean).join(' '), size).catch(() => [])).filter(e => !seen(e)).slice(0, 2); }
     // Small models rarely ask for data, so Garage adds what the question plainly needs.
-    if (small) for (const k of aiGuess(q)) if (k !== 'manual' && !d.some(([dk]) => dk === k) && aiMenu(calc, vid).some(([mk]) => mk === k)) { setStage(LOOK[k]); d.push([k, aiData(calc, vid, k)]); }
+    // A question about tools or consumables always gets the workshop, so the answer is checked against what's owned.
+    for (const k of aiGuess(q)) if ((small || k === 'workshop') && k !== 'manual' && !d.some(([dk]) => dk === k) && aiMenu(calc, vid).some(([mk]) => mk === k)) { setStage(LOOK[k]); d.push([k, aiData(calc, vid, k)]); }
     let text = '';
     for (let round = 0; ; round++) {
       const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)) : [];

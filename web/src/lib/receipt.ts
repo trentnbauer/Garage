@@ -1,6 +1,7 @@
 export type ReceiptItem = { name: string; qty: number; cost: number; selected: boolean };
 const money = (s: string) => { const m = s.match(/\$\s*([\d,]+\.\d{2})/); return m ? Number(m[1].replace(/,/g, '')) : null; };
-const summary = /^(subtotal|grand total|total|gst|tax|payment|discount|amount due)\b/i;
+// Totals and tax lines, wherever the receipt puts the word: "Item total - ex GST", "Invoice amount (inc GST)".
+const summary = /^(subtotal|grand total|total|gst|tax|payment|discount|amount due)\b|\b(item|invoice|sub|grand) ?total\b|\binvoice amount\b|\b(amount|balance) due\b|\b(ex|inc|incl)\.? gst\b/i;
 type Ask = (req: { prompt: string; json?: boolean; temperature?: number }) => Promise<{ text?: string; error?: string }>;
 /** A receipt's line items. ai: when the receipt's layout isn't one Garage knows and nothing is found, AI reads the text instead. */
 export async function receiptItems(file: File, ai?: Ask): Promise<ReceiptItem[]> {

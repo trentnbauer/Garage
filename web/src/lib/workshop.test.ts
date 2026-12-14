@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Garage } from './model.ts';
-import { fileToWorkshop, findCode, guessAs, lowStock, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
+import { fileToWorkshop, findCode, guessAs, listLine, lowStock, ownedAs, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
 
 test('low stock is at or below the low mark, never when none is set', () => {
   const c = (qty: number, low: number | null) => ({ id: String(qty) + low, name: 'x', qty, unit: '', low, loc: '', at: '' });
@@ -85,4 +85,14 @@ test('a receipt filed to the workshop adds its items and leaves the inbox', () =
   assert.deepEqual(out.shelf.map(x => [x.name, x.qty]), [['Air filter', 1]]);
   assert.deepEqual(out.inbox, []);
   assert.equal(fileToWorkshop(g, 'nope', [], () => '', ''), g);
+});
+
+test('a listed tool goes back to the same line, and one you own is found by model or name', () => {
+  const l = 'Ratchet: Ryobi 3/8" ratchet | Model: R18RW3-0 | Drive: 3/8"';
+  assert.equal(listLine(parseToolList(l)[0]), l);
+  const mine = [{ id: 't', type: '', name: 'Ryobi ratchet', model: 'r18rw3-0', specs: [], loc: '', lent: '', notes: '', at: '' }];
+  assert.equal(ownedAs(mine, { name: 'Other name', model: 'R18RW3-0' })?.id, 't');
+  assert.equal(ownedAs(mine, { name: 'ryobi ratchet', model: '' })?.id, 't');
+  assert.equal(ownedAs(mine, { name: 'Hammer', model: '' }), undefined);
+  assert.equal(ownedAs([{ ...mine[0], want: true }], { name: 'Ryobi ratchet', model: '' }), undefined);
 });
