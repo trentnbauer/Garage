@@ -47,36 +47,6 @@ The apps compared:
 - **Self-hosted:** Torq, LubeLogger, May / OdoDash, MyGarage, Mashina and Hammond.
 - **Paid or hosted:** Fuelly, Drivvo, Simply Auto and AUTOsist.
 
-## Crowns
-
-- **Garage has 10:**
-  - service plan or schedule import
-  - workshop manual library
-  - tyre sets and tread depth
-  - documents and attachments
-  - reading receipts and pump photos (OCR)
-  - email receipts in
-  - AI help
-  - sign-in security
-  - importing from other apps
-  - public link or QR
-- **One each:** May / OdoDash (Home Assistant), MyGarage (OBD2 and live telemetry) and Simply Auto (automatic GPS trip tracking).
-- Torq has none.
-
-## What changed in this update
-
-**Tyre sets and tread depth, 🟠 → 👑.** Car → Tyres now does the following:
-
-- Keeps the car's sets, each with its tyre, size, DOT age and where it's stored.
-- Swaps a set on and off the car, and adds up the distance each set has done.
-- Logs the inner, centre and outer depth of each tyre, plus its pressure.
-- Charts all four wheels over distance, and estimates the distance left to 3 mm.
-- Reads the wear pattern:
-  - One worn edge, or one side of an axle wearing faster, suggests a wheel alignment. One click makes the car's alignment reminder due.
-  - A worn centre, or both edges worn, means checking the pressures.
-
-Torq, May / OdoDash, MyGarage and Mashina track tyre sets or tread. None of their READMEs mention reading the wear pattern for alignment or pressure problems, so Garage takes the crown.
-
 ## Garage's gaps
 
 - Engine-hour meters
