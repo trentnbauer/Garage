@@ -11,7 +11,9 @@ import '@fontsource-variable/newsreader/opsz.css'; // optical sizing, like the d
 import './styles.css';
 import { App } from './App.tsx';
 import { dragScroll } from './lib/dragscroll.ts';
+import { keepDragsInside } from './lib/dragclick.ts';
 
 dragScroll(); // mouse drag on wide tab bars (drag-x)
+keepDragsInside(); // selecting text in a dialog and letting go outside it must not close it
 
 createRoot(document.getElementById('root')!).render(<App />);

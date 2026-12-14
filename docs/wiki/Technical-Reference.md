@@ -194,7 +194,7 @@ You can also type a task's number, such as `#12`, and it becomes a link to that 
 
 ### Manual references
 
-Type a page into a Diagnosis entry, such as `Haynes p.142` or `Haynes page 142`, and it becomes a link that opens that manual at the page (a PDF opens in a new tab). With one manual on the car, `p.142` on its own works too. The name is the manual's title as shown on its Manual tab, and a page beyond the end of the manual isn't linked.
+Type a page into a Diagnosis entry, such as `Haynes p.142` or `Haynes page 142`, and it becomes a link that opens that manual at the page (a PDF opens in a new tab). With one manual on the car, `p.142` on its own works too. The name is the manual's title as shown on its Manual tab, and a page beyond the end of the manual isn't linked. The same page references are links in a task's Description, in a history entry's notes, and under a reminder's Notes (so an AI-suggested reminder's "Interval from m102 engine manual p.875" opens that page).
 
 You don't have to type it: the book button in the entry box searches every page of the car's manuals (or takes a page number) and adds the reference for you. **Manual** beside Whiteboard on a task (the book in the top bar on a phone) searches all of the car's manuals with longer extracts. **Open page** opens the PDF there, and **Add to note** puts the reference in the entry box. Pages match when they hold every word you type, with the most matches first.
 
