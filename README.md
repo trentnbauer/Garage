@@ -8,39 +8,32 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ### Live demo: https://trentnbauer.github.io/Garage/
 
-- **Service history and costs**: Log servicing, fuel and costs, and set reminders by date or distance.
-- **Job Board**: Run repairs and projects on a job board, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
-- **Tyre Tracking**: Track tyre sets and tread depth (in mm or 32nds), with warnings when wear points to alignment or pressures.
-- **Paperwork**: Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage file them.
-- **Multi User Support**: Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
-- **Notifications and Alerts**: Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
-- **The data is yours**: Self-host it with backups, passkeys and two-factor sign-in, plus optional AI help for repairs and receipts.
-
-
+- **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
+- **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
+- **Tyre tracking:** Track tyre sets and tread depth (in mm or 32nds), with warnings when wear points to alignment or pressures.
+- **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage file them.
+- **Multiple users:** Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
+- **Notifications and integrations:** Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
+- **Your data:** Self-host it with backups, passkeys and two-factor sign-in, plus optional AI help for repairs and receipts.
 
 ## Screenshots
 
-
-
-![Your garage](docs/screenshots/home.webp) ![A car at a glance](docs/screenshots/car.webp) ![The jobs board](docs/screenshots/jobs.webp)![The logbook](docs/screenshots/logbook.webp)
+![Your garage](docs/screenshots/home.webp) ![A car at a glance](docs/screenshots/car.webp) ![The jobs board](docs/screenshots/jobs.webp) ![The logbook](docs/screenshots/logbook.webp)
 
 ![A job card: Brakes Fading](docs/screenshots/brakes-fading.webp)
 
-
 [Explore the documentation](docs/wiki/Home.md)
 
-# Why Garage?
+## Why Garage?
 
-Garage is built around jobs.
-Most car logbooks record what already happened: a service history, a fuel log, a reminder for the next oil change. That works for routine maintenance, but the tools I tried weren't powerful enough for jobs that take weeks, like chasing a fault, waiting on parts or rebuilding something over several weekends. So Garage works more like a ticketing or issue-tracking tool, with the logbook alongside it.
+Garage is built around jobs. Most car logbooks record what already happened: a service history, a fuel log, a reminder for the next oil change. That works for routine maintenance, but the tools I tried weren't powerful enough for jobs that take weeks, like chasing a fault, waiting on parts or rebuilding something over several weekends. So Garage works more like a ticketing or issue-tracking tool, with the logbook alongside it.
 
-- **Every job is numbered** (#79), with a status (Backlog, Do next, On hold, In progress, Done), a priority, an owner and a target date. See them on a board or as a list.
-- **Jobs keep their own history:** a diagnosis timeline for faults, an activity feed, @mentions, a checklist, photos, files and a whiteboard.
-- **Jobs link to each other,** even across cars: blocked by, sub-task of, related to, duplicate of. A job can also limit the car ("around town only", "not road-safe") until it's fixed.
-- **Parts and costs stay with the job.** A shopping list collects parts across cars, and labour and shipping are tracked as costs, not parts.
-- **Email goes to the job.** Forward a receipt with `#12` in the subject and it's filed on job 12.
-- **Finishing a job writes the logbook.** Moving it to Done adds it to the service history and, for a scheduled job, sets the next due date.
-
+- **Numbered jobs:** Every job (#79) has a status (Backlog, Do next, On hold, In progress, Done), a priority, an owner and a target date. See them on a board or as a list.
+- **Job history:** A diagnosis timeline for faults, an activity feed, @mentions, a checklist, photos, files and a whiteboard.
+- **Linked jobs:** Link jobs to each other, even across cars: blocked by, sub-task of, related to, duplicate of. A job can also limit the car ("around town only", "not road-safe") until it's fixed.
+- **Parts and costs:** Kept on the job. A shopping list collects parts across cars, and labour and shipping are tracked as costs, not parts.
+- **Email in:** Forward a receipt with `#12` in the subject and it's filed on job 12.
+- **Finishing a job writes the logbook:** Moving it to Done adds it to the service history and, for a scheduled job, sets the next due date.
 
 ## Garage compared with similar apps
 
@@ -123,6 +116,3 @@ The apps compared:
 - **Version labels:** version numbers are the latest identifiable releases for the comparison snapshot dated 14 December 2026, not necessarily the versions originally installed or tested. Garage's label is its latest published release. OdoDash's version could not be independently verified; May's release is shown separately.
 - Version references: [Torq releases](https://github.com/app-torq/torq), [LubeLogger roadmap](https://docs.lubelogger.com/Misc/Roadmap/), [May releases](https://github.com/dannymcc/may), [MyGarage releases](https://github.com/homelabforge/mygarage/releases), [Mashina releases](https://github.com/kosavan/mashina/releases), [Hammond README](https://github.com/akhilrex/hammond), [AUTOsist iOS listing](https://apps.apple.com/au/app/autosist-car-maintenance-log/id897916520) and [Android version history](https://appbrain.com/app/autosist-auto-maintenance-app/com.AutoSist.Screens).
 - This is a point-in-time snapshot dated 14 December 2026, not a definitive buying guide. Recheck competitor products and Garage before relying on it.
-
-
-
