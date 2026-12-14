@@ -7,7 +7,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -1867,6 +1867,7 @@ function ShelfDialog({ calc, store, me, close }: P<Extract<Dlg, { kind: 'shelf' 
   );
 }
 
+const PAPER_NAME = { rego: 'Rego certificate', rwc: 'Roadworthy certificate', insurance: 'Insurance policy' } as const;
 const readable = (f: FileRef) => /\.(pdf|eml)$/i.test(f.name) || f.type.startsWith('image/');
 /** Emailed-in paperwork that named no task: file each to a task (or a new one), optionally reading it as a receipt. */
 function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'inbox' }>>) {
@@ -1875,14 +1876,15 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
   const addr = g.mailIn?.enabled ? g.mailIn.address || (g.mailIn.useSmtp ? g.smtp?.user : g.mailIn.user) || '' : '';
   const file = (it: InboxItem, read: boolean) => {
     const v = to[it.id]; if (!v) return;
-    const dest = v.startsWith('new:') ? { vid: v.slice(4), pid: uid() } : { task: v }, out = fileInbox(g, it.id, dest, me.id, calc.TODAY);
+    const dest = v.startsWith('paper:') ? { vid: v.split(':')[1], paper: v.split(':')[2] as PaperKind } : v.startsWith('new:') ? { vid: v.slice(4), pid: uid() } : { task: v }, out = fileInbox(g, it.id, dest, me.id, calc.TODAY);
     if (out === g) return;
     store.update(g2 => fileInbox(g2, it.id, dest, me.id, calc.TODAY));
+    if ('paper' in dest) return nav.say('Filed as paperwork, and added to the history');
     const id = 'task' in dest ? dest.task : dest.pid, hit = tasks(out).find(x => x.task.id === id);
     if (read && hit) nav.open({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i), receipt: it.files.find(readable) });
   };
   return (
-    <Panel title="Paperwork inbox" sub={addr ? `Emailed to ${addr} without a task number. Put #12 in the subject to file straight to task 12.` : 'Emailed paperwork that didn’t name a task.'} onClose={close}>
+    <Panel title="Paperwork inbox" sub={addr ? `Emailed to ${addr} without a task number. Put #12 in the subject to file straight to task 12, or #rego, #insurance or #roadworthy to file it as a car's paperwork.` : 'Emailed paperwork that didn’t name a task.'} onClose={close}>
       <div style={{ overflow: 'auto', padding: '0 22px 18px', display: 'flex', flexDirection: 'column' }}>
         {items.map(it => (
           <div key={it.id} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 0', borderBottom: '1px solid var(--line)' }}>
@@ -1895,7 +1897,7 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
             </div>
             {me.role !== 'viewer' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <Lookup label={`File “${it.subject}” to`} placeholder="File to… search tasks" empty="No matching tasks" style={{ flex: '1 1 220px' }} value={to[it.id] || ''} onChange={v => setTo({ ...to, [it.id]: v })}
-                items={live.flatMap(v => [{ value: 'new:' + v.id, label: 'New task on ' + (v.nickname || v.model), detail: v.nickname || v.model }, ...all.filter(x => x.vid === v.id).map(x => ({ value: x.task.id, label: x.task.title, detail: [tnum(x.task), v.nickname || v.model, COLNAME[x.col]].filter(Boolean).join(' · ') }))])} />
+                items={live.flatMap(v => [...(['rego', 'rwc', 'insurance'] as ('rego' | 'rwc' | 'insurance')[]).sort((a, b) => Number(b === it.kind) - Number(a === it.kind)).map(k => ({ value: `paper:${v.id}:${k}`, label: `${PAPER_NAME[k]} for ${v.nickname || v.model}`, detail: 'Saves it as the car’s paperwork and adds it to the history' })), { value: 'new:' + v.id, label: 'New task on ' + (v.nickname || v.model), detail: v.nickname || v.model }, ...all.filter(x => x.vid === v.id).map(x => ({ value: x.task.id, label: x.task.title, detail: [tnum(x.task), v.nickname || v.model, COLNAME[x.col]].filter(Boolean).join(' · ') }))])} />
               <button type="button" className="btn" disabled={!to[it.id]} onClick={() => file(it, false)}>File</button>
               {it.files.some(readable) && <button type="button" className="btn-p" disabled={!to[it.id]} onClick={() => file(it, true)} title="File it, open the task and read the receipt for parts">File + read receipt</button>}
               <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Dismiss this email?', body: 'It leaves the inbox without being filed to a task.', label: 'Dismiss', fn: () => store.update(g2 => ({ ...g2, inbox: (g2.inbox || []).filter(x => x.id !== it.id) })) })} style={{ fontSize: 12, color: 'var(--mut)', marginLeft: 'auto' }}>Dismiss</button>

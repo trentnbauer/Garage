@@ -88,6 +88,10 @@ Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can e
 
 The search box in **Logbook → Service history** looks at an entry's title, notes, work done, checklist, attachment names and the parts used on it, including the parts of the task it was logged from (name, part number and supplier). Every word you type has to appear somewhere in the entry. Parts that match are listed under the entry with their part number.
 
+### Registration and insurance paperwork
+
+A car's **Details → Documents** keeps its current **Rego certificate**, **Roadworthy certificate**, **Insurance policy** and **Purchase receipt** (a PDF or a photo). The current rego, roadworthy and insurance papers are also shown, and open inside Garage, under **Registration** and **Insurance** on the same page. Uploading one adds an entry to the **history** (Registration, Inspection or Insurance) with the file attached, so the papers from earlier renewals stay there when the document is replaced. It doesn't change the expiry date or the reminder: set those, or mark the reminder done, as before. You can also email the papers in (see Email-in under Configuration) or file them from the Paperwork inbox.
+
 ### Importing from other apps' files
 
 **Import from a file** (car Details, an empty Service history, or Add a car) recognises exports whose layout Garage knows from the apps' own code, and matches the columns itself, with no AI:

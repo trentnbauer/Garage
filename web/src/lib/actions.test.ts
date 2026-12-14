@@ -278,3 +278,20 @@ test('an entry marked not my cost keeps its cost but leaves the totals, and a ta
   assert.equal(done.records[0].notMine, true);
   assert.equal(total(done), total(g0));
 });
+
+test('paperwork: a rego upload becomes the car\'s document and a history entry; emailed with #rego it files itself', async () => {
+  const { addPaperwork, fileMail, paperKind } = await import('./actions.ts');
+  const { seed } = await import('./seed.ts');
+  const g0 = seed(), v = g0.vehicles[0], ref = (id: string) => ({ id, name: id + '.pdf', type: 'application/pdf', size: 1, src: '/f/' + id, at: '2026-01-01T00:00:00Z' });
+  const a = addPaperwork(g0, v.id, 'rego', [ref('a')], 'u1', '2026-02-01');
+  assert.equal(a.vehicles.find(x => x.id === v.id)!.docs!.find(d => d.kind === 'rego')!.id, 'a');
+  const b = addPaperwork(a, v.id, 'rego', [ref('b')], 'u1', '2027-02-01');
+  assert.equal(b.vehicles.find(x => x.id === v.id)!.docs!.filter(d => d.kind === 'rego').length, 1); // one current document
+  const recs = b.records.filter(r => r.vid === v.id && r.type === 'Registration' && r.files?.length);
+  assert.deepEqual(recs.map(r => r.files![0].id), ['a', 'b']); // both renewals stay in the history
+  assert.equal(paperKind('Fwd: #Insurance for the Merc'), 'insurance'); assert.equal(paperKind('pads for #12'), null);
+  const one = { ...g0, vehicles: [g0.vehicles[0]] }, mail = fileMail(one, { by: 'u1', subject: 'Policy #insurance', files: [ref('c')] }, null);
+  assert.equal(mail.inbox?.length || 0, 0); assert.equal(mail.records.at(-1)!.type, 'Insurance');
+  const two = fileMail(g0, { by: 'u1', subject: 'Policy #insurance', files: [ref('d')] }, null); // several cars, no plate: waits in the inbox, tagged
+  assert.equal(two.inbox!.at(-1)!.kind, 'insurance');
+});
