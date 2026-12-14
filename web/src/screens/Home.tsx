@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, driveText, fdate, isLabour, taskCounts, type User, type Vehicle } from '../lib/model.ts';
+import { type Calc, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
@@ -23,7 +23,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
     const st = calc.stats(v), rems = calc.activeRems(v, st.odo), n = rems[0], lim = driveLimit(g.boards[v.id] || {});
     return { v, n, lim };
   });
-  const needed = g.parts.filter(p => p.status === 'Needed' && !isLabour(p) && live.some(v => v.id === p.vid)).length;
+  const needed = g.parts.filter(p => p.status === 'Needed' && !isCost(p) && live.some(v => v.id === p.vid)).length;
 
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;

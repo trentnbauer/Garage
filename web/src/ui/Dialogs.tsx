@@ -9,7 +9,7 @@ import type { Nav } from '../App.tsx';
 import {
   cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isLabour, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -38,7 +38,7 @@ export type Dlg =
   | { kind: 'shelf' }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'inbox' };
-export type PartForm = { id?: string; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string };
+export type PartForm = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string };
 
 export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {}): RecForm => {
   const v = calc.g.vehicles.find(x => x.id === vid)!;
@@ -421,7 +421,7 @@ function TaskLinks({ g, id, canEdit, open, relink }: { g: Garage; id: string; ca
 // Parts used on a history entry, for the log form and Edit entry. recId: the entry being edited, whose own parts can be picked again.
 function UsedParts({ g, vid, calc, ids, nps, up, recId }: { g: Garage; vid: string; calc: Calc; ids: string[]; nps: NonNullable<RecForm['newParts']>; up: (p: Pick<RecForm, 'usedParts' | 'newParts'>) => void; recId?: string }) {
   const usedRows = [
-    ...ids.map(id => g.parts.find(p => p.id === id)).filter(Boolean).map(p => ({ key: p!.id, name: p!.name || 'Untitled part', meta: [p!.partNo, p!.vendor, fmtQty(p!), p!.status !== 'Installed' ? p!.status + ' → Installed' : ''].filter(Boolean).join(' · ') || 'From parts list', c: +(p!.cost || 0) * (p!.qty || 1), remove: () => up({ usedParts: ids.filter(x => x !== p!.id) }) })),
+    ...ids.map(id => g.parts.find(p => p.id === id)).filter(Boolean).map(p => ({ key: p!.id, name: p!.name || 'Untitled part', meta: costKind(p!) ? COSTNAME[costKind(p!)!] + ' cost' : [p!.partNo, p!.vendor, fmtQty(p!), p!.status !== 'Installed' ? p!.status + ' → Installed' : ''].filter(Boolean).join(' · ') || 'From parts list', c: +(p!.cost || 0) * (p!.qty || 1), remove: () => up({ usedParts: ids.filter(x => x !== p!.id) }) })),
     ...nps.map(p => ({ key: p.id, name: p.name, meta: 'New part · added to the Parts list as installed', c: +p.cost || 0, remove: () => up({ newParts: nps.filter(x => x.id !== p.id) }) })),
   ];
   const usedTotal = usedRows.reduce((a, r) => a + r.c, 0);
@@ -606,7 +606,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
 }
 
 // ---------- Task ----------
-type PM = { id?: string; name: string; partNo: string; url: string; cost: string; qty: string; unit: string; status: (typeof PSTAT)[number] };
+type PM = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; url: string; cost: string; qty: string; unit: string; status: (typeof PSTAT)[number] };
 // #47: the pinned fault on a Repair task. Edit opens the fields in place.
 /** Textarea that grows with its content instead of scrolling. */
 export function GrowArea({ value, style, taRef, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; taRef?: React.RefObject<HTMLTextAreaElement> }) {
@@ -1101,9 +1101,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
   const savePm = (e: FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
-    const data = { name: pm.name.trim(), partNo: pm.partNo.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: toQty(pm.qty), unit: pm.unit || undefined, status: pm.status };
+    const cost = pm.kind !== 'part', data = { name: pm.name.trim(), partNo: cost ? '' : pm.partNo.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: cost ? 1 : toQty(pm.qty), unit: cost ? undefined : pm.unit || undefined, status: cost ? 'Installed' as const : pm.status, kind: kindToSave(pm.kind, pm.name.trim()) };
     store.update(g2 => ({ ...g2, parts: pm.id ? g2.parts.map(x => (x.id === pm.id ? { ...x, ...data } : x)) : [...g2.parts, { id: uid(), vid, cardId: cid, vendor: '', by: me.id, at: new Date().toISOString(), ...data }] }));
-    addEvent(pm.id ? `Edited part “${data.name}”` : `Added part “${data.name}” to the parts list`);
+    addEvent(pm.id ? `Edited ${cost ? COSTNAME[pm.kind as CostKind].toLowerCase() + ' cost' : 'part'} “${data.name}”` : cost ? `Added ${COSTNAME[pm.kind as CostKind].toLowerCase()} cost “${data.name}”` : `Added part “${data.name}” to the parts list`);
     setPm(null);
   };
   const cycle = (id: string, cur: PM['status'], name: string) => {
@@ -1116,7 +1116,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     const activity = [...f.activity, ...onBoard.filter(a => !f.activity.some(x => x.id === a.id))].sort((a, b) => a.at.localeCompare(b.at));
     up({ activity, ...(r.moved ? { col: 'parts' as const, origCol: 'parts' as const, origIdx: 0 } : r.ready ? { col: 'backlog' as const, origCol: 'backlog' as const, origIdx: 0 } : {}) });
   };
-  const needN = ps.filter(p => p.status === 'Needed').length;
+  const needN = ps.filter(p => p.status === 'Needed' && !isCost(p)).length;
   const repair = laneOf({ type: f.type, lane: f.lane } as Task) === 'repairs';
   const T = calc.TODAY, short = (d: string) => fdate(d).replace(/,? \d{4}$/, '');
   const veh = g.vehicles.find(x => x.id === vid)!, odoNow = calc.stats(veh).odo;
@@ -1271,7 +1271,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
         {narrow && <div role="tablist" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
-          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.length], ['check', 'Checklist', cl.length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+          {([['diag', 'Diagnosis', f.activity.filter(a => a.kind === 'note').length], ['details', 'Details', 0], ['parts', 'Parts', ps.filter(p => !isCost(p)).length], ['check', 'Checklist', cl.length]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
           {wbBtn}
         </div>}
         {/* Desktop: each column scrolls on its own, without a scrollbar. */}
@@ -1297,7 +1297,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Snooze 7 days</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>Skip this time</button></div>}
           {!narrow && <div role="tablist" aria-label="Task sections" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--line)', margin: '-6px 0 -8px' }}>
-            {([['parts', 'Parts', ps.length ? `${ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length}/${ps.length}` : ''], ['check', 'Checklist', cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', 'Photos & files', String(photos.length + (f.files?.length || 0) || '')]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
+            {([['parts', 'Parts', ps.some(p => !isCost(p)) ? `${ps.filter(p => !isCost(p) && (p.status === 'In stock' || p.status === 'Installed')).length}/${ps.filter(p => !isCost(p)).length}` : ''], ['check', 'Checklist', cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', 'Photos & files', String(photos.length + (f.files?.length || 0) || '')]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
             {wbBtn}{manBtn}
           </div>}
           {(narrow ? mtab === 'check' : ltab === 'check') && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1312,19 +1312,19 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <input className="field" aria-label="Add a step" placeholder="+ Add a step, then Enter" maxLength={80} onKeyDown={e => { const v = e.currentTarget.value.trim(); if (e.key === 'Enter') { e.preventDefault(); if (v) { up({ checklist: [...cl, { id: uid(), label: v, result: null }] }); e.currentTarget.value = ''; } } }} style={{ height: 40 }} />
           </div>}
           <div style={{ display: showT('parts') && onL('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Parts</span><span className="mono" style={{ fontSize: 11 }}>{ps.length || ''}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">Parts</span><span className="mono" style={{ fontSize: 11 }}>{ps.filter(p => !costKind(p)).length || ''}</span>
               {needN > 0 && <button type="button" className="plain" onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); nav.open({ kind: 'shop', cardId: cid }); }} style={{ marginLeft: 'auto', color: 'var(--acc)', fontSize: 13, fontWeight: 500 }}>Order {needN} needed</button>}
             </div>
             <div style={{ borderRadius: 14, background: 'var(--card2)', overflow: 'hidden' }}>
               {ps.map((p, i) => { const url = p.url; return (
                 <div key={p.id} style={row(i)}>
-                  <button type="button" className="plain to-acc" onClick={() => setPm({ id: p.id, name: p.name, partNo: p.partNo || '', url: p.url || '', cost: p.cost === 0 || p.cost === '' ? '' : String(p.cost), qty: String(p.qty || 1), unit: p.unit || '', status: p.status })} title="Edit part" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <button type="button" className="plain to-acc" onClick={() => setPm({ id: p.id, kind: costKind(p) ?? 'part', name: p.name, partNo: p.partNo || '', url: p.url || '', cost: p.cost === 0 || p.cost === '' ? '' : String(p.cost), qty: String(p.qty || 1), unit: p.unit || '', status: p.status })} title={costKind(p) ? 'Edit cost' : 'Edit part'} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || 'Untitled part'}</span>
-                    <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[p.partNo, fmtQty(p) ? 'Qty ' + fmtQty(p).replace('×', '') : '', url ? url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : ''].filter(Boolean).join(' · ') || 'No link'}</span>
+                    <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[costKind(p) ? COSTNAME[costKind(p)!] : p.partNo, !costKind(p) && fmtQty(p) ? 'Qty ' + fmtQty(p).replace('×', '') : '', url ? url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : ''].filter(Boolean).join(' · ') || 'No link'}</span>
                   </button>
                   {/^https?:\/\//i.test(url) && <a href={url} target="_blank" rel="noopener noreferrer" title="Open link" aria-label="Open link" style={{ width: 28, height: 28, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--acc)' }}><Icon n="arrow" s={14} /></a>}
                   <span className="mono" style={{ fontSize: 14, fontWeight: 600, flex: 'none' }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span>
-                  <button type="button" className="plain" onClick={() => cycle(p.id, p.status, p.name)} title="Click to change status" style={{ height: 28, minWidth: 84, padding: '0 12px', flex: 'none', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button>
+                  {!costKind(p) && <button type="button" className="plain" onClick={() => cycle(p.id, p.status, p.name)} title="Click to change status" style={{ height: 28, minWidth: 84, padding: '0 12px', flex: 'none', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{p.status}</button>}
                   <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Remove this part?', body: `${p.name || 'This part'} will be removed from the task and the parts list.`, label: 'Remove part', fn: () => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) })) })} title="Remove" aria-label="Remove part" style={{ width: 26, height: 26, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
                 </div>); })}
               {oldLabour && <div style={row(ps.length)}>
@@ -1332,7 +1332,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <input className="field" type="number" min="0" aria-label={`Labour (${calc.cur})`} placeholder="0" value={f.labour} onChange={e => up({ labour: e.target.value })} style={{ ...mono, width: 110, height: 32, textAlign: 'right', background: 'var(--card)' }} />
               </div>}
               <div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) void importReceipt(file); }} style={{ ...row(ps.length + (oldLabour ? 1 : 0)), padding: '4px 14px', fontSize: 13, color: 'var(--mut)' }}>
-                <button type="button" className="plain to-fg" disabled={receiptBusy} onClick={() => setPm({ name: '', partNo: '', url: '', cost: '', qty: '1', unit: '', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part'}</button>
+                <button type="button" className="plain to-fg" disabled={receiptBusy} onClick={() => setPm({ kind: 'part', name: '', partNo: '', url: '', cost: '', qty: '1', unit: '', status: 'Needed' })} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={15} />{receiptBusy ? 'Reading receipt…' : 'Add part'}</button>
+                <button type="button" className="plain to-fg" onClick={() => setPm({ kind: 'labour', name: '', partNo: '', url: '', cost: '', qty: '1', unit: '', status: 'Installed' })} title="Labour or shipping: a cost on the job, not a part" style={{ display: 'flex', alignItems: 'center', gap: 6, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="plus" s={15} />Add cost</button>
                 {g.ai?.enabled && f.title.trim() && !insp && <button type="button" className="plain to-fg" onClick={suggestParts} title="AI lists the parts this job needs, from the workshop manual" style={{ display: 'flex', alignItems: 'center', gap: 5, height: 38, color: 'var(--mut)', fontSize: 14 }}><Icon n="sparkle" s={14} />Suggest parts</button>}
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>or drop a receipt</span>
               </div>
@@ -1348,7 +1349,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         </div>
 
         <div className="noscroll" style={{ ...(narrow ? {} : { overflowY: 'auto' }), display: showT('diag') ? 'flex' : 'none', flexDirection: 'column', gap: 14, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px' }}>
-          <Diagnosis f={f} g={g} car={veh} cite={cite} me={me} nav={nav} narrow={narrow} done={f.col === 'done'} waiting={ps.some(p => !isLabour(p) && (p.status === 'Needed' || p.status === 'Ordered'))} patchActivity={patchActivity} />
+          <Diagnosis f={f} g={g} car={veh} cite={cite} me={me} nav={nav} narrow={narrow} done={f.col === 'done'} waiting={ps.some(p => !isCost(p) && (p.status === 'Needed' || p.status === 'Ordered'))} patchActivity={patchActivity} />
         </div>
       </div>}
     </Shell>
@@ -1449,21 +1450,23 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div>}
     {pm && (
       <div onClick={() => setPm(null)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-        <form role="dialog" aria-modal="true" aria-label={pm.id ? 'Edit part' : 'Add part'} onClick={e => e.stopPropagation()} onSubmit={savePm} style={{ width: 'min(440px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 22 }}>{pm.id ? 'Edit part' : 'Add part'}</span><button type="button" className="plain icon-btn" onClick={() => setPm(null)} title="Close" aria-label="Close"><Icon n="x" /></button></div>
+        <form role="dialog" aria-modal="true" aria-label={pm.id ? (pm.kind !== 'part' ? 'Edit cost' : 'Edit part') : pm.kind !== 'part' ? 'Add cost' : 'Add part'} onClick={e => e.stopPropagation()} onSubmit={savePm} style={{ width: 'min(440px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 22 }}>{pm.id ? (pm.kind !== 'part' ? 'Edit cost' : 'Edit part') : pm.kind !== 'part' ? 'Add cost' : 'Add part'}</span><button type="button" className="plain icon-btn" onClick={() => setPm(null)} title="Close" aria-label="Close"><Icon n="x" /></button></div>
+          <Grid cols="1fr"><KindPick value={pm.kind} onChange={k => setPm({ ...pm, kind: k })} /></Grid>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
-            <L label="Name"><input className="field" required autoFocus placeholder="Front brake pads" value={pm.name} onChange={e => setPm({ ...pm, name: e.target.value })} /></L>
-            <L label="Part number"><input className="field" style={mono} placeholder="e.g. 1K0 698 151" value={pm.partNo} onChange={e => setPm({ ...pm, partNo: e.target.value })} /></L>
+            <L label="Name"><input className="field" required autoFocus placeholder={pm.kind === 'part' ? 'Front brake pads' : pm.kind === 'shipping' ? 'Freight from the supplier' : 'Workshop labour'} value={pm.name} onChange={e => setPm({ ...pm, name: e.target.value })} /></L>
+            {pm.kind === 'part' ? <L label="Part number"><input className="field" style={mono} placeholder="e.g. 1K0 698 151" value={pm.partNo} onChange={e => setPm({ ...pm, partNo: e.target.value })} /></L>
+              : <L label={`Amount (${calc.cur})`}><input className="field" type="number" step="0.01" style={mono} value={pm.cost} onChange={e => setPm({ ...pm, cost: e.target.value })} /></L>}
           </div>
           <L label="Link"><input className="field" placeholder="https://…" value={pm.url} onChange={e => setPm({ ...pm, url: e.target.value })} /></L>
-          <Grid cols="minmax(0,1fr) 70px 80px minmax(0,1fr)">
+          {pm.kind === 'part' && <Grid cols="minmax(0,1fr) 70px 80px minmax(0,1fr)">
             <L label={`Price (${calc.cur})`}><input className="field" type="number" step="0.01" style={mono} value={pm.cost} onChange={e => setPm({ ...pm, cost: e.target.value })} /></L>
             <L label="Qty"><input className="field" type="number" min="0" step="any" style={mono} value={pm.qty} onChange={e => setPm({ ...pm, qty: e.target.value })} /></L>
             <L label="Unit"><UnitSel value={pm.unit} onChange={v => setPm({ ...pm, unit: v })} me={me} u={calc.u} /></L>
             <L label="Status"><select className="field" style={sel} value={pm.status} onChange={e => setPm({ ...pm, status: e.target.value as PM['status'] })}>{PSTAT.map(x => <option key={x}>{x}</option>)}</select></L>
-          </Grid>
-          <span style={{ fontSize: 12, color: 'var(--mut)' }}>The price × qty is added to the task estimate. With a unit, the price is per unit.</span>
-          <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{pm.id ? 'Save part' : 'Add part'}</button><Cancel onClick={() => setPm(null)} /></div>
+          </Grid>}
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pm.kind === 'part' ? 'The price × qty is added to the task estimate. With a unit, the price is per unit.' : 'Added to the task estimate and cost. It isn’t a part, so it never goes on the shopping list or holds the job up.'}</span>
+          <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{pm.id ? (pm.kind !== 'part' ? 'Save cost' : 'Save part') : pm.kind !== 'part' ? 'Add cost' : 'Add part'}</button><Cancel onClick={() => setPm(null)} /></div>
         </form>
       </div>
     )}
@@ -1737,29 +1740,43 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
 }
 
 // ---------- Part ----------
+/** Part, Labour or Shipping. The last two are costs on a job, not parts. */
+function KindPick({ value, onChange }: { value: 'part' | CostKind; onChange: (k: 'part' | CostKind) => void }) {
+  return <div role="radiogroup" aria-label="Type" style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Type</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+    {(['part', 'labour', 'shipping'] as const).map(k => { const on = value === k; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => onChange(k)} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{k === 'part' ? 'Part' : COSTNAME[k]}</button>; })}
+  </div></div>;
+}
+/** What to save as `kind`: a part whose name would read as a cost keeps an explicit 'part'. */
+const kindToSave = (kind: 'part' | CostKind, name: string): Part['kind'] => (kind === 'part' ? (costKind({ name }) ? 'part' : undefined) : kind);
+
 function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'part' }>>) {
-  const f = d.form, up = (p: Partial<PartForm>) => set({ ...d, form: { ...f, ...p } });
+  const f = d.form, up = (p: Partial<PartForm>) => set({ ...d, form: { ...f, ...p } }), isCostF = f.kind !== 'part';
   const board = calc.g.boards[d.vid] || emptyBoard();
   const [more, setMore] = useState(() => !!(f.vendor || f.url));
   // One suggestion per vendor, whatever its capitals.
   const vendors = [...new Map(calc.g.parts.map(p => (p.vendor || '').trim()).filter(x => x && x !== 'From the shelf').map(x => [x.toLowerCase(), x])).values()].sort((a, b) => a.localeCompare(b));
   const save = () => {
     if (!f.name.trim()) return;
-    const data = { name: f.name.trim(), partNo: f.partNo, vendor: f.vendor, qty: toQty(f.qty), unit: f.unit || undefined, cost: +f.cost || 0, status: f.status, cardId: f.cardId || null, url: f.url.trim() };
-    store.update(g2 => track(f.id ? { ...g2, parts: g2.parts.map(p => (p.id === f.id ? { ...p, ...data } : p)) } : { ...g2, parts: [...g2.parts, { id: uid(), vid: d.vid, ...data, by: me.id, at: new Date().toISOString() }] }, me.id, d.vid, `${f.id ? 'edited' : 'added'} part "${data.name}"`));
+    const cost = f.kind !== 'part', name = f.name.trim();
+    // A cost has no part number, quantity or status; it is just an amount on a job.
+    const data = { name, partNo: cost ? '' : f.partNo, vendor: f.vendor, qty: cost ? 1 : toQty(f.qty), unit: cost ? undefined : f.unit || undefined, cost: +f.cost || 0, status: cost ? 'Installed' as const : f.status, cardId: f.cardId || null, url: f.url.trim(), kind: kindToSave(f.kind, name) };
+    store.update(g2 => track(f.id ? { ...g2, parts: g2.parts.map(p => (p.id === f.id ? { ...p, ...data } : p)) } : { ...g2, parts: [...g2.parts, { id: uid(), vid: d.vid, ...data, by: me.id, at: new Date().toISOString() }] }, me.id, d.vid, `${f.id ? 'edited' : 'added'} ${cost ? COSTNAME[f.kind as CostKind].toLowerCase() + ' cost' : 'part'} "${data.name}"`));
     done();
   };
   return (
-    <Shell title={f.id ? 'Edit part' : 'Add part'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.name.trim()} cta={f.id ? 'Save part' : 'Add part'} footer={<Cancel onClick={close} />}>
+    <Shell title={f.id ? (isCostF ? 'Edit cost' : 'Edit part') : isCostF ? 'Add cost' : 'Add part'} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.name.trim()} cta={f.id ? (isCostF ? 'Save cost' : 'Save part') : isCostF ? 'Add cost' : 'Add part'} footer={<Cancel onClick={close} />}>
       <Grid>
-        <L label="Name"><input className="field" required placeholder="e.g. Front brake pads" value={f.name} onChange={e => up({ name: e.target.value })} /></L>
+        <KindPick value={f.kind} onChange={k => up({ kind: k })} />
+        <L label="Name"><input className="field" required placeholder={isCostF ? (f.kind === 'shipping' ? 'e.g. Freight from the supplier' : 'e.g. Workshop labour') : 'e.g. Front brake pads'} value={f.name} onChange={e => up({ name: e.target.value })} /></L>
+        {isCostF ? <L label={`Amount (${calc.cur})`}><input className="field" type="number" step="0.01" style={mono} value={f.cost} onChange={e => up({ cost: e.target.value })} /></L> : <>
         <L label="Part number"><input className="field" style={mono} placeholder="e.g. 1K0 698 151" value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></L>
         <L label="Qty"><div style={{ display: 'flex', gap: 6 }}><input className="field" type="number" min="0" step="any" aria-label="Quantity" style={{ ...mono, flex: 1, minWidth: 0 }} value={f.qty} onChange={e => up({ qty: e.target.value })} /><UnitSel value={f.unit} onChange={v => up({ unit: v })} me={me} u={calc.u} style={{ width: 'auto', flex: 'none' }} /></div></L>
         <L label={f.unit ? `Cost (per ${f.unit})` : 'Cost (each)'}><input className="field" type="number" step="0.01" style={mono} value={f.cost} onChange={e => up({ cost: e.target.value })} /></L>
         <div role="radiogroup" aria-label="Status" style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Status</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {PSTAT.map(x => { const on = f.status === x; return <button key={x} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ status: x })} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{x}</button>; })}
         </div></div>
-        {!more && <span style={{ gridColumn: '1/-1' }}><MoreLink onClick={() => setMore(true)}>Vendor, link, task</MoreLink></span>}
+        </>}
+        {!more && <span style={{ gridColumn: '1/-1' }}><MoreLink onClick={() => setMore(true)}>{isCostF ? 'Supplier, link, task' : 'Vendor, link, task'}</MoreLink></span>}
         {more && <>
         <L label="Vendor"><input className="field" list="part-vendors" value={f.vendor} onChange={e => up({ vendor: e.target.value })} /><datalist id="part-vendors">{vendors.map(x => <option key={x} value={x} />)}</datalist></L>
         <L label="Link" full><input className="field" placeholder="https://…" value={f.url} onChange={e => up({ url: e.target.value })} /></L>
@@ -1896,7 +1913,7 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   const [copied, setCopied] = useState(false);
   const cardT: Record<string, string> = {};
   Object.values(g.boards).forEach(b => Object.values(b).forEach(l => l.forEach(c => { cardT[c.id] = c.title; })));
-  const need = g.parts.filter(p => p.status === 'Needed' && !isLabour(p) && live.some(v => v.id === p.vid) && (!sc || p.cardId === sc));
+  const need = g.parts.filter(p => p.status === 'Needed' && !isCost(p) && live.some(v => v.id === p.vid) && (!sc || p.cardId === sc));
   const sum = (l: Part[]) => l.reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0);
   const vName = (id: string) => { const v = live.find(x => x.id === id); return v ? v.nickname || v.model : ''; };
   const NS = 'No supplier yet', by: Record<string, Part[]> = {};

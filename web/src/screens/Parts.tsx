@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { cardForm, setPartStatus } from '../lib/actions.ts';
-import { type Col, COLNAME, fdate, fmtQty, isLabour, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
+import { type Col, COLNAME, costKind, COSTNAME, fdate, fmtQty, isCost, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
+import type { PartForm } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
 
-export const partForm = (p?: Part) => ({ id: p?.id, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), unit: p?.unit || '', cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '' });
+export const partForm = (p?: Part, kind: PartForm['kind'] = 'part') => ({ id: p?.id, kind: (p && costKind(p)) || kind, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), unit: p?.unit || '', cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '' });
 
 export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, board = g.boards[car.id] || emptyBoard();
@@ -17,7 +18,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   const onRec = new Set(g.parts.filter(p => p.vid === car.id && p.recId).map(p => p.name.trim().toLowerCase()));
   const doneIds = new Set(board.done.map(c => c.id));
   const all = g.parts.filter(p => p.vid === car.id && !(p.src?.startsWith('lubelogger:') && !p.recId && p.cardId && doneIds.has(p.cardId) && onRec.has(p.name.trim().toLowerCase())));
-  const vParts = all.filter(p => !isLabour(p)), labour = all.filter(isLabour);
+  const vParts = all.filter(p => !isCost(p)), labour = all.filter(isCost);
   const where: Record<string, { c: (typeof board.backlog)[0]; k: Col; i: number }> = {};
   (Object.keys(board) as Col[]).forEach(k => board[k].forEach((c, i) => { where[c.id] = { c, k, i }; }));
   // By status; within it, parts for an open task first, then spares with no task, then ones already in service history.
@@ -45,6 +46,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
         return <button key={t} type="button" aria-pressed={on} className="plain" onClick={pick} style={{ flex: 'none', opacity: words.length ? 0.45 : 1, whiteSpace: 'nowrap', padding: '7px 14px', borderRadius: 999, fontSize: 13, border: '1px solid ' + (on ? 'var(--line2)' : 'var(--line)'), background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>{t} <span className="mono" style={{ fontSize: 11, opacity: 0.7 }}>{t === 'All' ? vParts.length : vParts.filter(p => p.status === t).length}</span></button>;
       })}
       <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} title="Spares you keep for any car. Use one and it moves to this car’s parts list as In stock." style={{ marginLeft: narrow ? undefined : 'auto', color: 'var(--fg)' }}>Spare-parts shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
+      <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm(undefined, 'labour') })} title="Labour or shipping: a cost on a job, not a part" style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add cost</button>
       <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm() })} style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add part</button>
     </div>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>
@@ -86,15 +88,15 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
       })}
     </div>
     {labourRows.length > 0 && <>
-      <div className="label" style={{ marginTop: 6 }}>Labour</div>
+      <div className="label" style={{ marginTop: 6 }}>Labour and shipping</div>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
         {labourRows.map(p => {
           const w = p.cardId ? where[p.cardId] : undefined, rr = !w && p.recId ? g.records.find(x => x.id === p.recId) : undefined;
-          return <button key={p.id} type="button" className="plain frow" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm(p) })} title="Edit labour" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 18px', borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
+          return <button key={p.id} type="button" className="plain frow" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm(p) })} title="Edit cost" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 18px', borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
             {narrow && <Icon n="wrench" s={16} />}
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'flex-start' : 'baseline', gap: narrow ? 3 : 12 }}>
               <b style={{ fontWeight: 600 }}>{p.name}</b>
-              <span className="mut" style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{(w ? w.c.title : rr ? rr.title : 'No task') + ' · not a part'}</span>
+              <span className="mut" style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{COSTNAME[costKind(p)!] + ' · ' + (w ? w.c.title : rr ? rr.title : 'No task')}</span>
             </span>
             <span className="mono" style={{ flex: 'none', fontSize: 14 }}>{calc.money(+(p.cost || 0) * (p.qty || 1), true)}</span>
           </button>;
