@@ -304,7 +304,7 @@ function Linked({ store, me, a, nav, back }: { store: Store; me: User; a: Garage
   );
 }
 
-/** Your API keys for the read-only API. A new key is shown once, here, until you dismiss it. */
+/** Your API keys for the API (reads, odometer readings and fill-ups). A new key is shown once, here, until you dismiss it. */
 function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
   const [name, setName] = useState(''), [fresh, setFresh] = useState(''), [copied, setCopied] = useState(false), [m, setM] = useState<{ t: string; ok: boolean } | null>(null);
   const ks = me.apiKeys || [], origin = location.origin;
@@ -318,7 +318,7 @@ function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
     <div style={{ ...card, gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span className="card-t">API keys</span>
-        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Read-only access to every car: details, service history, reminders, parts, notes and tasks with their updates. Send the key as <span className="mono">Authorization: Bearer &lt;key&gt;</span> to <span className="mono" style={{ overflowWrap: 'anywhere' }}>{origin}/api/v1/cars</span>.</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Read every car's details, service history, reminders, parts, notes and tasks, and add odometer readings and fill-ups (for example from Home Assistant). Send the key as <span className="mono">Authorization: Bearer &lt;key&gt;</span> to <span className="mono" style={{ overflowWrap: 'anywhere' }}>{origin}/api/v1/cars</span>.</span>
       </div>
       {fresh && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
         <span style={{ fontSize: 13 }}>Copy your key now. Garage won’t show it again.</span>

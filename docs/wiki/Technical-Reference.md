@@ -179,22 +179,47 @@ An authenticated Garage user can read, save or clear an Excalidraw scene at `/ap
 
 The API uses the existing 5 MiB JSON request limit, including embedded scene images. Garage stores scenes in SQLite, so its server backups include them. The regular garage state response does not include whiteboards.
 
-### Read-only API
+### API
 
 Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
 
-Send the key as `Authorization: Bearer <key>`. Everything is read only: any other method gets 405.
+Send the key as `Authorization: Bearer <key>`. The API can read everything, and add odometer readings and fill-ups. Anything else gets 405.
 
 | Request | Returns |
 |---|---|
 | `GET /api/v1/cars` | `{ cars }`: every car's details |
 | `GET /api/v1/cars/:id` | `{ car, history, reminders, parts, notes, tasks }`. History includes fill-ups. Each task has its `column`, updates (`activity`), checklist, photos, its `parts` and its `whiteboard` scene, or null. |
 | `GET /api/files/:id` | A file that the data points to (`src: "/api/files/…"`) |
+| `POST /api/v1/cars/:id/odometer` | Adds an odometer reading. Returns `{ updated, odometer }`. |
+| `POST /api/v1/cars/:id/fuel` | Adds a fill-up. Returns `{ record }`, the new fuel entry. |
+
+Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`. Distances are in the garage's units (km or miles) and volumes in litres or gallons to match.
+
+**Odometer** takes JSON `{ "odometer": 48210 }`. The reading is rounded to a whole number and logged like **Update odometer**, so reminders due by distance follow it. Odometers only go up: a reading at or below the car's current odometer changes nothing and returns `{ "updated": false, "odometer": <current> }`, so a device such as Home Assistant or an OBD-II adapter can send every reading it gets.
+
+**Fuel** takes JSON with:
+
+| Field | |
+|---|---|
+| `odometer` | Required. The reading at the pump. It can't be lower than the car's odometer. |
+| `volume` | Required. Fuel added. |
+| `cost` | Optional. The total paid. |
+| `grade` | Optional, such as `E10` or `Diesel`. Defaults to the car's last grade. |
+| `fill` | Optional: `full` (the default), `partial` (not filled to the top) or `missed` (an earlier fill-up wasn't logged). Economy is worked out between full tanks, as in the app. |
+| `date` | Optional, `YYYY-MM-DD`, not in the future. Defaults to today. |
+| `notes` | Optional. |
+
+A fill-up moves the car's odometer up to its reading. Bad or missing values get 400 with an `error` explaining what to send.
 
 For example:
 
 ```bash
 curl -H "Authorization: Bearer $GARAGE_KEY" https://garage.example.com/api/v1/cars
+curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
+  -d '{"odometer": 48210}' https://garage.example.com/api/v1/cars/v123/odometer
+curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
+  -d '{"odometer": 48650, "volume": 42.1, "cost": 81.30, "grade": "E10"}' \
+  https://garage.example.com/api/v1/cars/v123/fuel
 ```
 
 ## Develop

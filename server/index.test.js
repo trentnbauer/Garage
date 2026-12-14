@@ -558,6 +558,29 @@ test('read-only API with API keys', async t => {
   const car = (await call('GET', '/api/v1/cars/v1', null, K)).json;
   assert.deepEqual([car.car.name, car.history.map(r => r.id), car.notes, car.tasks[0].column, car.tasks[0].activity[0].text, car.tasks[0].parts[0].name], ['Mariner', ['r1'], 'Needs 98', 'backlog', 'Found a vacuum leak', 'Hose']);
   assert.equal((await call('GET', '/api/v1/cars/nope', null, K)).status, 404);
+  // Odometer readings and fill-ups, saved as the key's owner.
+  assert.equal((await call('GET', '/api/v1/cars/v1/odometer', null, K)).status, 405);
+  assert.equal((await call('POST', '/api/v1/cars/v1/odometer', { odometer: 1000 })).status, 401);
+  assert.equal((await call('POST', '/api/v1/cars/nope/odometer', { odometer: 1000 }, K)).status, 404);
+  assert.equal((await call('POST', '/api/v1/cars/v1/odometer', { odometer: 'lots' }, K)).status, 400);
+  assert.deepEqual((await call('POST', '/api/v1/cars/v1/odometer', { odometer: 1000.4 }, K)).json, { updated: true, odometer: 1000 });
+  assert.deepEqual((await call('POST', '/api/v1/cars/v1/odometer', { odometer: 900 }, K)).json, { updated: false, odometer: 1000 });
+  let g = (await call('GET', '/api/state', null, A)).json.garage, v1 = g.vehicles.find(c => c.id === 'v1');
+  assert.deepEqual([v1.odometer, v1.odoLog.map(x => [x.odo, x.src])], [1000, [[1000, 'reading']]]);
+  assert.match(g.log[0].text, /updated the odometer to 1,000/);
+  assert.equal(g.log[0].by, g.users[0].id);
+  assert.equal((await call('POST', '/api/v1/cars/v1/fuel', { odometer: 1100 }, K)).status, 400); // no volume
+  assert.equal((await call('POST', '/api/v1/cars/v1/fuel', { odometer: 1100, volume: 40, fill: 'half' }, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/v1/fuel', { odometer: 1100, volume: 40, date: '2999-01-01' }, K)).status, 400);
+  assert.match((await call('POST', '/api/v1/cars/v1/fuel', { odometer: 500, volume: 40 }, K)).json.error, /lower than the last reading/);
+  const fill = (await call('POST', '/api/v1/cars/v1/fuel', { odometer: 1450, volume: 41.2, cost: 80.5, grade: 'E10', fill: 'partial', date: '2026-01-02' }, K));
+  assert.equal(fill.status, 200);
+  assert.deepEqual([fill.json.record.type, fill.json.record.odo, fill.json.record.gallons, fill.json.record.cost, fill.json.record.title, fill.json.record.partial, fill.json.record.date], ['Fuel', 1450, 41.2, 80.5, 'E10', true, '2026-01-02']);
+  g = (await call('GET', '/api/state', null, A)).json.garage;
+  assert.equal(g.vehicles.find(c => c.id === 'v1').odometer, 1450);
+  assert.equal(g.records[0].id, fill.json.record.id);
+  // The next fill-up keeps the last grade when none is sent.
+  assert.equal((await call('POST', '/api/v1/cars/v1/fuel', { odometer: 1800, volume: 30 }, K)).json.record.title, 'E10');
   // Files the data points to open with the key too.
   const up = await (await fetch(base + '/api/files', { method: 'POST', headers: { ...A, 'x-file-name': 'a.txt', 'content-type': 'text/plain' }, body: 'hello' })).json();
   assert.equal((await fetch(base + up.src)).status, 401);
