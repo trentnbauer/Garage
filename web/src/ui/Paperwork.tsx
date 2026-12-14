@@ -8,7 +8,7 @@ import type { Store } from '../lib/store.ts';
 import { Icon } from './icons.tsx';
 
 const dataUrl = (b: Blob) => new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ok(''); r.readAsDataURL(b); });
-const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? '#7a7a7a' : '#2e2e2e' }}><span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} /></span>;
+const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? 'var(--acc)' : 'var(--line2)' }}><span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: on ? 'var(--accfg)' : '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.3)', transition: 'left .15s' }} /></span>;
 
 export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Calc; car: Vehicle; store: Store; seller0: string; me: string; onClose: () => void }) {
   const g = calc.g;
@@ -57,7 +57,7 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label="Export paperwork" onClick={e => e.stopPropagation()} style={{ width: 'min(620px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 16, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div role="dialog" aria-modal="true" aria-label="Export paperwork" onClick={e => e.stopPropagation()} style={{ width: 'min(620px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 16, boxShadow: 'var(--shadow)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>Export paperwork</span><span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>A handover pack for the {car.year} {car.make} {car.model}: everything the next owner needs, in one file you can print or save as PDF.</span></div>
           <button type="button" className="plain icon-btn" onClick={onClose} title="Close" aria-label="Close"><Icon n="x" /></button>

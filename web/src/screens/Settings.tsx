@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, Fragment, type ReactNode, useState } from 'react';
 import { type NKey, NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
-import type { Nav } from '../App.tsx';
+import type { Nav, Theme } from '../App.tsx';
 import { buildIcs, type Calc, download, fdate, type Garage, has2fa, oauthOnly, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
 import type { Store } from '../lib/store.ts';
@@ -12,8 +12,8 @@ const msg = (m: { t: string; ok: boolean } | null) => m && <span role="status" s
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 16 };
 
 export const Toggle = ({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) => (
-  <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} className="plain" onClick={onClick} style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? '#7a7a7a' : '#2e2e2e' }}>
-    <span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
+  <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} className="plain" onClick={onClick} style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? 'var(--acc)' : 'var(--line2)' }}>
+    <span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: on ? 'var(--accfg)' : '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.3)', transition: 'left .15s' }} />
   </button>
 );
 export const Seg = <T extends string>({ value, opts, onPick, mono }: { value: T; opts: [T, string][]; onPick: (v: T) => void; mono?: boolean }) => (
@@ -78,6 +78,9 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
       <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}><Icon n="download" s={15} />Download .ics</button>
     </div>
     <div style={card}>
+      <Row first narrow={narrow} label="Theme" hint="On this device only. System follows your device’s light or dark setting."><Seg value={nav.theme} opts={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]} onPick={v => nav.setTheme(v as Theme)} /></Row>
+    </div>
+    <div style={card}>
       {head('Accent colour', 'Buttons, highlights and selected tabs')}
       <div role="radiogroup" aria-label="Accent colour" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         {ACC.map(([label, hex]) => <button key={label} type="button" role="radio" aria-checked={curAcc === hex} className="plain" onClick={() => setS({ accent: hex })} title={label} aria-label={label} style={{ ...accStyle(curAcc === hex), background: hex || '#ececec' }} />)}
@@ -109,7 +112,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
     {!oauthOnly(a) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 16, borderTop: '1px solid var(--line)' }}><span className="label">Your PIN</span>
       <div style={{ display: 'flex', gap: 8 }}>
         <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? 'Saved. Type a new one to change it' : '4–8 digits'} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
-        <button type="button" className="plain" onClick={savePin} style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', background: pin ? 'var(--acc)' : 'var(--card2)', color: pin ? 'var(--accfg)' : 'var(--mut)' }}>Save</button>
+        <button type="button" className="btn-p" onClick={savePin} style={{ alignSelf: 'center', ...(pin ? {} : { background: 'var(--card2)', color: 'var(--mut)', cursor: 'default' }) }}>Save</button>
       </div>
       {pinMsg ? msg(pinMsg) : <span style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admins always need a PIN.' : a.signins ? 'Needed to sign in, unless you use an authenticator app instead.' : 'Optional while sign-ins are off. Stops others picking your profile.'}</span>}
       {me.hasPin && !needPin && <button type="button" className="plain ghost-del" onClick={clearPin} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>Remove PIN</button>}
@@ -125,13 +128,13 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
       <div style={{ maxWidth: 1000, margin: '0 auto', padding: narrow ? '20px 16px 120px' : '32px 32px 64px', display: 'flex', flexDirection: 'column', gap: narrow ? 16 : 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Back nav={nav} />
-          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 32 }}>Settings</span>
+          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 28 : 38, lineHeight: 1.1 }}>Settings</span>
           {!narrow && saved}
         </div>
         <div role="tablist" aria-label="Settings sections" style={narrow ? { display: 'grid', gridTemplateColumns: `repeat(${tabs.length},minmax(0,1fr))`, gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)', border: '1px solid var(--line)' } : { display: 'flex', gap: 4, borderBottom: '1px solid var(--line)' }}>
           {tabs.map(([k, l, short, ic]) => { const on = tab === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain" onClick={() => setTab(k)} style={narrow
-            ? { height: 56, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? 'var(--fg)' : 'transparent'}`, background: on ? 'var(--card2)' : 'transparent' }
-            : { height: 44, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 -2px 0 var(--fg)' : undefined }}><Icon n={ic} s={16} />{narrow ? short : l}</button>; })}
+            ? { height: 56, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? 'var(--acc)' : 'transparent'}`, background: on ? 'var(--accs)' : 'transparent' }
+            : { height: 44, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 -2px 0 var(--acc)' : undefined }}><Icon n={ic} s={16} />{narrow ? short : l}</button>; })}
         </div>
         {tab === 'app' && app}
         {tab === 'profile' && profile}
@@ -152,7 +155,7 @@ function Row({ label, hint, first, narrow, children }: { label: string; hint?: s
 }
 /** An on/off chip, "✓ App". */
 const Chip = ({ on, label, title, off, onClick }: { on: boolean; label: string; title: string; off?: boolean; onClick: () => void }) => (
-  <button type="button" className="plain" aria-pressed={on} aria-label={title} title={title} disabled={off} onClick={onClick} style={{ height: 30, padding: '0 11px', borderRadius: 999, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}`, color: on ? 'var(--fg)' : 'var(--mut)', opacity: off ? 0.45 : 1, cursor: off ? 'default' : 'pointer' }}>{on && '✓ '}{label}</button>
+  <button type="button" className="plain" aria-pressed={on} aria-label={title} title={title} disabled={off} onClick={onClick} style={{ height: 30, padding: '0 11px', borderRadius: 999, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', opacity: off ? 0.45 : 1, cursor: off ? 'default' : 'pointer' }}>{on && '✓ '}{label}</button>
 );
 
 // #42: what reaches you, in the app and by email. Saved to your profile on the server, so the mailer follows it too.
@@ -339,7 +342,7 @@ function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
 export function TwoFactorGate({ store, me, a, nav }: { store: Store; me: User; a: Garage['auth']; nav: Nav }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="tfa-gate" style={{ width: 'min(560px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="tfa-gate" style={{ width: 'min(560px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow)' }}>
         <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="lock" s={20} /></span>
         <span id="tfa-gate" style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>Set up two-factor sign-in</span>
         <span style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>An admin requires it for your account. Add an authenticator app or a passkey to carry on. It takes about a minute, and you can change it later in Settings.</span>

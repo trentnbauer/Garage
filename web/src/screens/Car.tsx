@@ -69,7 +69,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
     <nav ref={strip} aria-label={`${grp.label} sections`} className="noscroll drag-x" style={{ display: 'flex', gap: 8, overflowX: 'auto', ...(narrow ? { padding: '0 14px 12px' } : {}) }}>
       {grp.secs.map(k => { const on = sec === k; return (
         <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={SECS[k]}
-          style={{ flex: 'none', height: 34, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>
+          style={{ flex: 'none', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>
       ); })}
     </nav>
   );
@@ -202,7 +202,7 @@ function LogMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
   return <>
     <div className="scrim" onClick={close} />
     <div className="menu" role="menu" style={{ right: 0, top: 46, width: 300 }}>
-      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: calc.g.vehicles.filter(v => !v.sold).length > 1 }))}><span style={tile('#e8b04b', '#1a1408')}><Icon n="fuel" s={18} /></span>{two('Fill-up', lastFuel(calc, car))}</button>
+      <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: calc.g.vehicles.filter(v => !v.sold).length > 1 }))}><span style={tile('var(--fuel)', 'var(--fuelfg)')}><Icon n="fuel" s={18} /></span>{two('Fill-up', lastFuel(calc, car))}</button>
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))}><span style={tile('var(--acc)', 'var(--accfg)')}><Icon n="wrench" s={18} /></span>{two('New task', 'Service, repair, upgrade…')}</button>
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))}><span style={tile('var(--card2)', 'var(--fg)')}><Icon n="gauge" s={18} /></span>{two('Update odometer', `${Number(calc.stats(car).odo).toLocaleString()} ${calc.u}`)}</button>
     </div>
@@ -210,29 +210,42 @@ function LogMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
 }
 
 /** Phone: the + button and its "Log for <car>" sheet. */
-function LogFab({ calc, car, nav, store, me }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
+function LogFab({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
-  const pick = (f: () => void) => { setOpen(false); f(); };
-  const tile = { flex: 1, minWidth: 0, minHeight: 130, borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, textAlign: 'left' } as const;
   return <>
-    <button className="plain" onClick={() => setOpen(true)} aria-label="Log something" aria-expanded={open} title="Log something" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 60, height: 60, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}><Icon n="plus" s={26} w={2.4} /></button>
-    {open && <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
-      <div role="dialog" aria-modal="true" aria-label={`Log for ${car.nickname || car.model}`} onClick={e => e.stopPropagation()} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '24px 24px 0 0', padding: '10px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <PlusFab open={open} onClick={() => setOpen(true)} />
+    {open && <LogSheet calc={calc} car={car} nav={nav} close={() => setOpen(false)} />}
+  </>;
+}
+
+/** The phone's amber + button, the same on Home and Car. */
+export function PlusFab({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return <button className="plain" onClick={onClick} aria-label="Log something" aria-expanded={open} aria-haspopup="dialog" title="Log something" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 56, height: 56, borderRadius: '50%', background: 'var(--fuel)', color: 'var(--fuelfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}><Icon n="plus" s={24} w={2.4} /></button>;
+}
+
+/** Phone: the Log sheet. pick: more than one car, so each dialog asks which (Home). */
+export function LogSheet({ calc, car, nav, close, pick: many }: { calc: Calc; car: Vehicle; nav: Nav; close: () => void; pick?: boolean }) {
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [close]);
+  const pick = (f: () => void) => { close(); f(); };
+  const multi = many ?? calc.g.vehicles.filter(v => !v.sold).length > 1;
+  const tile = { flex: 1, minWidth: 0, minHeight: 130, borderRadius: 20, padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10, textAlign: 'left' } as const;
+  return (
+    <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end' }}>
+      <div role="dialog" aria-modal="true" aria-label={many ? 'Log something' : `Log for ${car.nickname || car.model}`} onClick={e => e.stopPropagation()} style={{ width: '100%', background: 'var(--card)', borderTop: '1px solid var(--line2)', borderRadius: '24px 24px 0 0', padding: '10px 16px calc(20px + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <span aria-hidden="true" style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />
-        <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, margin: '4px 2px 0' }}>Log for {car.nickname || car.model}</div>
+        <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, margin: '4px 2px 0' }}>{many ? 'Log something' : `Log for ${car.nickname || car.model}`}</div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: calc.g.vehicles.filter(v => !v.sold).length > 1 }))} style={{ ...tile, background: '#e8b04b', color: '#1a1408' }}>
-            <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lastFuel(calc, car)}</span></span>
+          <button className="plain fill-big" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: multi }))} style={{ ...tile, background: 'var(--fuel)', color: 'var(--fuelfg)' }}>
+            <Icon n="fuel" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Fill-up</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{many ? 'Pick the car next' : lastFuel(calc, car)}</span></span>
           </button>
-          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
+          <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id, pick: many }))} style={{ ...tile, background: 'var(--acc)', color: 'var(--accfg)' }}>
             <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>New task</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Service, repair, upgrade…</span></span>
           </button>
         </div>
-        <button className="plain hov" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))} style={{ height: 52, padding: '0 16px', borderRadius: 14, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
-          <Icon n="gauge" s={18} /><span style={{ flex: 1 }}>Update odometer</span><span className="mono mut" style={{ fontWeight: 500 }}>{Number(calc.stats(car).odo).toLocaleString()} {calc.u}</span>
+        <button className="plain hov" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id), pick: many }))} style={{ height: 52, padding: '0 16px', borderRadius: 14, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
+          <Icon n="gauge" s={18} /><span style={{ flex: 1 }}>Update odometer</span>{!many && <span className="mono mut" style={{ fontWeight: 500 }}>{Number(calc.stats(car).odo).toLocaleString()} {calc.u}</span>}
         </button>
       </div>
-    </div>}
-  </>;
+    </div>
+  );
 }

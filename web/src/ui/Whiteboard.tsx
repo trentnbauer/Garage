@@ -64,7 +64,7 @@ export default function Whiteboard({ store, vid, taskId, title, add, onAdded, on
     </div>
     {!init ? <div style={{ padding: 20, fontSize: 13, color: 'var(--mut)' }}>{err ? '' : 'Loading the whiteboard…'}</div> :
     <div style={{ flex: 1, minHeight: 0 }}>
-      <Excalidraw theme="dark" initialData={init} excalidrawAPI={setApi} UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false } }}
+      <Excalidraw theme={document.documentElement.dataset.theme === "light" ? "light" : "dark"} initialData={init} excalidrawAPI={setApi} UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false } }}
         onChange={(els, st, files) => {
           const json = serializeAsJSON(els, st, files, 'database');
           if (json === last.current) return;

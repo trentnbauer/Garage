@@ -7,6 +7,7 @@ import { Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, odoForm, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
 import { Icon } from '../ui/icons.tsx';
+import { LogSheet, PlusFab } from './Car.tsx';
 
 export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g;
@@ -138,6 +139,9 @@ function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: strin
   const many = calc.g.vehicles.filter(v => !v.sold).length > 1, edge = narrow ? 18 : 40;
   const item = (ic: 'fuel' | 'clipboard' | 'gauge', color: string, label: string, fn: () => void) =>
     <button className="menu-i" role="menuitem" onClick={() => pick(fn)} style={{ height: 48, gap: 14, fontSize: 15 }}><Icon n={ic} s={18} style={{ color }} />{label}</button>;
+  // Phone: the same + button and Log sheet as a car's.
+  const car = calc.g.vehicles.find(v => v.id === vid);
+  if (narrow && car) return <><PlusFab open={open} onClick={() => setOpen(true)} />{open && <LogSheet calc={calc} car={car} nav={nav} pick={many} close={() => setOpen(false)} />}</>;
   return <>
     {open && <div className="scrim" onClick={() => setOpen(false)} style={{ zIndex: 45, background: narrow ? 'rgba(0,0,0,.5)' : undefined }} />}
     {open && <div className="menu" role="menu" aria-label="Log something" style={{ position: 'fixed', right: edge, bottom: `calc(${edge + 72}px + env(safe-area-inset-bottom))`, top: 'auto', width: 240, zIndex: 47, padding: 8 }}>
@@ -146,7 +150,7 @@ function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: strin
       {item('gauge', 'var(--fg)', 'Update odometer', () => nav.open({ kind: 'odo', vid, form: odoForm(calc, vid), pick: many }))}
     </div>}
     <button className="plain" onClick={() => setOpen(!open)} aria-label={open ? 'Close' : 'Log something'} aria-expanded={open} aria-haspopup="menu" title="Log something"
-      style={{ position: 'fixed', right: edge, bottom: `calc(${edge}px + env(safe-area-inset-bottom))`, zIndex: 47, width: 56, height: 56, borderRadius: '50%', background: '#e8b04b', color: '#1a1408', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(0,0,0,.5)' }}>
+      style={{ position: 'fixed', right: edge, bottom: `calc(${edge}px + env(safe-area-inset-bottom))`, zIndex: 47, width: 56, height: 56, borderRadius: '50%', background: 'var(--fuel)', color: 'var(--fuelfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}>
       <Icon n="plus" s={24} w={2.4} style={{ transition: 'transform .18s', transform: open ? 'rotate(45deg)' : 'none' }} />
     </button>
   </>;

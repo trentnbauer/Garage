@@ -36,6 +36,10 @@ Admins open Admin settings → Data → Migrate from another app. Garage shows w
 
 The first admin sets up their account and the garage, then adds a first car (or imports one). After that, and the first time anyone else signs in, Garage asks for **your driving defaults**: the car you drive most (it becomes the daily driver, which Fill-up and the quick-log menu start on from Home) and your part units. A six-slide **quick tour** follows. It shows once per person, is marked seen even when skipped, and can be replayed from **Settings → App → Help**. Its last slide offers to install Garage as an app: Chrome and Edge show their install prompt, iPhone and iPad need Share → Add to Home Screen, and other browsers can bookmark it.
 
+### Theme
+
+Garage has a dark and a light theme. Each person picks one in **Settings → App → Theme**: Dark (the default), Light, or System, which follows the device's own light or dark setting. The choice is saved on that device only, so a phone and a laptop can differ. In the light theme a custom accent colour is darkened as needed so it stays readable as text.
+
 ### Logging from anywhere
 
 The **+** at the bottom right of Home opens Fill-up, New task and Update odometer. From Home each one asks which car first when you have more than one. Inside a car, New task and Update odometer use that car; Fill-up from the car's **Log** button still asks, with that car already picked, because Garage often opens on the car you last looked at rather than the one you're filling. A task's assignee is the circle at the top right of the task: it opens a list with **Assign to me** first, everyone else below and a search box to find a person. **Add a car** is the dashed card at the end of the car list, and asks for identity, registration (plate, rego expiry, insurance renewal) and the last oil, air filter and brake fluid changes. A last-service date starts that reminder from it; **Not sure** starts it from today.

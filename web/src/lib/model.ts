@@ -218,17 +218,20 @@ export function money(n: number | null | '' | undefined, cur: string, dec?: bool
 export const dist = (n: number | '' | null | undefined, u: Units) => (n === '' || n == null ? '—' : Number(n).toLocaleString('en-US') + ' ' + u);
 
 /** The user-set accent, clamped to a readable lightness, with the text colour that sits on it. */
-export function accentTheme(hex?: string) {
-  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return { acc: '#ececec', accs: 'rgba(255,255,255,.09)', fg: '#0b0b0b' };
+export function accentTheme(hex?: string, light = false) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return light ? { acc: '#1b1b1b', accs: 'rgba(0,0,0,.07)', fg: '#f4f3f1' } : { acc: '#ececec', accs: 'rgba(255,255,255,.09)', fg: '#0b0b0b' };
   let r = parseInt(hex!.slice(1, 3), 16) / 255, g = parseInt(hex!.slice(3, 5), 16) / 255, b = parseInt(hex!.slice(5, 7), 16) / 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
   let hh = 0, ss = 0, l = (mx + mn) / 2;
   if (mx !== mn) { const d = mx - mn; ss = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh /= 6; }
-  l = Math.min(0.82, Math.max(0.5, l));
   const f = (p: number, q: number, t: number) => { if (t < 0) t += 1; if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
-  const q = l < 0.5 ? l * (1 + ss) : l + ss - l * ss, p = 2 * l - q;
-  [r, g, b] = ss ? [f(p, q, hh + 1 / 3), f(p, q, hh), f(p, q, hh - 1 / 3)] : [l, l, l];
-  const to = (x: number) => Math.round(x * 255), lum = 0.2126 * r ** 2.2 + 0.7152 * g ** 2.2 + 0.0722 * b ** 2.2;
+  const rgb = (l: number) => { const q = l < 0.5 ? l * (1 + ss) : l + ss - l * ss, p = 2 * l - q; return ss ? [f(p, q, hh + 1 / 3), f(p, q, hh), f(p, q, hh - 1 / 3)] : [l, l, l]; };
+  const lumOf = ([r, g, b]: number[]) => 0.2126 * r ** 2.2 + 0.7152 * g ** 2.2 + 0.0722 * b ** 2.2;
+  // Dark theme: light enough to stand out. Light theme: darkened until it reads as text on white (4.5:1).
+  l = light ? Math.min(0.5, l) : Math.min(0.82, Math.max(0.5, l));
+  while (light && l > 0.05 && 1.05 / (lumOf(rgb(l)) + 0.05) < 4.5) l -= 0.02;
+  [r, g, b] = rgb(l);
+  const to = (x: number) => Math.round(x * 255), lum = lumOf([r, g, b]);
   return { acc: '#' + [r, g, b].map(x => to(x).toString(16).padStart(2, '0')).join(''), accs: `rgba(${to(r)},${to(g)},${to(b)},.16)`, fg: lum > 0.28 ? '#0b0b0b' : '#ffffff' };
 }
 

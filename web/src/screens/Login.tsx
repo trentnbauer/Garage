@@ -93,7 +93,7 @@ export function Login({ store }: { store: Store }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 12 }}>
             {users.map(u => (
               <button key={u.id} className={'who' + (pinFor === u.id ? ' on' : '')} onClick={() => pick(u)}>
-                <span style={{ width: 64, height: 64, borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700 }}>{(u.name || '?')[0].toUpperCase()}</span>
+                <span style={{ width: 64, height: 64, borderRadius: '50%', background: u.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 700 }}>{(u.name || '?')[0].toUpperCase()}</span>
                 <span style={{ fontWeight: 600, fontSize: 15 }}>{u.name}</span>
                 <span style={{ fontSize: 11, color: 'var(--mut)' }}>{(u.role === 'admin' ? 'Admin · ' : '') + (u.hasPin ? 'PIN' : needPin(u) ? 'Create a PIN' : 'Tap to sign in')}</span>
               </button>

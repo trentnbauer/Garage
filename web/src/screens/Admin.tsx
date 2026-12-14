@@ -24,7 +24,7 @@ const ago = (iso: string) => { const m = Math.round((Date.now() - +new Date(iso)
 
 export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g, a = g.auth, only = oauthOnly(a), users = g.users.filter(u => !u.removed), admins = users.filter(u => u.role === 'admin');
-  const tab = (nav.ui.adminTab as TabKey) || 'access', setTab = (k: TabKey) => nav.go({ adminTab: k });
+  const tab = (nav.ui.adminTab as TabKey) || 'people', setTab = (k: TabKey) => nav.go({ adminTab: k });
   const view = g.stepUp ? null : tab; // two-factor "Admin settings only": nothing shows until this session confirms it
   const [msg, setMsg] = useState(''), [pMsg, setPMsg] = useState('');
   const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
@@ -40,7 +40,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
-    ['access', 'Sign-in', null], ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email', badge(...smtpStatus(g))],
+    ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['access', 'Sign-in', null], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email', badge(...smtpStatus(g))],
     ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'Security', cs.fail2ban ? badge('Fail2Ban', '#3fcf8e') : badge(...csStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
   const [signIns, setSignIns] = useState<ActivityEntry[]>([]);
   const [signInError, setSignInError] = useState('');
@@ -67,13 +67,13 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
       <div style={{ maxWidth: 1120, margin: '0 auto', padding: narrow ? '20px 16px 120px' : '32px 32px 64px', display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <Back nav={nav} />
-          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 32 }}>Admin settings</span>
+          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 28 : 38, lineHeight: 1.1 }}>Admin settings</span>
           <span className="mono" style={{ marginLeft: 'auto', fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)' }}>Admins only · changes save as you go, secrets have their own Save</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : '200px minmax(0,1fr)', gap: 20, alignItems: 'start' }}>
           <nav aria-label="Admin sections" className="noscroll drag-x" style={{ position: 'sticky', top: 16, zIndex: 5, display: 'flex', flexDirection: narrow ? 'row' : 'column', gap: 2, overflowX: 'auto', background: 'var(--bg)' }}>
             {tabs.map(([k, label, b]) => (
-              <button key={k} className="plain hov" aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 10, fontSize: 14, background: tab === k ? 'var(--accs)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)', whiteSpace: 'nowrap' }}>
+              <button key={k} className="plain hov" aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 10, fontSize: 14, background: tab === k ? 'var(--accs)' : 'transparent', boxShadow: tab === k ? 'inset 0 0 0 1px var(--acc)' : undefined, color: tab === k ? 'var(--fg)' : 'var(--mut)', whiteSpace: 'nowrap' }}>
                 <span style={{ flex: 1, minWidth: 0 }}>{label}</span>{b && (label === 'People & roles' ? <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 999, background: b.bg, color: b.fg }}>{b.t}</span> : <span role="img" aria-label={b.t} title={b.t} style={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', background: b.fg }} />)}
               </button>
             ))}
@@ -101,7 +101,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 </Row>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {users.map(u => { const need = req === 'all' || (req === 'admins' && u.role === 'admin'), on = has2fa(u, a); return (
-                    <div key={u.id} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '6px 0' }}><span>{u.name}{u.role === 'admin' ? ' · Admin' : ''}</span><span style={{ fontSize: 12, color: on ? 'var(--up)' : need ? '#e8b04b' : 'var(--mut)' }}>{on ? 'App' : need ? 'Not set up — required' : 'Not set up'}</span></div>); })}
+                    <div key={u.id} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '6px 0' }}><span>{u.name}{u.role === 'admin' ? ' · Admin' : ''}</span><span style={{ fontSize: 12, color: on ? 'var(--up)' : need ? 'var(--warn)' : 'var(--mut)' }}>{on ? 'App' : need ? 'Not set up — required' : 'Not set up'}</span></div>); })}
                 </div>
               </div>
               <OAuthCard store={store} g={g} nav={nav} myEmail={me.email} linked={!!Object.keys(me.oauthLinks || {}).length} setMsg={setMsg} />
@@ -112,7 +112,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}><span className="card-t">People &amp; roles</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>Admins can change sign-in methods and roles</span></div>
                 {users.map(u => { const lastAdmin = u.role === 'admin' && admins.length <= 1; return (
                   <div key={u.id} className="row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', flexWrap: 'wrap' }}>
-                    <span style={{ width: 30, height: 30, flex: 'none', borderRadius: '50%', background: u.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700 }}>{u.name[0]?.toUpperCase()}</span>
+                    <span style={{ width: 30, height: 30, flex: 'none', borderRadius: '50%', background: u.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700 }}>{u.name[0]?.toUpperCase()}</span>
                     <div style={{ flex: 1, minWidth: 140 }}><div style={{ fontWeight: 500 }}>{u.name} {u.id === me.id && <span style={{ fontSize: 11, color: 'var(--acc)' }}>You</span>}</div><div className="mono mut" style={{ fontSize: 11 }}>{[a.google ? '' : u.hasPin ? 'PIN' : 'No PIN yet', u.hasTotp ? 'authenticator app' : '', u.passkeys?.length ? `${u.passkeys.length} passkey${u.passkeys.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</div></div>
                     <Field value={u.email || ''} type="email" aria-label={`Email for ${u.name}`} placeholder="Email, for OAuth2 sign-in" onSave={v => patch(u.id, { email: v })} style={{ flex: '1 1 200px', width: 'auto', height: 36, fontSize: 13 }} />
                     <select aria-label={`Role for ${u.name}`} value={u.role} disabled={lastAdmin} title={lastAdmin ? 'Garage needs at least one admin' : 'Role'} onChange={e => patch(u.id, { role: e.target.value })} style={{ height: 36, opacity: lastAdmin ? 0.5 : 1, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 8px', fontSize: 13 }}><option value="admin">Admin</option><option value="member">Member</option><option value="viewer">View only</option></select>
@@ -146,7 +146,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                   <span style={{ display: 'flex', gap: 12, alignItems: 'baseline' }}><span className="mono mut" style={{ fontSize: 11 }}>{log.length ? `${shown.length} of ${log.length}` : ''}</span>{log.length > 12 && <button className="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}</span></div>
                 {shown.map(l => { const w = l.source && !l.by ? { name: l.source, color: '#8d9099' } : who(l.by); return (
                   <div key={l.id} className="row" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0' }}>
-                    <span title={w.name} style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', background: w.color, color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{w.name[0]?.toUpperCase()}</span>
+                    <span title={w.name} style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', background: w.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{w.name[0]?.toUpperCase()}</span>
                     <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4 }}><b style={{ fontWeight: 600 }}>{l.by === me.id ? 'You' : w.name}</b> <span className="mut">{l.text}{l.source && l.by ? ` in ${l.source}` : ''}</span>
                       {(l.method || l.ip) && <div style={{ color: 'var(--mut)', marginTop: 3, fontSize: 12, overflowWrap: 'anywhere' }}>
                         <div>{l.method && `${l.method} · `}IP {l.ip || 'unavailable'}</div>

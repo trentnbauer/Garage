@@ -27,7 +27,7 @@ export function Challenge({ store }: { store: Store }) {
   }, [challenge, solve]);
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-label="Quick check" style={{ width: 'min(420px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 12, boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+      <div role="dialog" aria-modal="true" aria-label="Quick check" style={{ width: 'min(420px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 12, boxShadow: 'var(--shadow)' }}>
         <div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>Quick check</div>
         <div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.5 }}>A lot of failed or unusual requests came from your network, so Garage needs to know you’re a person before you carry on.</div>
         <div ref={box} style={{ minHeight: 65 }} />

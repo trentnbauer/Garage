@@ -16,7 +16,7 @@ export function Stepped({ kicker, step, steps, title, narrow, fuel, onClose, onB
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
       <form role="dialog" aria-modal="true" aria-label={title} onSubmit={e => { e.preventDefault(); if (!nextOff) onNext(); }}
-        style={{ width: narrow ? '100%' : 'min(560px,100%)', height: narrow ? 'min(600px,94vh)' : 'min(600px,90vh)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, display: 'flex', flexDirection: 'column', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}>
+        style={{ width: narrow ? '100%' : 'min(560px,100%)', height: narrow ? 'min(600px,94vh)' : 'min(600px,90vh)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow)' }}>
         <div style={{ padding: narrow ? '10px 18px 0' : '22px 22px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
           {narrow && <span aria-hidden style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />}
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>

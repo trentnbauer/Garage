@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { accentTheme, Calc, type FileRef, has2fa, type Sec } from './lib/model.ts';
 import { cardForm } from './lib/actions.ts';
 import { tasks } from './lib/mentions.ts';
-import { DEMO, useStore } from './lib/store.ts';
+import { DEMO, usePersisted, useStore } from './lib/store.ts';
 import { fromPath, toPath } from './lib/route.ts';
 import { Onboarding, Welcome } from './screens/Onboarding.tsx';
 import { Login } from './screens/Login.tsx';
@@ -19,7 +19,8 @@ import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 
 export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
-export type Nav = { ui: Ui; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void; preview: (f: FileRef) => void };
+export type Theme = 'dark' | 'light' | 'system';
+export type Nav = { ui: Ui; theme: Theme; setTheme: (t: Theme) => void; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void; preview: (f: FileRef) => void };
 
 export function App() {
   const store = useStore();
@@ -32,6 +33,12 @@ export function App() {
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
+  // Theme is per device: Light, Dark or System (follows the device's setting).
+  const [themePref, setThemePref] = usePersisted<{ mode: Theme }>('garage-theme', { mode: 'dark' });
+  const [sysLight, setSysLight] = useState(() => window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+  useEffect(() => { const m = window.matchMedia?.('(prefers-color-scheme: light)'); if (!m) return; const h = () => setSysLight(m.matches); m.addEventListener('change', h); return () => m.removeEventListener('change', h); }, []);
+  const light = themePref.mode === 'light' || (themePref.mode === 'system' && sysLight);
+  useEffect(() => { document.documentElement.dataset.theme = light ? 'light' : 'dark'; }, [light]);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 760);
   const [toast, setToast] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -58,14 +65,15 @@ export function App() {
     if (location.pathname !== path) window.history.replaceState(window.history.state, '', path);
   }, [dlg, ui]);
   const { g, me } = store;
-  const t = accentTheme(g?.settings.accent);
-  const rootStyle = { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg, minHeight: '100vh', display: 'flow-root' } as CSSProperties;
+  // No custom accent: the theme's own --acc applies (near-white in dark, near-black in light).
+  const t = g?.settings.accent ? accentTheme(g.settings.accent, light) : null;
+  const rootStyle = { ...(t ? { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg } : {}), minHeight: '100vh', display: 'flow-root' } as CSSProperties;
   const cls = [narrow ? 'narrow' : '', g?.settings.fullWidth ? 'full' : ''].join(' ');
 
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); },
+  const nav: Nav = { ui, theme: themePref.mode, setTheme: mode => setThemePref({ mode }), go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); },
     preview: f => { if (!file) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setFile(f); } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
@@ -95,7 +103,7 @@ export function App() {
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {file && <FilePreview file={file} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setFile(null); }} />}
       {photo && <Lightbox src={photo} video={isVid} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
-      {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: '0 16px 40px rgba(0,0,0,.5)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}
+      {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: 'var(--shadow)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}
     </div>
   );
 }

@@ -69,7 +69,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   const avatar = (n: Note, s: number) => {
     const ic = ICON[n.key], u = g.users.find(x => x.id === n.who);
     return ic ? <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: ic[1] + '22', color: ic[1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n={ic[0]} s={15} w={ic[0] === 'check' ? 2.4 : 2} /></span>
-      : <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u?.color || '#8d9099', color: '#0d0e10', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{(u?.name || '?')[0].toUpperCase()}</span>;
+      : <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u?.color || '#8d9099', color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{(u?.name || '?')[0].toUpperCase()}</span>;
   };
   const title = (n: Note) => n.title.map(([t, b], i) => (b ? <b key={i} style={{ fontWeight: 600 }}>{t}</b> : <span key={i}>{t}</span>));
   const tabs = (h: number) => (
