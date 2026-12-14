@@ -1,5 +1,9 @@
 # Working on this repository
 
+## UI
+
+Follow `docs/design-rules.md` for colours, sizes, corners, selected states, dialogs and layout order. Add new tokens to `web/src/styles.css` with both a dark and a light value.
+
 ## Wiki
 
 The GitHub wiki is published from `docs/wiki/` (one Markdown file per wiki page, named as the page, plus `_Sidebar.md` and any images) by the *Publish wiki* workflow on every merge to `main`, which replaces the wiki's contents. So:

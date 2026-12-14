@@ -218,9 +218,9 @@ function LogFab({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav; store:
   </>;
 }
 
-/** The phone's amber + button, the same on Home and Car. */
+/** The phone's + button, the same on Home and Car. */
 export function PlusFab({ open, onClick }: { open: boolean; onClick: () => void }) {
-  return <button className="plain" onClick={onClick} aria-label="Log something" aria-expanded={open} aria-haspopup="dialog" title="Log something" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 56, height: 56, borderRadius: '50%', background: 'var(--fuel)', color: 'var(--fuelfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}><Icon n="plus" s={24} w={2.4} /></button>;
+  return <button className="plain" onClick={onClick} aria-label="Log something" aria-expanded={open} aria-haspopup="dialog" title="Log something" style={{ position: 'fixed', right: 18, bottom: 'calc(18px + env(safe-area-inset-bottom))', zIndex: 46, width: 56, height: 56, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}><Icon n="plus" s={24} w={2.4} /></button>;
 }
 
 /** Phone: the Log sheet. pick: more than one car, so each dialog asks which (Home). */
