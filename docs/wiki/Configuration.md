@@ -4,7 +4,7 @@ Copy .env.example to .env. Compose uses GARAGE_IMAGE_TAG, GARAGE_BIND_ADDRESS an
 
 Optional settings are listed in .env.example, matching server/env.js. Uncomment only those you intend to control through the environment. You can still change these in the app; Garage warns that restarting puts the environment's value back. An empty variable also overrides the stored value on start. Restart with docker compose up -d after changes.
 
-Use Admin settings for sign-in, OAuth/OIDC, AI providers, SMTP and Cloudflare. Admin settings → Export .env exports the running configuration, including changes made in the app; merge them into your deployment file rather than replacing it blindly. Keep PORT=3000 for this Compose configuration. Protect .env and database backups because they may contain credentials. Never commit real secrets.
+Use Admin settings for sign-in, OAuth/OIDC, AI providers, SMTP, push notifications and Cloudflare. Admin settings → Export .env exports the running configuration, including changes made in the app; merge them into your deployment file rather than replacing it blindly. Keep PORT=3000 for this Compose configuration. Protect .env and database backups because they may contain credentials. Never commit real secrets.
 
 Passkeys require HTTPS or localhost. OAuth requires the redirect URI displayed by Garage and provider credentials. Cloudflare Access with a blank allowlist can expose the application publicly; review access policy before enabling a tunnel. Once the tunnel runs with an allowlist, people an admin adds in People & roles with an email are added to it, a changed email is swapped, and removing someone takes them off; entries like @family.com already cover their domain and are never removed. When ACCESS_EMAILS is set, the list comes from the environment only.
 
@@ -42,9 +42,40 @@ A sign-in alert (sent the first time someone signs in from a browser Garage hasn
 
 When an admin adds a person with an email address and SMTP is set up, Garage emails them their invite: the setup code and the same link **Copy invite link** gives (built from the App URL, or else the address the admin is using). The code still shows in Admin settings as before. With OAuth2 sign-in there's no code, so no invite is emailed.
 
+## Push notifications
+
+Admin settings → Email & push → **Push notifications** sends garage-wide events to Discord, ntfy, Home Assistant or any webhook. Add as many places as you like (up to 10), and choose for each which events it gets:
+
+- **Overdue reminders** and **Due soon**, the same as the in-app bell.
+- **New blockers**: a task limits how a car can be driven.
+- **Finished tasks**: someone moves a task to Done.
+- **Garage updates**: a new version is out.
+
+Mentions and assignments aren't sent here, because they're for one person: they stay in the app and that person's email.
+
+Garage checks every 5 minutes and sends each event once. Several new events go together in one message. When a place is added, or switched back on, what's already due isn't sent: only what happens after. If a send fails, Garage tries again at the next check and shows the error under the place. **Send test** sends a test message straight away.
+
+| Place | What to paste |
+|---|---|
+| Discord | The channel's webhook URL: channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. |
+| ntfy | Your server and topic, such as `https://ntfy.sh/my-garage`, and an access token if the topic needs one. On ntfy.sh anyone who knows a topic can read it, so pick one that's hard to guess. Overdue reminders and blockers are sent at high priority, and tapping one opens Garage. |
+| Home Assistant | The URL of an automation's **Webhook** trigger, such as `http://homeassistant.local:8123/api/webhook/garage`. |
+| Webhook | Any URL that takes a JSON POST, with an optional bearer token. |
+
+Home Assistant and webhooks get JSON:
+
+```json
+{ "source": "garage", "title": "Mariner: Brake fluid is overdue", "message": "26 days overdue",
+  "events": [{ "key": "overdue", "car": "Mariner", "vid": "v123", "text": "Brake fluid is overdue", "detail": "26 days overdue", "url": "https://garage.example.com/car/v123/reminders" }] }
+```
+
+`key` is `overdue`, `soon`, `blocker`, `done` or `update` (or `test`). In a Home Assistant automation the events are in `{{ trigger.json.events }}`. Links need the **App URL** (Admin settings → Cloudflare tunnel); without it `url` is empty.
+
+The URLs and tokens are kept on the server, never sent to the browser, and aren't in the .env export.
+
 ## Email-in
 
-Forward receipts and paperwork to a mailbox, and Garage files them. Set it up in Admin settings → Email → Email-in: the IMAP host (port 993, SSL), username, an app password and the folder to read (`MAILIN_*` in .env). Use a mailbox or folder kept for Garage: every unread email there is read. If the mailbox is the one Garage sends from, switch on **Use the SMTP username and password** (`MAILIN_USE_SMTP_LOGIN=true`) instead of entering them twice. The IMAP host is still entered separately, because it usually differs (`imap.` instead of `smtp.`).
+Forward receipts and paperwork to a mailbox, and Garage files them. Set it up in Admin settings → Email & push → Email-in: the IMAP host (port 993, SSL), username, an app password and the folder to read (`MAILIN_*` in .env). Use a mailbox or folder kept for Garage: every unread email there is read. If the mailbox is the one Garage sends from, switch on **Use the SMTP username and password** (`MAILIN_USE_SMTP_LOGIN=true`) instead of entering them twice. The IMAP host is still entered separately, because it usually differs (`imap.` instead of `smtp.`).
 
 - Every 5 minutes, or with **Check now**, Garage reads unread mail and marks it read. It never deletes or moves mail.
 - Only mail from an email address in People & roles, or a linked sign-in account, is read. Viewers' and removed people's mail is skipped. The mail server's own `Authentication-Results` header must show that SPF, DKIM or DMARC passed. Mail without it, or that failed DMARC, is skipped, so a forged sender address can't file anything. Skipped mail is logged by the server.

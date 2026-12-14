@@ -2,11 +2,11 @@
 import { type CSSProperties, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { AI0, AI_PROV, isSmall } from '../lib/ai.ts';
-import type { AiCfg, Garage, MailInCfg, SmtpCfg, User } from '../lib/model.ts';
+import type { AiCfg, Garage, MailInCfg, PushDest, SmtpCfg, User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Seg, Toggle } from './Settings.tsx';
-import { prefsOf } from '../lib/notify.ts';
+import { NROWS, prefsOf, PUSH_KEYS } from '../lib/notify.ts';
 
 export const SMTP0: SmtpCfg = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, hasPass: false, defaults: 'urgent' };
 const SMTP_PRE: [string, string, number, SmtpCfg['security'], string][] = [
@@ -195,6 +195,63 @@ export function EmailTab({ store, g, me, nav }: { store: Store; g: Garage; me: U
         <button type="button" className="plain hov" onClick={test} style={outline}>{busy ? 'Sending…' : 'Send test email'}</button>
       </div>
       <Msg r={res} />
+    </div>
+  );
+}
+
+// [label, URL field label, placeholder, where to get it, token label or '']
+const PUSH: Record<PushDest['type'], [string, string, string, string, string]> = {
+  discord: ['Discord', 'Webhook URL', 'https://discord.com/api/webhooks/…', 'In Discord: channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.', ''],
+  ntfy: ['ntfy', 'Topic URL', 'https://ntfy.sh/my-garage', 'Your ntfy server and topic. On ntfy.sh anyone who knows the topic can read it, so pick one that’s hard to guess, or use an access token.', 'Access token (optional)'],
+  homeassistant: ['Home Assistant', 'Webhook URL', 'http://homeassistant.local:8123/api/webhook/garage', 'Add an automation with a Webhook trigger and copy its URL. The events are in {{ trigger.json.events }}: each has key, car, text, detail and url.', ''],
+  webhook: ['Webhook', 'URL', 'https://example.com/hooks/garage', 'Garage POSTs JSON: { source, title, message, events: [{ key, car, vid, text, detail, url }] }.', 'Bearer token (optional)'],
+};
+const pushStatus = (list: PushDest[]): [string, string] => { const on = list.filter(d => d.enabled); return !on.length ? ['Off', '#8d9099'] : on.some(d => !d.host) ? ['Needs setup', '#e8b04b'] : on.some(d => d.error) ? ['Problem', '#f2685f'] : ['On', '#3fcf8e']; };
+
+/** Push notifications: garage-wide events sent to Discord, ntfy, Home Assistant or a webhook. */
+export function PushTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
+  const list = g.push || [], [res, setRes] = useState<Res>(null);
+  const add = async (type: PushDest['type']) => { setRes(null); const r = await store.api('POST', '/api/admin/push', { type }); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t add it.' }); };
+  return (
+    <div style={{ ...card, gap: 16 }}>
+      <Head title="Push notifications" hint="Send garage-wide events to Discord, ntfy, Home Assistant or any webhook. Garage checks every 5 minutes and sends each event once." st={pushStatus(list)} max={560} />
+      {list.map(d => <PushRow key={d.id} d={d} store={store} nav={nav} />)}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        {(Object.keys(PUSH) as PushDest['type'][]).map(t => <button key={t} type="button" className="plain hov" onClick={() => add(t)} style={{ ...outline, height: 34, gap: 6 }}><Icon n="plus" s={14} />{PUSH[t][0]}</button>)}
+      </div>
+      <Msg r={res} />
+    </div>
+  );
+}
+function PushRow({ d, store, nav }: { d: PushDest; store: Store; nav: Nav }) {
+  const [res, setRes] = useState<Res>(null), [busy, setBusy] = useState(false), t = PUSH[d.type];
+  const put = async (p: { name?: string; enabled?: boolean; events?: string[]; url?: string; token?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/push/' + d.id, p); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t save.' }); return r.ok; };
+  const test = async () => {
+    if (busy) return; setBusy(true); setRes(null);
+    const r = await store.api('POST', `/api/admin/push/${d.id}/test`);
+    setBusy(false); setRes(r.ok ? { ok: true, text: `Sent a test to ${d.host}.` } : { ok: false, text: r.json.error || 'Couldn’t send the test.' });
+  };
+  const flip = (k: string) => put({ events: d.events.includes(k) ? d.events.filter(x => x !== k) : [...d.events, k] });
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, borderRadius: 14, background: 'var(--card2)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span className="label" style={{ flex: 'none' }}>{t[0]}</span>
+        <Field aria-label="Name" value={d.name} onSave={v => put({ name: v })} style={{ flex: 1, minWidth: 0 }} />
+        <Toggle on={d.enabled} label={`Send to ${d.name}`} onClick={() => put({ enabled: !d.enabled })} />
+      </div>
+      <Secret label={t[1]} saved={!!d.host} ph={t[2]} keep={d.host ? `Saved for ${d.host}. Kept on this server only, never shown again.` : t[3]} onSave={v => put({ url: v })}
+        onRemove={() => nav.ask({ title: `Remove ${d.name}?`, body: 'Garage stops sending notifications here.', label: 'Remove', fn: async () => { setRes(null); const r = await store.api('DELETE', '/api/admin/push/' + d.id); if (!r.ok) setRes({ ok: false, text: r.json.error || 'Couldn’t remove it.' }); } })} />
+      {d.host && <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45, marginTop: -6 }}>{t[3]}</span>}
+      {t[4] && <Secret label={t[4]} saved={d.hasToken} ph="Token" keep="Sent as Authorization: Bearer. Kept on this server only." onSave={v => put({ token: v })} onRemove={() => { put({ token: null }); }} />}
+      <div style={lab}>
+        <span className="label">Send</span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{PUSH_KEYS.map(k => { const on = d.events.includes(k), row = NROWS.find(r => r[0] === k)!; return <button key={k} type="button" className="plain" aria-pressed={on} title={row[2]} onClick={() => flip(k)} style={{ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', ...pill(on) }}>{row[1]}</button>; })}</div>
+      </div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="button" className="plain hov" onClick={test} style={{ ...outline, height: 34 }}>{busy ? 'Sending…' : 'Send test'}</button>
+        {!d.host && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => store.api('DELETE', '/api/admin/push/' + d.id)}>Remove</button>}
+        {res ? <Msg r={res} /> : d.last && <span style={{ fontSize: 12, color: d.error ? 'var(--down)' : 'var(--mut)' }}>{d.error ? 'Last send failed: ' + d.error : 'Last sent ' + new Date(d.last).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+      </div>
     </div>
   );
 }

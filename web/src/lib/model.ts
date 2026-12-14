@@ -119,11 +119,14 @@ export interface Settings {
 export interface InboxItem { id: string; at: string; by: string; subject: string; files: FileRef[] }
 /** Email-in (Admin › Email): the mailbox Garage reads. The password stays on the server. */
 export interface MailInCfg { enabled: boolean; host: string; port: number; user: string; folder: string; address: string; useSmtp?: boolean; hasPass?: boolean; last?: string | null; error?: string | null }
+/** A push destination (Admin › Email & push). Its URL and token stay on the server: only the host and whether a token is saved. */
+export interface PushDest { id: string; type: 'discord' | 'ntfy' | 'homeassistant' | 'webhook'; name: string; enabled: boolean; events: string[]; host: string; hasToken: boolean; last?: string | null; error?: string | null }
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
   notes: Record<string, string>; shelf: ShelfItem[]; users: User[]; settings: Settings;
   inbox?: InboxItem[]; // emailed-in paperwork that named no task, waiting to be filed
   mailIn?: MailInCfg;
+  push?: PushDest[];
   sessionMfa?: boolean; // this browser signed in with a second factor (or through Cloudflare Access, which counts as one)
   stepUp?: boolean; // this admin must confirm a second factor before Admin settings open
   auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; cfAccess?: boolean; tfaRequire?: 'off' | 'admins' | 'all' | 'settings'; google?: boolean; oEnforce?: boolean;

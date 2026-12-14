@@ -28,6 +28,7 @@ import { createReleases } from './releases.js';
 //   A profile with no PIN needs a one-time setup code from an admin to create one (POST /api/login { newPin, setupCode }).
 //   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
+//   POST /api/admin/push { type }; PUT|DELETE /api/admin/push/:id {name?, enabled?, events?, url?, token?: string|null}; POST /api/admin/push/:id/test
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
@@ -57,6 +58,7 @@ import { applyTunnel, hostOf, runner } from './tunnel.js';
 import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
+import { createPusher, deliver, PUSH_DEFAULT, PUSH_KEYS, PUSH_TYPES } from './push.js';
 import { createAccessCheck } from './cfaccess.js';
 import { inviteHtml, testHtml } from './emails.js';
 import { createPasskeys, site } from './passkeys.js';
@@ -128,6 +130,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Email-in: the mailbox Garage reads for forwarded receipts. Its password is secret:imapPass.
   const IN0 = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '', useSmtp: false }; // useSmtp: sign in with the SMTP username and password
   const inCfg = () => ({ ...IN0, ...db.read('mailIn', {}) });
+  // Push destinations: settings in 'push', their URLs and tokens in 'secret:push' by id.
+  const pushList = () => db.read('push', []) || [], pushSecrets = () => db.read('secret:push', {}) || {};
+  const hostOf = u => { try { return new URL(u).host; } catch { return ''; } };
+  const pushView = () => { const sec = pushSecrets(); return pushList().map(d => ({ ...d, host: hostOf(sec[d.id]?.url), hasToken: !!sec[d.id]?.token, ...db.read('push:run:' + d.id, {}) })); };
   // The Cloudflare API token and the tunnel's run token are secrets too.
   const TUN0 = { enabled: false, accountId: '', appUrl: '', allow: '', appliedAt: null, error: null };
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
@@ -225,6 +231,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.aiUsage = db.read('aiUsage', {});
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.mailIn = { ...inCfg(), hasPass: !!db.read('secret:imapPass', ''), ...db.read('mailInRun', {}) };
+    g.push = pushView();
     g.tunnel = tunView();
     g.crowdsec = { ...csCfg(), fail2ban: !!fail2banDir, hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
     g.envLocked = lockedVars(env);
@@ -864,6 +871,48 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if ('pass' in b) log(me.id, b.pass ? 'saved the email-in password' : 'removed the email-in password');
         return send(res, 200, {});
       }
+      // Push notifications: add, change, remove and test a destination. The URL and token are write-only.
+      if (path === '/api/admin/push' && req.method === 'POST') {
+        const list = pushList();
+        if (!PUSH_TYPES.includes(b.type)) return send(res, 400, { error: 'Pick Discord, ntfy, Home Assistant or Webhook.' });
+        if (list.length >= 10) return send(res, 400, { error: 'Garage can send to 10 places at most. Remove one first.' });
+        const d = { id: randomBytes(6).toString('hex'), type: b.type, name: { discord: 'Discord', ntfy: 'ntfy', homeassistant: 'Home Assistant', webhook: 'Webhook' }[b.type], enabled: true, events: [...PUSH_DEFAULT] };
+        db.write({ push: [...list, d] }); log(me.id, `added ${d.name} notifications`);
+        return send(res, 200, { id: d.id });
+      }
+      const pm = path.match(/^\/api\/admin\/push\/([0-9a-f]{12})(\/test)?$/);
+      if (pm) {
+        const list = pushList(), d = list.find(x => x.id === pm[1]), sec = pushSecrets();
+        if (!d) return send(res, 404, { error: 'That destination was removed.' });
+        if (pm[2] && req.method === 'POST') {
+          if (!sec[d.id]?.url) return send(res, 400, { error: 'Save the URL first.' });
+          try { await deliver(d.type, sec[d.id], [{ key: 'test', car: '', vid: null, text: 'Test from Garage', detail: `Sent by ${me.name}. If you can read this, ${d.name} is set up.`, url: tunCfg().appUrl || '' }]); }
+          catch (e) { return send(res, 400, { error: e.cause?.message || e.message }); }
+          log(me.id, `sent a test to ${d.name}`); return send(res, 200, {});
+        }
+        if (req.method === 'DELETE') {
+          const { [d.id]: _, ...rest } = sec;
+          db.write({ push: list.filter(x => x.id !== d.id), 'secret:push': rest, ['push:seen:' + d.id]: null, ['push:run:' + d.id]: null });
+          log(me.id, `removed ${d.name} notifications`); return send(res, 200, {});
+        }
+        if (req.method !== 'PUT') return send(res, 405, { error: 'Use PUT, DELETE or POST /test.' });
+        const nx = { ...d, ...pick(b, { name: '', enabled: true }) }, s2 = { ...sec[d.id] };
+        nx.name = nx.name.trim().slice(0, 60) || d.name;
+        if (Array.isArray(b.events)) nx.events = PUSH_KEYS.filter(k => b.events.includes(k));
+        if (typeof b.url === 'string') {
+          const u = b.url.trim();
+          let ok = false; try { const x = new URL(u); ok = /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { /* not a URL */ }
+          if (!ok) return send(res, 400, { error: 'Paste the full address, starting with https:// (or http:// on your own network).' });
+          if (d.type === 'ntfy' && !new URL(u).pathname.split('/').some(Boolean)) return send(res, 400, { error: 'Add the topic to the address, like https://ntfy.sh/my-garage.' });
+          s2.url = u.slice(0, 2000);
+        }
+        if (typeof b.token === 'string') s2.token = b.token.trim().slice(0, 500); else if (b.token === null) delete s2.token;
+        // Switched back on: what happened while it was off isn't sent, only what happens next.
+        db.write({ push: list.map(x => (x.id === d.id ? nx : x)), 'secret:push': { ...sec, [d.id]: s2 }, ...(nx.enabled && !d.enabled ? { ['push:seen:' + d.id]: null } : {}) });
+        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} ${nx.name} notifications`);
+        if ('url' in b || 'token' in b) log(me.id, `saved the ${nx.name} ${'url' in b ? 'address' : 'token'}`);
+        return send(res, 200, {});
+      }
       if (path === '/api/admin/mailin/check' && req.method === 'POST') {
         const r = await checkMail(true);
         return r.error ? send(res, 400, { error: r.error }) : send(res, 200, { n: r.n });
@@ -1112,6 +1161,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     base: () => tunCfg().appUrl, // links in emails need the app's public address
     send: mailOut,
   });
+  const pusher = createPusher({ read: db.read, write: db.write, garage: state, list: pushList, secrets: pushSecrets, base: () => tunCfg().appUrl, log: m => console.warn('Garage push:', m) });
+  if (mail) { setTimeout(() => pusher.tick().catch(e => console.error(e)), 75_000).unref(); setInterval(() => pusher.tick().catch(e => console.error(e)), 5 * 60_000).unref(); }
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
   const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); }; // settings: the task number counter
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
