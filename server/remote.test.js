@@ -12,6 +12,7 @@ test('share links become the file’s own address', () => {
   assert.equal(directLink('https://drive.google.com/file/d/1AbCdEfGhIjK_lm/view?usp=sharing'), 'https://drive.usercontent.google.com/download?id=1AbCdEfGhIjK_lm&export=download&confirm=t');
   assert.equal(directLink('https://drive.google.com/open?id=1AbCdEfGhIjK_lm'), 'https://drive.usercontent.google.com/download?id=1AbCdEfGhIjK_lm&export=download&confirm=t');
   assert.equal(directLink('https://www.dropbox.com/scl/fi/x/m.pdf?rlkey=k&dl=0'), 'https://www.dropbox.com/scl/fi/x/m.pdf?rlkey=k&dl=1');
+  assert.equal(directLink('https://evildropbox.com/m.pdf?dl=0'), 'https://evildropbox.com/m.pdf?dl=0'); // only Dropbox's own hosts are rewritten
   assert.match(directLink('https://1drv.ms/b/s!Abc'), /^https:\/\/api\.onedrive\.com\/v1\.0\/shares\/u!aHR0cHM6Ly8xZHJ2Lm1zL2IvcyFBYmM\/root\/content$/);
   assert.equal(directLink('https://cloud.example.com/s/AbC123xyz'), 'https://cloud.example.com/s/AbC123xyz/download');
   assert.equal(directLink('https://example.com/haynes.pdf'), 'https://example.com/haynes.pdf');

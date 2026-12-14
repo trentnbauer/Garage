@@ -474,7 +474,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const title = text(b.title, 60) || (code ? text(`${code} ${desc.split('\n')[0]}`, 60) : '');
           if (!title) return bad('Send title, or code for a fault-code task.');
           const board = g.boards?.[vid] || emptyBoard(), open = OPEN.flatMap(k => board[k] || []);
-          const same = code && open.find(t => new RegExp(`^${code}\\b`, 'i').test(t.title || ''));
+          const same = code && open.find(t => (t.title || '').toUpperCase().match(/^[PBCU][0-9A-F]{4}\b/)?.[0] === code);
           if (same) {
             const out = save(cardEvent(g, vid, same.id, `Fault code ${code} reported again${desc ? ': ' + desc : ''}`, who.id));
             return send(res, 200, { created: false, task: OPEN.flatMap(k => out.boards[vid][k]).find(t => t.id === same.id) });
