@@ -41,7 +41,7 @@ const SLIDES = (install: ReactNode): Slide[] => [
       {line(tag('#e8b04b', 'Due soon'), <><b style={{ fontWeight: 600 }}>Spark plugs</b>{sub('in 12 days')}</>)}
       {line(tag('#f2685f', 'Overdue'), <><b style={{ fontWeight: 600 }}>Air filter</b>{sub(<>4 days overdue · <span style={{ color: 'var(--warn)' }}>part ordered</span></>)}</>)}
       {line(tag('#f2685f', '~11 yrs'), <><b style={{ fontWeight: 600 }}>Power steering filter</b>{sub('Probably a stale record. Set the last service date.')}</>)}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{[['#e8b04b', 'Around town only'], ['#f2685f', 'Not road-safe']].map(([c, t]) => <span key={t} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 6, background: c, color: '#111', whiteSpace: 'nowrap' }}>⚠ {t}</span>)}</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{[['#e8b04b', 'Around town'], ['#f2685f', 'Not road-safe']].map(([c, t]) => <span key={t} style={{ fontSize: 12, fontWeight: 700, padding: '4px 10px', borderRadius: 6, background: c, color: '#111', whiteSpace: 'nowrap' }}>⚠ {t}</span>)}</div>
       {sub('Limit tags show on the car card and pin their job to the top of the board.')}
     </div> },
   { title: 'Needed parts, in one list', body: 'Home has one Shopping list for everything Needed across your cars. Each car’s Jobs → Parts tab has the full detail.', points: ['Parts tab opens on Needed and Ordered', 'Labour is its own cost, not a part', 'Receipts can be scanned into the parts list'],
