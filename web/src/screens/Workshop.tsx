@@ -10,12 +10,12 @@ import type { Tab } from './Car.tsx';
 type Sec = 'spares' | 'consumables' | 'tools';
 type ConF = { id?: string; name: string; qty: string; unit: string; low: string; loc: string; code: string };
 type SpareF = { id?: string; name: string; partNo: string; qty: string; fits: string; code: string };
-type ToolF = { id?: string; type: string; model: string; name: string; specs: ToolSpec[]; loc: string; lent: string; notes: string; code: string; more: boolean };
+type ToolF = { id?: string; type: string; model: string; name: string; specs: ToolSpec[]; loc: string; lent: string; notes: string; code: string; more: boolean; files?: Tool['files'] };
 type D = null | { kind: 'scan' } | { kind: 'con'; f: ConF; note?: string } | { kind: 'spare'; f: SpareF; note?: string } | { kind: 'tool'; f: ToolF; note?: string } | { kind: 'many' };
 
 const conF = (c?: Consumable, code = ''): ConF => ({ id: c?.id, name: c?.name || '', qty: String(c?.qty ?? 1), unit: c?.unit || '', low: c?.low == null ? '' : String(c.low), loc: c?.loc || '', code: c?.code || code });
 const spareF = (s?: ShelfItem, code = ''): SpareF => ({ id: s?.id, name: s?.name || '', partNo: s?.partNo || '', qty: String(s?.qty || 1), fits: s?.fits || '', code: s?.code || code });
-const toolF = (t?: Tool, code = ''): ToolF => ({ id: t?.id, type: t?.type || '', model: t?.model || '', name: t?.name || '', specs: t?.specs || [], loc: t?.loc || '', lent: t?.lent || '', notes: t?.notes || '', code: t?.code || code, more: !!t });
+const toolF = (t?: Tool, code = ''): ToolF => ({ id: t?.id, type: t?.type || '', model: t?.model || '', name: t?.name || '', specs: t?.specs || [], loc: t?.loc || '', lent: t?.lent || '', notes: t?.notes || '', code: t?.code || code, more: !!t, files: t?.files });
 const num = (s: string) => (s.trim() === '' || !Number.isFinite(+s) ? null : Math.max(0, +s));
 const warnPill = { background: 'color-mix(in srgb, var(--warn) 16%, transparent)', color: 'var(--warn)' };
 
@@ -173,7 +173,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
       ai={g.ai?.enabled ? r => store.ai(r) : undefined}
       save={f => {
         const old = g.tools.find(x => x.id === f.id), lent = f.lent.trim();
-        const t: Tool = { id: f.id || uid(), type: f.type.trim(), model: f.model.trim(), name: f.name.trim(), specs: f.specs.filter(s => s.k.trim() && s.v.trim()), loc: f.loc.trim(), lent, lentAt: lent ? (old?.lent === lent ? old.lentAt : new Date().toISOString()) : undefined, notes: f.notes.trim(), code: f.code.trim() || undefined, at: old?.at || new Date().toISOString(), ...(old?.want ? { want: true } : {}) };
+        const t: Tool = { id: f.id || uid(), type: f.type.trim(), model: f.model.trim(), name: f.name.trim(), specs: f.specs.filter(s => s.k.trim() && s.v.trim()), loc: f.loc.trim(), lent, lentAt: lent ? (old?.lent === lent ? old.lentAt : new Date().toISOString()) : undefined, notes: f.notes.trim(), code: f.code.trim() || undefined, at: old?.at || new Date().toISOString(), ...(old?.want ? { want: true } : {}), ...(old?.files ? { files: old.files } : {}) };
         up(g2 => track({ ...g2, tools: f.id ? g2.tools.map(x => (x.id === f.id ? t : x)) : [...g2.tools, t] }, me.id, null, !f.id ? `added the ${t.name || t.model || t.type || 'tool'} to the workshop` : lent && lent !== old?.lent ? `lent the ${t.name || t.model} to ${lent}` : ''));
         setDlg(null);
       }}
@@ -291,6 +291,7 @@ function ToolDialog({ d, set, save, close, remove, types, ai }: DP<ToolF> & { ty
             <F label="Lent to" grow="1 1 180px"><input className="field" placeholder="Nobody" value={f.lent} onChange={e => up({ lent: e.target.value })} /></F>
           </div>
           <F label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={e => up({ notes: e.target.value })} style={{ height: 'auto', padding: '10px 12px', resize: 'vertical' }} /></F>
+          {!!f.files?.length && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 13 }}><span className="mut">Receipt</span>{f.files.map(x => <a key={x.id} href={x.src} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--acc)' }}>{x.name}</a>)}</div>}
           {codeField(f.code, code => up({ code }))}
           {foot(close, remove, 'Save tool')}
         </>}

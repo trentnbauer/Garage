@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findCode, lowStock, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
+import type { Garage } from './model.ts';
+import { fileToWorkshop, findCode, guessAs, lowStock, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
 
 test('low stock is at or below the low mark, never when none is set', () => {
   const c = (qty: number, low: number | null) => ({ id: String(qty) + low, name: 'x', qty, unit: '', low, loc: '', at: '' });
@@ -56,4 +57,32 @@ test('single sockets and spanners the AI lists one by one are merged into sets',
   assert.equal(r, 'Socket set: 3/8" drive sockets (2) | Drive: 3/8" | Sizes: 10mm, 12mm\nSocket set: 1/2" drive sockets (1) | Drive: 1/2" | Sizes: 21mm\nHammer: 16oz hammer\nSpanner set: spanners (2) | Sizes: 13mm, 17mm');
   assert.equal(groupSets('Socket set: 3/8" sockets | Sizes: 10–19mm'), 'Socket set: 3/8" sockets | Sizes: 10–19mm');
   assert.equal(groupSets('Spanner: Kincrome 13mm spanner\nSpanner: Kincrome 17mm spanner'), 'Spanner set: Kincrome spanners (2) | Sizes: 13mm, 17mm');
+});
+
+test('receipt lines get a sensible default home in the workshop', () => {
+  assert.equal(guessAs('Brake cleaner spray 400g'), 'consumable');
+  assert.equal(guessAs('WD-40 300g'), 'consumable');
+  assert.equal(guessAs('Kincrome 1/2" torque wrench'), 'tool');
+  assert.equal(guessAs('Ryobi 18V charger'), 'tool');
+  assert.equal(guessAs('Oil filter Z386'), 'spare');
+  assert.equal(guessAs('Penrite 10W-40 engine oil 5L'), 'consumable');
+  assert.equal(guessAs('Ryco air filter A1785'), 'spare');
+  assert.equal(guessAs('CRC Brakleen 400g', { consumables: [{ name: 'crc brakleen 400g' }], shelf: [] } as never), 'consumable');
+});
+
+test('a receipt filed to the workshop adds its items and leaves the inbox', () => {
+  const f = { id: 'f1', name: 'receipt.pdf', type: 'application/pdf', size: 1, src: '/api/files/f1', at: '' };
+  const g = { tools: [], shelf: [], consumables: [{ id: 'c1', name: 'WD-40', qty: 1, unit: 'can', low: 1, loc: '', at: '' }], inbox: [{ id: 'm1', at: '2026-12-01T09:00:00Z', by: 'u1', subject: 'Order 123', files: [f] }] } as unknown as Garage;
+  let n = 0;
+  const out = fileToWorkshop(g, 'm1', [
+    { name: 'wd-40', qty: 2, cost: 9, as: 'consumable' },
+    { name: 'Torque wrench', qty: 1, cost: 129.5, as: 'tool' },
+    { name: 'Air filter', qty: 1, cost: 20, as: 'spare' },
+    { name: 'Shipping', qty: 1, cost: 10, as: 'skip' },
+  ], () => 'n' + ++n, 'now');
+  assert.equal(out.consumables[0].qty, 3);
+  assert.deepEqual(out.tools.map(t => [t.name, t.specs, t.files?.[0].id]), [['Torque wrench', [{ k: 'Price', v: '129.50' }, { k: 'Bought', v: '2026-12-01' }], 'f1']]);
+  assert.deepEqual(out.shelf.map(x => [x.name, x.qty]), [['Air filter', 1]]);
+  assert.deepEqual(out.inbox, []);
+  assert.equal(fileToWorkshop(g, 'nope', [], () => '', ''), g);
 });

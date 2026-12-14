@@ -15,7 +15,7 @@ import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
-import { lowStock, wantTool } from '../lib/workshop.ts';
+import { fileToWorkshop, guessAs, lowStock, type ReceiptAs, wantTool } from '../lib/workshop.ts';
 import { askParts, findPages, manualRefs, pagesOf, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { FuelDialog } from './FuelDialog.tsx';
@@ -1841,6 +1841,21 @@ const readable = (f: FileRef) => /\.(pdf|eml)$/i.test(f.name) || f.type.startsWi
 function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'inbox' }>>) {
   const g = calc.g, items = g.inbox || [], live = g.vehicles.filter(v => !v.sold), all = tasks(g).filter(x => OPEN.includes(x.col));
   const [to, setTo] = useState<Record<string, string>>({});
+  // To workshop: the receipt is read here, and each item is marked as a tool, consumable or spare before anything is saved.
+  const [ws, setWs] = useState<{ id: string; busy?: boolean; err?: string; items?: (ReceiptItem & { as: ReceiptAs })[] } | null>(null);
+  const readWs = async (it: InboxItem) => {
+    const r = it.files.find(readable); if (!r) return;
+    setWs({ id: it.id, busy: true });
+    try {
+      const b = await (await fetch(r.src)).blob(), items = await receiptItems(new File([b], r.name, { type: r.type }), g.ai?.enabled ? store.ai : undefined);
+      setWs(items.length ? { id: it.id, items: items.map(x => ({ ...x, as: guessAs(x.name, g) })) } : { id: it.id, err: 'No items with a price were found on this receipt.' });
+    } catch (e) { setWs({ id: it.id, err: (e as Error).message }); }
+  };
+  const fileWs = (it: InboxItem) => {
+    const items = (ws?.items || []).filter(x => Number.isFinite(x.qty) && x.qty >= 1), n = items.filter(x => x.as !== 'skip' && x.name.trim()).length;
+    store.update(g2 => track(fileToWorkshop(g2, it.id, items, uid, new Date().toISOString()), me.id, null, `added ${n} item${n === 1 ? '' : 's'} from a receipt to the workshop`));
+    setWs(null); nav.say(`Added ${n} item${n === 1 ? '' : 's'} to the workshop`);
+  };
   const addr = g.mailIn?.enabled ? g.mailIn.address || (g.mailIn.useSmtp ? g.smtp?.user : g.mailIn.user) || '' : '';
   const file = (it: InboxItem, read: boolean) => {
     const v = to[it.id]; if (!v) return;
@@ -1868,7 +1883,25 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
                 items={live.flatMap(v => [...(['rego', 'rwc', 'insurance'] as ('rego' | 'rwc' | 'insurance')[]).sort((a, b) => Number(b === it.kind) - Number(a === it.kind)).map(k => ({ value: `paper:${v.id}:${k}`, label: `${PAPER_NAME[k]} for ${v.nickname || v.model}`, detail: 'Saves it as the car’s paperwork and adds it to the history' })), { value: 'new:' + v.id, label: 'New task on ' + (v.nickname || v.model), detail: v.nickname || v.model }, ...all.filter(x => x.vid === v.id).map(x => ({ value: x.task.id, label: x.task.title, detail: [tnum(x.task), v.nickname || v.model, COLNAME[x.col]].filter(Boolean).join(' · ') }))])} />
               <button type="button" className="btn" disabled={!to[it.id]} onClick={() => file(it, false)}>File</button>
               {it.files.some(readable) && <button type="button" className="btn-p" disabled={!to[it.id]} onClick={() => file(it, true)} title="File it, open the task and read the receipt for parts">File + read receipt</button>}
+              {it.files.some(readable) && <button type="button" className="btn" disabled={ws?.id === it.id} onClick={() => readWs(it)} title="Read the receipt and add its items to the workshop as tools, consumables or spares"><Icon n="box" s={14} />To workshop</button>}
               <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: 'Dismiss this email?', body: 'It leaves the inbox without being filed to a task.', label: 'Dismiss', fn: () => store.update(g2 => ({ ...g2, inbox: (g2.inbox || []).filter(x => x.id !== it.id) })) })} style={{ fontSize: 12, color: 'var(--mut)', marginLeft: 'auto' }}>Dismiss</button>
+            </div>}
+            {ws?.id === it.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 12, background: 'var(--card2)' }}>
+              {ws.busy && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Reading the receipt…</span>}
+              {ws.err && <span role="alert" style={{ fontSize: 13, color: 'var(--down)' }}>{ws.err}</span>}
+              {ws.items?.map((x, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input className="field" aria-label="Item" value={x.name} onChange={e => setWs({ ...ws, items: ws.items!.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) })} style={{ flex: '1 1 200px', opacity: x.as === 'skip' ? 0.5 : 1 }} />
+                  <input className="field mono" aria-label="Quantity" type="number" min={1} value={x.qty} onChange={e => setWs({ ...ws, items: ws.items!.map((y, j) => (j === i ? { ...y, qty: +e.target.value } : y)) })} style={{ width: 70, flex: 'none' }} />
+                  <select className="field" aria-label={`Add ${x.name} as`} value={x.as} onChange={e => setWs({ ...ws, items: ws.items!.map((y, j) => (j === i ? { ...y, as: e.target.value as ReceiptAs } : y)) })} style={{ width: 140, flex: 'none' }}>
+                    <option value="tool">Tool</option><option value="consumable">Consumable</option><option value="spare">Spare part</option><option value="skip">Leave out</option>
+                  </select>
+                </div>
+              ))}
+              {!ws.busy && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn" onClick={() => setWs(null)}>Cancel</button>
+                {ws.items && <button type="button" className="btn-p" disabled={!ws.items.some(x => x.as !== 'skip' && x.name.trim())} onClick={() => fileWs(it)}>Add to workshop</button>}
+              </div>}
             </div>}
           </div>
         ))}
