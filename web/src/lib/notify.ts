@@ -15,6 +15,8 @@ export const NROWS: [NKey, string, string, boolean, boolean][] = [
   ['signin', 'Sign-in alerts', 'Your account signs in from a new device', false, true],
   ['update', 'Garage updates', 'A new version of Garage is out (admins only)', true, true],
 ];
+/** Garage-wide events that Admin settings › Email & push can send to Discord, ntfy, Home Assistant or a webhook. */
+export const PUSH_KEYS: NKey[] = ['overdue', 'soon', 'blocker', 'done', 'update'];
 export type Prefs = { app: Record<NKey, boolean>; email: Record<NKey, boolean>; digest: 'off' | 'daily' | 'weekly'; quiet: [string, string] };
 
 /** Someone's settings over the defaults. Before anyone saved theirs, the old garage-wide email switches still count. */

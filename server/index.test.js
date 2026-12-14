@@ -596,6 +596,19 @@ test('read-only API with API keys', async t => {
   assert.deepEqual([done.status, done.json.record.title, done.json.record.odo, done.json.record.cost, done.json.record.remId, done.json.reminder.dueOdo], [200, 'Oil change', 1800, 95, 'm1', 11800]);
   assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m2/done', {}, K)).json.reminder.done, true);
   assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m2/done', {}, K)).status, 409);
+  // Push destinations (Admin settings): the address and token stay on the server.
+  assert.equal((await call('POST', '/api/admin/push', { type: 'pager' }, A)).status, 400);
+  const pid = (await call('POST', '/api/admin/push', { type: 'ntfy' }, A)).json.id;
+  assert.match((await call('POST', `/api/admin/push/${pid}/test`, {}, A)).json.error, /URL first/);
+  assert.equal((await call('PUT', `/api/admin/push/${pid}`, { url: 'ftp://x' }, A)).status, 400);
+  assert.match((await call('PUT', `/api/admin/push/${pid}`, { url: 'https://ntfy.sh/' }, A)).json.error, /topic/);
+  assert.equal((await call('PUT', `/api/admin/push/${pid}`, { url: 'https://ntfy.sh/garage-secret', token: 'tk_secret', events: ['done', 'nope'], name: 'Phone' }, A)).status, 200);
+  let ps = (await call('GET', '/api/state', null, A)).json;
+  assert.deepEqual(ps.garage.push.map(d => [d.name, d.type, d.host, d.hasToken, d.events]), [['Phone', 'ntfy', 'ntfy.sh', true, ['done']]]);
+  assert.equal(JSON.stringify(ps).includes('garage-secret') || JSON.stringify(ps).includes('tk_secret'), false);
+  assert.equal((await call('PUT', `/api/admin/push/${pid}`, { enabled: false }, K)).status, 403); // not with an API key
+  assert.equal((await call('DELETE', `/api/admin/push/${pid}`, null, A)).status, 200);
+  assert.deepEqual((await call('GET', '/api/state', null, A)).json.garage.push, []);
   // Files the data points to open with the key too.
   const up = await (await fetch(base + '/api/files', { method: 'POST', headers: { ...A, 'x-file-name': 'a.txt', 'content-type': 'text/plain' }, body: 'hello' })).json();
   assert.equal((await fetch(base + up.src)).status, 401);

@@ -3,7 +3,7 @@ import type { Nav } from '../App.tsx';
 import { type Calc, has2fa, oauthOnly, ssoNames, type User } from '../lib/model.ts';
 import { DEMO, type Store } from '../lib/store.ts';
 import { EnvTab } from './AdminEnv.tsx';
-import { AiTab, aiStatus, EmailTab, Locked, MailInTab, smtpStatus } from './AdminMail.tsx';
+import { AiTab, aiStatus, EmailTab, Locked, MailInTab, PushTab, smtpStatus } from './AdminMail.tsx';
 import { TunnelTab, tunStatus } from './AdminTunnel.tsx';
 import { CS0, SecurityTab, csStatus } from './AdminCrowdSec.tsx';
 import { OAuthCard, oauthProblem } from './AdminOAuth.tsx';
@@ -40,7 +40,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
-    ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['access', 'Sign-in', null], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email', badge(...smtpStatus(g))],
+    ['people', 'People & roles', badge(String(users.length), '#8d9099')], ['access', 'Sign-in', null], ['ai', 'AI help', badge(...aiStatus(g))], ['email', 'Email & push', badge(...smtpStatus(g))],
     ['tunnel', 'Cloudflare tunnel', badge(...tunStatus(g))], ['crowdsec', 'Security', cs.fail2ban ? badge('Fail2Ban', '#3fcf8e') : badge(...csStatus(g))], ['log', 'Activity log', null], ['data', 'Data', null], ['env', 'Export .env', null]];
   const [signIns, setSignIns] = useState<ActivityEntry[]>([]);
   const [signInError, setSignInError] = useState('');
@@ -162,7 +162,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
             )}
 
             {view === 'ai' && <AiTab store={store} g={g} nav={nav} />}
-            {view === 'email' && <><EmailTab store={store} g={g} me={me} nav={nav} /><MailInTab store={store} g={g} nav={nav} /></>}
+            {view === 'email' && <><EmailTab store={store} g={g} me={me} nav={nav} /><PushTab store={store} g={g} nav={nav} /><MailInTab store={store} g={g} nav={nav} /></>}
             {view === 'tunnel' && <TunnelTab store={store} g={g} nav={nav} />}
             {view === 'crowdsec' && <SecurityTab store={store} g={g} nav={nav} />}
             {view === 'data' && <AdminData store={store} me={me} calc={calc} nav={nav} />}
