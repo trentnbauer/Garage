@@ -20,7 +20,10 @@ Uploading a workshop manual while AI help is on also reads its spec pages and fi
 
 **Elsewhere.** With AI help on:
 - **Manual tab → Ask AI about this car**: ask about the car without a task. These chats aren't saved.
-- **Reminders → From the manual**: AI reads the manual's maintenance schedule and lists the intervals it found. Tick which to add as reminders. Intervals whose numbers aren't in the manual pages are skipped.
+- **Reminders → Suggest with AI**: AI lists the car's maintenance intervals, and you tick which to add as reminders.
+  - With a workshop manual uploaded and **Workshop manual** ticked in what Admin settings → AI help shares, AI reads the manual's maintenance schedule. Intervals whose numbers aren't in the manual pages are skipped.
+  - Without one, AI suggests the maker's usual schedule from the car's year, make, model, engine, transmission and fuel. Nothing checks these figures, so compare them with the owner's manual or service book. Each reminder's notes say it came from AI.
+  - **Also list each one's parts and fluids** (on by default) runs **Suggest parts** for every reminder you add, so its parts go onto the task when it comes due. That's one AI request per reminder. If it fails for one, that reminder is still added without parts.
 - **Task → Suggest parts**: AI lists the parts and consumables a job needs, from the manual and the car's specs. Tick which to add as Needed. A part number is kept only if it's in the manual or specs.
 - **Task → Ask AI → suggested changes**: an answer can suggest adding diagnosis notes, checklist steps or parts (as Needed) to the task. They are listed under the answer with tickboxes, and nothing is added until you press **Add … to task**.
 - **Receipts**: when a dropped receipt isn't in a layout Garage knows, AI reads its items. An item is kept only if its price is printed on the receipt.

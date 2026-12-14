@@ -5,8 +5,8 @@ import { openSchedule, startSaved } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
 import { newRemForm, remEditForm, remForm } from '../lib/actions.ts';
-import { AI0, isSmall } from '../lib/ai.ts';
-import { askSchedule, key, type SchedJob, srcLink } from '../lib/manual.ts';
+import { AI0, aiData, isSmall } from '../lib/ai.ts';
+import { askParts, askSchedule, askTypicalSchedule, key, type SchedJob, srcLink } from '../lib/manual.ts';
 
 export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, u = calc.u;
@@ -18,18 +18,35 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const presets = TEMPLATES.filter(tp => tplApplies(tp, car) && !(tp[0] === 'Battery tender check' && have.has('storage check')));
   const del = (id: string, title: string, body: string) => nav.ask({ title: 'Delete this reminder?', body: `“${title}” ${body}`, label: 'Delete reminder', fn: () => store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== id) })) });
 
-  // From the manual: AI reads the maintenance schedule, the owner ticks which become reminders.
-  const [sched, setSched] = useState<{ busy?: boolean; err?: string; jobs?: (SchedJob & { on: boolean })[]; skipped?: number } | null>(null);
-  const canAi = !!g.ai?.enabled && !!car.manuals?.length;
+  // Suggest with AI: the manual's schedule when it's shared, otherwise the maker's usual one from what the AI knows. The owner ticks which become reminders,
+  // and AI can list each one's parts and fluids too (one request per reminder).
+  const [sched, setSched] = useState<{ busy?: boolean; err?: string; jobs?: (SchedJob & { on: boolean })[]; skipped?: number; est?: boolean; fill?: boolean; step?: string; note?: string } | null>(null);
+  const cfg = { ...AI0, ...g.ai }, canAi = !!g.ai?.enabled, fromManual = cfg.shareManual && !!car.manuals?.length;
   const readSched = async () => {
-    setSched({ busy: true });
-    try { const r = await askSchedule(car, store.ai, isSmall({ ...AI0, ...g.ai })); setSched({ jobs: r.jobs.map(j => ({ ...j, on: !have.has(j.title.toLowerCase()) && ![...have].some(h => key(h) === key(j.title)) })), skipped: r.skipped }); }
-    catch (e) { setSched({ err: (e as Error).message }); }
+    setSched({ busy: true, est: !fromManual });
+    try {
+      const r = fromManual ? await askSchedule(car, store.ai, isSmall(cfg)) : await askTypicalSchedule(car, store.ai);
+      setSched({ est: !fromManual, fill: true, jobs: r.jobs.map(j => ({ ...j, on: !have.has(j.title.toLowerCase()) && ![...have].some(h => key(h) === key(j.title)) })), skipped: r.skipped });
+    } catch (e) { setSched({ est: !fromManual, err: (e as Error).message }); }
   };
-  const addSched = () => { setSched(null); store.update(g2 => {
-    const add = (sched?.jobs || []).filter(j => j.on).map(j => ({ ...templateRem([j.title, new RegExp(j.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), j.days || 0, j.km || '', false, []], car.id, odo, u, g2.records, calc.TODAY), ...(j.days ? {} : { repeatDays: '' as const, dueDate: '' }), notes: j.src ? `Interval from ${j.src}` : '' }));
-    return add.length ? { ...g2, reminders: [...g2.reminders, ...add], log: [{ id: add[0].id, at: new Date().toISOString(), by: me.id, vid: car.id, text: `added ${add.length} reminder${add.length === 1 ? '' : 's'} from the manual's schedule` }, ...g2.log] } : g2;
-  }); };
+  const addSched = async () => {
+    if (!sched?.jobs) return;
+    const picked = sched.jobs.filter(j => j.on), parts: Record<string, NonNullable<ReturnType<typeof templateRem>['parts']>> = {};
+    let failed = 0;
+    if (sched.fill) for (const [n, j] of picked.entries()) {
+      setSched({ ...sched, step: `Listing parts for “${j.title}” (${n + 1} of ${picked.length})…` });
+      try { parts[j.title] = (await askParts(cfg.shareManual ? car : { ...car, manuals: [] }, store.ai, j.title, cfg.shareSpecs ? aiData(calc, car.id, 'specs') : '', isSmall(cfg))).map(p => ({ name: p.name, partNo: p.partNo, qty: p.qty, ...(p.unit ? { unit: p.unit } : {}) })); }
+      catch { failed++; }
+    }
+    const what = sched.est ? 'suggested by AI' : "from the manual's schedule";
+    store.update(g2 => {
+      const add = picked.map(j => ({ ...templateRem([j.title, new RegExp(j.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), j.days || 0, j.km || '', false, []], car.id, odo, u, g2.records, calc.TODAY), ...(j.days ? {} : { repeatDays: '' as const, dueDate: '' }),
+        ...(parts[j.title]?.length ? { parts: parts[j.title] } : {}),
+        notes: j.src ? `Interval from ${j.src}` : sched.est ? 'Interval suggested by AI from the make and model. Check it against the owner’s manual.' : '' }));
+      return add.length ? { ...g2, reminders: [...g2.reminders, ...add], log: [{ id: add[0].id, at: new Date().toISOString(), by: me.id, vid: car.id, text: `added ${add.length} reminder${add.length === 1 ? '' : 's'} ${what}` }, ...g2.log] } : g2;
+    });
+    setSched(failed ? { note: `Added ${picked.length} reminder${picked.length === 1 ? '' : 's'}. AI couldn’t list parts for ${failed} of them; add those by editing the reminder.` } : null);
+  };
   const [tab, setTab] = useState<'all' | 'over' | 'soon' | 'jobs' | 'done'>('all');
   const over = active.filter(x => x.i.rank === 0), soon = active.filter(x => x.i.rank > 0);
   const tabs = [['all', 'All', active.length + jobs.length + done.length], ['over', 'Overdue', over.length], ['soon', 'Coming up', soon.length], ['jobs', 'Saved jobs', jobs.length], ['done', 'Completed', done.length]] as const;
@@ -70,7 +87,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
         {tabs.map(([k, l, n]) => <button key={k} role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ flex: 'none', padding: '6px 12px', borderRadius: 9, fontSize: 13, background: tab === k ? 'var(--card2)' : 'transparent', color: tab === k ? 'var(--fg)' : 'var(--mut)' }}>{l} <span className="mono" style={{ fontSize: 11, opacity: 0.6 }}>{n}</span></button>)}
       </div>
       <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
-        {canAi && <button className="plain to-fg" onClick={readSched} title="AI reads the maintenance schedule in the workshop manual" style={{ fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="sparkle" s={13} />From the manual</button>}
+        {canAi && <button className="plain to-fg" onClick={readSched} title={fromManual ? 'AI reads the maintenance schedule in the workshop manual and can list each job’s parts' : 'AI suggests the maker’s usual schedule for this car and can list each job’s parts'} style={{ fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="sparkle" s={13} />Suggest with AI</button>}
         <button className="plain to-fg" onClick={() => setTplOpen(true)} style={{ fontSize: 13, color: 'var(--mut)' }}>From template</button>
         <button className="plain to-fg" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm(true) })} title="A job you repeat but not on a schedule. Start it whenever you need it." style={{ fontSize: 13, color: 'var(--mut)' }}>New saved job</button>
         <button className="btn-p" onClick={() => nav.open({ kind: 'reminder', vid: car.id, form: newRemForm() })}><Icon n="plus" s={15} w={2.2} />New reminder</button>
@@ -78,10 +95,12 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
     </div>
 
     {sched && (
-      <Modal title="Schedule from the manual" sub="Intervals AI read from the workshop manual. Tick the ones to add as reminders; due dates count from the last matching entry in this car's history." onClose={() => setSched(null)}>
-        {sched.busy && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}><span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>Reading the maintenance schedule…</div>}
+      <Modal title={sched.est ? 'Suggested schedule' : 'Schedule from the manual'} sub={sched.est ? `AI's idea of the maker's usual schedule for this car, without a manual to check it against. Compare it with the owner's manual or service book before relying on it. Tick the ones to add; due dates count from the last matching entry in this car's history.` : "Intervals AI read from the workshop manual. Tick the ones to add as reminders; due dates count from the last matching entry in this car's history."} onClose={() => !sched.step && setSched(null)}>
+        {sched.busy && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}><span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>{sched.est ? 'Working out the schedule…' : 'Reading the maintenance schedule…'}</div>}
+        {sched.step && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}><span className="ai-dots" aria-hidden="true"><i /><i /><i /></span>{sched.step}</div>}
+        {sched.note && <div role="status" style={{ fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}>{sched.note}</div>}
         {sched.err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '14px 0' }}>{sched.err}</div>}
-        {sched.jobs && !sched.jobs.length && <div style={{ fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}>AI found no intervals it could check against the manual.</div>}
+        {sched.jobs && !sched.jobs.length && <div style={{ fontSize: 13, color: 'var(--mut)', padding: '14px 0' }}>{sched.est ? 'AI didn’t suggest any intervals for this car. Check its make, model and engine on Details.' : 'AI found no intervals it could check against the manual.'}</div>}
         {sched.jobs?.map((j, n) => {
           const link = srcLink(j.src, car.manuals || []), dist = j.km ? (u === 'km' ? j.km.toLocaleString() + ' km' : (Math.round((j.km * 0.62) / 100) * 100).toLocaleString() + ' mi') : '';
           return (
@@ -95,7 +114,8 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
           );
         })}
         {!!sched.skipped && <span style={{ fontSize: 12, color: 'var(--mut)' }}>Skipped {sched.skipped} that didn’t match the manual’s figures.</span>}
-        {!!sched.jobs?.length && <div style={{ display: 'flex', gap: 8, paddingTop: 12 }}><button className="btn-p" onClick={addSched} disabled={!sched.jobs.some(j => j.on)}>Add {sched.jobs.filter(j => j.on).length} reminder{sched.jobs.filter(j => j.on).length === 1 ? '' : 's'}</button><button className="plain to-fg" onClick={() => setSched(null)} style={{ color: 'var(--mut)', fontSize: 14 }}>Cancel</button></div>}
+        {!!sched.jobs?.length && <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, paddingTop: 12, cursor: 'pointer' }}><input type="checkbox" checked={!!sched.fill} disabled={!!sched.step} onChange={e => setSched({ ...sched, fill: e.target.checked })} style={{ marginTop: 2 }} /><span>Also list each one’s parts and fluids<span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>One AI request per reminder. Part numbers are kept only when they’re in your manual or specs.</span></span></label>}
+        {!!sched.jobs?.length && <div style={{ display: 'flex', gap: 8, paddingTop: 12 }}><button className="btn-p" onClick={() => void addSched()} disabled={!!sched.step || !sched.jobs.some(j => j.on)}>Add {sched.jobs.filter(j => j.on).length} reminder{sched.jobs.filter(j => j.on).length === 1 ? '' : 's'}</button><button className="plain to-fg" onClick={() => setSched(null)} style={{ color: 'var(--mut)', fontSize: 14 }}>Cancel</button></div>}
       </Modal>
     )}
 
