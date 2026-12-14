@@ -13,7 +13,7 @@ export const isSmall = (c: Pick<AiCfg, 'small' | 'provider'>) => c.small === 'on
 
 export const AI_QUICK: [string, string][] = [
   ['Troubleshoot this', 'Help me troubleshoot this. What are the most likely causes, in order, and how do I test for each?'],
-  ['Parts & tools', 'What parts, consumables and tools will I need for this job?'],
+  ['Parts & tools', 'What parts, consumables and tools will I need for this job? Check them against my workshop: which do I have, and which do I need to get?'],
   ['Step-by-step', 'Give me a step-by-step guide for this job, with torque specs where they matter, and propose the steps for the task.'],
   ['Time & difficulty', 'How long will this take a competent home mechanic, how hard is it, and what usually goes wrong?'],
 ];
@@ -47,7 +47,7 @@ export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   return L.join('\n');
 }
 
-export type AiFetch = 'specs' | 'history' | 'notes' | 'manual';
+export type AiFetch = 'specs' | 'history' | 'notes' | 'manual' | 'workshop';
 const specLines = (v: Garage['vehicles'][0]) => Object.entries(SPEC_DEF).flatMap(([k, [title, , cols]]) => ((v.specs?.[k] || []) as SpecRow[]).filter(r => cols.some(([ck]) => r[ck])).map(r => `${title} · ${cols.map(([ck, cl], i) => (i ? cl + ' ' : '') + (r[ck] || '?')).join(', ')}`));
 const histRecs = (calc: Calc, vid: string) => calc.g.records.filter(r => r.vid === vid && r.type !== 'Fuel').sort((a, b) => b.date.localeCompare(a.date));
 /** What else the AI may ask Garage for, per the Admin switches, as menu lines. Only what this car has. */
@@ -57,6 +57,8 @@ export function aiMenu(calc: Calc, vid: string): [AiFetch, string][] {
   if (sp) out.push(['specs', `FETCH: specs — the car's recorded specs: torque, fluids, tyres, tune, part numbers (${sp} rows)`]);
   if (h) out.push(['history', `FETCH: history — the service history, newest first (${h} records)`]);
   if (cfg.shareNotes && (g.notes[vid] || '').trim()) out.push(['notes', "FETCH: notes — the owner's own notes on the car"]);
+  const ws = workshopCount(g);
+  if (ws) out.push(['workshop', `FETCH: workshop — the owner's own tools (with specs such as torque), consumables in stock and spare parts (${ws} items)`]);
   if (ms.length) out.push(['manual', `FETCH: manual <search words> — search the workshop manual (${ms.map(m => `${manualName(m)}, ${m.pages} pages`).join('; ')}) and get the best matching pages`]);
   return out;
 }
@@ -65,13 +67,14 @@ export function aiData(calc: Calc, vid: string, k: Exclude<AiFetch, 'manual'>): 
   const g = calc.g, v = g.vehicles.find(x => x.id === vid)!, u = calc.u;
   if (k === 'specs') return specLines(v).join('\n');
   if (k === 'notes') return (g.notes[vid] || '').trim();
+  if (k === 'workshop') return workshopLines(g);
   return histRecs(calc, vid).slice(0, 40).map(r => `- ${r.date} · ${r.type} · ${r.title}${r.odo ? ' @ ' + Number(r.odo).toLocaleString('en-AU') + ' ' + u : ''}${r.notes ? ' · ' + r.notes.replace(/\s+/g, ' ').slice(0, 200) : ''}`).join('\n');
 }
 /** The fetches in a reply that asks for data instead of answering: its "FETCH: …" lines, as long as there's little else (small models add a line of chat). Empty for an answer. */
 export function parseFetch(text: string): { k: AiFetch; q: string }[] {
   const ls = text.replace(/`/g, '').split('\n').map(l => l.trim()).filter(Boolean), f = ls.filter(l => /^FETCH:/i.test(l));
   if (!f.length || f.length > 6 || ls.filter(l => !/^FETCH:/i.test(l)).join(' ').length > 200) return [];
-  return f.map(l => { const [k, ...q] = l.slice(6).trim().split(/\s+/); return { k: (k || '').toLowerCase().replace(/\W/g, '') as AiFetch, q: q.join(' ') }; }).filter(x => ['specs', 'history', 'notes', 'manual'].includes(x.k));
+  return f.map(l => { const [k, ...q] = l.slice(6).trim().split(/\s+/); return { k: (k || '').toLowerCase().replace(/\W/g, '') as AiFetch, q: q.join(' ') }; }).filter(x => ['specs', 'history', 'notes', 'manual', 'workshop'].includes(x.k));
 }
 /** For small models, which rarely ask: the data a question plainly needs, by its words. */
 export function aiGuess(q: string): AiFetch[] {
@@ -79,6 +82,7 @@ export function aiGuess(q: string): AiFetch[] {
   if (/torque|\bnm\b|ft-?lb|capacit|litre|liter|quart|pressure|psi|kpa|\bgap\b|clearance|spec|size|viscosity|oil|coolant|fluid|tyre|tire|filter|bulb|belt|fuse|timing/.test(t)) out.push('specs');
   if (/history|last (time|service|changed|done)|when (was|did)|previous|replaced|serviced|how long ago|mileage/.test(t)) out.push('history');
   if (/\bnotes?\b|quirk/.test(t)) out.push('notes');
+  if (/\btools?\b|consumables?|equipment|do i (have|own)|in stock|spares?\b|wrench|socket|jack|stands?\b/.test(t)) out.push('workshop');
   return out;
 }
 
@@ -130,7 +134,7 @@ export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { na
   if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
   if (more.who) B.push(`You are talking to ${more.who}. Call them ${more.who} or "you", never "the owner".`);
   B.push(task
-    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a step of the job> | <its figure, e.g. 25 Nm, if it has one>" , "ADD part: <qty> x <part name>" or "ADD tool: <a tool the job needs, with its size or capacity>". To rewrite the task's steps instead, give the whole new list in order as "SET step: <step> | <figure>" lines: they replace its steps. ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
+    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a step of the job> | <its figure, e.g. 25 Nm, if it has one>" , "ADD part: <qty> x <part name>" or "ADD tool: <a tool the job needs, with its size or capacity>". To rewrite the task's steps instead, give the whole new list in order as "SET step: <step> | <figure>" lines: they replace its steps. ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.${(more.data || []).some(([k]) => k === 'workshop') ? `\n8. WORKSHOP is what ${more.who || 'the owner'} already has. For each tool and consumable the job needs, say whether they have it (and where it's kept, or who it's lent to) or need to get it. Check a tool is up to the job from its specs, such as an impact wrench's torque against the fastener's, and say if it may not be. Say if a consumable in stock is too little for the job. Propose ADD tool only for tools they don't have.` : ''}\nAnswer only about "${task}".\n\nQuestion: ${q}`
     : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
 }
@@ -141,4 +145,15 @@ const numsOf = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(n => Strin
 export function unchecked(answer: string, source: string): string[] {
   const have = new Set(numsOf(source));
   return [...new Set((answer.match(AMOUNT) || []).map(x => x.trim()).filter(x => numsOf(x).some(n => !have.has(n))))];
+}
+
+const ownedTools = (g: Garage) => (g.tools || []).filter(t => !t.want);
+const workshopCount = (g: Garage) => ownedTools(g).length + (g.consumables || []).length + (g.shelf || []).length;
+/** The workshop as the AI reads it: tools with their specs, where they are and who has them; consumables and spares with counts. */
+export function workshopLines(g: Garage): string {
+  const L: string[] = [], tools = ownedTools(g), cons = g.consumables || [], spares = g.shelf || [];
+  if (tools.length) L.push('Tools:', ...tools.slice(0, 300).map(t => `- ${[t.type, t.name || t.model].filter(Boolean).join(': ')}${t.model && t.name ? ` (${t.model})` : ''}${t.specs.length ? ' · ' + t.specs.map(x => `${x.k} ${x.v}`).join(', ') : ''}${t.loc ? ' · kept: ' + t.loc : ''}${t.lent ? ' · lent to ' + t.lent : ''}`));
+  if (cons.length) L.push('Consumables in stock:', ...cons.slice(0, 200).map(c => `- ${c.name}: ${c.qty}${c.unit ? ' ' + c.unit : ''}${c.low != null && c.qty <= c.low ? ' (running low)' : ''}`));
+  if (spares.length) L.push('Spare parts on the shelf:', ...spares.slice(0, 200).map(x => `- ${x.name}${x.partNo ? ' ' + x.partNo : ''}: ${x.qty}${x.fits ? ' · fits ' + x.fits : ''}`));
+  return L.join('\n') || 'The workshop is empty: no tools, consumables or spares recorded.';
 }

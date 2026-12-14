@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { type Consumable, type ShelfItem, type Tool, type ToolSpec, uid } from '../lib/model.ts';
-import { askTool, findCode, groupSets, parseToolList, toolListLines, toolListPrompt } from '../lib/workshop.ts';
+import { askTool, findCode, groupSets, listLine, ownedAs, parseToolList, toolListLines, toolListPrompt } from '../lib/workshop.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { ScanDialog } from '../ui/Scan.tsx';
@@ -153,7 +153,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
 
   return <>
     {sec === 'spares' ? spares() : sec === 'consumables' ? consumables() : tools()}
-    {dlg?.kind === 'many' && <ManyDialog ai={g.ai?.enabled ? r => store.ai(r) : undefined} close={() => setDlg(null)} save={(list, loc) => {
+    {dlg?.kind === 'many' && <ManyDialog owned={g.tools} ai={g.ai?.enabled ? r => store.ai(r) : undefined} close={() => setDlg(null)} save={(list, loc) => {
       const at = new Date().toISOString();
       up(g2 => track({ ...g2, tools: [...g2.tools, ...list.map(t => ({ id: uid(), type: t.type, name: t.name, model: t.model, specs: t.specs, loc, lent: '', notes: '', at }))] }, me.id, null, `added ${list.length} tool${list.length === 1 ? '' : 's'} to the workshop`));
       setDlg(null); nav.go({ sec: 'tools' });
@@ -301,10 +301,13 @@ function ToolDialog({ d, set, save, close, remove, types, ai }: DP<ToolF> & { ty
 }
 
 /** Adds a pasted list of tools at once, such as everything in a tool kit. */
-function ManyDialog({ save, close, ai }: { save: (list: ReturnType<typeof parseToolList>, loc: string) => void; close: () => void; ai?: (r: { prompt: string; temperature?: number }) => Promise<{ text?: string; error?: string }> }) {
-  const [text, setText] = useState(''), [loc, setLoc] = useState(''), list = parseToolList(text);
+type Row = ReturnType<typeof parseToolList>[0] & { on: boolean; open?: boolean; have?: boolean };
+// Add several: paste a list (or raw page text for AI to sort), then check each tool on the Review tab before adding.
+function ManyDialog({ save, close, ai, owned }: { save: (list: ReturnType<typeof parseToolList>, loc: string) => void; close: () => void; owned: Tool[]; ai?: (r: { prompt: string; temperature?: number }) => Promise<{ text?: string; error?: string }> }) {
+  const [text, setText] = useState(''), [loc, setLoc] = useState(''), [rows, setRows] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
-  // Turns pasted page text into list lines in the box, for checking before anything is added.
+  const review = (t: string) => { const l = parseToolList(t); if (!l.length) return setMsg('Nothing in the Type: Name format to review yet.'); setMsg(''); setRows(l.map(x => { const have = !!ownedAs(owned, x); return { ...x, have, on: !have }; })); };
+  const toText = () => { if (rows) setText(rows.map(listLine).join('\n')); setRows(null); };
   const tidy = async () => {
     if (!ai || !text.trim()) return;
     setBusy(true); setMsg('');
@@ -312,25 +315,69 @@ function ManyDialog({ save, close, ai }: { save: (list: ReturnType<typeof parseT
     const lines = r.error ? '' : groupSets(toolListLines(r.text || ''));
     if (r.error) setMsg(r.error);
     else if (!parseToolList(lines).length) setMsg('The AI didn’t find any tools in that text.');
-    else { setText(lines); setMsg('Check the list, fix anything it got wrong, then add them.'); }
+    else { setText(lines); review(lines); }
     setBusy(false);
   };
-  const sub = (e: FormEvent) => { e.preventDefault(); if (list.length) save(list, loc.trim()); };
+  const row = (i: number, p: Partial<Row>) => setRows(rows!.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const pick = rows?.filter(x => x.on && x.name.trim()) || [], textN = rows ? 0 : parseToolList(text).length;
+  const sub = (e: FormEvent) => { e.preventDefault(); if (rows) { if (pick.length) save(pick.map(({ type, name, model, specs }) => ({ type: type.trim(), name: name.trim(), model: model.trim(), specs: specs.filter(x => x.k.trim() && x.v.trim()) })), loc.trim()); } else if (textN) review(text); };
+  const groups = rows ? [...new Set(rows.map(x => x.type.trim() || 'Other'))] : [];
+  const tab = (on: boolean, label: string, fn: () => void, n?: number) => <button type="button" role="tab" aria-selected={on} className="plain" onClick={fn} style={{ height: 38, padding: '0 2px', fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 -2px 0 var(--fg)' : undefined, display: 'flex', gap: 6, alignItems: 'center' }}>{label}{!!n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>;
   return (
-    <Modal title="Add several tools" sub="Paste a list, such as the contents of a tool kit. One tool a line." onClose={close} width={620}>
+    <Modal title="Add several tools" sub={rows ? 'Check each tool, untick any you don’t want, then add them.' : 'Paste a list, such as the contents of a tool kit. One tool a line.'} onClose={close} width={640}>
       <form onSubmit={sub} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <F label="Tools"><textarea className="field mono" rows={12} autoFocus value={text} onChange={e => setText(e.target.value)} style={{ height: 'auto', padding: '10px 12px', fontSize: 12, resize: 'vertical' }}
-          placeholder={'Ratchet: 1/2" drive ratchet | Drive: 1/2" | Teeth: 72\nSocket set: 1/2" drive metric sockets | Sizes: 10–24mm\nHammer: 16oz ball pein hammer'} /></F>
-        {ai && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={tidy} disabled={busy || !text.trim()} title="Paste text from a shop's page or a kit's contents card, and AI turns it into the list"><Icon n="sparkle" s={15} />{busy ? 'Sorting it out…' : 'Sort it out with AI'}</button>
-          <span role="status" className="mut" style={{ fontSize: 12, flex: 1, minWidth: 200 }}>{msg || 'Or paste raw text from a shop’s page, and AI turns it into the list.'}</span>
-        </div>}
-        <span className="mut" style={{ fontSize: 12, lineHeight: 1.5 }}>Each line is <span className="mono">Type: Name</span>, then any specs as <span className="mono">| Spec: value</span>. Type and specs are optional. Lines starting with # are skipped.</span>
+        <div role="tablist" aria-label="Add several tools" style={{ display: 'flex', gap: 18, borderBottom: '1px solid var(--line)', marginTop: -6 }}>{tab(!!rows, 'Review', () => !rows && review(text), rows?.length || textN)}{tab(!rows, 'Text', toText)}</div>
+        {rows ? <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {groups.map(gr => <div key={gr} style={{ display: 'flex', flexDirection: 'column' }}>
+            <span className="label" style={{ margin: '10px 0 2px' }}>{gr}</span>
+            {rows.map((t, i) => (t.type.trim() || 'Other') !== gr ? null : (
+              <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '11px 0', borderBottom: '1px solid var(--line)' }}>
+                <input type="checkbox" aria-label={`Add ${t.name || 'this tool'}`} checked={t.on} onChange={e => row(i, { on: e.target.checked })} style={{ marginTop: 3 }} />
+                <div style={{ flex: 1, minWidth: 0, opacity: t.on ? 1 : 0.55 }}>
+                  <button type="button" className="plain" aria-expanded={!!t.open} onClick={() => row(i, { open: !t.open })} style={{ display: 'flex', gap: 10, width: '100%', textAlign: 'left', alignItems: 'flex-start', color: 'var(--fg)' }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 14, fontWeight: 500, overflowWrap: 'anywhere' }}>{t.name || 'Untitled tool'}</span>
+                      {/^.+ set$/i.test(t.type) && /\(\d+\)$/.test(t.name) && <span style={{ fontSize: 11, color: 'var(--up)', marginLeft: 8 }}>Set kept together</span>}
+                      {(t.model || t.have) && <span className="mono" style={{ display: 'block', fontSize: 12, color: 'var(--mut)', marginTop: 2 }}>{t.model}{t.model && t.have ? ' · ' : ''}{t.have && <span style={{ color: 'var(--warn)' }}>already in your tools</span>}</span>}
+                    </span>
+                    <Icon n="chevron" s={16} style={{ flex: 'none', color: 'var(--mut)', transform: t.open ? 'rotate(180deg)' : undefined }} />
+                  </button>
+                  {!t.open && !!t.specs.length && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{t.specs.map((x, k) => <span key={k} className="mono" style={{ fontSize: 11, padding: '3px 9px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)', overflowWrap: 'anywhere' }}>{x.k} <span style={{ color: 'var(--fg)' }}>{x.v}</span></span>)}</div>}
+                  {t.open && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      <F label="Type" grow="1 1 160px"><input className="field" value={t.type} onChange={e => row(i, { type: e.target.value })} /></F>
+                      <F label="Make and model number" grow="1 1 160px"><input className="field" placeholder="e.g. Ryobi R18IW7" value={t.model} onChange={e => row(i, { model: e.target.value })} /></F>
+                    </div>
+                    <F label="Name"><input className="field" value={t.name} onChange={e => row(i, { name: e.target.value })} /></F>
+                    <span className="label">Specs</span>
+                    {t.specs.map((x, k) => (
+                      <div key={k} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 32px', gap: 8, alignItems: 'center' }}>
+                        <input className="field" aria-label="Spec" value={x.k} onChange={e => row(i, { specs: t.specs.map((y, m) => (m === k ? { ...y, k: e.target.value } : y)) })} />
+                        <input className="field" aria-label={x.k || 'Value'} value={x.v} onChange={e => row(i, { specs: t.specs.map((y, m) => (m === k ? { ...y, v: e.target.value } : y)) })} />
+                        <button type="button" className="plain icon-btn" aria-label={`Remove ${x.k || 'spec'}`} onClick={() => row(i, { specs: t.specs.filter((_, m) => m !== k) })} style={{ color: 'var(--mut)' }}><Icon n="x" s={16} /></button>
+                      </div>
+                    ))}
+                    <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => row(i, { specs: [...t.specs, { k: '', v: '' }] })}><Icon n="plus" s={14} />Add spec</button>
+                  </div>}
+                </div>
+              </div>
+            ))}
+          </div>)}
+        </div> : <>
+          <F label="Tools"><textarea className="field mono" rows={12} autoFocus value={text} onChange={e => setText(e.target.value)} style={{ height: 'auto', padding: '10px 12px', fontSize: 12, resize: 'vertical' }}
+            placeholder={'Ratchet: 1/2" drive ratchet | Drive: 1/2" | Teeth: 72\nSocket set: 1/2" drive metric sockets | Sizes: 10–24mm\nHammer: 16oz ball pein hammer'} /></F>
+          {ai && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="btn" onClick={tidy} disabled={busy || !text.trim()} title="Paste text from a shop’s page or a kit’s contents card, and AI sorts it into tools"><Icon n="sparkle" s={15} />{busy ? 'Sorting it out…' : 'Sort it out with AI'}</button>
+            <span role="status" className="mut" style={{ fontSize: 12, flex: 1, minWidth: 200 }}>{msg || 'Or paste raw text from a shop’s page, and AI sorts it into tools for you to check.'}</span>
+          </div>}
+          {!ai && msg && <span role="status" className="mut" style={{ fontSize: 12 }}>{msg}</span>}
+          <span className="mut" style={{ fontSize: 12, lineHeight: 1.5 }}>Each line is <span className="mono">Type: Name</span>, then any specs as <span className="mono">| Spec: value</span>. Type and specs are optional. Lines starting with # are skipped.</span>
+        </>}
         <F label="Location for all of them"><input className="field" placeholder="Optional, e.g. HRD tool chest" value={loc} onChange={e => setLoc(e.target.value)} /></F>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span className="mut" style={{ fontSize: 13, flex: 1 }}>{list.length ? `${list.length} tool${list.length === 1 ? '' : 's'} in ${new Set(list.map(t => t.type || 'Other')).size} group${new Set(list.map(t => t.type || 'Other')).size === 1 ? '' : 's'}` : 'Nothing to add yet'}</span>
+          <span className="mut" style={{ fontSize: 13, flex: 1 }}>{rows ? `${pick.length} of ${rows.length} ticked` : textN ? `${textN} tool${textN === 1 ? '' : 's'} to review` : 'Nothing to add yet'}</span>
           <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="submit" className="btn-p" disabled={!list.length}>Add {list.length || ''} tool{list.length === 1 ? '' : 's'}</button>
+          {rows ? <button type="submit" className="btn-p" disabled={!pick.length}>Add {pick.length || ''} tool{pick.length === 1 ? '' : 's'}</button> : <button type="submit" className="btn-p" disabled={!textN}>Review {textN || ''}</button>}
         </div>
       </form>
     </Modal>

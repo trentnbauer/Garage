@@ -1165,7 +1165,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           images.reduce((total, image) => total + image.length, 0) >= 4_000_000) {
         return send(res, 400, { error: 'Send up to eight JPEG, PNG or WebP photos totalling less than 3 MB.' });
       }
-      const opts = { json: b.json === true, ...(images.length ? { images } : {}), ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual'].includes(t)))] : [] };
+      const opts = { json: b.json === true, ...(images.length ? { images } : {}), ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual', 'workshop'].includes(t)))] : [] };
       const key = db.read('secret:aiKey', '');
       let use; opts.onUsage = u => { use = u; };
       if (!b.stream) {

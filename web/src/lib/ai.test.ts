@@ -16,13 +16,14 @@ test('AI context sends only the car and task; specs, history, notes and the manu
   assert.match(ctx, /Task: Squeaky brakes\nArea: .* · Status: Backlog/);
   assert.match(ctx, /Description: Front left squeals/);
   assert.doesNotMatch(ctx, /Torque specs|service history|Pads are cheap/i);
-  assert.deepEqual(aiMenu(calc, 'v1').map(([k]) => k), ['specs', 'history', 'notes', 'manual']);
-  assert.match(aiMenu(calc, 'v1')[3][1], /^FETCH: manual <search words> .*haynes, 300 pages/);
+  assert.deepEqual(aiMenu(calc, 'v1').map(([k]) => k), ['specs', 'history', 'notes', 'workshop', 'manual']);
+  assert.match(aiMenu(calc, 'v1')[4][1], /^FETCH: manual <search words> .*haynes, 300 pages/);
   assert.match(aiData(calc, 'v1', 'specs'), /^Torque specs · Wheel nuts, Torque 65–80 ft-lb$/m);
   assert.match(aiData(calc, 'v1', 'history'), /^- \d{4}-\d\d-\d\d · /);
   assert.equal(aiData(calc, 'v1', 'notes'), 'Pads are cheap ones');
   const off = new Calc({ ...g, ai: { ...cfg, shareSpecs: false, shareHistory: false, shareNotes: false, shareManual: false } }, '2026-11-27');
-  assert.deepEqual(aiMenu(off, 'v1'), []);
+  assert.deepEqual(aiMenu(off, 'v1').map(([k]) => k), ['workshop']); // the workshop isn't the car's data, so it has no switch
+  assert.deepEqual(aiMenu(new Calc({ ...g, tools: [], consumables: [], shelf: [], ai: off.g.ai }, '2026-11-27'), 'v1'), []);
   const m = aiMessages('Task: x', [{ role: 'user', text: 'a' }, { role: 'ai', text: 'b' }], 'c', [], { menu: ['FETCH: specs — s'], data: [['history', '- h']] });
   assert.deepEqual(m.slice(0, 2), [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }]); // earlier turns as turns
   assert.match(m[2].content, /^--- CAR AND TASK ---\nTask: x[\s\S]*--- MORE FROM GARAGE ---[\s\S]*FETCH: specs — s[\s\S]*--- HISTORY ---\n- h\n--- END ---\n\nRULES\n1\. [\s\S]*Answer only about "x"\.\n\nQuestion: c$/);
@@ -115,4 +116,19 @@ test('the AI is told who it is talking to, by name', () => {
   assert.match(last, /You are talking to Trent\. Call them Trent or "you", never "the owner"\./);
   assert.match(last, /Trent approves each/);
   assert.match(aiSummaryPrompt('Rough idle', [{ role: 'user', text: 'Hi' }], 'Trent'), /Trent: Hi/);
+});
+
+test('the AI can read the workshop, and a tools question always gets it', () => {
+  const g = seed('u1', '2026-11-27'), calc = new Calc(g, '2026-11-27'), w = aiData(calc, 'v1', 'workshop');
+  assert.match(w, /^Tools:\n- Impact wrench: Ryobi 18V ONE\+ HP brushless impact wrench \(R18IW7-0\) · Drive 1\/2", Max torque 1,016 Nm, Battery 18V ONE\+ · kept: Shelf above the bench$/m);
+  assert.match(w, /lent to Sam/);
+  assert.doesNotMatch(w, /Ball joint separator/); // the wishlist isn't owned
+  assert.match(w, /^- Brake cleaner: 1 cans \(running low\)$/m);
+  assert.match(w, /^Spare parts on the shelf:\n- Oil filter: 2 · fits Mariner \(MX-5\)$/m);
+  assert.ok(aiGuess('What parts, consumables and tools will I need for this job?').includes('workshop'));
+  assert.ok(!aiGuess('Why does it idle rough?').includes('workshop'));
+  assert.deepEqual(parseFetch('FETCH: workshop'), [{ k: 'workshop', q: '' }]);
+  const rules = (d: [string, string][]) => aiMessages('Task: Brakes', [], 'q', [], { data: d }).at(-1)!.content;
+  assert.match(rules([['workshop', w]]), /8\. WORKSHOP is what the owner already has.*Propose ADD tool only for tools they don't have/);
+  assert.doesNotMatch(rules([]), /WORKSHOP is what/);
 });

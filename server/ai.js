@@ -11,7 +11,7 @@ const CURRENT = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-
 const SYSTEM = 'You are an experienced mechanic helping the owner of a project car work on it at home. Use the car and task details you are given. Reply in plain text — no markdown headings, tables or bold. Be practical and concise, use numbered steps for procedures, give specs where you are confident and say when they should be checked in a workshop manual, and call out anything safety-critical.';
 
 // The one tool: the AI asks Garage for more about the car. Its calls come back as "FETCH: …" lines, the same as a model without tools writes them.
-const FETCHES = { specs: "the car's recorded specs", history: 'the service history', notes: "the owner's notes on the car", manual: 'a search of the workshop manual' };
+const FETCHES = { specs: "the car's recorded specs", history: 'the service history', notes: "the owner's notes on the car", manual: 'a search of the workshop manual', workshop: "the owner's tools, consumables and spare parts" };
 const fetchTool = kinds => ({ name: 'garage_fetch', description: 'Get more about this car from Garage before answering: ' + kinds.map(k => `"${k}" for ${FETCHES[k]}`).join(', ') + '. Call it once per thing you need.',
   schema: { type: 'object', properties: { what: { type: 'string', enum: kinds }, search: { type: 'string', description: 'Search words, for what=manual' } }, required: ['what'] } });
 const asFetch = calls => calls.map(c => { let a = c.args; if (typeof a === 'string') try { a = JSON.parse(a); } catch { a = {}; } return `FETCH: ${a?.what || ''}${a?.what === 'manual' && a.search ? ' ' + a.search : ''}`; }).join('\n');

@@ -78,6 +78,10 @@ ${raw.slice(0, 20000)}`;
 /** The AI's answer as list lines: code fences, bullets and numbering it added are taken off. */
 export const toolListLines = (text: string) => text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(l => l && !l.startsWith('```')).join('\n');
 
+/** One tool as a list line, the way parseToolList reads it back. */
+export const listLine = (t: { type: string; name: string; model: string; specs: ToolSpec[] }) => [`${t.type ? t.type + ': ' : ''}${t.name}`, ...(t.model ? [`Model: ${t.model}`] : []), ...t.specs.map(s => `${s.k}: ${s.v}`)].join(' | ');
+/** The owned tool a listed one already is: the same model number, or the same name. */
+export const ownedAs = (tools: Tool[], t: { name: string; model: string }) => tools.find(x => !x.want && ((t.model && x.model.trim().toLowerCase() === t.model.trim().toLowerCase()) || x.name.trim().toLowerCase() === t.name.trim().toLowerCase()));
 /** List lines with any single sockets, spanners, hex keys, bits or screwdrivers merged into one set per type and drive size. */
 export function groupSets(lines: string): string {
   type T = ReturnType<typeof parseToolList>[0] & { sizes?: string[] };
@@ -92,7 +96,7 @@ export function groupSets(lines: string): string {
     const size = t.specs.find(s => /size/i.test(s.k))?.v || t.name.match(/(PH|PZ|SL|T)?\d[\d./x×-]*\s*(mm|")?/i)?.[0].trim() || t.name;
     g.sizes!.push(size);
   }
-  return out.map(t => [`${t.type ? t.type + ': ' : ''}${t.name}${t.sizes ? ` (${t.sizes.length})` : ''}`, ...(t.model ? [`Model: ${t.model}`] : []), ...t.specs.map(s => `${s.k}: ${s.v}`), ...(t.sizes ? [`Sizes: ${t.sizes.join(', ')}`] : [])].join(' | ')).join('\n');
+  return out.map(t => listLine({ ...t, name: t.sizes ? `${t.name} (${t.sizes.length})` : t.name, specs: [...t.specs, ...(t.sizes ? [{ k: 'Sizes', v: t.sizes.join(', ') }] : [])] })).join('\n');
 }
 
 export type ReceiptAs = 'tool' | 'consumable' | 'spare' | 'skip';
