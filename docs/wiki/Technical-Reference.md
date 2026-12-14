@@ -56,7 +56,7 @@ A task can limit the car to **Around town only** or mark it **Not road-safe** un
 
 ### Parts and labour
 
-A car's **Jobs → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. A part named **Labour** is a cost, not a part: it's listed under Labour with no status and never appears on the Shopping list or holds a job up.
+A car's **Jobs → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. **Search parts** finds a part by its name, part number, supplier, status or the job it belongs to; each word you type has to match, in any order. A search looks across every status, so the chips are dimmed until you clear it. A part named **Labour** is a cost, not a part: it's listed under Labour with no status and never appears on the Shopping list or holds a job up.
 
 ### Vehicle costs
 
