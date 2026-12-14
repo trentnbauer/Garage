@@ -62,7 +62,8 @@ import { inviteHtml, testHtml } from './emails.js';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
-import { fileMail, raiseDue } from '../web/src/lib/actions.ts';
+import { fileMail, raiseDue, saveRecord, setOdometer } from '../web/src/lib/actions.ts';
+import { Calc, lastGrade, today } from '../web/src/lib/model.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
@@ -307,11 +308,37 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   async function api(req, res, path) {
     if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/'), sessionMfa: !!db.sessionMfa(token(req)) } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
 
-    // ---- read-only API, with an API key ----
+    // ---- the API, with an API key: reads, plus odometer readings and fill-ups ----
     if (path === '/api/v1' || path.startsWith('/api/v1/')) {
-      if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, { error: 'This API is read only.' }, { allow: 'GET, HEAD' });
-      if (!apiUser(req)) return send(res, 401, { error: 'Send an API key: Authorization: Bearer <key>. Make one in Settings → API keys.' }, { 'www-authenticate': 'Bearer' });
+      const wm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/(odometer|fuel)$/);
+      if (wm ? req.method !== 'POST' : !['GET', 'HEAD'].includes(req.method)) return send(res, 405, { error: wm ? 'Use POST.' : 'This address is read only.' }, { allow: wm ? 'POST' : 'GET, HEAD' });
+      const who = apiUser(req);
+      if (!who) return send(res, 401, { error: 'Send an API key: Authorization: Bearer <key>. Make one in Settings → API keys.' }, { 'www-authenticate': 'Bearer' });
       const cars = db.read('vehicles', []) || [];
+      if (wm) {
+        const vid = uri(wm[1]);
+        if (!cars.some(c => c?.id === vid)) return send(res, 404, { error: 'No car with that id.' });
+        const b = (await body(req)) || {}, g = state(), cur = new Calc(g).stats(g.vehicles.find(c => c.id === vid)).odo, odo = Math.round(Number(b.odometer));
+        if (!(odo > 0 && odo < 1e8)) return send(res, 400, { error: 'Send odometer: the reading as a number, in the garage’s units.' });
+        // Saved as the app saves it, by the key's owner, and then any schedules now due go on the board.
+        const save = out => { out = raiseDue(out); db.write({ vehicles: out.vehicles, records: out.records, boards: out.boards, settings: out.settings, log: out.log.slice(0, 500), version: version() + 1 }); return out; };
+        if (wm[2] === 'odometer') {
+          // Odometers only go up: a repeated or lower reading changes nothing, so a device can send every reading it gets.
+          if (odo <= cur) return send(res, 200, { updated: false, odometer: cur });
+          save(setOdometer(g, vid, cur, String(odo - cur), '', who.id));
+          return send(res, 200, { updated: true, odometer: odo });
+        }
+        const date = b.date == null ? today() : String(b.date), fill = b.fill == null ? 'full' : b.fill, volume = Number(b.volume);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today()) return send(res, 400, { error: 'Send date as YYYY-MM-DD, not in the future, or leave it out for today.' });
+        if (!(volume > 0 && volume < 1e4)) return send(res, 400, { error: 'Send volume: the fuel added, in litres (km garages) or gallons (mile garages).' });
+        if (b.cost != null && !(Number.isFinite(Number(b.cost)) && Number(b.cost) >= 0)) return send(res, 400, { error: 'Send cost as a number, or leave it out.' });
+        if (!['full', 'partial', 'missed'].includes(fill)) return send(res, 400, { error: 'Send fill as full, partial or missed, or leave it out for a full tank.' });
+        const r = saveRecord(g, vid, { type: 'Fuel', fuelMode: true, fuelBy: 'vol', date, odo: String(odo), gallons: String(volume), cost: b.cost == null ? '' : String(Number(b.cost)),
+          title: String(b.grade ?? '').trim().slice(0, 60) || lastGrade(g, vid) || 'Fill-up', partial: fill === 'partial', missed: fill === 'missed', notes: String(b.notes ?? '').slice(0, 2000) }, who.id);
+        if ('odoErr' in r) return send(res, 400, { error: r.odoErr });
+        const id = r.g.records[0].id;
+        return send(res, 200, { record: save(r.g).records.find(x => x.id === id) });
+      }
       if (path === '/api/v1/cars') return send(res, 200, { cars });
       const cm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})$/), car = cm && cars.find(c => c?.id === uri(cm[1]));
       if (!car) return send(res, 404, { error: cm ? 'No car with that id.' : 'Not found. Try /api/v1/cars.' });
