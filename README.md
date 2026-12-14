@@ -1,12 +1,22 @@
-<p align="center"><img width="150" src="web/public/garage-icon.svg" alt="description" /></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
+    <img alt="Garage: a home for everything about your cars, from daily drivers to long-term projects" src="docs/readme/hero-light.svg" width="100%">
+  </picture>
+</p>
 
-# Garage
+<br>
 
-A home for everything about your cars, from daily drivers to long-term projects.
+<p align="center">
+  <a href="https://trentnbauer.github.io/Garage/"><b>Live demo</b></a> ·
+  <a href="docs/wiki/Home.md">Documentation</a> ·
+  <a href="#why-garage">Why Garage?</a> ·
+  <a href="#garage-compared-with-similar-apps">Compared with similar apps</a>
+</p>
 
-*This project is coded by AI*
+<p align="center"><sub>This project is coded by AI.</sub></p>
 
-### Live demo: https://trentnbauer.github.io/Garage/
+<br>
 
 - **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
 - **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
@@ -19,22 +29,36 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ## Screenshots
 
-![Your garage](docs/screenshots/home.webp) ![A car at a glance](docs/screenshots/car.webp) ![The jobs board](docs/screenshots/jobs.webp) ![The logbook](docs/screenshots/logbook.webp)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/home.webp" alt="Your garage"><br><br><sub><b>Your garage</b>: every car and what's due</sub><br><br></td>
+    <td width="50%"><img src="docs/screenshots/car.webp" alt="A car at a glance"><br><br><sub><b>A car at a glance</b></sub><br><br></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/jobs.webp" alt="The jobs board"><br><br><sub><b>The jobs board</b></sub><br><br></td>
+    <td width="50%"><img src="docs/screenshots/logbook.webp" alt="The logbook"><br><br><sub><b>The logbook</b></sub><br><br></td>
+  </tr>
+</table>
 
-![A job card: Brakes Fading](docs/screenshots/brakes-fading.webp)
+<br>
 
-[Explore the documentation](docs/wiki/Home.md)
+<p align="center"><img src="docs/screenshots/brakes-fading.webp" alt="A job card: Brakes Fading" width="100%"><br><br><sub><b>A job card</b>: diagnosis, checklist, parts and photos in one place</sub></p>
+
+<br>
+
+<p align="center"><a href="docs/wiki/Home.md"><b>Explore the documentation →</b></a></p>
+
+<br>
 
 ## Why Garage?
 
-Garage is built around jobs. Most car logbooks record what already happened: a service history, a fuel log, a reminder for the next oil change. That works for routine maintenance, but the tools I tried weren't powerful enough for jobs that take weeks, like chasing a fault, waiting on parts or rebuilding something over several weekends. So Garage works more like a ticketing or issue-tracking tool, with the logbook alongside it.
+Garage is built around jobs. Most car logbooks only record what already happened, which isn't enough for work that takes weeks: chasing a fault, waiting on parts, rebuilding something over several weekends. So Garage works like a ticketing tool, with the logbook alongside it.
 
-- **Numbered jobs:** Every job (#79) has a status (Backlog, Do next, On hold, In progress, Done), a priority, an owner and a target date. See them on a board or as a list.
-- **Job history:** A diagnosis timeline for faults, an activity feed, @mentions, a checklist, photos, files and a whiteboard.
-- **Linked jobs:** Link jobs to each other, even across cars: blocked by, sub-task of, related to, duplicate of. A job can also limit the car ("around town only", "not road-safe") until it's fixed.
-- **Parts and costs:** Kept on the job. A shopping list collects parts across cars, and labour and shipping are tracked as costs, not parts.
-- **Email in:** Forward a receipt with `#12` in the subject and it's filed on job 12.
-- **Finishing a job writes the logbook:** Moving it to Done adds it to the service history and, for a scheduled job, sets the next due date.
+- **Numbered jobs:** Each job (`#79`) has a status, priority, owner and target date, on a board or in a list.
+- **Job history:** A diagnosis timeline, activity feed, @mentions, checklist, photos, files and a whiteboard.
+- **Linked jobs:** Link jobs across cars (blocked by, sub-task of, related to), and limit the car ("around town only", "not road-safe") until it's fixed.
+- **Parts, costs and email:** Parts and costs stay on the job, and a receipt forwarded with `#12` in the subject is filed on job 12.
+- **Done writes the logbook:** Finishing a job adds it to the service history and sets the next due date.
 
 ## Garage compared with similar apps
 
