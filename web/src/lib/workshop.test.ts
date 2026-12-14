@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findCode, lowStock, parseTool, parseToolList, toolFor } from './workshop.ts';
+import { findCode, lowStock, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
 
 test('low stock is at or below the low mark, never when none is set', () => {
   const c = (qty: number, low: number | null) => ({ id: String(qty) + low, name: 'x', qty, unit: '', low, loc: '', at: '' });
@@ -35,8 +35,25 @@ test('a suggested tool matches an owned one by type or name; wishlist entries ar
 
 test('a pasted tool list gives one tool a line, with optional type and specs', () => {
   assert.deepEqual(parseToolList('# HRD kit\nRatchet: HRD 1/2" drive ratchet | Drive: 1/2" | Teeth: 72\n\nUtility knife\nPliers: 200mm long nose | no colon here'), [
-    { type: 'Ratchet', name: 'HRD 1/2" drive ratchet', specs: [{ k: 'Drive', v: '1/2"' }, { k: 'Teeth', v: '72' }] },
-    { type: '', name: 'Utility knife', specs: [] },
-    { type: 'Pliers', name: '200mm long nose', specs: [] },
+    { type: 'Ratchet', name: 'HRD 1/2" drive ratchet', model: '', specs: [{ k: 'Drive', v: '1/2"' }, { k: 'Teeth', v: '72' }] },
+    { type: '', name: 'Utility knife', model: '', specs: [] },
+    { type: 'Pliers', name: '200mm long nose', model: '', specs: [] },
   ]);
+});
+
+test('a Model spec fills the model and survives grouping', () => {
+  const l = 'Ratchet: Ryobi 18V ONE+ 3/8" ratchet wrench | Model: R18RW3-0 | Serial: 017127';
+  assert.deepEqual(parseToolList(l)[0], { type: 'Ratchet', name: 'Ryobi 18V ONE+ 3/8" ratchet wrench', model: 'R18RW3-0', specs: [{ k: 'Serial', v: '017127' }] });
+  assert.equal(groupSets(l), l);
+});
+
+test('the AI\'s tool list is cleaned of fences, bullets and numbering', () => {
+  assert.equal(toolListLines('```\n- Ratchet: 1/2" ratchet | Drive: 1/2"\n2. Hammer: 16oz hammer\n```'), 'Ratchet: 1/2" ratchet | Drive: 1/2"\nHammer: 16oz hammer');
+});
+
+test('single sockets and spanners the AI lists one by one are merged into sets', () => {
+  const r = groupSets('Socket: 10mm socket | Drive: 3/8"\nSocket: 12mm socket | Drive: 3/8"\nSocket: 21mm socket | Drive: 1/2"\nHammer: 16oz hammer\nSpanner: 13mm spanner\nSpanner: 17mm spanner');
+  assert.equal(r, 'Socket set: 3/8" drive sockets (2) | Drive: 3/8" | Sizes: 10mm, 12mm\nSocket set: 1/2" drive sockets (1) | Drive: 1/2" | Sizes: 21mm\nHammer: 16oz hammer\nSpanner set: spanners (2) | Sizes: 13mm, 17mm');
+  assert.equal(groupSets('Socket set: 3/8" sockets | Sizes: 10–19mm'), 'Socket set: 3/8" sockets | Sizes: 10–19mm');
+  assert.equal(groupSets('Spanner: Kincrome 13mm spanner\nSpanner: Kincrome 17mm spanner'), 'Spanner set: Kincrome spanners (2) | Sizes: 13mm, 17mm');
 });
