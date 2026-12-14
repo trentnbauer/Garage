@@ -21,11 +21,12 @@
 - **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
 - **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
 - **Tyre tracking:** Track tyre sets and tread depth (in mm or 32nds, to match your garage), with warnings when wear points to alignment or pressures.
-- **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage file them.
+- **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage OCR and file them.
 - **Multiple users:** Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
 - **Notifications and integrations:** Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
 - **Security:** Built-in Cloudflare tunnel, CrowdSec or Fail2Ban support, passkeys and two-factor sign-in, single sign-on, and roles for everyone.
 - **Your data:** Self-host it with backups, plus optional AI help for repairs and receipts.
+- **Sellers Pack:** Export the cars history into a sellers pack, which lists all work done on the car, including photos.
 
 ## Screenshots
 
@@ -55,7 +56,7 @@
 Garage is built around jobs. Most car logbooks only record what already happened, which isn't enough for work that takes weeks: chasing a fault, waiting on parts, rebuilding something over several weekends. So Garage works like a ticketing tool, with the logbook alongside it.
 
 - **Numbered jobs:** Each job (`#79`) has a status, priority, owner and target date, on a board or in a list.
-- **Job history:** A diagnosis timeline, activity feed, @mentions, checklist, photos, files and a whiteboard.
+- **Job history:** A diagnosis timeline, activity feed, @mentions, checklist, photos, files and a whiteboard (Excalidraw).
 - **Linked jobs:** Link jobs across cars (blocked by, sub-task of, related to), and limit the car ("around town only", "not road-safe") until it's fixed.
 - **Parts, costs and email:** Parts and costs stay on the job, and a receipt forwarded with `#12` in the subject is filed on job 12.
 - **Done writes the logbook:** Finishing a job adds it to the service history and sets the next due date.
