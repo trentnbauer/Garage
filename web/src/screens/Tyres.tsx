@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { fdate, TEMPLATES, templateRem, uid, type Vehicle } from '../lib/model.ts';
-import { analyse, depthColor, depthText, depthUnit, depthWord, type DepthUnit, distLeft, dotAge, findingText, type Groove, inUnit, legalAt, lowAt, lowest, readsOf, setDist, toMm, type TreadRead, type Tyres, type TyreSet, type Wheel, WHEELS } from '../lib/tyres.ts';
+import { analyse, depthColor, depthText, depthUnit, depthWord, type DepthUnit, distLeft, dotAge, findingText, type Groove, legalAt, lowAt, lowest, parseDepth, readsOf, setDist, type TreadRead, type Tyres, type TyreSet, type Wheel, WHEELS } from '../lib/tyres.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { Seg, Toggle } from './Settings.tsx';
+import { Toggle } from './Settings.tsx';
 import type { Tab } from './Car.tsx';
 
 const T0: Tyres = { sets: [], reads: [] };
@@ -13,7 +13,7 @@ const SERIES: Record<Wheel, { color: string; dash?: string; short: string }> = {
   fl: { color: 'var(--tyre-front)', short: 'FL' }, fr: { color: 'var(--tyre-front)', dash: '6 4', short: 'FR' },
   rl: { color: 'var(--tyre-rear)', short: 'RL' }, rr: { color: 'var(--tyre-rear)', dash: '6 4', short: 'RR' },
 };
-const show = (n: number | null | undefined, u: DepthUnit) => (n == null ? '—' : depthText(n, u));
+const show = (n: number | null | undefined, u: DepthUnit) => (n == null ? '—' : depthText(n));
 
 export function TyresTab({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, t = car.tyres || T0, odo = calc.stats(car).odo, edit = me.role !== 'viewer';
@@ -24,8 +24,8 @@ export function TyresTab({ calc, car, nav, store, me, narrow }: Tab) {
   // Wear is judged on this stint only: an earlier stint's readings were on other corners or a different car mileage.
   const reads = all.filter(r => !on?.fitted || r.date >= on.fitted.date);
   const aligned = g.records.filter(r => r.vid === car.id && r.type !== 'Fuel' && /alignment/i.test(r.title)).map(r => r.date).sort().pop() || '';
-  const { findings, last, base } = analyse(reads, aligned, calc.u === 'km' ? 1000 : 600);
-  const unit = depthUnit(me, calc.u), left = distLeft(reads, unit);
+  const { findings, last, base } = analyse(reads, aligned, calc.u === 'km' ? 1000 : 600, depthUnit(calc.u));
+  const unit = depthUnit(calc.u), left = distLeft(reads, unit);
   const alignRem = g.reminders.find(r => r.vid === car.id && !r.done && !r.manual && /alignment/i.test(r.title));
   const alignDue = alignRem && calc.remInfo(alignRem, odo).rank === 0;
 
@@ -105,7 +105,7 @@ export function TyresTab({ calc, car, nav, store, me, narrow }: Tab) {
           )}
 
           {on && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span className="label">Tread, {unit === '32' ? '32nds' : 'mm'} · front at top{last && <span className="mut" style={{ fontWeight: 400 }}> · {fdate(last.date)}</span>}</span><Seg value={unit} opts={[['mm', 'mm'], ['32', '32nds']]} onPick={v => { void store.api('POST', '/api/me', { treadUnit: v }); }} /></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span className="label">Tread, {unit === '32' ? '32nds' : 'mm'} · front at top{last && <span className="mut" style={{ fontWeight: 400 }}> · {fdate(last.date)}</span>}</span></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {WHEELS.map(([k, name]) => <WheelTile key={k} name={name} unit={unit} g={last?.w[k]} flag={findings.find(f => f.wheel === k || f.worse === k)?.kind} />)}
             </div>
@@ -245,13 +245,13 @@ function SetDialog({ set, first, fit, close, save, remove }: { set?: TyreSet; fi
 
 function ReadDialog({ read, fitted, car, set, odo, today, unit, depth, prev, close, save, remove }: { read?: TreadRead; fitted?: boolean; car: Vehicle; set: TyreSet; odo: number; today: string; unit: string; depth: DepthUnit; prev?: TreadRead; close: () => void; save: (r: TreadRead) => void; remove?: () => void }) {
   type Txt = Record<Wheel, Record<'i' | 'c' | 'o' | 'bar', string>>;
-  const s = (n?: number | null) => (n == null ? '' : depthText(n, depth)), sp = (n?: number | null) => (n == null ? '' : String(n));
+  const s = (n?: number | null) => (n == null ? '' : depthText(n)), sp = (n?: number | null) => (n == null ? '' : String(n));
   const [d, setD] = useState({ date: read?.date || today, odo: String(read ? read.odo : odo || ''), rotated: !!read?.rotated });
   // Pressures carry over from the last reading, since they rarely change.
   const [w, setW] = useState<Txt>(() => Object.fromEntries(WHEELS.map(([k]) => { const x = read?.w[k]; return [k, { i: s(x?.i), c: s(x?.c), o: s(x?.o), bar: sp(x?.bar ?? (read ? null : prev?.w[k]?.bar)) }]; })) as Txt);
   const num = (v: string) => { const n = parseFloat(v.replace(',', '.')); return isNaN(n) ? null : n; };
-  const maxD = inUnit(20, depth), mmOf = (v: string) => toMm(v, depth);
-  const bad = (v: string) => v !== '' && (mmOf(v) == null || mmOf(v)! < 0 || mmOf(v)! > 20);
+  const maxD = depth === '32' ? 32 : 20, mmOf = parseDepth;
+  const bad = (v: string) => v !== '' && (mmOf(v) == null || mmOf(v)! < 0 || mmOf(v)! > maxD);
   const anyBad = WHEELS.some(([k]) => (['i', 'c', 'o'] as const).some(z => bad(w[k][z])));
   const any = WHEELS.some(([k]) => (['i', 'c', 'o'] as const).some(z => mmOf(w[k][z]) != null));
   const go = () => {

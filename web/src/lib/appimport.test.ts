@@ -14,7 +14,7 @@ const TORQ = ['record_type,date,odometer_km,record_title,category_or_part,brand,
 
 test('Torq: a service\'s items become one entry; part and vehicle rows are left out', () => {
   const [f] = detectApp(TORQ)!;
-  const got = applyMap(f.rows, f.map, 'km', '2026-12-14');
+  const got = applyMap(f.rows, f.map, '2026-12-14');
   assert.deepEqual(got.map(e => [e.date, e.type, e.title, e.cost, e.odo]), [
     ['2024-03-01', 'Service', 'Engine oil Castrol 5W-30, Oil filter, Workshop fee', 95.5, 81000],
     ['2024-05-02', 'Repair', 'Replace rear caliper', null, 82500],
@@ -28,7 +28,7 @@ test('May / OdoDash JSON: fill-ups, expenses and events per vehicle, in the car\
     maintenance_events: [{ performed_date: '2024-03-01', odometer: 1200, name: 'Oil change', maintenance_type: 'Service' }] }] });
   const [f] = detectApp(j)!;
   assert.equal(f.label, 'Civic');
-  const got = applyMap(f.rows, f.map, 'mi', '2026-12-14');
+  const got = applyMap(f.rows, f.map, '2026-12-14');
   assert.deepEqual(got.map(e => [e.type, e.title, e.cost, e.volume, e.partial]), [['Fuel', 'Fill-up · Shell', 30, 10, true], ['Insurance', 'Annual', 500, null, false], ['Service', 'Oil change', null, null, false]]);
 });
 

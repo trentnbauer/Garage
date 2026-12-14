@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, fmtEvery, TEMPLATES, tplApplies, type User, type Vehicle } from '../lib/model.ts';
+import { type Calc, distIn, fmtEvery, TEMPLATES, tplApplies, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { key, type SchedJob } from '../lib/manual.ts';
 import { monthsToDays, scheduleFromPhotos, scheduleFromText, scheduleRem, tplFor } from '../lib/schedimport.ts';
@@ -10,7 +10,6 @@ import { Modal } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
 
 type Row = { on: boolean; title: string; months: string; dist: string; tpl: string };
-const MI = 0.621371;
 
 /** The maker's service schedule → reminders: type it in, or let AI read photos or a PDF of it, then check each item and its matching template. */
 export function ScheduleImport({ calc, car, store, me, nav, onClose }: { calc: Calc; car: Vehicle; store: Store; me: User; nav: Nav; onClose: () => void }) {
@@ -24,7 +23,7 @@ export function ScheduleImport({ calc, car, store, me, nav, onClose }: { calc: C
   // A template's own intervals fill an item that has none yet.
   const withTpl = (r: Row, name: string): Row => {
     const tp = tpls.find(t => t[0] === name), fill = !!tp && !r.months && !r.dist;
-    return { ...r, tpl: name, ...(fill ? { months: String(Math.round(tp![2] / (365 / 12))), dist: tp![3] ? String(u === 'km' ? tp![3] : Math.round((tp![3] * MI) / 100) * 100) : '' } : {}) };
+    return { ...r, tpl: name, ...(fill ? { months: String(Math.round(tp![2] / (365 / 12))), dist: distIn(tp![3], u) ? String(distIn(tp![3], u)) : '' } : {}) };
   };
   const edit = (i: number, p: Partial<Row>) => setRows(rows.map((r, j) => {
     if (j !== i) return r;
@@ -34,7 +33,7 @@ export function ScheduleImport({ calc, car, store, me, nav, onClose }: { calc: C
   const fromJobs = (jobs: SchedJob[], how: string) => {
     if (!jobs.length) { setMsg({ ok: false, t: `No intervals could be read from ${how}. Try a clearer copy, or type them in.` }); return; }
     const got = jobs.map(j => { const tp = tplFor(j.title), name = tp && tpls.some(t => t[0] === tp[0]) ? tp[0] : '';
-      const r: Row = { on: true, title: j.title, months: j.days ? String(Math.round(j.days / (365 / 12))) : '', dist: j.km ? String(u === 'km' ? j.km : Math.round((j.km * MI) / 100) * 100) : '', tpl: name };
+      const r: Row = { on: true, title: j.title, months: j.days ? String(Math.round(j.days / (365 / 12))) : '', dist: j.dist ? String(j.dist) : '', tpl: name };
       return { ...r, on: !already(r) }; });
     setRows([...rows.filter(r => r.title.trim()), ...got]);
     setMsg({ ok: true, t: `✦ Read ${jobs.length} interval${jobs.length === 1 ? '' : 's'} from ${how}. Check them against the schedule before adding.` });
@@ -42,20 +41,20 @@ export function ScheduleImport({ calc, car, store, me, nav, onClose }: { calc: C
   const run = async (what: string, fn: () => Promise<void>) => { setBusy(what); setMsg(null); try { await fn(); } catch (e) { setMsg({ ok: false, t: (e as Error).message || 'That couldn’t be read.' }); } setBusy(''); };
   const scan = (files: File[]) => run('Reading the photos…', async () => {
     const images = await Promise.all(files.slice(0, 8).map(f => shrink(f, 1600, 0.8).then(dataUrl)));
-    fromJobs(await scheduleFromPhotos(store.ai, images), files.length === 1 ? 'the photo' : 'the photos');
+    fromJobs(await scheduleFromPhotos(store.ai, images, u), files.length === 1 ? 'the photo' : 'the photos');
   });
   const pdf = (f: File) => run(`Reading ${f.name}…`, async () => {
     const { readPages } = await import('../lib/manual.ts');
     const pages = await readPages(f, t => setBusy(t));
     setBusy('Asking AI…');
-    fromJobs(await scheduleFromText(store.ai, f.name, pages), f.name);
+    fromJobs(await scheduleFromText(store.ai, f.name, pages, u), f.name);
   });
 
   const valid = (r: Row) => r.title.trim() && (+r.months > 0 || +r.dist > 0);
   const chosen = rows.filter(r => r.on && valid(r));
   const add = () => {
     store.update(g2 => {
-      const rems = chosen.map(r => scheduleRem({ title: r.title, days: monthsToDays(Math.round(+r.months) || 0), km: +r.dist > 0 ? Math.round(u === 'km' ? +r.dist : +r.dist / MI) : 0 }, r.tpl, car.id, odo, u, g2.records, calc.TODAY));
+      const rems = chosen.map(r => scheduleRem({ title: r.title, days: monthsToDays(Math.round(+r.months) || 0), dist: +r.dist > 0 ? Math.round(+r.dist) : 0 }, r.tpl, car.id, odo, u, g2.records, calc.TODAY));
       return track({ ...g2, reminders: [...g2.reminders, ...rems] }, me.id, car.id, `added ${rems.length} reminder${rems.length === 1 ? '' : 's'} from the service schedule`);
     });
     nav.say(`Added ${chosen.length} reminder${chosen.length === 1 ? '' : 's'} from the service schedule`);

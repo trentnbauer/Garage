@@ -72,7 +72,8 @@ test('templates follow the fuel system and the last matching entry', async () =>
   const oil = templateRem(tp('Oil change'), 'v1', 128450, 'km', g.records, T);
   assert.deepEqual([oil.lastDone, oil.dueDate, oil.dueOdo], ['2026-10-18', '2027-10-18', 138210]);
   // Wheel alignment: every 10,000 km or a year, on any car.
-  assert.deepEqual(tp('Wheel alignment').slice(2, 4), [365, 10000]);
+  assert.deepEqual(tp('Wheel alignment').slice(2, 4), [365, { km: 10000, mi: 6000 }]);
+  assert.equal(templateRem(tp('Wheel alignment'), 'v1', 1000, 'mi', [], T).repeatDist, 6000); // a mile figure of its own, not 10,000 km converted
   assert.equal(tplApplies(tp('Wheel alignment'), { fuelSystem: 'Electric' }), true);
 });
 

@@ -112,7 +112,6 @@ export interface User {
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string }[]; oauthLinks?: Record<string, string>; // provider → the email of the account linked in Settings → Security // PINs, TOTP secrets, passkey keys and API keys never leave the server
   seenTour?: boolean; // the quick tour has been shown (or skipped)
-  treadUnit?: 'mm' | '32'; // tread depth in mm or 32nds of an inch; absent = 32nds when the garage uses miles
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
 }
@@ -283,12 +282,12 @@ export function fluidRows(sp: Specs | undefined): SpecRow[] {
   const rows: SpecRow[] = [...(sp?.fluids || [])], i = rows.findIndex(r => /^fuel tank$/i.test((r?.system || '').trim()));
   return i < 0 ? [{ system: 'Fuel tank' }, ...rows] : [rows[i], ...rows.filter((_, j) => j !== i)];
 }
-/** Tank size in the car's volume unit from the Fuel tank capacity cell. Sub-tanks add up ("95 L + 45 L"); gal and L convert. */
+/** Tank size from the Fuel tank capacity cell, only when it's written in the garage's own volume unit (L for km, gal for miles); sub-tanks add up ("95 L + 45 L"). A capacity in the other unit isn't converted, so it gives none. */
 export function tankSize(v: Vehicle, u: Units): number | null {
   const cap = fluidRows(v.specs)[0].capacity || '', n = (cap.match(/\d+(\.\d+)?/g) || []).reduce((a, x) => a + +x, 0);
   if (!n) return null;
   const gal = /gal/i.test(cap) ? true : /\bl\b|litre|liter|\dl/i.test(cap) ? false : u === 'mi';
-  return gal === (u === 'mi') ? n : gal ? n * 3.785 : n / 3.785;
+  return gal === (u === 'mi') ? n : null;
 }
 /**
  * The economy of a fill-up being entered, against the car's usual. Economy is distance per volume, like econSeries.
@@ -514,16 +513,19 @@ export const fmtEvery = (d: number) => (!d ? '' : d % 365 === 0 ? (d === 365 ? '
 
 // [title, history match, repeat days, repeat km, pass/fail check, checklist]
 /** General intervals (whichever comes first) from common manufacturer schedules; a car's own manual wins. */
-export const TEMPLATES: [string, RegExp, number, number | '', boolean, string[]][] = [
-  ['Oil change', /oil change|oil &|oil and/i, 365, 10000, false, ['Engine oil', 'Oil filter']],
-  ['Air filter', /air filter/i, 730, 40000, false, ['Air filter']],
+/** A repeat distance: one figure in the garage's own unit, or a km and a mile figure to pick from. Never converted from one to the other. */
+export type Dist = number | '' | { km: number; mi: number };
+export const distIn = (d: Dist, unit: Units): number | '' => (typeof d === 'object' ? d[unit] : d);
+export const TEMPLATES: [string, RegExp, number, Dist, boolean, string[]][] = [
+  ['Oil change', /oil change|oil &|oil and/i, 365, { km: 10000, mi: 6000 }, false, ['Engine oil', 'Oil filter']],
+  ['Air filter', /air filter/i, 730, { km: 40000, mi: 25000 }, false, ['Air filter']],
   ['Brake fluid change', /brake fluid/i, 730, '', false, ['Check brake pads', 'Check rotors', 'Flush fluid']],
   ['Tyre check', /tyre|tire/i, 30, '', true, ['Inspect tyre tread', 'Check sidewalls for cracks or bulges', 'Pump up tyre pressure']],
   ['Coolant flush', /coolant/i, 730, '', false, ['Drain coolant', 'Flush system', 'Refill 50/50 mix', 'Bleed air from system']],
-  ['Spark plugs', /spark plug|plugs/i, 1825, 100000, false, ['Remove and inspect plugs', 'Check and set gaps', 'Inspect leads for cracks', 'Anti-seize on threads']],
-  ['Wheel alignment', /alignment/i, 365, 10000, false, ['Check tyre wear pattern', 'Set toe', 'Check camber and caster', 'Centre the steering wheel']],
-  ['Timing belt', /timing belt/i, 1825, 100000, false, ['Timing belt', 'Tensioner and roller', 'Water pump', 'Cam and crank seals', 'Set timing marks']],
-  ['Diff oil change', /diff/i, 1460, 60000, false, ['Drain diff', 'Inspect drain plug magnet', 'Refill 75W-90', 'Check for leaks after a drive']],
+  ['Spark plugs', /spark plug|plugs/i, 1825, { km: 100000, mi: 60000 }, false, ['Remove and inspect plugs', 'Check and set gaps', 'Inspect leads for cracks', 'Anti-seize on threads']],
+  ['Wheel alignment', /alignment/i, 365, { km: 10000, mi: 6000 }, false, ['Check tyre wear pattern', 'Set toe', 'Check camber and caster', 'Centre the steering wheel']],
+  ['Timing belt', /timing belt/i, 1825, { km: 100000, mi: 60000 }, false, ['Timing belt', 'Tensioner and roller', 'Water pump', 'Cam and crank seals', 'Set timing marks']],
+  ['Diff oil change', /diff/i, 1460, { km: 60000, mi: 40000 }, false, ['Drain diff', 'Inspect drain plug magnet', 'Refill 75W-90', 'Check for leaks after a drive']],
   ['Carburettor tune', /carb/i, 182, '', false, ['Balance carbs', 'Set idle mixture', 'Top up dashpot oil', 'Check linkage free play']],
   ['Cooling system check', /cooling/i, 30, '', true, ['Coolant level at cold', 'Hoses firm, no cracks', 'Radiator cap seal', 'Fan kicks in at temperature']],
   ['Battery tender check', /battery/i, 30, '', true, ['Tender connected', 'Terminals clean and tight', 'Resting voltage above 12.6 V']],
@@ -549,7 +551,7 @@ export function tplApplies(tp: typeof TEMPLATES[0], v: Partial<Vehicle>) {
 }
 /** A reminder from a template, due from the last matching entry in the car's history (or today). */
 export function templateRem(tp: typeof TEMPLATES[0], vid: string, odo: number, unit: Units, recs: Rec[], TODAY = today()): Reminder {
-  const [title, re, rd, km, isCheck, checklist] = tp, dist = km ? Math.round((km * (unit === 'km' ? 1 : 0.62)) / 100) * 100 : '';
+  const [title, re, rd, km, isCheck, checklist] = tp, dist = distIn(km, unit);
   const l = recs.filter(r => r.vid === vid && r.type !== 'Fuel' && re.test(r.title || '')).sort((x, y) => y.date.localeCompare(x.date))[0];
   const base = l ? l.date : TODAY, bo = l ? +l.odo || odo : odo;
   return { id: uid(), vid, title, dueDate: addDays(base, rd), dueOdo: dist ? bo + dist : '', repeatDays: rd, repeatDist: dist, isCheck, checklist: [...checklist], notes: '', repeatFrom: 'done', done: false, ...(l ? { lastDone: l.date } : {}) };

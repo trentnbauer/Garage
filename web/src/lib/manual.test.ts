@@ -101,8 +101,13 @@ test('Schedule from the manual: intervals as written, checked against the pages,
     { job: 'Wipers' }, // no interval
   ] });
   const r = parseSchedule(reply, source);
-  assert.deepEqual(r.jobs.map(j => [j.title, j.days, j.km, j.src]), [['Engine oil and filter change', 365, 10000, 'm102 p.7'], ['Brake fluid', 730, 0, ''], ['Timing belt', 0, 96561, '']]);
-  assert.equal(r.skipped, 2); // Coolant, Wipers
+  assert.deepEqual(r.jobs.map(j => [j.title, j.days, j.dist, j.src]), [['Engine oil and filter change', 365, 10000, 'm102 p.7'], ['Brake fluid', 730, 0, '']]);
+  assert.equal(r.skipped, 3); // Timing belt (miles only, in a km garage: never converted), Coolant, Wipers
+  // In a miles garage the miles figure is taken as written, and a km-only one is left out
+  const mi = parseSchedule(reply, source, 'mi');
+  assert.deepEqual(mi.jobs.map(j => [j.title, j.dist]), [['Engine oil and filter change', 0], ['Brake fluid', 0], ['Timing belt', 60000]]);
+  const both = parseSchedule(JSON.stringify({ jobs: [{ job: 'Oil', distance: '10,000 km / 6,000 miles' }] }), '10,000 km / 6,000 miles', 'mi');
+  assert.equal(both.jobs[0].dist, 6000);
   assert.throws(() => parseSchedule('nope', source), /format Garage could read/);
 });
 
@@ -155,8 +160,9 @@ test('suggested schedule without a manual: the AI reply is parsed as-is, with no
   const ai = async (req: { prompt: string }) => { prompt = req.prompt; return { text: '{"jobs":[{"job":"Engine oil and filter change","time":"12 months","distance":"15,000 km","src":"memory"},{"job":"Spark plugs","distance":"60,000 miles"},{"job":"unknown","time":"1 year"},{"job":"Wiper check"}]}' }; };
   const r = await askTypicalSchedule({ id: 'v', year: 1991, make: 'Mazda', model: 'MX-5', engine: '1.6 B6' } as never, ai);
   assert.match(prompt, /1991 Mazda MX-5 1\.6 B6/);
-  assert.deepEqual(r.jobs, [{ title: 'Engine oil and filter change', days: 365, km: 15000, src: '' }, { title: 'Spark plugs', days: 0, km: 96561, src: '' }]);
-  assert.equal(r.skipped, 1); // the wiper check has no interval
+  assert.deepEqual(r.jobs, [{ title: 'Engine oil and filter change', days: 365, dist: 15000, src: '' }]);
+  assert.match(prompt, /distances in kilometres/);
+  assert.equal(r.skipped, 2); // the spark plugs gave miles in a km garage (never converted), and the wiper check has no interval
   await assert.rejects(askTypicalSchedule({ id: 'v' } as never, async () => ({ error: 'No AI key.' })), /No AI key/);
 });
 

@@ -24,6 +24,8 @@ test('Fill-up scan: AI reads the photo; out-of-range or disagreeing figures are 
 });
 
 test('Fill-up scan: converted to the garage’s units', () => {
-  assert.deepEqual(toForm({ total: 50, volume: 10, ppu: 5, unit: 'gal' }, 'km'), { total: 50, volume: 37.85, ppu: 1.321, unit: 'L' });
-  assert.deepEqual(toForm({ total: 50, volume: 37.85, unit: 'L' }, 'mi'), { total: 50, volume: 10, unit: 'gal' });
+  // A receipt in the other unit isn't converted: the volume and price per unit are dropped, the total kept.
+  assert.deepEqual(toForm({ total: 50, volume: 10, ppu: 5, unit: 'gal' }, 'km'), { total: 50, unit: 'L', other: 'gal' });
+  assert.deepEqual(toForm({ total: 50, volume: 37.85, unit: 'L' }, 'mi'), { total: 50, unit: 'gal', other: 'L' });
+  assert.deepEqual(toForm({ total: 50, volume: 37.85, unit: 'L' }, 'km'), { total: 50, volume: 37.85, unit: 'L' });
 });

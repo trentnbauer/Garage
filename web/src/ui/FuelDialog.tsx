@@ -44,7 +44,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
     if (s.grade) p.title = s.grade;
     const got = [s.total ? calc.money(s.total, true) : '', s.volume ? `${s.volume} ${vol}` : s.ppu ? `${calc.ppu(s.ppu)}/${vol}` : '', s.grade || ''].filter(Boolean);
     if (Object.keys(p).length) up(p);
-    setScan(got.length ? { ok: true, msg: `Filled from the photo${s.ai ? ' by AI' : ''}: ${got.join(' · ')}. Check them before saving.` }
+    setScan(got.length ? { ok: true, msg: `Filled from the photo${s.ai ? ' by AI' : ''}: ${got.join(' · ')}. Check them before saving.${s.other ? ` The receipt is in ${s.other === 'L' ? 'litres' : 'gallons'} but this garage counts in ${vol === 'L' ? 'litres' : 'gallons'}, so enter the volume yourself: Garage doesn’t convert.` : ''}` }
       : { msg: aiErr ? `Couldn’t read the amounts, and AI couldn’t either: ${aiErr}` : `Couldn’t read the amounts from that photo.${g.ai?.enabled ? '' : ' With AI help on, AI can try.'} Try a sharper, straight-on photo, or enter them.` });
   };
 
