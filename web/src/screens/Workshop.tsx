@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { type Consumable, type ShelfItem, type Tool, type ToolSpec, uid } from '../lib/model.ts';
-import { askTool, findCode } from '../lib/workshop.ts';
+import { askTool, findCode, parseToolList } from '../lib/workshop.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { ScanDialog } from '../ui/Scan.tsx';
@@ -11,7 +11,7 @@ type Sec = 'spares' | 'consumables' | 'tools';
 type ConF = { id?: string; name: string; qty: string; unit: string; low: string; loc: string; code: string };
 type SpareF = { id?: string; name: string; partNo: string; qty: string; fits: string; code: string };
 type ToolF = { id?: string; type: string; model: string; name: string; specs: ToolSpec[]; loc: string; lent: string; notes: string; code: string; more: boolean };
-type D = null | { kind: 'scan' } | { kind: 'con'; f: ConF; note?: string } | { kind: 'spare'; f: SpareF; note?: string } | { kind: 'tool'; f: ToolF; note?: string };
+type D = null | { kind: 'scan' } | { kind: 'con'; f: ConF; note?: string } | { kind: 'spare'; f: SpareF; note?: string } | { kind: 'tool'; f: ToolF; note?: string } | { kind: 'many' };
 
 const conF = (c?: Consumable, code = ''): ConF => ({ id: c?.id, name: c?.name || '', qty: String(c?.qty ?? 1), unit: c?.unit || '', low: c?.low == null ? '' : String(c.low), loc: c?.loc || '', code: c?.code || code });
 const spareF = (s?: ShelfItem, code = ''): SpareF => ({ id: s?.id, name: s?.name || '', partNo: s?.partNo || '', qty: String(s?.qty || 1), fits: s?.fits || '', code: s?.code || code });
@@ -44,13 +44,14 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
     setDlg(sec === 'consumables' ? { kind: 'con', f: conF(undefined, code), note } : sec === 'spares' ? { kind: 'spare', f: spareF(undefined, code), note } : { kind: 'tool', f: toolF(undefined, code), note });
   };
 
-  const bar = (label: string, add: () => void) => (
+  const bar = (label: string, add: () => void, more?: ReactNode) => (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
       <label style={{ height: 36, width: narrow ? '100%' : 260, flex: 'none', borderRadius: 999, border: '1px solid var(--line2)', background: 'var(--card2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}>
         <Icon n="search" s={14} style={{ flex: 'none' }} /><input aria-label={'Search ' + label} placeholder={'Search ' + label} value={q} onChange={e => setQ(e.target.value)} style={{ all: 'unset', flex: 1, minWidth: 0, color: 'var(--fg)' }} />
       </label>
       <span className="mut" style={{ fontSize: 12, flex: narrow ? '1 1 100%' : 1 }}>Kept for the whole garage, not just this car.</span>
       {edit && <>
+        {more}
         <button type="button" className="btn" onClick={() => setDlg({ kind: 'scan' })} title="Scan a barcode to find an item, or to add a new one"><Icon n="scan" s={15} />Scan</button>
         <button type="button" className="btn-p" onClick={add}><Icon n="plus" w={2.2} />Add {label === 'tools' ? 'tool' : label === 'spares' ? 'spare' : 'item'}</button>
       </>}
@@ -125,7 +126,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
     const owned = g.tools.filter(t => !t.want), rows = owned.filter(t => match(t.type, t.name, t.model, t.loc, t.lent, t.notes, t.code, ...t.specs.map(s => s.k + ' ' + s.v)));
     const types = [...new Set(rows.map(t => t.type.trim() || 'Other'))].sort((a, b) => Number(a === 'Other') - Number(b === 'Other') || a.localeCompare(b));
     return <>
-      {bar('tools', () => setDlg({ kind: 'tool', f: toolF() }))}
+      {bar('tools', () => setDlg({ kind: 'tool', f: toolF() }), <button type="button" className="btn" onClick={() => setDlg({ kind: 'many' })} title="Paste a list, such as the contents of a tool kit">Add several</button>)}
       {!owned.length ? empty('No tools yet. Add one with just its type and model number, and AI help can fill in its specs, such as an impact wrench’s torque.')
         : !rows.length ? empty('No tools match your search.')
         : types.map(ty => (
@@ -152,6 +153,11 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
 
   return <>
     {sec === 'spares' ? spares() : sec === 'consumables' ? consumables() : tools()}
+    {dlg?.kind === 'many' && <ManyDialog close={() => setDlg(null)} save={(list, loc) => {
+      const at = new Date().toISOString();
+      up(g2 => track({ ...g2, tools: [...g2.tools, ...list.map(t => ({ id: uid(), type: t.type, name: t.name, model: '', specs: t.specs, loc, lent: '', notes: '', at }))] }, me.id, null, `added ${list.length} tool${list.length === 1 ? '' : 's'} to the workshop`));
+      setDlg(null); nav.go({ sec: 'tools' });
+    }} />}
     {dlg?.kind === 'scan' && <ScanDialog sub="Finds the item it belongs to, or starts a new one." onClose={() => setDlg(null)} onCode={scanned} />}
     {dlg?.kind === 'con' && <ConDialog d={dlg} set={f => setDlg({ ...dlg, f })} close={() => setDlg(null)} save={f => {
       const c: Consumable = { id: f.id || uid(), name: f.name.trim(), qty: num(f.qty) ?? 0, unit: f.unit.trim(), low: num(f.low), loc: f.loc.trim(), code: f.code.trim() || undefined, at: g.consumables.find(x => x.id === f.id)?.at || new Date().toISOString() };
@@ -288,6 +294,27 @@ function ToolDialog({ d, set, save, close, remove, types, ai }: DP<ToolF> & { ty
           {codeField(f.code, code => up({ code }))}
           {foot(close, remove, 'Save tool')}
         </>}
+      </form>
+    </Modal>
+  );
+}
+
+/** Adds a pasted list of tools at once, such as everything in a tool kit. */
+function ManyDialog({ save, close }: { save: (list: ReturnType<typeof parseToolList>, loc: string) => void; close: () => void }) {
+  const [text, setText] = useState(''), [loc, setLoc] = useState(''), list = parseToolList(text);
+  const sub = (e: FormEvent) => { e.preventDefault(); if (list.length) save(list, loc.trim()); };
+  return (
+    <Modal title="Add several tools" sub="Paste a list, such as the contents of a tool kit. One tool a line." onClose={close} width={620}>
+      <form onSubmit={sub} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <F label="Tools"><textarea className="field mono" rows={12} autoFocus value={text} onChange={e => setText(e.target.value)} style={{ height: 'auto', padding: '10px 12px', fontSize: 12, resize: 'vertical' }}
+          placeholder={'Ratchet: 1/2" drive ratchet | Drive: 1/2" | Teeth: 72\nSocket set: 1/2" drive metric sockets | Sizes: 10–24mm\nHammer: 16oz ball pein hammer'} /></F>
+        <span className="mut" style={{ fontSize: 12, lineHeight: 1.5 }}>Each line is <span className="mono">Type: Name</span>, then any specs as <span className="mono">| Spec: value</span>. Type and specs are optional. Lines starting with # are skipped.</span>
+        <F label="Location for all of them"><input className="field" placeholder="Optional, e.g. HRD tool chest" value={loc} onChange={e => setLoc(e.target.value)} /></F>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span className="mut" style={{ fontSize: 13, flex: 1 }}>{list.length ? `${list.length} tool${list.length === 1 ? '' : 's'} in ${new Set(list.map(t => t.type || 'Other')).size} group${new Set(list.map(t => t.type || 'Other')).size === 1 ? '' : 's'}` : 'Nothing to add yet'}</span>
+          <button type="button" className="btn" onClick={close}>Cancel</button>
+          <button type="submit" className="btn-p" disabled={!list.length}>Add {list.length || ''} tool{list.length === 1 ? '' : 's'}</button>
+        </div>
       </form>
     </Modal>
   );

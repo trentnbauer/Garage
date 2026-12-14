@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findCode, lowStock, parseTool, toolFor } from './workshop.ts';
+import { findCode, lowStock, parseTool, parseToolList, toolFor } from './workshop.ts';
 
 test('low stock is at or below the low mark, never when none is set', () => {
   const c = (qty: number, low: number | null) => ({ id: String(qty) + low, name: 'x', qty, unit: '', low, loc: '', at: '' });
@@ -31,4 +31,12 @@ test('a suggested tool matches an owned one by type or name; wishlist entries ar
   assert.equal(toolFor(tools, 'Ball joint separator'), undefined);
   assert.equal(toolFor(tools, 'ball joint separator', true)?.id, 'b');
   assert.equal(toolFor(tools, 'Spring compressor'), undefined);
+});
+
+test('a pasted tool list gives one tool a line, with optional type and specs', () => {
+  assert.deepEqual(parseToolList('# HRD kit\nRatchet: HRD 1/2" drive ratchet | Drive: 1/2" | Teeth: 72\n\nUtility knife\nPliers: 200mm long nose | no colon here'), [
+    { type: 'Ratchet', name: 'HRD 1/2" drive ratchet', specs: [{ k: 'Drive', v: '1/2"' }, { k: 'Teeth', v: '72' }] },
+    { type: '', name: 'Utility knife', specs: [] },
+    { type: 'Pliers', name: '200mm long nose', specs: [] },
+  ]);
 });
