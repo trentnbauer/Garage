@@ -58,7 +58,7 @@ export function useStore(): Store {
   const [chan] = useState(() => (typeof BroadcastChannel === 'undefined' || DEMO ? null : new BroadcastChannel('garage')));
 
   const fetchState = useCallback(async (ifChanged = false) => {
-    if (DEMO) { setS({ garage: raiseDue(withDemo(seed())), me: null }); return; }
+    if (DEMO) { const garage = raiseDue(withDemo(seed())); setS({ garage, me: garage.users[0].id }); return; } // the demo opens already signed in; Sign out still shows the picker
     const r = await call('GET', '/api/state').catch(() => null);
     if (!r?.ok) { if (!ifChanged) setError('Can’t reach the Garage server.'); return; }
     if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) return;
