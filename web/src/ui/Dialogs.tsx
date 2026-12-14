@@ -1201,7 +1201,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <Pill label="Lane" value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>
           <Pill label="Status" value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>
           {!pf && !rem && <Pill label="Until this is fixed, the car is good for" value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? 'No driving limits' : `${DRIVE[k].label} until fixed`])}
-            fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : `${DRIVE[drive].label} until fixed`}</Pill>}
+            fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? 'No driving limits' : DRIVE[drive].label}</Pill>}
 
           {f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{f.type}</span>
             : <Pill label="Area" value={areaOf(f.type)} onPick={v => up({ type: v })} opts={AREAS.map(x => [x, x])} fg={tc} bg={tint(tc, '22')}>{areaOf(f.type)}</Pill>}
