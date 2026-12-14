@@ -16,6 +16,19 @@ A home for everything about your cars, from daily drivers to long-term projects.
 - **Notifications and integrations:** Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
 - **Your data:** Self-host it with backups, passkeys and two-factor sign-in, plus optional AI help for repairs and receipts.
 
+## Security
+
+Garage holds your cars' paperwork and your household's sign-ins, so it's built to be exposed safely.
+
+- **Sign-in:** PINs are salted and hashed (scrypt). Passkeys, authenticator-app codes, OAuth2/OIDC providers and Cloudflare Access are all supported, and two-factor can be required for admins, everyone, or just Admin settings.
+- **Brute-force protection:** failed PIN, authenticator, setup-code and passkey attempts are rate-limited, and the bundled Fail2Ban and CrowdSec setups ban repeat offenders. An activity log records each sign-in with its method, IP address and device.
+- **Roles enforced by the server:** admins, members and view-only people. A view-only person's changes are refused by the server, not just hidden in the interface.
+- **Secrets stay server-side:** the AI key, SMTP password and Cloudflare tokens are never sent to the browser, and exporting the `.env` file can require a second factor.
+- **Careful with outside input:** emailed-in paperwork is accepted only from people in your garage, and only when the mail passes SPF, DKIM or DMARC. Shared paperwork packs use private links.
+- **Your data, your server:** everything lives in one data folder you control and back up. Nothing is sent to an AI provider unless an admin turns AI help on, and then only what each request needs.
+
+Found a vulnerability? Please report it privately through the [security advisory form](https://github.com/trentnbauer/Garage/security/advisories/new). See [SECURITY.md](SECURITY.md).
+
 ## Screenshots
 
 ![Your garage](docs/screenshots/home.webp) ![A car at a glance](docs/screenshots/car.webp) ![The jobs board](docs/screenshots/jobs.webp) ![The logbook](docs/screenshots/logbook.webp)
