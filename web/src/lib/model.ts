@@ -76,7 +76,9 @@ export interface TaskLink { to: string; kind: LinkKind }
 export const LINKS: [LinkKind, string, string][] = [['blockedBy', 'Blocked by', 'Blocks'], ['parent', 'Sub-task of', 'Sub-task'], ['related', 'Related to', 'Related to'], ['duplicate', 'Duplicate of', 'Duplicated by']];
 export const tnum = (t: { num?: number }) => (t.num ? '#' + t.num : '');
 export type Lane = 'maintenance' | 'repairs' | 'mods';
-export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string }
+export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string; spec?: string } // spec: the figure the step needs, e.g. 25 Nm
+/** A step as one line, its figure after it. */
+export const stepText = (c: Pick<CheckItem, 'label' | 'spec'>) => (c.spec ? `${c.label} · ${c.spec}` : c.label);
 /** A task's lane: set by hand, else from where it came from or its type. */
 // Before areas, a task's type was its kind of job (Repair, Upgrade…); cards saved then still carry it and get their lane from it.
 export const laneOf = (t: Task): Lane => t.lane || (t.scheduleId || ['Inspection', 'Registration', 'Service'].includes(t.type) ? 'maintenance' : ['Upgrade', 'Bodywork', 'Electrical', 'Interior'].includes(t.type) ? 'mods' : 'repairs');

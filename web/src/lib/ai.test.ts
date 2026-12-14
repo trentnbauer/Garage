@@ -104,6 +104,12 @@ test('parseActions takes proposed changes out of an answer', () => {
   assert.deepEqual(parseActions('ADD tool: 1/2" torque wrench, 40–210 Nm').acts, [{ k: 'tool', text: '1/2" torque wrench, 40–210 Nm' }]);
 });
 
+test('parseActions reads a step\'s figure and SET steps that replace the list', () => {
+  const r = parseActions('Do it.\nADD step: Torque caliper bolts | 110 Nm\nSET step: Jack up the car\nSET step: Torque wheel nuts | 88 Nm\nSET note: ignored');
+  assert.equal(r.text, 'Do it.');
+  assert.deepEqual(r.acts, [{ k: 'step', text: 'Torque caliper bolts', spec: '110 Nm' }, { k: 'set', text: 'Jack up the car' }, { k: 'set', text: 'Torque wheel nuts', spec: '88 Nm' }]);
+});
+
 test('the AI is told who it is talking to, by name', () => {
   const last = aiMessages('Task: x', [], 'c', [], { who: 'Trent' }).at(-1)!.content;
   assert.match(last, /You are talking to Trent\. Call them Trent or "you", never "the owner"\./);

@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -300,7 +300,7 @@ export function startJob(g: Garage, r: Reminder, by: string | null, pid: string,
 /** A task as a saved job: its title, description, labour, priority, checklist and parts (not labour lines), for starting again later. */
 export function jobFromTask(g: Garage, vid: string, t: Pick<Task, 'title' | 'note' | 'priority' | 'lane' | 'checklist'> & { labour?: number }, cardId: string): Reminder {
   return { id: uid(), vid, title: t.title.trim(), dueDate: '', dueOdo: '', done: false, manual: true, notes: t.note || '', labour: t.labour || undefined, priority: t.priority !== 'Medium' ? t.priority : undefined, lane: t.lane,
-    checklist: (t.checklist || []).map(c => c.label).filter(Boolean), parts: g.parts.filter(p => p.cardId === cardId && !isCost(p)).map(p => ({ name: p.name, partNo: p.partNo || '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}) })) };
+    checklist: (t.checklist || []).map(stepText).filter(Boolean), parts: g.parts.filter(p => p.cardId === cardId && !isCost(p)).map(p => ({ name: p.name, partNo: p.partNo || '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}) })) };
 }
 
 /** A task as the starting point of a new scheduled reminder: everything a saved job keeps, with no due date yet.
@@ -466,7 +466,7 @@ export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = to
   const r = t.scheduleId ? g.reminders.find(x => x.id === t.scheduleId && !x.done) : undefined;
   const usedParts = g.parts.filter(p => p.cardId === t.id && !p.recId).map(p => p.id);
   const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
-  const checks = t.checklist?.length ? t.checklist.map(x => ({ text: x.label, done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
+  const checks = t.checklist?.length ? t.checklist.map(x => ({ text: stepText(x), done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
   const actions = (t.activity || []).filter(a => a.dtype === 'repair').map(a => a.text.trim()).filter(Boolean);
   return { ...base, ...(isMech(g, t.assignee) ? { by: t.assignee, where: 'shop' as const } : {}), title: r ? base.title : t.title, notMine: t.notMine, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
 }
