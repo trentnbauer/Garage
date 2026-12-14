@@ -70,6 +70,14 @@ Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can e
 
 The search box in **Logbook → Service history** looks at an entry's title, notes, work done, checklist, attachment names and the parts used on it, including the parts of the task it was logged from (name, part number and supplier). Every word you type has to appear somewhere in the entry. Parts that match are listed under the entry with their part number.
 
+### Importing a service book
+
+With AI help on, **Import from service book** reads the stamped pages of a car's service book. It is on the car's **Details** page, and in **Service history** while the car has no service entries. Take or choose up to 8 photos of the pages; AI reads each entry's date, odometer, what was done, cost, workshop and the items listed (it needs a model that can see images).
+
+Everything read is shown for you to check before anything is saved: untick an entry, or fix its title, date, odometer or cost. Each entry also shows the car's reminders it probably did, guessed from its title and items (the reminder's name, its template's words, or an item on its checklist). Tap one to remove it, or add another with **+ Reminder…**. Entries are added to the history as "From the service book" and tick off their reminders, oldest first, so each reminder counts its next due date from its newest entry. A reminder's due date never moves earlier on import (for example one you set by hand that was never done); its entries are still linked.
+
+Entries whose date is impossible, in the future or unreadable, or that have no description, are dropped. Odometer readings are taken to be in the car's units, and the car's odometer only moves up to the newest one.
+
 ### Service history duplicates
 
 Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.
@@ -200,6 +208,29 @@ Every pull request needs exactly one label: `release: fix`, `release: minor`, `r
 A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
 
 Monday's email digest (weekly or daily) also lists cars with distance reminders whose newest odometer reading is more than 60 days old. Cars marked as in storage are left out.
+
+**Templates** (Reminders → Templates) are general intervals from common manufacturer schedules, each due at whichever comes first. A car's own manual wins, so change a reminder after adding it if yours differs. Templates that don't fit the car's fuel system are hidden (no oil change on an electric car, no carburettor tune on an injected one).
+
+| Template | Every | Or every |
+|---|---|---|
+| Oil change | 1 year | 10,000 km |
+| Air filter | 2 years | 40,000 km |
+| Brake fluid change | 2 years | |
+| Coolant flush | 2 years | |
+| Spark plugs | 5 years | 100,000 km (copper plugs need about 30,000 km) |
+| Wheel alignment | 1 year | 10,000 km |
+| Timing belt | 5 years | 100,000 km |
+| Diff oil change | 4 years | 60,000 km |
+| Carburettor tune | 6 months | |
+| Annual inspection | 1 year | |
+| Tyre, cooling system, battery tender, storage, pre-track and monthly safety checks | 1 month | |
+
+Distances are converted for cars in miles. Reminders already added keep their own intervals. To suggest a template or a change, use the **Reminder template** issue form.
+
+**Last done in an open task.** A task raised by a schedule shows **Last done** under its pills: the odometer and date of the newest history entry for that schedule, or the schedule's own last-done date. Tap it to open the service history picker:
+- The schedule's matching entries come first (the one counted now is marked **Counted**), then the rest of the car's history, for work logged under another name. Picking one links it to the schedule and counts the next due date from it. An entry older than the current last-done date links without moving the schedule back.
+- **Not in the list? Add it** stays at the bottom: enter a date and, optionally, the odometer. **Add to history** adds a service entry named after the schedule and links it; **Set date only** moves the schedule on without adding an entry.
+- If the schedule is then not due (not overdue or due soon), Garage asks whether to close the job, which takes it off the board. Service history is not affected.
 
 ## Saved jobs
 

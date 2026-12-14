@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Nav } from '../App.tsx';
 import type { Calc, User, Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
-import { askBook, type BookEntry, importBook } from '../lib/bookscan.ts';
+import { askBook, type BookEntry, guessRems, importBook } from '../lib/bookscan.ts';
 import { dataUrl, shrink } from '../lib/files.ts';
 import { Modal } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
@@ -13,26 +13,29 @@ const MAX = 8; // what /api/ai takes in one go
 export function BookImport({ calc, car, store, me, nav, onClose }: { calc: Calc; car: Vehicle; store: Store; me: User; nav: Nav; onClose: () => void }) {
   const g = calc.g, aiOn = !!g.ai?.enabled;
   const [pics, setPics] = useState<File[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const [rows, setRows] = useState<(BookEntry & { on: boolean })[] | null>(null);
+  type Row = BookEntry & { on: boolean; remIds: string[] };
+  const [rows, setRows] = useState<Row[] | null>(null);
+  // Reminders an entry can tick off: the car's open ones (not saved jobs).
+  const rems = g.reminders.filter(r => r.vid === car.id && !r.done && !r.manual);
   const read = async () => {
     setBusy(true); setErr('');
     try {
       const images = await Promise.all(pics.map(f => shrink(f, 1600, 0.8).then(dataUrl)));
       const got = await askBook(store.ai, images, calc.u, calc.TODAY);
       if (!got.length) setErr('No entries could be read from those photos. Try sharper, straight-on photos of the pages, in good light.');
-      else setRows(got.map(e => ({ ...e, on: true })));
+      else setRows(got.map(e => ({ ...e, on: true, remIds: guessRems(rems, e) })));
     } catch (e) { setErr((e as Error).message || 'The photos couldn’t be read.'); }
     setBusy(false);
   };
   const chosen = (rows || []).filter(r => r.on);
   const add = () => {
-    store.update(g2 => importBook(g2, car.id, chosen.map(({ on: _, ...e }) => e), me.id));
+    store.update(g2 => importBook(g2, car.id, chosen.map(({ on: _, ...e }) => ({ ...e, remIds: e.remIds.filter(id => g2.reminders.some(r => r.id === id)) })), me.id));
     nav.say(`Added ${chosen.length} entr${chosen.length === 1 ? 'y' : 'ies'} to the service history`);
     onClose();
   };
-  const edit = (i: number, p: Partial<BookEntry & { on: boolean }>) => setRows(rows!.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  const edit = (i: number, p: Partial<Row>) => setRows(rows!.map((r, j) => (j === i ? { ...r, ...p } : r)));
 
-  return <Modal title="Import a service book" sub={rows ? 'Check what was read. Untick anything wrong, or fix it, then add.' : 'Take a photo of each page of the service book. AI reads the stamped entries, and you check them before they’re added.'} onClose={onClose} width={640}>
+  return <Modal title="Import a service book" sub={rows ? 'Check what was read. Untick anything wrong, or fix it, then add. Reminders shown on an entry are ticked off by it.' : 'Take a photo of each page of the service book. AI reads the stamped entries, and you check them before they’re added.'} onClose={onClose} width={640}>
     {!rows && <>
       {!aiOn && <div role="alert" style={{ fontSize: 13, color: 'var(--warn)' }}>AI help is off. An admin can turn it on in Admin settings → AI help.</div>}
       <label className="btn" style={{ alignSelf: 'flex-start', cursor: aiOn ? 'pointer' : 'default', opacity: aiOn ? 1 : 0.45, padding: '0 16px', height: 44 }}>
@@ -65,6 +68,18 @@ export function BookImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
               <input className="field mono" type="number" value={r.cost ?? ''} placeholder="Cost" aria-label="Cost" onChange={e => edit(i, { cost: e.target.value === '' ? null : Math.max(0, +e.target.value) })} style={{ flex: '1 1 90px', minWidth: 0 }} />
             </div>
             {r.notes && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{r.notes}</span>}
+            {rems.length > 0 && <div role="group" aria-label="Reminders this entry did" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {r.remIds.map(id => { const rm = rems.find(x => x.id === id)!; return (
+                <button key={id} type="button" className="plain" aria-pressed="true" title="Ticks off this reminder. Tap to remove." onClick={() => edit(i, { remIds: r.remIds.filter(x => x !== id) })}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, background: 'rgba(91,132,255,.14)', color: '#8fa9ff' }}>
+                  <Icon n="bell" s={12} />{rm.title}<Icon n="x" s={11} />
+                </button>); })}
+              {rems.some(x => !r.remIds.includes(x.id)) && <select aria-label="Add a reminder this entry did" value="" onChange={e => e.target.value && edit(i, { remIds: [...r.remIds, e.target.value] })}
+                style={{ height: 28, borderRadius: 999, border: '1px dashed var(--line2)', background: 'transparent', color: 'var(--mut)', fontSize: 12, padding: '0 8px', maxWidth: 180 }}>
+                <option value="">+ Reminder…</option>
+                {rems.filter(x => !r.remIds.includes(x.id)).map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
+              </select>}
+            </div>}
           </div>
         </div>)}
       </div>
