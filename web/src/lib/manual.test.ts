@@ -148,3 +148,14 @@ test('finding a page to refer to: all words must be on the page, most hits first
   assert.deepEqual(findPages(books, '9'), []);
   assert.deepEqual(findPages(books, ''), []);
 });
+
+test('suggested schedule without a manual: the AI reply is parsed as-is, with no manual source', async () => {
+  const { askTypicalSchedule } = await import('./manual.ts');
+  let prompt = '';
+  const ai = async (req: { prompt: string }) => { prompt = req.prompt; return { text: '{"jobs":[{"job":"Engine oil and filter change","time":"12 months","distance":"15,000 km","src":"memory"},{"job":"Spark plugs","distance":"60,000 miles"},{"job":"unknown","time":"1 year"},{"job":"Wiper check"}]}' }; };
+  const r = await askTypicalSchedule({ id: 'v', year: 1991, make: 'Mazda', model: 'MX-5', engine: '1.6 B6' } as never, ai);
+  assert.match(prompt, /1991 Mazda MX-5 1\.6 B6/);
+  assert.deepEqual(r.jobs, [{ title: 'Engine oil and filter change', days: 365, km: 15000, src: '' }, { title: 'Spark plugs', days: 0, km: 96561, src: '' }]);
+  assert.equal(r.skipped, 1); // the wiper check has no interval
+  await assert.rejects(askTypicalSchedule({ id: 'v' } as never, async () => ({ error: 'No AI key.' })), /No AI key/);
+});

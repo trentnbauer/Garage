@@ -263,6 +263,14 @@ export async function askSchedule(car: Vehicle, ai: Ask, small = false): Promise
   if (r.error) throw new Error(r.error);
   return parseSchedule(r.text || '', ex.map(x => x.text).join('\n'));
 }
+/** Without a manual: the maker's usual schedule for this car, from what the AI knows. Nothing to check the numbers against, so each job says it's an estimate. */
+export async function askTypicalSchedule(car: Vehicle, ai: Ask): Promise<{ jobs: SchedJob[]; skipped: number }> {
+  const name = [car.year, car.make, car.model, car.engine, car.transmission, car.fuelType].filter(Boolean).join(' ');
+  const r = await ai({ json: true, temperature: 0, prompt: `List the manufacturer's routine maintenance schedule for a ${name} in normal use, as its owner's manual or service book gives it. Include only jobs you are confident the maker specifies for this model, each once, with its interval in time and/or distance. Leave out one-off checks, recalls and jobs with no interval. Reply with JSON only:\n{"jobs": [{"job": "Engine oil and filter change", "time": "12 months", "distance": "10,000 km"}]}` });
+  if (r.error) throw new Error(r.error);
+  const out = parseSchedule(r.text || '', r.text || ''); // the reply is the only source, so every figure in it counts as seen
+  return { ...out, jobs: out.jobs.map(j => ({ ...j, src: '' })) };
+}
 export function parseSchedule(reply: string, source: string): { jobs: SchedJob[]; skipped: number } {
   const data = jsonOf(reply); if (!data) throw new Error('The AI reply wasn’t in a format Garage could read. Try again.');
   const jobs: SchedJob[] = []; let skipped = 0;
