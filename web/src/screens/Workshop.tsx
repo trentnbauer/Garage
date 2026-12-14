@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { type Consumable, type ShelfItem, type Tool, type ToolSpec, uid } from '../lib/model.ts';
-import { askTool, findCode, parseToolList } from '../lib/workshop.ts';
+import { askTool, findCode, groupSets, parseToolList, toolListLines, toolListPrompt } from '../lib/workshop.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { ScanDialog } from '../ui/Scan.tsx';
@@ -153,9 +153,9 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
 
   return <>
     {sec === 'spares' ? spares() : sec === 'consumables' ? consumables() : tools()}
-    {dlg?.kind === 'many' && <ManyDialog close={() => setDlg(null)} save={(list, loc) => {
+    {dlg?.kind === 'many' && <ManyDialog ai={g.ai?.enabled ? r => store.ai(r) : undefined} close={() => setDlg(null)} save={(list, loc) => {
       const at = new Date().toISOString();
-      up(g2 => track({ ...g2, tools: [...g2.tools, ...list.map(t => ({ id: uid(), type: t.type, name: t.name, model: '', specs: t.specs, loc, lent: '', notes: '', at }))] }, me.id, null, `added ${list.length} tool${list.length === 1 ? '' : 's'} to the workshop`));
+      up(g2 => track({ ...g2, tools: [...g2.tools, ...list.map(t => ({ id: uid(), type: t.type, name: t.name, model: t.model, specs: t.specs, loc, lent: '', notes: '', at }))] }, me.id, null, `added ${list.length} tool${list.length === 1 ? '' : 's'} to the workshop`));
       setDlg(null); nav.go({ sec: 'tools' });
     }} />}
     {dlg?.kind === 'scan' && <ScanDialog sub="Finds the item it belongs to, or starts a new one." onClose={() => setDlg(null)} onCode={scanned} />}
@@ -300,14 +300,30 @@ function ToolDialog({ d, set, save, close, remove, types, ai }: DP<ToolF> & { ty
 }
 
 /** Adds a pasted list of tools at once, such as everything in a tool kit. */
-function ManyDialog({ save, close }: { save: (list: ReturnType<typeof parseToolList>, loc: string) => void; close: () => void }) {
+function ManyDialog({ save, close, ai }: { save: (list: ReturnType<typeof parseToolList>, loc: string) => void; close: () => void; ai?: (r: { prompt: string; temperature?: number }) => Promise<{ text?: string; error?: string }> }) {
   const [text, setText] = useState(''), [loc, setLoc] = useState(''), list = parseToolList(text);
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState('');
+  // Turns pasted page text into list lines in the box, for checking before anything is added.
+  const tidy = async () => {
+    if (!ai || !text.trim()) return;
+    setBusy(true); setMsg('');
+    const r = await ai({ prompt: toolListPrompt(text), temperature: 0 }).catch(e => ({ text: '', error: String(e?.message || e) }));
+    const lines = r.error ? '' : groupSets(toolListLines(r.text || ''));
+    if (r.error) setMsg(r.error);
+    else if (!parseToolList(lines).length) setMsg('The AI didn’t find any tools in that text.');
+    else { setText(lines); setMsg('Check the list, fix anything it got wrong, then add them.'); }
+    setBusy(false);
+  };
   const sub = (e: FormEvent) => { e.preventDefault(); if (list.length) save(list, loc.trim()); };
   return (
     <Modal title="Add several tools" sub="Paste a list, such as the contents of a tool kit. One tool a line." onClose={close} width={620}>
       <form onSubmit={sub} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <F label="Tools"><textarea className="field mono" rows={12} autoFocus value={text} onChange={e => setText(e.target.value)} style={{ height: 'auto', padding: '10px 12px', fontSize: 12, resize: 'vertical' }}
           placeholder={'Ratchet: 1/2" drive ratchet | Drive: 1/2" | Teeth: 72\nSocket set: 1/2" drive metric sockets | Sizes: 10–24mm\nHammer: 16oz ball pein hammer'} /></F>
+        {ai && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="btn" onClick={tidy} disabled={busy || !text.trim()} title="Paste text from a shop's page or a kit's contents card, and AI turns it into the list"><Icon n="sparkle" s={15} />{busy ? 'Sorting it out…' : 'Sort it out with AI'}</button>
+          <span role="status" className="mut" style={{ fontSize: 12, flex: 1, minWidth: 200 }}>{msg || 'Or paste raw text from a shop’s page, and AI turns it into the list.'}</span>
+        </div>}
         <span className="mut" style={{ fontSize: 12, lineHeight: 1.5 }}>Each line is <span className="mono">Type: Name</span>, then any specs as <span className="mono">| Spec: value</span>. Type and specs are optional. Lines starting with # are skipped.</span>
         <F label="Location for all of them"><input className="field" placeholder="Optional, e.g. HRD tool chest" value={loc} onChange={e => setLoc(e.target.value)} /></F>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

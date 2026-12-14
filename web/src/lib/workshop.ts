@@ -47,11 +47,50 @@ export async function askTool(ai: Ask, type: string, model: string) {
 }
 
 /** A pasted list of tools, one a line: "Type: Name | Spec: value | Spec: value". Type and specs are optional; blank lines and # comments are skipped. */
-export function parseToolList(text: string): { type: string; name: string; specs: ToolSpec[] }[] {
+export function parseToolList(text: string): { type: string; name: string; model: string; specs: ToolSpec[] }[] {
   return text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).slice(0, 500).flatMap(l => {
     const [head, ...rest] = l.split('|').map(x => x.trim());
     const m = head.match(/^([^:]{1,40}):\s*(.+)$/), name = (m ? m[2] : head).slice(0, 120);
-    const specs = rest.map(x => x.match(/^([^:]{1,60}):\s*(.+)$/)).filter(Boolean).map(x => ({ k: x![1].trim(), v: x![2].trim().slice(0, 80) })).slice(0, 12);
-    return name ? [{ type: m ? m[1].trim() : '', name, specs }] : [];
+    const all = rest.map(x => x.match(/^([^:]{1,60}):\s*(.+)$/)).filter(Boolean).map(x => ({ k: x![1].trim(), v: x![2].trim().slice(0, 80) }));
+    const model = all.find(x => /^model( (no|number))?\.?$/i.test(x.k))?.v || ''; // a "Model:" spec fills the tool's model field
+    return name ? [{ type: m ? m[1].trim() : '', name, model, specs: all.filter(x => x.v !== model || !/^model/i.test(x.k)).slice(0, 12) }] : [];
   });
+}
+
+export const toolListPrompt = (raw: string) => `Below is text copied from a web page or document about tools, such as a tool kit's contents. Turn it into a list of the tools in it for a home mechanic's workshop.
+
+Write one tool a line, exactly like:
+Type: Name | Spec: value | Spec: value
+
+Rules:
+- Type is a short group such as Ratchet, Socket set, Spanner set, Screwdriver set, Pliers, Hammer, Hex keys.
+- Most important: keep sets together. Never write a line for a single socket, spanner, hex key, bit or screwdriver size. Wrong: "Socket: 10mm socket", "Socket: 12mm socket". Right: one line for all of one drive size's sockets, with the sizes as specs, e.g. "Socket set: 3/8" drive sockets | Drive: 3/8" | Metric: 10–19mm | AF: 9/16–3/4"". The same for spanners, hex keys, bits and screwdrivers: one line per set.
+- Put the brand at the start of the name if the text gives one. Give sizes, drive, length and capacity as specs, with units.
+- If the text gives a tool's model number, put it in a "Model" spec without any # in front, e.g. "Impact wrench: Ryobi 18V ONE+ impact wrench | Model: R18IW7-0". Keep a serial number and purchase date as specs too.
+- Batteries and chargers count as tools. Two of the same tool are two lines.
+- Leave out "Tool Only", the toolbox, chest, trolley, trays, prices, warranty, registration dates, which kit it came in, and marketing text.
+- Use only what the text says. Don't add tools or sizes it doesn't list.
+Answer with the lines only: no heading, numbering or notes.
+
+TEXT:
+${raw.slice(0, 20000)}`;
+
+/** The AI's answer as list lines: code fences, bullets and numbering it added are taken off. */
+export const toolListLines = (text: string) => text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(l => l && !l.startsWith('```')).join('\n');
+
+/** List lines with any single sockets, spanners, hex keys, bits or screwdrivers merged into one set per type and drive size. */
+export function groupSets(lines: string): string {
+  type T = ReturnType<typeof parseToolList>[0] & { sizes?: string[] };
+  const out: T[] = [], sets = new Map<string, T>();
+  for (const t of parseToolList(lines)) {
+    const m = t.type.match(/^(deep socket|socket|spanner|ring spanner|open end spanner|combination spanner|hex key|allen key|torx key|bit|screwdriver)s?$/i);
+    if (!m) { out.push(t); continue; }
+    const drive = t.specs.find(s => /drive/i.test(s.k))?.v || '', key = m[1].toLowerCase() + '|' + drive;
+    let g = sets.get(key);
+    const brand = t.name.match(/^([A-Za-z][\w&-]*)\s/)?.[1] || ''; // the set keeps a brand its first piece starts with, e.g. Kincrome
+    if (!g) { g = { type: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' set', name: `${brand && brand.toLowerCase() !== m[1].split(' ')[0].toLowerCase() ? brand + ' ' : ''}${drive ? drive + ' drive ' : ''}${m[1].toLowerCase()}s`, model: '', specs: drive ? [{ k: 'Drive', v: drive }] : [], sizes: [] }; sets.set(key, g); out.push(g); }
+    const size = t.specs.find(s => /size/i.test(s.k))?.v || t.name.match(/(PH|PZ|SL|T)?\d[\d./x×-]*\s*(mm|")?/i)?.[0].trim() || t.name;
+    g.sizes!.push(size);
+  }
+  return out.map(t => [`${t.type ? t.type + ': ' : ''}${t.name}${t.sizes ? ` (${t.sizes.length})` : ''}`, ...(t.model ? [`Model: ${t.model}`] : []), ...t.specs.map(s => `${s.k}: ${s.v}`), ...(t.sizes ? [`Sizes: ${t.sizes.join(', ')}`] : [])].join(' | ')).join('\n');
 }
