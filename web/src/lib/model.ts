@@ -56,6 +56,7 @@ export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection' 
 export interface Activity {
   id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null; pinned?: boolean; // pinned: the note shown at the top of the feed
   dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
+  editHistory?: { text: string; editedAt: string; editedBy: string | null }[]; // prior note text, newest edit first when displayed
   photos?: { id: string; src: string; video?: boolean; audio?: boolean }[]; // pictures, videos and voice notes added with a diagnosis entry
   chat?: { role: 'user' | 'ai'; text: string }[]; // an AI entry's whole Ask AI conversation; its text is the summary
   chatAt?: string; summed?: boolean; // last message time; the server summarises a chat once it's been idle an hour
