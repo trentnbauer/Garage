@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cardForm, setPartStatus } from '../lib/actions.ts';
 import { type Col, COLNAME, fdate, fmtQty, isLabour, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -10,6 +10,9 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, board = g.boards[car.id] || emptyBoard();
   // Opens on what still needs buying; several statuses can be on at once.
   const [pf, setPf] = useState<Part['status'][]>(['Needed', 'Ordered']);
+  // A search looks across every status, so an installed part can still be found; clearing it brings the status filter back.
+  const [q, setQ] = useState('');
+  useEffect(() => setQ(''), [car.id]);
   // Older LubeLogger imports added a finished plan's parts twice: on the done task and on its service record. Show the record's copy only.
   const onRec = new Set(g.parts.filter(p => p.vid === car.id && p.recId).map(p => p.name.trim().toLowerCase()));
   const doneIds = new Set(board.done.map(c => c.id));
@@ -19,23 +22,34 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   (Object.keys(board) as Col[]).forEach(k => board[k].forEach((c, i) => { where[c.id] = { c, k, i }; }));
   // By status; within it, parts for an open task first, then spares with no task, then ones already in service history.
   const grp = (p: Part) => (p.cardId && where[p.cardId] && where[p.cardId].k !== 'done' ? 0 : !p.cardId && !p.recId ? 1 : 2);
-  const rows = vParts.filter(p => pf.includes(p.status)).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status) || grp(x) - grp(y));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (p: Part) => {
+    const w = p.cardId ? where[p.cardId] : undefined, rr = !w && p.recId ? g.records.find(x => x.id === p.recId) : undefined;
+    const hay = [p.name, p.partNo, p.vendor, p.status, w?.c.title, rr?.title].join(' ').toLowerCase();
+    return words.every(x => hay.includes(x));
+  };
+  const labourRows = labour.filter(p => !words.length || found(p));
+  const rows = vParts.filter(p => (words.length ? found(p) : pf.includes(p.status))).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status) || grp(x) - grp(y));
   const shelf = g.shelf.reduce((a, p) => a + (+p.qty || 1), 0);
   const cols = 'minmax(0,1.3fr) minmax(0,1fr) 44px 96px 104px 44px';
 
   return <>
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--mut)', flexWrap: 'wrap' }}>
+      <label style={{ height: 36, width: narrow ? '100%' : 240, flex: 'none', borderRadius: 999, border: '1px solid var(--line2)', background: 'var(--card2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}>
+        <Icon n="search" s={14} style={{ flex: 'none' }} /><input aria-label="Search parts" placeholder="Search parts" value={q} onChange={e => setQ(e.target.value)} style={{ all: 'unset', flex: 1, minWidth: 0, color: 'var(--fg)' }} />
+        {q && <button type="button" className="plain to-fg" aria-label="Clear search" title="Clear search" onClick={e => { e.preventDefault(); setQ(''); }} style={{ flex: 'none', display: 'flex', padding: 2, color: 'var(--mut)' }}><Icon n="x" s={14} /></button>}
+      </label>
       {([...PSTAT, 'All'] as const).map(t => {
         const on = t === 'All' ? pf.length === PSTAT.length : pf.includes(t);
         const pick = () => setPf(t === 'All' ? (on ? ['Needed', 'Ordered'] : [...PSTAT]) : on ? pf.filter(x => x !== t) : [...pf, t]);
-        return <button key={t} type="button" aria-pressed={on} className="plain" onClick={pick} style={{ flex: 'none', whiteSpace: 'nowrap', padding: '7px 14px', borderRadius: 999, fontSize: 13, border: '1px solid ' + (on ? 'var(--line2)' : 'var(--line)'), background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>{t} <span className="mono" style={{ fontSize: 11, opacity: 0.7 }}>{t === 'All' ? vParts.length : vParts.filter(p => p.status === t).length}</span></button>;
+        return <button key={t} type="button" aria-pressed={on} className="plain" onClick={pick} style={{ flex: 'none', opacity: words.length ? 0.45 : 1, whiteSpace: 'nowrap', padding: '7px 14px', borderRadius: 999, fontSize: 13, border: '1px solid ' + (on ? 'var(--line2)' : 'var(--line)'), background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>{t} <span className="mono" style={{ fontSize: 11, opacity: 0.7 }}>{t === 'All' ? vParts.length : vParts.filter(p => p.status === t).length}</span></button>;
       })}
       <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} title="Spares you keep for any car. Use one and it moves to this car’s parts list as In stock." style={{ marginLeft: narrow ? undefined : 'auto', color: 'var(--fg)' }}>Spare-parts shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
       <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm() })} style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add part</button>
     </div>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>
       {!narrow && <div className="label" style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, padding: '12px 18px', borderBottom: '1px solid var(--line)' }}><span>Part</span><span>Job</span><span>Qty</span><span style={{ textAlign: 'right' }}>Price</span><span>Status</span><span /></div>}
-      {!rows.length && <div style={{ padding: '24px 18px', color: 'var(--mut)' }}>{pf.length ? 'No parts with this status.' : 'Pick a status to see parts.'}</div>}
+      {!rows.length && <div style={{ padding: '24px 18px', color: 'var(--mut)' }}>{words.length ? 'No parts match your search.' : pf.length ? 'No parts with this status.' : 'Pick a status to see parts.'}</div>}
       {rows.map(p => {
         const w = p.cardId ? where[p.cardId] : undefined, rr = !w && p.recId ? g.records.find(x => x.id === p.recId) : undefined;
         const url = /^https?:\/\//i.test(p.url) ? p.url : '';
@@ -71,10 +85,10 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
         );
       })}
     </div>
-    {labour.length > 0 && <>
+    {labourRows.length > 0 && <>
       <div className="label" style={{ marginTop: 6 }}>Labour</div>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
-        {labour.map(p => {
+        {labourRows.map(p => {
           const w = p.cardId ? where[p.cardId] : undefined, rr = !w && p.recId ? g.records.find(x => x.id === p.recId) : undefined;
           return <button key={p.id} type="button" className="plain frow" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm(p) })} title="Edit labour" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 18px', borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
             {narrow && <Icon n="wrench" s={16} />}
