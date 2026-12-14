@@ -1,6 +1,5 @@
 // Sample garage: three cars with history, reminders, boards and parts. Used by the demo build and
 // offered to a brand-new install. Dates in the "relative" items are worked out from today.
-import { BRAKES_PARTS, BRAKES_TASK, BRAKES_WRITTEN, CAR_PHOTOS } from './demo-brakes.ts';
 import { addDays, type Board, type Col, type Garage, type Lane, type Part, type Rec, type Reminder, SETTINGS0, syncRego, today, uid, type Vehicle } from './model.ts';
 
 const task = (title: string, area: string, est: number, priority: 'High' | 'Medium' | 'Low', note = '', lane: Lane = 'repairs') => ({ id: uid(), title, type: area, lane, est, priority, note });
@@ -151,14 +150,6 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
     const m = REC_PARTS.find(x => x[0].test(r.title));
     m?.[1].forEach(([name, partNo, vendor, qty, cost]) => parts.push({ id: uid(), vid: r.vid, cardId: null, recId: r.id, name, partNo, vendor, qty, cost, status: 'Installed', url: '', at: r.date + 'T12:00:00.000Z' }));
   });
-
-  if (import.meta.env.VITE_DEMO) { // demo only: car photos and one fully worked job, none of which ships in the production build
-    vehicles.forEach(v => { v.photo = CAR_PHOTOS[v.id]; });
-    const shift = new Date(TODAY + 'T00:00:00').getTime() - new Date(BRAKES_WRITTEN + 'T00:00:00').getTime(), move = (t: string) => new Date(new Date(t).getTime() + shift).toISOString();
-    boards.v2.progress.unshift({ ...BRAKES_TASK, createdBy: by, createdAt: move(BRAKES_TASK.createdAt!), assignee: by || undefined,
-      files: BRAKES_TASK.files!.map(f => ({ ...f, at: move(f.at) })), activity: BRAKES_TASK.activity!.map(a => ({ ...a, at: move(a.at), by })) });
-    BRAKES_PARTS.forEach(p => parts.push({ ...p, vid: 'v2', at: p.at && move(p.at) }));
-  }
 
   const rem = (vid: string, title: string, dueDate: string, dueOdo: number | '', repeatDays: number, repeatDist: number | '', checklist: string[], extra: Partial<Reminder> = {}): Reminder =>
     ({ id: uid(), vid, title, dueDate, dueOdo, repeatDays, repeatDist, isCheck: false, checklist, notes: '', repeatFrom: 'done', done: false, ...extra });

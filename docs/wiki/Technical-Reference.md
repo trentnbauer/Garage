@@ -70,7 +70,7 @@ Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups
 
 Car → Tyres keeps the car's tyre sets (summer, winter, track…) with the tyre, size, DOT date and where each is stored. **Fit** swaps a set onto the car today at the current odometer, and each set adds up the distance it has done. Fitting a set opens **Log tread depth** straight away, and until the set has a reading the page asks you to check its tread, so wear is measured from the day it went on. Only readings from the set's current time on the car count towards the chart, the distance left and the wear checks. A DOT date (week and year, such as 2423) shows the tyres' age: amber from 5 years, when they should be inspected yearly, and red from 10, when they should be replaced.
 
-**Log tread depth** takes the inner, centre and outer groove of each tyre in mm (inner is the side facing the engine), and the cold pressure if you like. The page shows the latest depths, a chart of every tyre's lowest groove over distance against the 3 mm and 1.6 mm legal lines, and roughly how far until the lowest groove reaches 3 mm at the rate it has been wearing.
+**Log tread depth** takes the inner, centre and outer groove of each tyre in mm or in 32nds of an inch (inner is the side facing the engine), and the cold pressure if you like. The page shows the latest depths, a chart of every tyre's lowest groove over distance against the 3 mm and 1.6 mm lines (4/32 and 2/32 in 32nds), and roughly how far until the lowest groove reaches 3 mm (4/32) at the rate it has been wearing.
 
 Garage reads the wear pattern on each tyre, measured from the first reading since the set went on, the last rotation or the last service history entry with "alignment" in its title, so tyres that started uneven aren't blamed. With only one reading, or two less than 1,000 km (600 mi) apart, it judges each tyre's shape and assumes it wore evenly from new.
 
@@ -78,7 +78,7 @@ Garage reads the wear pattern on each tyre, measured from the first reading sinc
 - The centre worn 0.8 mm more than both edges (too hard), or both edges 0.8 mm more than the centre (too soft or overloaded): **Check tyre pressures**.
 - After rotating the tyres, tick **Rotated the tyres today** on the next reading, with the tyres in their new places. Wear is then judged from that reading.
 
-Depths are always in mm.
+**mm or 32nds:** the **mm | 32nds** switch above the wheel tiles is saved on your own profile. Until you pick one, Garage shows 32nds when it counts in miles and mm when it counts in kilometres. Depths are stored in mm, so changing the switch converts every reading, and you can type `6` or `6/32` in 32nds. In 32nds the replace-soon line is 4/32 (about 3.2 mm) and the legal line 2/32 (about 1.6 mm); the 1.0 mm and 0.8 mm wear checks stay in mm and are shown converted.
 
 ### Editing a fill-up
 
@@ -220,7 +220,7 @@ The API uses the existing 5 MiB JSON request limit, including embedded scene ima
 
 Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
 
-Send the key as `Authorization: Bearer <key>`. The API can read everything, add odometer readings, fill-ups and tasks, and mark reminders done. Anything else gets 405.
+Send the key as `Authorization: Bearer <key>`. The API can read everything, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, and mark reminders done. It can't edit or delete anything that's already saved. Anything else gets 405.
 
 | Request | Returns |
 |---|---|
@@ -230,9 +230,12 @@ Send the key as `Authorization: Bearer <key>`. The API can read everything, add 
 | `POST /api/v1/cars/:id/odometer` | Adds an odometer reading. Returns `{ updated, odometer }`. |
 | `POST /api/v1/cars/:id/fuel` | Adds a fill-up. Returns `{ record }`, the new fuel entry. |
 | `POST /api/v1/cars/:id/tasks` | Adds a To-do task, such as one for a fault code. Returns `{ created, task }`. |
+| `POST /api/v1/cars/:id/records` | Adds a history entry (service, repair…). Returns `{ record }`. |
+| `POST /api/v1/cars/:id/tasks/:tid/notes` | Adds a note to a task's updates. Returns `{ task }`. |
+| `POST /api/v1/cars/:id/tread` | Logs tread depth for the tyre set on the car. Returns `{ reading }`. |
 | `POST /api/v1/cars/:id/reminders/:rid/done` | Marks a reminder done. Returns `{ record, reminder }`. |
 
-Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`. Distances are in the garage's units (km or miles) and volumes in litres or gallons to match.
+Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`, and a task's in that car's `tasks`. A car's tyre sets and tread readings are in its `car.tyres`. Distances are in the garage's units (km or miles) and volumes in litres or gallons to match.
 
 **Odometer** takes JSON `{ "odometer": 48210 }`. The reading is rounded to a whole number and logged like **Update odometer**, so reminders due by distance follow it. Odometers only go up: a reading at or below the car's current odometer changes nothing and returns `{ "updated": false, "odometer": <current> }`, so a device such as Home Assistant or an OBD-II adapter can send every reading it gets.
 
@@ -261,6 +264,34 @@ A fill-up moves the car's odometer up to its reading. Bad or missing values get 
 
 New tasks go in **Backlog** and return 201 with `created: true`. While a task for a code is open, the same code again adds a "reported again" update to that task and returns 200 with `created: false`, so an OBD-II adapter can send every code it reads without filling the board.
 
+**Records** adds an entry to the car's history, as **Log** does in the app. It takes JSON with:
+
+| Field | |
+|---|---|
+| `title` | Required. What was done. |
+| `type` | Optional: `Service` (the default), `Repair`, `Inspection`, `Upgrade`, `Registration`, `Insurance` or `Other`. Fill-ups go to `/fuel`. |
+| `odometer` | Optional. Defaults to the car's odometer. A reading above the car's odometer moves it up. |
+| `date` | Optional, `YYYY-MM-DD`, not in the future. Defaults to today. |
+| `cost` | Optional. The total paid. |
+| `where` | Optional: `diy` or `shop`. |
+| `notes` | Optional. |
+
+Returns 201.
+
+**Task notes** takes JSON `{ "text": "Smoke test found a cracked hose" }` and adds it to the task's updates as a note, whichever column the task is in. Returns 201 with the task, or 404 if the car has no task with that id.
+
+**Tread** logs a reading for the tyre set that is on the car (404 or 409 if the car has none: add and fit a set in the app first). It takes JSON with:
+
+| Field | |
+|---|---|
+| `wheels` | Required. An object with any of `fl`, `fr`, `rl` and `rr` (front left… rear right). Each has `inner`, `centre` and `outer` groove depths, and optionally `pressure` (cold). Send at least one depth. |
+| `unit` | Optional: `mm` (the default) or `32` for 32nds of an inch, where `"6/32"` also works. Depths are stored in mm. A depth must be from 0 to 20 mm (25 in 32nds). |
+| `odometer` | Optional. Defaults to the car's odometer. |
+| `date` | Optional, `YYYY-MM-DD`, not in the future. Defaults to today. |
+| `rotated` | Optional, `true` after rotating the tyres. |
+
+Returns 201 with `{ reading }`, with the depths in mm. The app shows the reading in each person's own unit.
+
 **Reminder done** logs the job in history, like **Done** on the reminder, and works out when it's next due. A one-off reminder is marked done. Its id is in the car's `reminders`. It takes optional JSON:
 
 | Field | |
@@ -285,6 +316,12 @@ curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" 
 curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
   -d '{"code": "P0171", "description": "System too lean, bank 1"}' \
   https://garage.example.com/api/v1/cars/v123/tasks
+curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
+  -d '{"title": "Replaced wiper blades", "type": "Repair", "cost": 24.50}' \
+  https://garage.example.com/api/v1/cars/v123/records
+curl -H "Authorization: Bearer $GARAGE_KEY" -H "Content-Type: application/json" \
+  -d '{"unit": "32", "wheels": {"fl": {"inner": 6, "centre": 7, "outer": 7}}}' \
+  https://garage.example.com/api/v1/cars/v123/tread
 curl -X POST -H "Authorization: Bearer $GARAGE_KEY" \
   https://garage.example.com/api/v1/cars/v123/reminders/r456/done
 ```

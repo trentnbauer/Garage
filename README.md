@@ -29,7 +29,7 @@ A home for everything about your cars, from daily drivers to long-term projects.
 
 ## Garage compared with similar apps
 
-How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, when the Tyres tab was added.
+How Garage's features compare with other self-hosted and paid vehicle logbooks. Last updated 14 December 2026, when tread depth in 32nds and a fuller API were added.
 
 👑 = best of all 8 apps on that row · ✅ = full · 🟠 = partial · 🔴 = weak or missing
 
@@ -62,14 +62,14 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Automatic trip tracking (GPS)</td><td align="center" title="Garage does not track trips. Odometer readings are entered by hand or sent to the API.">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Sharing and roles</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td></tr>
 <tr><td>Sign-in security</td><td align="center">👑</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
-<tr><td>API</td><td align="center" title="The API reads cars and can add odometer readings, fill-ups, tasks and mark reminders done. It cannot yet edit or delete most data.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>API</td><td align="center" title="The API reads everything and can add odometer readings, fill-ups, history entries, tasks, task notes and tread depth, and mark reminders done. It cannot edit or delete saved data.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td></tr>
 <tr><td>Importing from other apps</td><td align="center">👑</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🟠</td></tr>
 <tr><td>Export and reports</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
 <tr><td>Public link or QR for a buyer or workshop</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Mobile app</td><td align="center" title="Garage is an installable web app with a phone layout, not a native iOS or Android app.">🟠</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Entering data offline</td><td align="center" title="Garage needs a connection to its server. Entries cannot be queued while offline.">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Languages</td><td align="center" title="The interface is in English only (issue #231).">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td></tr>
-<tr><td>Units and currency</td><td align="center" title="Distance and part units can be switched, but units and currency are set for the whole garage, not per person, and tread depth is not shown in 32nds of an inch for US users.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
+<tr><td>Units and currency</td><td align="center" title="Distance and part units can be switched, and tread depth can be shown in mm or 32nds per person. Distance units and currency are set for the whole garage, not per person.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
 <tr><td>You own the data, with backups</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td></tr>
 <tr><td>Price</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td></tr>
 <tr><td>Still maintained</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
@@ -88,8 +88,8 @@ The apps compared:
 - Insurance and registration renewals as their own feature
 - Offline entry and a native app
 - Languages ([#231](https://github.com/trentnbauer/Garage/issues/231))
-- Per-user units and currency, and tread depth in 32nds of an inch for US users
-- A fuller read-and-write API
+- Per-person distance units and currency (tread depth is already per person: mm or 32nds)
+- Editing and deleting through the API (it can read everything and add readings, history entries, tasks and notes, but can't change what's saved)
 
 ## Notes
 

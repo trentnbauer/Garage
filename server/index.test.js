@@ -553,7 +553,7 @@ test('link titles need sign-in, take only web addresses, and never reach private
   assert.deepEqual(await get(base + '/api/state', cookie), { status: 200, json: { title: '' } }); // Garage itself, on a private address
 });
 
-test('read-only API with API keys', async t => {
+test('API with API keys', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir), app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'stopped' }) }, mail: false, ghFetch: async () => ({ ok: false, status: 503 }) });
   await new Promise(r => app.listen(0, r));
   t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -617,6 +617,38 @@ test('read-only API with API keys', async t => {
   assert.deepEqual([done.status, done.json.record.title, done.json.record.odo, done.json.record.cost, done.json.record.remId, done.json.reminder.dueOdo], [200, 'Oil change', 1800, 95, 'm1', 11800]);
   assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m2/done', {}, K)).json.reminder.done, true);
   assert.equal((await call('POST', '/api/v1/cars/v1/reminders/m2/done', {}, K)).status, 409);
+  // History entries: logged like the app's Log menu, at the car's odometer unless one is sent.
+  assert.equal((await call('POST', '/api/v1/cars/v1/records', {}, K)).status, 400); // no title
+  assert.equal((await call('POST', '/api/v1/cars/v1/records', { title: 'Petrol', type: 'Fuel' }, K)).status, 400); // fill-ups have their own address
+  assert.equal((await call('POST', '/api/v1/cars/v1/records', { title: 'Wipers', cost: 'lots' }, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/v1/records', { title: 'Wipers', where: 'pub' }, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/v1/records', { title: 'Wipers', date: '2999-01-01' }, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/nope/records', { title: 'Wipers' }, K)).status, 404);
+  const rec = await call('POST', '/api/v1/cars/v1/records', { title: 'Replaced wiper blades', type: 'Repair', cost: 24.5, notes: 'Front pair', where: 'diy', date: '2026-01-03' }, K);
+  assert.deepEqual([rec.status, rec.json.record.type, rec.json.record.title, rec.json.record.cost, rec.json.record.odo, rec.json.record.where, rec.json.record.date], [201, 'Repair', 'Replaced wiper blades', 24.5, 1800, 'diy', '2026-01-03']);
+  assert.equal((await call('POST', '/api/v1/cars/v1/records', { title: 'Oil and filter' }, K)).json.record.type, 'Service');
+  // Notes on a task's timeline.
+  assert.equal((await call('POST', '/api/v1/cars/v1/tasks/nope/notes', { text: 'x' }, K)).status, 404);
+  assert.equal((await call('POST', `/api/v1/cars/v1/tasks/${ft.json.task.id}/notes`, { text: '  ' }, K)).status, 400);
+  assert.equal((await call('POST', `/api/v1/cars/v2/tasks/${ft.json.task.id}/notes`, { text: 'wrong car' }, K)).status, 404);
+  const nt = await call('POST', `/api/v1/cars/v1/tasks/${ft.json.task.id}/notes`, { text: 'Smoke test found a cracked hose' }, K);
+  assert.deepEqual([nt.status, nt.json.task.activity.at(-1).kind, nt.json.task.activity.at(-1).text], [201, 'note', 'Smoke test found a cracked hose']);
+  // Tread depth: needs a tyre set on the car; depths in mm or 32nds are stored in mm.
+  assert.equal((await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 6 } } }, K)).status, 409);
+  const cur = (await call('GET', '/api/state', null, A)).json;
+  assert.equal((await call('PUT', '/api/state', { version: cur.version, garage: { vehicles: cur.garage.vehicles.map(c => (c.id === 'v1' ? { ...c, tyres: { sets: [{ id: 's1', name: 'Summer' }], on: 's1', reads: [] } } : c)) } }, A)).status, 200);
+  assert.equal((await call('POST', '/api/v1/cars/v1/tread', {}, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 'deep' } } }, K)).status, 400);
+  assert.equal((await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 30 } } }, K)).status, 400); // over 20 mm
+  assert.equal((await call('POST', '/api/v1/cars/v1/tread', { unit: 'in', wheels: { fl: { inner: 6 } } }, K)).status, 400);
+  const mmRead = await call('POST', '/api/v1/cars/v1/tread', { wheels: { fl: { inner: 6.5, centre: 7, outer: 7.2, pressure: 2.2 }, rr: { centre: 5 } }, rotated: true }, K);
+  assert.deepEqual([mmRead.status, mmRead.json.reading.set, mmRead.json.reading.odo, mmRead.json.reading.w.fl, mmRead.json.reading.w.rr.c, mmRead.json.reading.rotated], [201, 's1', 1800, { i: 6.5, c: 7, o: 7.2, bar: 2.2 }, 5, true]);
+  const inRead = await call('POST', '/api/v1/cars/v1/tread', { unit: '32', odometer: 1900, wheels: { fl: { inner: '8/32', centre: 8, outer: 8 } } }, K);
+  assert.equal(inRead.status, 201);
+  assert.ok(Math.abs(inRead.json.reading.w.fl.i - 6.35) < 1e-9); // 8/32 in = 6.35 mm
+  assert.equal(inRead.json.reading.odo, 1900);
+  const tyres = (await call('GET', '/api/v1/cars/v1', null, K)).json.car.tyres;
+  assert.deepEqual(tyres.reads.map(r => r.id), [mmRead.json.reading.id, inRead.json.reading.id]);
   // Push destinations (Admin settings): the address and token stay on the server.
   assert.equal((await call('POST', '/api/admin/push', { type: 'pager' }, A)).status, 400);
   const pid = (await call('POST', '/api/admin/push', { type: 'ntfy' }, A)).json.id;

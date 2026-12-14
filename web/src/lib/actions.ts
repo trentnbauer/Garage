@@ -10,11 +10,11 @@ const findCard = (g: Garage, vid: string, id: string) => {
   for (const k of Object.keys(b) as Col[]) { const i = b[k].findIndex(c => c.id === id); if (i > -1) return { c: b[k][i], k, i }; }
   return null;
 };
-/** Add an event to a task's activity, wherever it sits on the board. */
-export function cardEvent(g: Garage, vid: string, cardId: string | null | undefined, text: string, by: string | null): Garage {
+/** Add an event (or a note) to a task's activity, wherever it sits on the board. */
+export function cardEvent(g: Garage, vid: string, cardId: string | null | undefined, text: string, by: string | null, kind: 'event' | 'note' = 'event'): Garage {
   if (!cardId || !findCard(g, vid, cardId)) return g;
   const b = g.boards[vid], nb = { ...b };
-  (Object.keys(b) as Col[]).forEach(k => { nb[k] = b[k].map(c => (c.id === cardId ? { ...c, activity: [...(c.activity || []), ev(text, by)] } : c)); });
+  (Object.keys(b) as Col[]).forEach(k => { nb[k] = b[k].map(c => (c.id === cardId ? { ...c, activity: [...(c.activity || []), ev(text, by, kind)] } : c)); });
   return { ...g, boards: { ...g.boards, [vid]: nb } };
 }
 

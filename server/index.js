@@ -34,7 +34,8 @@ import { createReleases } from './releases.js';
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
-//   Read-only API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks); GET /api/files/:id
+//   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/files/:id
+//   POST /api/v1/cars/:id/{odometer,fuel,tasks,records,tread}, POST /api/v1/cars/:id/tasks/:taskId/notes, POST /api/v1/cars/:id/reminders/:id/done
 //   POST /api/ai { prompt } → { text }   (anyone signed in, while AI help is on)
 //   POST /api/admin/import/scan {mode:'volume', path} | {mode:'api', url, key | user+pass} → { token, dump, files: {name: size}, label }
 //   POST /api/admin/import/files { token, names } → { name: file }   (copies LubeLogger attachments into Garage's file store)
@@ -67,7 +68,8 @@ import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
 import { cardEvent, fileMail, newCardForm, raiseDue, remForm, saveCard, saveRecord, setOdometer } from '../web/src/lib/actions.ts';
-import { Calc, emptyBoard, lastGrade, OPEN, today } from '../web/src/lib/model.ts';
+import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
+import { toMm, WHEELS } from '../web/src/lib/tyres.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
@@ -318,9 +320,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   async function api(req, res, path) {
     if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/'), sessionMfa: !!db.sessionMfa(token(req)) } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
 
-    // ---- the API, with an API key: reads, plus odometer readings, fill-ups, tasks and reminders done ----
+    // ---- the API, with an API key: reads, plus odometer readings, fill-ups, history entries, tasks and task notes, tread depth and reminders done ----
     if (path === '/api/v1' || path.startsWith('/api/v1/')) {
-      const wm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/(odometer|fuel|tasks|reminders\/([^/]{1,128})\/done)$/);
+      const wm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/(odometer|fuel|tasks|records|tread|tasks\/([^/]{1,128})\/notes|reminders\/([^/]{1,128})\/done)$/);
       if (wm ? req.method !== 'POST' : !['GET', 'HEAD'].includes(req.method)) return send(res, 405, { error: wm ? 'Use POST.' : 'This address is read only.' }, { allow: wm ? 'POST' : 'GET, HEAD' });
       const who = apiUser(req);
       if (!who) return send(res, 401, { error: 'Send an API key: Authorization: Bearer <key>. Make one in Settings → API keys.' }, { 'www-authenticate': 'Bearer' });
@@ -357,6 +359,51 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const id = r.g.records[0].id;
           return send(res, 200, { record: save(r.g).records.find(x => x.id === id) });
         }
+        if (wm[3]) { // a note on a task's timeline, wherever the task sits on the board
+          const note = text(b.text ?? b.note, 2000), tid = uri(wm[3]);
+          if (!note) return bad('Send text: the note to add.');
+          const open = Object.values(g.boards?.[vid] || {}).flat().find(t => t?.id === tid);
+          if (!open) return send(res, 404, { error: 'No task with that id on this car.' });
+          const out = save(cardEvent(g, vid, tid, note, who.id, 'note'));
+          return send(res, 201, { task: Object.values(out.boards[vid]).flat().find(t => t.id === tid) });
+        }
+        if (wm[2] === 'records') { // a history entry: service, repair, inspection, upgrade, registration, insurance or other
+          const type = b.type == null ? 'Service' : b.type, title = text(b.title, 120), date = dateOf(), where = b.where;
+          if (!['Service', 'Repair', 'Inspection', 'Upgrade', 'Registration', 'Insurance', 'Other'].includes(type)) return bad('Send type as Service, Repair, Inspection, Upgrade, Registration, Insurance or Other, or leave it out for Service. Fill-ups go to /fuel.');
+          if (!title) return bad('Send title: what was done.');
+          if (!date) return bad(DATE);
+          if (!costOk) return bad(COST);
+          if (where != null && !['diy', 'shop'].includes(where)) return bad('Send where as diy or shop, or leave it out.');
+          const odo = b.odometer == null ? cur : odoOf();
+          if (!odo) return bad('Send odometer as a number, or leave it out for the car’s current reading.');
+          const r = saveRecord(g, vid, { type, date, title, odo: String(odo), cost, notes: text(b.notes, 2000), ...(where ? { where } : {}) }, who.id);
+          if ('odoErr' in r) return bad(r.odoErr);
+          const id = r.g.records[0].id;
+          return send(res, 201, { record: save(r.g).records.find(x => x.id === id) });
+        }
+        if (wm[2] === 'tread') { // tread depth for each tyre on the set that's on the car, in mm or 32nds of an inch
+          const car = g.vehicles.find(c => c.id === vid), set = car.tyres?.sets?.find(s => s.id === car.tyres.on), unit = b.unit == null ? 'mm' : b.unit;
+          if (!set) return send(res, 409, { error: 'No tyre set is on this car. Add and fit one in the app first.' });
+          if (!['mm', '32'].includes(unit)) return bad('Send unit as mm or 32 (32nds of an inch), or leave it out for mm.');
+          const date = dateOf();
+          if (!date) return bad(DATE);
+          const odo = b.odometer == null ? cur : odoOf();
+          if (!odo) return bad('Send odometer as a number, or leave it out for the car’s current reading.');
+          const depth = x => (x == null || x === '' ? null : toMm(String(x), unit)), w = {};
+          for (const [k] of WHEELS) {
+            const t = b.wheels?.[k];
+            if (t == null) continue;
+            const gr = { i: depth(t.inner), c: depth(t.centre), o: depth(t.outer), bar: t.pressure == null || t.pressure === '' ? null : Number(t.pressure) };
+            if ([gr.i, gr.c, gr.o].some(d => d != null && !(d >= 0 && d <= 20)) || (gr.bar != null && !(gr.bar >= 0 && gr.bar < 1e3))) return bad(`Send ${k} depths as numbers from 0 to ${unit === '32' ? 25 : 20} in ${unit === '32' ? '32nds of an inch' : 'mm'}, and pressure as a number.`);
+            if (gr.i != null || gr.c != null || gr.o != null) w[k] = gr;
+          }
+          if (!Object.keys(w).length) return bad('Send wheels: for fl, fr, rl or rr, an object with inner, centre and outer groove depths.');
+          const reading = { id: uid(), set: set.id, date, odo, w, ...(b.rotated === true ? { rotated: true } : {}) };
+          const when = new Date().toISOString();
+          save({ ...g, vehicles: g.vehicles.map(c => (c.id === vid ? { ...c, tyres: { ...c.tyres, reads: [...(c.tyres.reads || []), reading] } } : c)),
+            log: [{ id: uid(), at: when, by: who.id, vid, text: 'logged tread depth' }, ...g.log] });
+          return send(res, 201, { reading });
+        }
         if (wm[2] === 'tasks') {
           // A fault code (OBD-II, e.g. P0171) makes a repair task named after it; while one is open, the same code adds a note to it instead of a second task.
           const code = text(b.code, 5).toUpperCase(), desc = text(b.description ?? b.note, 2000), priority = b.priority == null ? (code ? 'High' : 'Medium') : b.priority;
@@ -375,7 +422,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           return send(res, 201, { created: true, task: out.boards[vid].backlog.find(t => t.id === f.pid) });
         }
         // A reminder done: logged in history like Done in the app, and its next due date or distance worked out.
-        const rem = g.reminders.find(r => r.id === uri(wm[3]) && r.vid === vid);
+        const rem = g.reminders.find(r => r.id === uri(wm[4]) && r.vid === vid);
         if (!rem) return send(res, 404, { error: 'No reminder with that id on this car.' });
         if (rem.manual) return bad('That’s a saved job, which is never due. Start it in the app instead.');
         if (rem.done) return send(res, 409, { error: 'That one-off reminder is already done.' });
@@ -647,6 +694,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         }
         // Units offered for parts: short unit names only; absent or null means the default set.
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
+        if (b.treadUnit === 'mm' || b.treadUnit === '32') patch.treadUnit = b.treadUnit;
         if (typeof b.seenTour === 'boolean') patch.seenTour = b.seenTour; // the quick tour shows once per person
         setMe(patch); return send(res, 200, {});
       }

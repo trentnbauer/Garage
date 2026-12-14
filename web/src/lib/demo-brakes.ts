@@ -1,6 +1,6 @@
-// Demo only: a real-world brake-fade diagnosis, with the names, links and places taken out. seed.ts pulls it in
-// behind VITE_DEMO, so it never reaches the production build. Photos live in web/demo-public (also demo only).
-import type { Part, Task } from './model.ts';
+// Demo only: a real-world brake-fade diagnosis, with the names, links and places taken out. store.ts pulls it in
+// behind DEMO (not seed.ts, which plain Node tests import), so it never reaches the production build. Photos live in web/demo-public (also demo only).
+import { type Garage, type Part, type Task, today } from './model.ts';
 
 /** Dates below were written on this day; the seed moves them so the job always looks recent. */
 export const BRAKES_WRITTEN = '2026-12-14';
@@ -532,3 +532,14 @@ export const BRAKES_PARTS = [
 ] as unknown as Omit<Part, 'vid'>[];
 
 export const CAR_PHOTOS: Record<string, string> = { v1: './demo/cars/mx5.webp', v2: './demo/cars/e30.webp', v3: './demo/cars/z240.webp' };
+
+/** The sample garage plus the demo extras: a photo for each car and the brake-fade job on the E30. */
+export function withDemo(g: Garage, TODAY = today(), by: string | null = 'u1'): Garage {
+  const shift = new Date(TODAY + 'T00:00:00').getTime() - new Date(BRAKES_WRITTEN + 'T00:00:00').getTime(), move = (t: string) => new Date(new Date(t).getTime() + shift).toISOString();
+  const job: Task = { ...BRAKES_TASK, createdBy: by, createdAt: move(BRAKES_TASK.createdAt!), assignee: by || undefined,
+    files: BRAKES_TASK.files!.map(f => ({ ...f, at: move(f.at) })), activity: BRAKES_TASK.activity!.map(a => ({ ...a, at: move(a.at), by })) };
+  return { ...g,
+    vehicles: g.vehicles.map(v => ({ ...v, photo: CAR_PHOTOS[v.id] })),
+    boards: { ...g.boards, v2: { ...g.boards.v2, progress: [job, ...g.boards.v2.progress] } },
+    parts: [...g.parts, ...BRAKES_PARTS.map(p => ({ ...p, vid: 'v2', at: p.at && move(p.at) }))] };
+}
