@@ -8,18 +8,18 @@ import { Migrate } from '../ui/Migrate.tsx';
 import { card } from './AdminMail.tsx';
 export function AdminData({store, me, calc, nav}: {store: Store; me: User; calc: Calc; nav: Nav}) {
  const g=calc.g; const [mig,setMig]=useState(false), [dataMsg,setDataMsg]=useState(''), [resetTxt,setResetTxt]=useState('');
-  const backup = () => { const { vehicles, records, reminders, parts, boards, notes, settings, shelf } = g; download(`garage-backup-${today()}.json`, JSON.stringify({ app: 'garage', version: 3, vehicles, records, reminders, parts, boards, notes, settings, shelf }, null, 2), 'application/json'); setDataMsg('Backup downloaded.'); };
+  const backup = () => { const { vehicles, records, reminders, parts, boards, notes, settings, shelf, consumables, tools } = g; download(`garage-backup-${today()}.json`, JSON.stringify({ app: 'garage', version: 3, vehicles, records, reminders, parts, boards, notes, settings, shelf, consumables, tools }, null, 2), 'application/json'); setDataMsg('Backup downloaded.'); };
   const importBackup = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
     let d: Partial<Garage>;
     try { d = JSON.parse(await f.text()); if (!Array.isArray(d.vehicles)) throw new Error(); } catch { setDataMsg('That file is not a Garage backup.'); return; }
-    nav.ask({ title: 'Replace everything with this backup?', body: `Your cars, history, reminders, parts, tasks and notes will be replaced with the ${d.vehicles!.length} car${d.vehicles!.length === 1 ? '' : 's'} in “${f.name}”. People and sign-in settings stay.`, label: 'Import backup',
-      fn: () => { store.update(g2 => ({ ...g2, vehicles: d.vehicles!, records: d.records || [], reminders: d.reminders || [], parts: d.parts || [], boards: d.boards || {}, notes: d.notes || {}, shelf: d.shelf || [], settings: { ...g2.settings, ...(d.settings || {}) } })); setDataMsg(`Imported ${d.vehicles!.length} vehicles.`); } });
+    nav.ask({ title: 'Replace everything with this backup?', body: `Your cars, history, reminders, parts, tasks, notes and workshop stock will be replaced with the ${d.vehicles!.length} car${d.vehicles!.length === 1 ? '' : 's'} in “${f.name}”. People and sign-in settings stay.`, label: 'Import backup',
+      fn: () => { store.update(g2 => ({ ...g2, vehicles: d.vehicles!, records: d.records || [], reminders: d.reminders || [], parts: d.parts || [], boards: d.boards || {}, notes: d.notes || {}, shelf: d.shelf || [], consumables: d.consumables || [], tools: d.tools || [], settings: { ...g2.settings, ...(d.settings || {}) } })); setDataMsg(`Imported ${d.vehicles!.length} vehicles.`); } });
   };
   const reset = (e: FormEvent) => {
     e.preventDefault(); if (resetTxt.trim() !== 'RESET') return;
-    const s0 = { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [] };
-    store.update(g2 => ({ ...g2, vehicles: s0.vehicles, records: s0.records, reminders: s0.reminders, parts: s0.parts, boards: s0.boards, notes: s0.notes, shelf: s0.shelf }));
+    const s0 = { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], consumables: [], tools: [] };
+    store.update(g2 => ({ ...g2, vehicles: s0.vehicles, records: s0.records, reminders: s0.reminders, parts: s0.parts, boards: s0.boards, notes: s0.notes, shelf: s0.shelf, consumables: s0.consumables, tools: s0.tools }));
     setResetTxt(''); setDataMsg('Garage cleared.'); nav.go({ activeId: '' });
   };
 

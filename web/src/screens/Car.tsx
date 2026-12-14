@@ -17,6 +17,7 @@ import { Details } from './Details.tsx';
 import { Specs } from './Specs.tsx';
 import { TyresTab } from './Tyres.tsx';
 import { Parts } from './Parts.tsx';
+import { Workshop } from './Workshop.tsx';
 import { Photos } from './Photos.tsx';
 import { Manual } from './Manual.tsx';
 import { Costs } from './Costs.tsx';
@@ -27,12 +28,13 @@ export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User; 
 type Group = { k: string; label: string; ic: IconName; secs: Sec[] };
 const groupsFor = (phone: boolean, manual: boolean, totals: boolean): Group[] => [
   { k: 'overview', label: 'Overview', ic: 'grid', secs: ['overview'] },
-  { k: 'jobs', label: 'Jobs', ic: 'board', secs: ['board', 'reminders', 'parts'] },
+  { k: 'jobs', label: 'Jobs', ic: 'board', secs: ['board', 'reminders'] },
   { k: 'logbook', label: 'Logbook', ic: 'wrench', secs: ['history', 'fuel', ...(totals ? ['costs' as Sec] : [])] },
+  { k: 'workshop', label: 'Workshop', ic: 'box', secs: ['parts', 'spares', 'consumables', 'tools'] },
   { k: 'car', label: 'Car', ic: 'car', secs: ['details', 'specs', 'tyres', 'photos', 'notes', ...(phone && manual ? ['manual' as Sec] : [])] },
   ...(!phone && manual ? [{ k: 'manual', label: 'Manual', ic: 'book' as IconName, secs: ['manual' as Sec] }] : []),
 ];
-const SUB: Record<Sec, string> = { overview: 'Overview', board: 'To-do', reminders: 'Reminders', parts: 'Parts', history: 'Service history', fuel: 'Fuel log', costs: 'Costs', details: 'Details', specs: 'Specs', tyres: 'Tyres', photos: 'Photos', notes: 'Notes', manual: 'Manual' };
+const SUB: Record<Sec, string> = { overview: 'Overview', board: 'To-do', reminders: 'Reminders', parts: 'Parts', history: 'Service history', fuel: 'Fuel log', costs: 'Costs', details: 'Details', specs: 'Specs', tyres: 'Tyres', photos: 'Photos', notes: 'Notes', manual: 'Manual', spares: 'Spares', consumables: 'Consumables', tools: 'Tools' };
 // The last sub-tab used in each group, so a group opens where you left it.
 const lastSub: Record<string, Sec> = {};
 
@@ -112,7 +114,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             <nav aria-label="Car sections" style={{ display: 'grid', gridTemplateColumns: `repeat(${groups.length},minmax(0,1fr))`, gap: 6, padding: '0 14px 12px' }}>
               {groups.map(x => { const on = grp === x; return (
                 <button key={x.k} className="plain" onClick={() => goGroup(x)} aria-current={on ? 'page' : undefined}
-                  style={{ height: 36, padding: '0 4px', borderRadius: 999, textAlign: 'center', justifyContent: 'center', fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.label}</button>
+                  style={{ height: 36, padding: '0 2px', borderRadius: 999, textAlign: 'center', justifyContent: 'center', fontSize: groups.length > 4 ? 12 : 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.label}</button>
               ); })}
             </nav>
             {subTabs}
@@ -166,6 +168,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             : sec === 'specs' ? <Specs {...tab} />
             : sec === 'tyres' ? <TyresTab {...tab} />
             : sec === 'parts' ? <Parts {...tab} />
+            : sec === 'spares' || sec === 'consumables' || sec === 'tools' ? <Workshop {...tab} sec={sec} />
             : sec === 'photos' ? <Photos {...tab} />
             : sec === 'manual' ? <Manual {...tab} />
             : <div className="card" style={{ alignItems: 'flex-start', gap: 6 }}><span className="card-t">{SECS[sec]}</span><span className="mut" style={{ fontSize: 13 }}>This section isn’t built yet. It’s coming in the next updates.</span></div>}

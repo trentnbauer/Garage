@@ -31,7 +31,6 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   };
   const labourRows = labour.filter(p => !words.length || found(p));
   const rows = vParts.filter(p => (words.length ? found(p) : pf.includes(p.status))).sort((x, y) => PSTAT.indexOf(x.status) - PSTAT.indexOf(y.status) || grp(x) - grp(y));
-  const shelf = g.shelf.reduce((a, p) => a + (+p.qty || 1), 0);
   const cols = 'minmax(0,1.3fr) minmax(0,1fr) 44px 96px 104px 44px';
 
   return <>
@@ -45,8 +44,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
         const pick = () => setPf(t === 'All' ? (on ? ['Needed', 'Ordered'] : [...PSTAT]) : on ? pf.filter(x => x !== t) : [...pf, t]);
         return <button key={t} type="button" aria-pressed={on} className="plain" onClick={pick} style={{ flex: 'none', opacity: words.length ? 0.45 : 1, whiteSpace: 'nowrap', padding: '7px 14px', borderRadius: 999, fontSize: 13, border: '1px solid ' + (on ? 'var(--line2)' : 'var(--line)'), background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)', fontWeight: on ? 600 : 400 }}>{t} <span className="mono" style={{ fontSize: 11, opacity: 0.7 }}>{t === 'All' ? vParts.length : vParts.filter(p => p.status === t).length}</span></button>;
       })}
-      <button className="btn" onClick={() => nav.open({ kind: 'shelf' })} title="Spares you keep for any car. Use one and it moves to this car’s parts list as In stock." style={{ marginLeft: narrow ? undefined : 'auto', color: 'var(--fg)' }}>Spare-parts shelf <span className="mono mut" style={{ fontSize: 11 }}>{shelf}</span></button>
-      <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm(undefined, 'labour') })} title="Labour or shipping: a cost on a job, not a part" style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add cost</button>
+      <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm(undefined, 'labour') })} title="Labour or shipping: a cost on a job, not a part" style={{ marginLeft: narrow ? undefined : 'auto', color: 'var(--fg)' }}><Icon n="plus" s={15} />Add cost</button>
       <button className="btn" onClick={() => nav.open({ kind: 'part', vid: car.id, form: partForm() })} style={{ color: 'var(--fg)' }}><Icon n="plus" s={15} />Add part</button>
     </div>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, overflow: 'hidden' }}>

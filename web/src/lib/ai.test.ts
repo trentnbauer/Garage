@@ -101,6 +101,7 @@ test('parseActions takes proposed changes out of an answer', () => {
   assert.equal(r.text, 'Check the hoses first.');
   assert.deepEqual(r.acts, [{ k: 'note', text: 'Pressure-test the cooling system' }, { k: 'step', text: 'Drain coolant' }, { k: 'part', text: 'Hose clamp', qty: 2 }, { k: 'part', text: 'Thermostat' }]);
   assert.deepEqual(parseActions('No changes here.').acts, []);
+  assert.deepEqual(parseActions('ADD tool: 1/2" torque wrench, 40–210 Nm').acts, [{ k: 'tool', text: '1/2" torque wrench, 40–210 Nm' }]);
 });
 
 test('the AI is told who it is talking to, by name', () => {

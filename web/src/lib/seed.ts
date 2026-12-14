@@ -174,7 +174,7 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   return {
     vehicles, records, reminders, parts, boards,
     notes: { v1: 'Wheel lug torque: 65–80 ft-lb\nCoolant: 50/50, 6.0 L\nIdle drops with A/C on — check IAC valve', v2: '', v3: '' },
-    shelf: [],
+    shelf: [], consumables: [], tools: [],
     users: [{ id: 'u1', name: 'You', color: '#5b84ff', role: 'admin', hasPin: false }],
     settings: { ...SETTINGS0, accent: '#5b84ff' },
     auth: { signins: false },

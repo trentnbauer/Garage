@@ -45,7 +45,7 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 // A new garage arrives with nothing in it, not even people: that shows first-run setup.
-const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.settings || {}) }, vehicles: g.vehicles || [], records: g.records || [], reminders: g.reminders || [], parts: g.parts || [], users: g.users || [], shelf: g.shelf || [], log: g.log || [], notes: g.notes || {}, boards: Object.fromEntries(Object.entries(g.boards || {}).map(([k, b]) => [k, { ...emptyBoard(), ...b }])) });
+const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.settings || {}) }, vehicles: g.vehicles || [], records: g.records || [], reminders: g.reminders || [], parts: g.parts || [], users: g.users || [], shelf: g.shelf || [], consumables: g.consumables || [], tools: g.tools || [], log: g.log || [], notes: g.notes || {}, boards: Object.fromEntries(Object.entries(g.boards || {}).map(([k, b]) => [k, { ...emptyBoard(), ...b }])) });
 
 export function useStore(): Store {
   const [s, setS] = useState<Loaded | null>(null);

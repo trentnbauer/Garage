@@ -84,12 +84,12 @@ export function aiGuess(q: string): AiFetch[] {
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
 export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[]; image?: string; images?: string[] }; // image: a data: URL, for models that can see
 export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[]; acts?: AiAction[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
-export type AiAction = { k: 'note' | 'step' | 'part'; text: string; qty?: number };
-/** Changes the AI proposes as "ADD note|step|part: …" lines, taken out of the answer; nothing is applied until the owner approves (#153). */
+export type AiAction = { k: 'note' | 'step' | 'part' | 'tool'; text: string; qty?: number };
+/** Changes the AI proposes as "ADD note|step|part|tool: …" lines, taken out of the answer; nothing is applied until the owner approves (#153). */
 export function parseActions(answer: string): { text: string; acts: AiAction[] } {
   const acts: AiAction[] = [];
   const text = answer.split('\n').filter(l => {
-    const m = l.replace(/[`*]/g, '').trim().match(/^[-•]?\s*ADD (note|step|part)\s*:\s*(.+)$/i); if (!m) return true;
+    const m = l.replace(/[`*]/g, '').trim().match(/^[-•]?\s*ADD (note|step|part|tool)\s*:\s*(.+)$/i); if (!m) return true;
     const k = m[1].toLowerCase() as AiAction['k'], q = k === 'part' ? m[2].match(/^(\d{1,3})\s*[x×]\s+(.+)$/i) : null;
     acts.push({ k, text: (q ? q[2] : m[2]).trim().slice(0, 300), ...(q ? { qty: Math.max(1, +q[1]) } : {}) });
     return false;
@@ -127,7 +127,7 @@ export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { na
   if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
   if (more.who) B.push(`You are talking to ${more.who}. Call them ${more.who} or "you", never "the owner".`);
   B.push(task
-    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a checklist step>" or "ADD part: <qty> x <part name>". ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
+    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a checklist step>", "ADD part: <qty> x <part name>" or "ADD tool: <a tool the job needs, with its size or capacity>". ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.\nAnswer only about "${task}".\n\nQuestion: ${q}`
     : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
 }

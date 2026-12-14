@@ -1,8 +1,9 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
+import { toolFor } from '../lib/workshop.ts';
 import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, aiMenu, aiMessages, type AiMsg, parseActions, isSmall, parseFetch, unchecked } from '../lib/ai.ts';
-import { type Calc, type Manual, manualName, uid } from '../lib/model.ts';
+import { type Calc, type Manual, manualName, type Tool, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
 import { dataUrl, shrink } from '../lib/files.ts';
@@ -128,7 +129,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Flagged text={m.text} flags={m.flags || []} /></div>
               {!!m.flags?.length && <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><span style={flagStyle}>Underlined</span> figures aren't in your manual pages or data: AI gave them from memory, so check them.</span>}
               {(!!m.pages?.length || m.refs) && <span className="mono mut" style={{ fontSize: 11, lineHeight: 1.6 }}>{m.pages?.length ? <PageLinks pages={m.pages} manuals={v.manuals || []} /> : null}{m.pages?.length && m.refs ? ' · ' : ''}{m.refs}</span>}
-              {!!m.acts?.length && onApply && <Proposals acts={m.acts} onApply={onApply} />}
+              {!!m.acts?.length && onApply && <Proposals acts={m.acts} onApply={onApply} tools={calc.g.tools} />}
               <Wrong store={store} vid={vid} me={me} q={thread[i - 1]?.text || ''} />
             </div>)}
         {busy && (live && !/^\s*`?FETCH/i.test(live)
@@ -202,20 +203,27 @@ function Wrong({ store, vid, me, q }: { store: Store; vid: string; me?: string; 
   );
 }
 
-const ACT_LABEL: Record<AiAction['k'], string> = { note: 'Diagnosis note', step: 'Checklist step', part: 'Part (Needed)' };
+const ACT_LABEL: Record<AiAction['k'], string> = { note: 'Diagnosis note', step: 'Checklist step', part: 'Part (Needed)', tool: 'Tool (Wishlist)' };
 /** What the AI proposes to add to the task. Nothing changes until the owner ticks and applies (#153). */
-function Proposals({ acts, onApply }: { acts: AiAction[]; onApply: (acts: AiAction[]) => void }) {
-  const [on, setOn] = useState(() => acts.map(() => true)), [done, setDone] = useState(0), n = on.filter(Boolean).length;
-  if (done) return <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>Added {done} to the task.</span>;
+function Proposals({ acts, onApply, tools }: { acts: AiAction[]; onApply: (acts: AiAction[]) => void; tools?: Tool[] }) {
+  // A tool you already have, or have on the wishlist, starts unticked and says so.
+  const known = acts.map(a => { if (a.k !== 'tool') return ''; const t = toolFor(tools, a.text); return t ? 'You have: ' + (t.name || t.type) : toolFor(tools, a.text, true) ? 'Already on the wishlist' : ''; });
+  const [on, setOn] = useState(() => acts.map((_, i) => !known[i])), [done, setDone] = useState(''), n = on.filter(Boolean).length;
+  if (done) return <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>{done}</span>;
+  const add = () => {
+    const pick = acts.filter((_, i) => on[i]), nt = pick.filter(a => a.k === 'tool').length, nk = pick.length - nt;
+    onApply(pick);
+    setDone(`Added ${[nk && `${nk} to the task`, nt && `${nt} tool${nt === 1 ? '' : 's'} to the wishlist on the Shopping list`].filter(Boolean).join(' and ')}.`);
+  };
   return (
     <div role="group" aria-label="Changes AI suggests" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-      <span style={{ fontSize: 12, color: 'var(--mut)' }}>AI suggests adding to this task. Nothing is added until you choose:</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>AI suggests adding these. Nothing is added until you choose:</span>
       {acts.map((a, i) => <label key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
         <input type="checkbox" checked={on[i]} onChange={e => setOn(on.map((x, j) => (j === i ? e.target.checked : x)))} style={{ marginTop: 3 }} />
-        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{a.text}</span>
+        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{a.text}{known[i] && <span className="mut" style={{ fontSize: 12 }}> · {known[i]}</span>}</span>
       </label>)}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" className="btn-p" disabled={!n} onClick={() => { onApply(acts.filter((_, i) => on[i])); setDone(n); }} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Add {n} to task</button>
+        <button type="button" className="btn-p" disabled={!n} onClick={add} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>Add {n}</button>
       </div>
     </div>
   );
