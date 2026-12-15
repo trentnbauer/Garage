@@ -25,6 +25,7 @@ import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg, Toggle } from '../screens/Settings.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { tl, tlog, locale, tx } from '../lib/i18n.ts';
+import { type VinInfo, vinOk } from '../lib/vin.ts';
 
 export type OdoForm = { cur: number; add: string; reading: string; fix: boolean };
 export type Dlg =
@@ -1699,6 +1700,16 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
   const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
   const [step, setStep] = useState(1), [then, setThen] = useState<'' | 'book' | 'schedule' | 'file'>('');
   const valid = !!(f.year && f.make.trim() && f.model.trim());
+  const [vinMsg, setVinMsg] = useState<{ ok: boolean; t: string } | null>(null), [vinBusy, setVinBusy] = useState(false);
+  const lookup = async () => {
+    setVinBusy(true); setVinMsg(null);
+    const r = await store.api('GET', '/api/vin/' + encodeURIComponent((f.vin || '').trim()));
+    setVinBusy(false);
+    if (!r.ok) return setVinMsg({ ok: false, t: r.json.error || tl('Couldn’t look that up.') });
+    const x = r.json as VinInfo;
+    up({ ...(x.year ? { year: String(x.year) } : {}), ...(x.make ? { make: x.make } : {}), ...(x.model ? { model: x.model } : {}), engine: x.engine || f.engine, transmission: x.transmission || f.transmission, fuelSystem: x.fuelSystem || f.fuelSystem });
+    setVinMsg({ ok: true, t: [tl('Filled in from the VIN. Check them, as the lookup knows some markets better than others.'), x.engine && tl('Engine: {x}', { x: x.engine })].filter(Boolean).join(' ') });
+  };
   const save = () => {
     // The first car in the garage is the daily driver unless someone says otherwise.
     const r = addVehicle(calc.g, { ...f, usage: calc.g.vehicles.some(v => !v.sold) ? f.usage : 'daily' }, me.id, calc.TODAY);
@@ -1713,7 +1724,12 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
     <Stepped kicker={tl('Add a car')} step={step} steps={3} title={[tl('Identity'), tl('Registration'), tl('Last services')][step - 1]} narrow={narrow} onClose={close} onBack={step > 1 ? () => setStep(step - 1) : undefined}
       next={step === 3 ? tl('Add car') : tl('Next')} final={step === 3} nextOff={step === 1 && !valid} onNext={() => (step === 3 ? save() : setStep(step + 1))}>
       {step === 1 && <Grid>
-        {fld(tl('Nickname'), <input className="field" autoFocus placeholder={tl('Optional')} value={f.nickname} onChange={e => up({ nickname: e.target.value })} />, true)}
+        <L label={tl('VIN (optional)')} full><span style={{ display: 'flex', gap: 8 }}>
+          <input className="field" placeholder={tl('17 letters and digits, to fill in the rest')} style={{ ...mono, flex: 1, minWidth: 0 }} maxLength={17} value={f.vin || ''} onChange={e => { up({ vin: e.target.value }); setVinMsg(null); }} onKeyDown={e => { if (e.key === 'Enter' && vinOk(f.vin)) { e.preventDefault(); void lookup(); } }} />
+          <button type="button" className="btn" disabled={!vinOk(f.vin) || vinBusy} onClick={lookup} style={{ flex: 'none' }}>{vinBusy ? tl('Looking up…') : tl('Look up')}</button>
+        </span></L>
+        {vinMsg && <span role={vinMsg.ok ? 'status' : 'alert'} style={{ gridColumn: '1 / -1', fontSize: 12, lineHeight: 1.45, color: vinMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{vinMsg.t}</span>}
+        {fld(tl('Nickname'), <input className="field" placeholder={tl('Optional')} value={f.nickname} onChange={e => up({ nickname: e.target.value })} />, true)}
         {fld(tl('Make'), <input className="field" required placeholder={tl('Mazda')} value={f.make} onChange={e => up({ make: e.target.value })} />)}
         {fld(tl('Model'), <input className="field" required placeholder={tl('MX-5')} value={f.model} onChange={e => up({ model: e.target.value })} />)}
         {fld(tl('Year'), <input className="field" type="number" inputMode="numeric" required placeholder="1991" value={f.year} onChange={e => up({ year: e.target.value })} />)}

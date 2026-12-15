@@ -262,11 +262,12 @@ export function setOdometer(g: Garage, vid: string, cur: number, add: string, re
 /** last: when each usual service was last done ('' = not given, skipped). unsure: start that reminder from today. */
 export type LastSvc = { date: string; unsure: boolean };
 export const SVC_TPL = ['Oil change', 'Air filter', 'Brake fluid change'] as const;
-export type VehForm = { year: string; make: string; model: string; nickname: string; usage: Vehicle['usage']; plate: string; regoExpiry: string; insuranceRenewal?: string; odometer: string; purchasePrice: string; last?: Partial<Record<(typeof SVC_TPL)[number], LastSvc>> };
+export type VehForm = { year: string; make: string; model: string; nickname: string; usage: Vehicle['usage']; plate: string; regoExpiry: string; insuranceRenewal?: string; odometer: string; purchasePrice: string; vin?: string; engine?: string; transmission?: string; fuelSystem?: string; last?: Partial<Record<(typeof SVC_TPL)[number], LastSvc>> };
 export const newVehForm = (): VehForm => ({ year: '', make: '', model: '', nickname: '', usage: 'weekend', plate: '', regoExpiry: '', insuranceRenewal: '', odometer: '', purchasePrice: '', last: {} });
 export function addVehicle(g: Garage, f: VehForm, by: string | null, TODAY = today()): { g: Garage; id: string } {
   const id = 'v' + uid();
-  const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12, ...(f.insuranceRenewal ? { insuranceRenewal: f.insuranceRenewal } : {}) };
+  const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12, ...(f.insuranceRenewal ? { insuranceRenewal: f.insuranceRenewal } : {}),
+    ...Object.fromEntries((['vin', 'engine', 'transmission', 'fuelSystem'] as const).filter(k => f[k]?.trim()).map(k => [k, k === 'vin' ? f[k]!.trim().toUpperCase() : f[k]!.trim()])) };
   const vehicles = [...g.vehicles, v];
   // Each last-service date seeds its reminder from that date; "Not sure" starts it from today, so it never shows years overdue.
   const seeded = SVC_TPL.flatMap(t => {

@@ -13,7 +13,8 @@ test('sign-in, saving and PIN rules', async t => {
   // Cloudflare answers every call; the token call returns the run token.
   const cfFetch = async url => ({ status: 200, json: async () => ({ success: true, result: url.endsWith('/token') ? 'RUNTOK' : url.includes('/zones?') ? [{ id: 'z' }] : url.endsWith('cfd_tunnel?name=Garage&is_deleted=false') ? [{ id: 't' }] : /\/(access\/policies|access\/apps|dns_records\?)/.test(url) && !/POST/.test(url) ? [] : { id: 'p' } }) });
   const csFetch = async () => ({ ok: true, status: 200, json: async () => [] });
-  const app = createApp(db, dir, { tunnel: fakeRun, cfFetch, csFetch, ghFetch: async () => ({ ok: false, status: 503 }) });
+  const vinFetch = async url => ({ ok: true, json: async () => ({ Results: [url.includes('JM1NA3510M0201234') ? { Make: 'MAZDA', Model: 'MX-5', ModelYear: '1991' } : { Make: '', Model: '' }] }) });
+  const app = createApp(db, dir, { tunnel: fakeRun, cfFetch, csFetch, ghFetch: async () => ({ ok: false, status: 503 }), vinFetch });
   await new Promise(r => app.listen(0, r));
   t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
   const base = `http://localhost:${app.address().port}`;
@@ -45,6 +46,11 @@ test('sign-in, saving and PIN rules', async t => {
   // The admin has no PIN yet, so they must create one.
   assert.equal((await call('POST', '/api/login', { userId: 'u1' })).status, 400);
   const login = await call('POST', '/api/login', { userId: 'u1', newPin: '4321' });
+  // VIN lookup: signed in only, 17-character VINs only, and an unknown VIN is a 404.
+  assert.equal((await call('GET', '/api/vin/JM1NA3510M0201234')).status, 401);
+  assert.equal((await call('GET', '/api/vin/E30-123', null, login.cookie)).status, 400);
+  assert.deepEqual((await call('GET', '/api/vin/jm1na3510m0201234', null, login.cookie)).json, { year: 1991, make: 'Mazda', model: 'MX-5' });
+  assert.equal((await call('GET', '/api/vin/1HGCM82633A004352', null, login.cookie)).status, 404);
   assert.equal(login.status, 200);
   const st = await call('GET', '/api/state', null, login.cookie);
   assert.equal(st.json.me, 'u1');

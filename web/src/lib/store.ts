@@ -1,4 +1,5 @@
 // Loads and saves the garage. The demo build keeps everything in memory (nothing is saved).
+import { fromVpic } from './vin.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emptyBoard, type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
@@ -131,6 +132,10 @@ export function useStore(): Store {
     if (DEMO && method === 'POST' && path === '/api/me') { // the demo keeps your own profile changes in memory
       setS(cur => cur && { ...cur, garage: { ...cur.garage, users: cur.garage.users.map(u => (u.id === cur.me ? { ...u, ...(body as object) } : u)) } });
       return { ok: true, json: {} };
+    }
+    if (DEMO && path.startsWith('/api/vin/')) { // no server in the demo: ask vPIC from the browser
+      const info = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${path.slice(9)}?format=json`).then(r => r.json()).then(j => fromVpic(j?.Results?.[0] || {}), () => null);
+      return info?.make || info?.model ? { ok: true, json: info } : { ok: false, json: { error: info ? tl('The VIN lookup didn’t recognise that VIN.') : tl('Couldn’t reach the VIN lookup. Try again later.') } };
     }
     if (DEMO) return { ok: false, json: { error: tl('The demo doesn’t save account or admin changes.') } };
     // Send any queued edit first, so the reload after this call can't drop it.

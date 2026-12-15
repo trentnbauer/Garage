@@ -86,7 +86,7 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Consumables and shop stock</td><td align="center" title="Garage-wide spares and consumables with counts, locations, barcodes, a low-stock mark that puts them on the shopping list, and items filed from an emailed receipt. Using one on a job does not take it off the count, and stock has no cost history.">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Spec sheet</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Workshop manual library</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td></tr>
-<tr><td>Vehicle lookup (VIN or catalogue)</td><td align="center" title="Details are typed in or filled from a photo or document. Garage cannot look up a VIN or a parts catalogue.">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
+<tr><td>Vehicle lookup (VIN or catalogue)</td><td align="center" title="A 17-character VIN fills in make, model, year and engine through NHTSA's free vPIC service. There is no parts catalogue lookup.">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Tyre sets and tread depth</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
 <tr><td>Insurance, rego and renewals</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Documents and attachments</td><td align="center">👑</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
@@ -122,7 +122,7 @@ The apps compared:
 ## Garage's gaps
 
 - Engine-hour meters
-- VIN or catalogue lookup
+- Parts catalogue lookup
 - Offline entry and a native app
 - Languages: translation-ready, but only English so far ([how to add one](docs/wiki/Translating.md))
 - Per-person distance units and currency

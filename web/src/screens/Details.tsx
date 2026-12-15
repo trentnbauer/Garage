@@ -10,6 +10,7 @@ import { ScheduleImport } from '../ui/ScheduleImport.tsx';
 import { askSpecs, buildToc, type Line, mergeSpecs, readPages, skip } from '../lib/manual.ts';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
+import { type VinInfo, vinOk } from '../lib/vin.ts';
 import { tl, locale, tx } from '../lib/i18n.ts';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
@@ -54,6 +55,17 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       const name = decodeURIComponent(r.headers.get('x-file-name') || 'manual.pdf');
       setLink(''); await addManual(new File([await r.blob()], name, { type: 'application/pdf' }));
     } catch (e) { setManMsg({ ok: false, t: (e as Error).message || tl('Couldn’t fetch that file.') }); }
+  };
+  const [vinMsg, setVinMsg] = useState<{ ok: boolean; t: string } | null>(null), [vinBusy, setVinBusy] = useState(false);
+  // Only empty fields are filled: what someone typed is never replaced.
+  const fillFromVin = async () => {
+    setVinBusy(true); setVinMsg(null);
+    const r = await store.api('GET', '/api/vin/' + encodeURIComponent((car.vin || '').trim()));
+    setVinBusy(false);
+    if (!r.ok) return setVinMsg({ ok: false, t: r.json.error || tl('Couldn’t look that up.') });
+    const x = r.json as VinInfo, p = Object.fromEntries((Object.keys(x) as (keyof VinInfo)[]).filter(k => x[k] && !car[k]).map(k => [k, x[k]])) as Partial<Vehicle>;
+    if (Object.keys(p).length) setCar(p);
+    setVinMsg({ ok: true, t: Object.keys(p).length ? (Object.keys(p).length === 1 ? tl('Filled 1 blank field. Check it, as the lookup knows some markets better than others.') : tl('Filled {n} blank fields. Check them, as the lookup knows some markets better than others.', { n: Object.keys(p).length })) : tl('Nothing to fill: the VIN lookup found nothing that isn’t here already.') });
   };
   const setCar = (p: Partial<Vehicle>, rego = false) => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, ...p } : x)); return rego ? { ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) } : { ...g2, vehicles }; });
   const onField = (f: Field) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -121,10 +133,14 @@ export function Details({ calc, car, nav, store, me }: Tab) {
                   : <input className="field" type={f.type || (f.num ? 'number' : 'text')} placeholder={f.ph} value={String(v)} onChange={onField(f)} style={{ fontFamily: f.mono || f.num ? 'var(--mono)' : "'Geist',system-ui,sans-serif" }} />}
               </label>); })}
           </div>
-          {gr.title === 'Registration' && clash.map(t => <span key={t} role="status" style={{ fontSize: 13, color: 'var(--warn)', lineHeight: 1.45 }}>{t}</span>)}
+          {gr.title === tl('Registration') && clash.map(t => <span key={t} role="status" style={{ fontSize: 13, color: 'var(--warn)', lineHeight: 1.45 }}>{t}</span>)}
           {gr.note && <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{gr.note}</span>}
-          {(gr.title === 'Registration' ? ['rego', 'rwc'] : gr.title === 'Insurance' ? ['insurance'] : []).map(k => docs.find(d => d.kind === k)).filter(<T,>(d: T | undefined): d is T => !!d).map(d => <button key={d.id} type="button" className="plain" onClick={() => nav.preview(d)} title={tl('Open {name}', { name: d.name })} style={{ alignSelf: 'flex-start', maxWidth: '100%', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{DOCS.find(x => x[0] === d.kind)![1]}: {d.name}</button>)}
-          {(gr.title === 'Registration' || gr.title === 'Insurance') && !docs.some(d => (gr.title === 'Insurance' ? ['insurance'] : ['rego', 'rwc']).includes(d.kind)) && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('No paperwork yet. Upload it under Documents below, or email it in with {x} in the subject.', { x: gr.title === 'Insurance' ? '#insurance' : '#rego' })}</span>}
+          {gr.title === tl('Identity') && vinOk(car.vin) && <span style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="btn" disabled={vinBusy} onClick={fillFromVin} style={{ height: 32, fontSize: 13 }}>{vinBusy ? tl('Looking up…') : tl('Fill blanks from the VIN')}</button>
+            {vinMsg && <span role={vinMsg.ok ? 'status' : 'alert'} style={{ fontSize: 12, lineHeight: 1.45, color: vinMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{vinMsg.t}</span>}
+          </span>}
+          {(gr.title === tl('Registration') ? ['rego', 'rwc'] : gr.title === tl('Insurance') ? ['insurance'] : []).map(k => docs.find(d => d.kind === k)).filter(<T,>(d: T | undefined): d is T => !!d).map(d => <button key={d.id} type="button" className="plain" onClick={() => nav.preview(d)} title={tl('Open {name}', { name: d.name })} style={{ alignSelf: 'flex-start', maxWidth: '100%', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{DOCS.find(x => x[0] === d.kind)![1]}: {d.name}</button>)}
+          {(gr.title === tl('Registration') || gr.title === tl('Insurance')) && !docs.some(d => (gr.title === tl('Insurance') ? ['insurance'] : ['rego', 'rwc']).includes(d.kind)) && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('No paperwork yet. Upload it under Documents below, or email it in with {x} in the subject.', { x: gr.title === tl('Insurance') ? '#insurance' : '#rego' })}</span>}
         </div>
   ); };
 
