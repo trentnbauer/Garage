@@ -44,7 +44,7 @@ Garage has a dark and a light theme. Each person picks one in **Settings → App
 
 ### Language
 
-Each person picks a language in **Settings → App → Language**. **Automatic**, the default, follows the browser. The choice is saved on the account, so it applies on every device. It also sets the language of that person's emails and notifications, and of the server's error messages. AI answers come back in it. The paperwork pack asks which language to use when there's more than one. Dates, numbers and money follow the browser's locale. Garage is in English only so far: see [Translating Garage](Translating.md) to add a language.
+Each person picks a language in **Settings → App → Language**. **Automatic**, the default, follows the browser. The choice is saved on the account, so it applies on every device. It also sets the language of that person's emails and notifications, and of the server's error messages. AI answers come back in it. The paperwork pack asks which language to use when there's more than one. Once Garage has more than one language, an admin can also pick one when inviting someone (it sets their invite email and account), and for each push destination under **Admin → Email & push** (otherwise it follows the first admin). Ask AI's summaries of idle chats are written in the asker's language. Dates, numbers and money follow the browser's locale. Garage is in English only so far: see [Translating Garage](Translating.md) to add a language.
 
 ### Logging from anywhere
 

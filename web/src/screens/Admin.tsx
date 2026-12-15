@@ -12,7 +12,7 @@ import { Back, Seg, Toggle } from './Settings.tsx';
 
 import { AdminData } from './AdminData.tsx';
 import { StepUp } from './StepUp.tsx';
-import { tl, tlog, locale } from '../lib/i18n.ts';
+import { LANGS, tl, tlog, locale } from '../lib/i18n.ts';
 
 type ActivityEntry = { id: string; at: string; by: string | null; vid: string | null; text: string; source?: string; method?: string; ip?: string | null; device?: string | null };
 type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'crowdsec' | 'log' | 'env' | 'data';
@@ -29,7 +29,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const tab = (nav.ui.adminTab as TabKey) || 'people', setTab = (k: TabKey) => nav.go({ adminTab: k });
   const view = g.stepUp ? null : tab; // two-factor "Admin settings only": nothing shows until this session confirms it
   const [msg, setMsg] = useState(''), [pMsg, setPMsg] = useState('');
-  const [inv, setInv] = useState({ name: '', email: '', role: 'member' }), [invMsg, setInvMsg] = useState('');
+  const [inv, setInv] = useState({ name: '', email: '', role: 'member', lang: '' }), [invMsg, setInvMsg] = useState('');
   const [all, setAll] = useState(false);
   const setAuth = async (p: Record<string, unknown>) => { const r = await store.api('PUT', '/api/admin/auth', p); setMsg(r.ok ? '' : r.json.error || ''); };
   const [setup, setSetup] = useState<{ id: string; name: string; code: string } | null>(null), [copied, setCopied] = useState(false); // a one-time code, shown once
@@ -37,7 +37,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const inviteLink = (x: { id: string; code: string }) => `${location.origin}/?user=${encodeURIComponent(x.id)}&setup=${encodeURIComponent(x.code)}`;
   const copyLink = async () => { if (!setup) return; try { await navigator.clipboard.writeText(inviteLink(setup)); setCopied(true); } catch { setPMsg(tl('Couldn’t copy. Select the link and copy it instead.')); } };
   const patch = async (id: string, p: Record<string, unknown>) => { const r = await store.api('PATCH', `/api/admin/users/${id}`, p); setPMsg(r.ok ? '' : r.json.error || ''); if (typeof r.json.code === 'string') { setSetup({ id, name: users.find(u => u.id === id)?.name || '', code: r.json.code }); setCopied(false); } };
-  const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen.${r.json.emailed ? tl(' Their invite was emailed to {trim}.', { trim: inv.email.trim() }) : ''}`); if (typeof r.json.code === 'string' && typeof r.json.id === 'string') { setSetup({ id: r.json.id, name: inv.name.trim(), code: r.json.code }); setCopied(false); } } else setInvMsg(r.json.error || ''); };
+  const invite = async (e: FormEvent) => { e.preventDefault(); if (!inv.name.trim()) return; const r = await store.api('POST', '/api/admin/users', inv); if (r.ok) { setInv({ name: '', email: '', role: 'member', lang: '' }); setInvMsg(`${inv.name.trim()} can now pick their profile on the sign-in screen.${r.json.emailed ? tl(' Their invite was emailed to {trim}.', { trim: inv.email.trim() }) : ''}`); if (typeof r.json.code === 'string' && typeof r.json.id === 'string') { setSetup({ id: r.json.id, name: inv.name.trim(), code: r.json.code }); setCopied(false); } } else setInvMsg(r.json.error || ''); };
   const cs = { ...CS0, ...g.crowdsec }, csOk = !!(!cs.fail2ban && cs.enabled && cs.lapiUrl && cs.hasKey && cs.banAfter);
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
@@ -135,6 +135,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                     <input aria-label={tl('Name')} className="field" placeholder={tl('Name')} value={inv.name} onChange={e => setInv({ ...inv, name: e.target.value })} style={{ flex: '1 1 140px', width: 'auto' }} />
                     <input aria-label={tl('Email')} type="email" className="field" placeholder={tl('Email, for OAuth2 sign-in (optional)')} value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} style={{ flex: '1 1 200px', width: 'auto' }} />
                     <select aria-label={tl('Role')} className="field" value={inv.role} onChange={e => setInv({ ...inv, role: e.target.value })} style={{ width: 'auto', flex: 'none', padding: '0 8px' }}><option value="member">{tl('Member')}</option><option value="viewer">{tl('View only')}</option><option value="admin">{tl('Admin')}</option></select>
+                    {Object.keys(LANGS).length > 1 && <select aria-label={tl('Language for their invite and account')} className="field" value={inv.lang} onChange={e => setInv({ ...inv, lang: e.target.value })} style={{ width: 'auto', flex: 'none', padding: '0 8px' }}><option value="">{tl('Your language')}</option>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
                     <button type="submit" className="btn-p">{tl('Add')}</button>
                   </div>
                   <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{invMsg || (only ? tl('With an email they sign in through {ssoNames} and land on this profile.', { ssoNames: ssoNames(a) }) : tl('They get a profile on the sign-in screen and a one-time setup code to create their PIN.'))}</span>

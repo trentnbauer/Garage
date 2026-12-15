@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPusher, requestOf } from './push.js';
+import { createPusher, requestOf, pushLang } from './push.js';
 import { seed } from '../web/src/lib/seed.ts';
 
 const T = '2026-11-27', at = h => new Date(`${T}T${String(h).padStart(2, '0')}:00:00`);
@@ -47,4 +47,15 @@ test('ntfy: JSON to the server root with the topic, a click link and a higher pr
   const b = JSON.parse(r.init.body);
   assert.equal(r.url, 'https://ntfy.example.com/sub/');
   assert.deepEqual([b.topic, b.title, b.message, b.click, b.priority, r.init.headers.authorization], ['garage', 'Mariner: Brake fluid is overdue', '26 days overdue', 'https://g/car/v1/reminders', 4, 'Bearer tk']);
+});
+
+test('a destination uses its own language, else the first admin’s', async () => {
+  const { LANGS } = await import('../web/src/lib/i18n.ts');
+  LANGS.zz = 'Zz';
+  try {
+    const g = { users: [{ id: 'a', role: 'viewer', lang: 'en' }, { id: 'b', role: 'admin', removed: true }, { id: 'c', role: 'admin', lang: 'zz', locale: 'zz-ZZ' }] };
+    assert.deepEqual(pushLang({ lang: 'zz' }, { users: [] }), ['zz', 'zz']);
+    assert.deepEqual(pushLang({}, g), ['zz', 'zz-ZZ']);
+    assert.deepEqual(pushLang({}, { users: [] }).slice(0, 1), ['en']);
+  } finally { delete LANGS.zz; }
 });

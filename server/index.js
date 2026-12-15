@@ -32,7 +32,7 @@ import { createReleases } from './releases.js';
 //   A profile with no PIN needs a one-time setup code from an admin to create one (POST /api/login { newPin, setupCode }).
 //   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
-//   POST /api/admin/push { type }; PUT|DELETE /api/admin/push/:id {name?, enabled?, events?, url?, token?: string|null}; POST /api/admin/push/:id/test
+//   POST /api/admin/push { type }; PUT|DELETE /api/admin/push/:id {name?, enabled?, events?, lang?, url?, token?: string|null}; POST /api/admin/push/:id/test
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
@@ -64,7 +64,7 @@ import { applyTunnel, hostOf, runner } from './tunnel.js';
 import { fromEnv, lockedVars, toEnv } from './env.js';
 import { fromApi, fromVolume } from './lube.js';
 import { createMailer } from './mailer.js';
-import { createPusher, deliver, PUSH_DEFAULT, PUSH_KEYS, PUSH_TYPES } from './push.js';
+import { createPusher, deliver, PUSH_DEFAULT, PUSH_KEYS, PUSH_TYPES, pushLang } from './push.js';
 import { createAccessCheck } from './cfaccess.js';
 import { inviteHtml, testHtml } from './emails.js';
 import { createPasskeys, site } from './passkeys.js';
@@ -929,7 +929,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const email = String(b.email || '').trim().toLowerCase();
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
         if (email && users.some(x => !x.removed && x.email === email)) return send(res, 400, { error: 'Someone already has that email.' });
-        const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', ...(email ? { email } : {}) };
+        const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', ...(email ? { email } : {}), ...(b.lang && LANGS[b.lang] ? { lang: b.lang } : {}) };
         db.write({ users: [...users, u], version: version() + 1 }); log(me.id, tx('added {name} as {x}', { name, x: ROLE_NAME[u.role] }));
         if (email) await allowSync(email);
         const code = !oauthMode(a) ? newSetupCode(u.id) : '', s = smtpCfg();
@@ -937,10 +937,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const origin = tunCfg().appUrl || (/^https?:\/\/[\w.:[\]-]+$/i.test(req.headers.origin || '') ? req.headers.origin : '');
         let emailed = false;
         if (code && email && s.enabled && s.host && origin) {
-          const link = `${origin}/?user=${encodeURIComponent(u.id)}&setup=${encodeURIComponent(code)}`, subject = `${me.name} invited you to Garage`;
-          emailed = await mailOut([email], subject,
-            `${me.name} invited you to their garage.\n\nOpen this link to choose your PIN:\n${link}\n\nOr enter your invite code on the sign-in screen: ${code}\n\nThis invite expires in 7 days and works once. If you weren’t expecting it, ignore this email.`,
-            inviteHtml({ base: origin, subject, inviter: me.name, code, link })).then(() => true, e => (console.warn('Garage email: couldn’t send the invite:', e.message), false));
+          const link = `${origin}/?user=${encodeURIComponent(u.id)}&setup=${encodeURIComponent(code)}`;
+          // In the language picked for them, else the inviter's.
+          const invite = () => { const subject = tl('{name} invited you to Garage', { name: me.name });
+            return mailOut([email], subject,
+              tl('{name} invited you to their garage.\n\nOpen this link to choose your PIN:\n{link}\n\nOr enter your invite code on the sign-in screen: {code}\n\nThis invite expires in 7 days and works once. If you weren’t expecting it, ignore this email.', { name: me.name, link, code }),
+              inviteHtml({ base: origin, subject, inviter: me.name, code, link })); };
+          emailed = await (u.lang ? inLang(...langOf(u), invite) : invite()).then(() => true, e => (console.warn('Garage email: couldn’t send the invite:', e.message), false));
         }
         return send(res, 200, { id: u.id, ...(code ? { code } : {}), ...(emailed ? { emailed: true } : {}) });
       }
@@ -999,7 +1002,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (path === '/api/admin/smtp/test' && req.method === 'POST') {
         const c = smtpCfg();
         try {
-          await sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to: [String(b.to || '')], subject: 'Garage test email', text: `This is a test from Garage, sent by ${me.name}.\n\nIf you can read this, email is set up.`, html: testHtml({ base: tunCfg().appUrl, subject: 'Garage test email', name: me.name }) });
+          await sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to: [String(b.to || '')], subject: tl('Garage test email'), text: tl('This is a test from Garage, sent by {name}.\n\nIf you can read this, email is set up.', { name: me.name }), html: testHtml({ base: tunCfg().appUrl, subject: tl('Garage test email'), name: me.name }) });
           log(me.id, tx('sent a test email')); return send(res, 200, {});
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
@@ -1027,7 +1030,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!d) return send(res, 404, { error: 'That destination was removed.' });
         if (pm[2] && req.method === 'POST') {
           if (!sec[d.id]?.url) return send(res, 400, { error: 'Save the URL first.' });
-          try { await deliver(d.type, sec[d.id], [{ key: 'test', car: '', vid: null, text: 'Test from Garage', detail: `Sent by ${me.name}. If you can read this, ${d.name} is set up.`, url: tunCfg().appUrl || '' }]); }
+          try { await inLang(...pushLang(d, state()), () => deliver(d.type, sec[d.id], [{ key: 'test', car: '', vid: null, text: tl('Test from Garage'), detail: tl('Sent by {name}. If you can read this, {dest} is set up.', { name: me.name, dest: d.name }), url: tunCfg().appUrl || '' }])); }
           catch (e) { return send(res, 400, { error: e.cause?.message || e.message }); }
           log(me.id, tx('sent a test to {name}', { name: d.name })); return send(res, 200, {});
         }
@@ -1040,6 +1043,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const nx = { ...d, ...pick(b, { name: '', enabled: true }) }, s2 = { ...sec[d.id] };
         nx.name = nx.name.trim().slice(0, 60) || d.name;
         if (Array.isArray(b.events)) nx.events = PUSH_KEYS.filter(k => b.events.includes(k));
+        if ('lang' in b) { if (b.lang && !LANGS[b.lang]) return send(res, 400, { error: 'Garage isn’t in that language yet.' }); if (b.lang) nx.lang = b.lang; else delete nx.lang; }
         if (typeof b.url === 'string') {
           const u = b.url.trim();
           let ok = false; try { const x = new URL(u); ok = /^https?:$/.test(x.protocol) && !x.username && !x.password; } catch { /* not a URL */ }
@@ -1391,7 +1395,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const c = aiCfg();
     if (!c.enabled) return;
     for (const ch of idleChats(state())) {
-      let use; const text = await askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat, ch.who), {}, { onUsage: u => { use = u; } }).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
+      let use; const asker = (db.read('users', []) || []).find(u => u.id === ch.by); // the summary is in the asker's language
+      const text = await inLang(...langOf(asker), () => askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat, ch.who), {}, { onUsage: u => { use = u; } })).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
       if (!text) return; // provider trouble: try again next round
       const g = state(), out = putSummary(g, ch, text);
       if (out !== g) db.write({ boards: out.boards, version: version() + 1 });

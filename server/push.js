@@ -43,19 +43,20 @@ export async function deliver(type, secret, events, fetchFn = fetch) {
   if (!r.ok) throw new Error(tl('{host} answered {status}{x}.', { host: new URL(url).host, status: r.status, x: r.statusText ? ' ' + r.statusText : '' }));
 }
 
+/** A destination's language and locale: the one picked for it, else the garage's first admin's. */
+export const pushLang = (d, g) => langOf(d.lang ? { lang: d.lang } : (g.users || []).find(u => u.role === 'admin' && !u.removed));
+
 /** Checks for new garage-wide events and sends each destination the ones it wants. The first check for a destination only records what's there. */
 export function createPusher({ read, write, garage, list, secrets, base = () => '', fetch: fetchFn = fetch, log = () => {} }) {
   async function tick(at = new Date()) {
     const dests = list().filter(d => d.enabled), sent = [];
     if (!dests.length) return sent;
     const g = garage(), today = liso(at), b = base();
-    // Destinations are shared, so they get the language of the garage's first admin.
-    return inLang(...langOf((g.users || []).find(u => u.role === 'admin' && !u.removed)), async () => {
-    // notifications() is per person: a stand-in admin sees every garage-wide event, and the update notice.
-    const notes = notifications({ ...g, users: [...(g.users || []), { id: '@push', name: 'Garage', role: 'admin' }] }, '@push', today).filter(n => PUSH_KEYS.includes(n.key));
-    for (const d of dests) {
+    for (const d of dests) await inLang(...pushLang(d, g), async () => { // each destination in its own language
+      // notifications() is per person: a stand-in admin sees every garage-wide event, and the update notice.
+      const notes = notifications({ ...g, users: [...(g.users || []), { id: '@push', name: 'Garage', role: 'admin' }] }, '@push', today).filter(n => PUSH_KEYS.includes(n.key));
       const key = 'push:seen:' + d.id, old = read(key, null), s = secrets()[d.id];
-      if (!s?.url) continue;
+      if (!s?.url) return;
       const fresh = old ? notes.filter(n => !old.includes(n.id) && d.events.includes(n.key)) : [];
       let failed = false;
       if (fresh.length) {
@@ -65,9 +66,8 @@ export function createPusher({ read, write, garage, list, secrets, base = () => 
       }
       // A failed send is tried again next time.
       write({ [key]: notes.map(n => n.id).filter(id => !failed || !fresh.some(n => n.id === id)) });
-    }
-    return sent;
     });
+    return sent;
   }
   return { tick };
 }

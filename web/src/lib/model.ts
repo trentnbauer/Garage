@@ -135,7 +135,7 @@ export interface InboxItem { id: string; at: string; by: string; subject: string
 /** Email-in (Admin › Email): the mailbox Garage reads. The password stays on the server. */
 export interface MailInCfg { enabled: boolean; host: string; port: number; user: string; folder: string; address: string; useSmtp?: boolean; hasPass?: boolean; last?: string | null; error?: string | null }
 /** A push destination (Admin › Email & push). Its URL and token stay on the server: only the host and whether a token is saved. */
-export interface PushDest { id: string; type: 'discord' | 'ntfy' | 'homeassistant' | 'webhook'; name: string; enabled: boolean; events: string[]; host: string; hasToken: boolean; last?: string | null; error?: string | null }
+export interface PushDest { id: string; type: 'discord' | 'ntfy' | 'homeassistant' | 'webhook'; name: string; enabled: boolean; events: string[]; lang?: string; host: string; hasToken: boolean; last?: string | null; error?: string | null }
 export interface Garage {
   vehicles: Vehicle[]; records: Rec[]; reminders: Reminder[]; parts: Part[]; boards: Record<string, Board>;
   notes: Record<string, string>; shelf: ShelfItem[]; consumables: Consumable[]; tools: Tool[]; users: User[]; settings: Settings;
