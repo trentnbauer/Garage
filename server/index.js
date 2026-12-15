@@ -35,6 +35,7 @@ import { createReleases } from './releases.js';
 //   POST /api/admin/push { type }; PUT|DELETE /api/admin/push/:id {name?, enabled?, events?, lang?, url?, token?: string|null}; POST /api/admin/push/:id/test
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
+//   GET  /api/vin/:vin → { year?, make?, model?, engine?, transmission?, fuelSystem? }   (anyone signed in; asks NHTSA's vPIC)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
 //   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/v1/cars/:id/manuals?q= (search), /manuals/:mid/pages/:n; GET /api/files/:id
 //   POST /api/v1/cars/:id/{odometer,fuel,tasks,records,tread}, POST /api/v1/cars/:id/tasks/:taskId/notes, POST /api/v1/cars/:id/reminders/:id/done
@@ -67,6 +68,7 @@ import { createMailer } from './mailer.js';
 import { createPusher, deliver, PUSH_DEFAULT, PUSH_KEYS, PUSH_TYPES, pushLang } from './push.js';
 import { createAccessCheck } from './cfaccess.js';
 import { inviteHtml, testHtml } from './emails.js';
+import { fromVpic, vinOk } from '../web/src/lib/vin.ts';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
@@ -112,7 +114,7 @@ export function checkPin(pin, stored) {
 const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
-export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, accessFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
+export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, vinFetch = fetch, accessFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
   const titles = new Map(); // link → page title; pages are public, so one cache serves everyone
   const releases = createReleases(db, ghFetch);
   let latest = null; // the newest release, when newer than this server (checkUpdate)
@@ -1320,6 +1322,18 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return send(res, 200, { me: u.id, version: version() }, startSession(u.id, req, b.pin ? 'PIN setup' : 'Profile selection'));
     }
 
+    const vm = path.match(/^\/api\/vin\/([^/]+)$/);
+    if (vm && req.method === 'GET') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const vin = decodeURIComponent(vm[1]).trim().toUpperCase();
+      if (!vinOk(vin)) return send(res, 400, { error: 'A VIN has 17 letters and digits. Older chassis numbers can’t be looked up.' });
+      try {
+        const r = await vinFetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${vin}?format=json`, { signal: AbortSignal.timeout(15_000) });
+        if (!r.ok) throw new Error(String(r.status));
+        const info = fromVpic((await r.json())?.Results?.[0] || {});
+        return info.make || info.model ? send(res, 200, info) : send(res, 404, { error: 'The VIN lookup didn’t recognise that VIN.' });
+      } catch { return send(res, 502, { error: 'Couldn’t reach the VIN lookup. Try again later.' }); }
+    }
     if (path === '/api/releases' && req.method === 'GET') { if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' }); return send(res, 200, await releases(process.env.GARAGE_VERSION || 'dev')); }
 
     return send(res, 404, { error: 'Not found' });

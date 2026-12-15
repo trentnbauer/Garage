@@ -21,7 +21,7 @@ COPY server/ ./server/
 COPY --from=deps /app/server/node_modules ./server/node_modules
 COPY --from=web /app/web/dist ./web/dist
 # The server's emails use the app's reminder logic straight from its source (Node 22.18+ runs TypeScript files).
-COPY web/src/lib/model.ts web/src/lib/i18n.ts web/src/lib/notify.ts web/src/lib/mentions.ts web/src/lib/actions.ts web/src/lib/ai.ts web/src/lib/tyres.ts web/src/lib/manual.ts ./web/src/lib/
+COPY web/src/lib/model.ts web/src/lib/i18n.ts web/src/lib/notify.ts web/src/lib/mentions.ts web/src/lib/actions.ts web/src/lib/ai.ts web/src/lib/tyres.ts web/src/lib/manual.ts web/src/lib/vin.ts ./web/src/lib/
 # cloudflared for the Cloudflare tunnel (Admin settings). It's a static binary; the image picks the right architecture.
 # Pinned so a cloudflared release can't change the image under us; bump it deliberately.
 COPY --from=cloudflare/cloudflared:2026.12.0 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
