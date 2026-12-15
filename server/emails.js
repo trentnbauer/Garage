@@ -105,6 +105,6 @@ export function inviteHtml({ base, subject, inviter, code, link: href }) {
   return shell({ base, subject, kicker: tl('You’re invited'), title: tl('{inviter} invited you to their garage', { inviter }), gap: 14,
     body: para(tl('Track servicing, plan projects and keep documents together for the cars you work on. Use the button below, or enter your invite code on the sign-in screen.'), 'margin-bottom:24px')
       + inset(`${label(tl('Your invite code'), 'margin-bottom:10px')}<div style="font:700 32px ${MONO};letter-spacing:.14em;color:${C.fg}">${esc(code)}</div>${btn}`, '22px 18px', 'text-align:center')
-      + `<div style="font-size:13px;line-height:1.6;color:${C.mut};margin-top:22px">Button not working? Paste this link into your browser:<br><a href="${esc(href)}" style="font:12px ${MONO};color:${C.acc};word-break:break-all">${esc(href)}</a></div>`,
+      + `<div style="font-size:13px;line-height:1.6;color:${C.mut};margin-top:22px">${tl('Button not working? Paste this link into your browser:')}<br><a href="${esc(href)}" style="font:12px ${MONO};color:${C.acc};word-break:break-all">${esc(href)}</a></div>`,
     footer: tl('This invite expires in 7 days and works once. If you weren’t expecting it, ignore this email.') });
 }

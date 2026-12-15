@@ -7,7 +7,7 @@ import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Seg, Toggle } from './Settings.tsx';
 import { NROWS, prefsOf, PUSH_KEYS } from '../lib/notify.ts';
-import { tl, locale } from '../lib/i18n.ts';
+import { LANGS, tl, locale } from '../lib/i18n.ts';
 
 export const SMTP0: SmtpCfg = { enabled: false, host: '', port: 587, security: 'starttls', user: '', fromName: 'Garage', fromAddr: '', replyTo: '', to: '', digest: 'weekly', overdue: true, blockers: true, summary: false, signin: true, hasPass: false, defaults: 'urgent' };
 const SMTP_PRE: [string, string, number, SmtpCfg['security'], string][] = [
@@ -226,7 +226,7 @@ export function PushTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }
 }
 function PushRow({ d, store, nav }: { d: PushDest; store: Store; nav: Nav }) {
   const [res, setRes] = useState<Res>(null), [busy, setBusy] = useState(false), t = PUSH[d.type];
-  const put = async (p: { name?: string; enabled?: boolean; events?: string[]; url?: string; token?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/push/' + d.id, p); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t save.') }); return r.ok; };
+  const put = async (p: { name?: string; enabled?: boolean; events?: string[]; lang?: string; url?: string; token?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/push/' + d.id, p); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t save.') }); return r.ok; };
   const test = async () => {
     if (busy) return; setBusy(true); setRes(null);
     const r = await store.api('POST', `/api/admin/push/${d.id}/test`);
@@ -248,6 +248,8 @@ function PushRow({ d, store, nav }: { d: PushDest; store: Store; nav: Nav }) {
         <span className="label">{tl('Send')}</span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{PUSH_KEYS.map(k => { const on = d.events.includes(k), row = NROWS.find(r => r[0] === k)!; return <button key={k} type="button" className="plain" aria-pressed={on} title={row[2]} onClick={() => flip(k)} style={{ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', ...pill(on) }}>{row[1]}</button>; })}</div>
       </div>
+      {Object.keys(LANGS).length > 1 && <label style={lab}><span className="label">{tl('Language')}</span>
+        <select className="field" value={d.lang || ''} onChange={e => put({ lang: e.target.value })} style={{ width: 'auto', padding: '0 8px' }}><option value="">{tl('The first admin’s')}</option>{Object.entries(LANGS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="plain hov" onClick={test} style={{ ...outline, height: 34 }}>{busy ? tl('Sending…') : tl('Send test')}</button>
         {!d.host && <button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => store.api('DELETE', '/api/admin/push/' + d.id)}>{tl('Remove')}</button>}

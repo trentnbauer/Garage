@@ -108,12 +108,12 @@ export function parseActions(answer: string): { text: string; acts: AiAction[] }
 export const aiSummaryPrompt = (title: string, thread: AiMsg[], who = 'Owner') =>
   `Write a short note for the car task "${title}" that keeps the useful information from this conversation, so the owner can work from the note without reopening the chat. Give the answer itself, not a description of the conversation: never write "the owner asked", "the assistant said" or "the guide covers". Steps become a shortened numbered list, one short line each; keep every figure as given (torque specs, part numbers, capacities, sizes); likely causes become a short list, most likely first. At most 8 lines. Plain text: no headings, no bold, no introduction.\n\n${thread.map(m => (m.role === 'user' ? who + ': ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
 export const IDLE_MS = 60 * 60_000;
-export type IdleChat = { vid: string; id: string; title: string; chat: AiMsg[]; at: string; who?: string }; // who: the asker's name
+export type IdleChat = { vid: string; id: string; title: string; chat: AiMsg[]; at: string; who?: string; by?: string | null }; // who: the asker's name; by: their id
 /** Ask AI chats nobody has added to for an hour that aren't summarised since their last message. */
 export function idleChats(g: Garage, now = Date.now()): IdleChat[] {
   const out: IdleChat[] = [];
   for (const [vid, b] of Object.entries(g.boards || {})) for (const l of Object.values(b)) for (const t of l || []) for (const a of t.activity || [])
-    if (a.dtype === 'ai' && a.chat?.length && a.chatAt && !a.summed && now - Date.parse(a.chatAt) >= IDLE_MS) out.push({ vid, id: a.id, title: t.title, chat: a.chat, at: a.chatAt, who: g.users?.find(u => u.id === a.by)?.name });
+    if (a.dtype === 'ai' && a.chat?.length && a.chatAt && !a.summed && now - Date.parse(a.chatAt) >= IDLE_MS) out.push({ vid, id: a.id, title: t.title, chat: a.chat, at: a.chatAt, who: g.users?.find(u => u.id === a.by)?.name, by: a.by });
   return out;
 }
 /** Puts the summary on the chat's entry, unless the chat moved on while the summary was being written. */
