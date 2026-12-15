@@ -7,7 +7,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
@@ -54,7 +54,7 @@ export function startSaved(calc: Calc, store: Store, nav: Nav, me: User, r: Remi
 export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?: (fn: (g: Garage) => Garage) => void) {
   const b = g.boards[vid] || emptyBoard();
   let hit = OPEN.flatMap(k => b[k].map((c, i) => ({ c, k, i }))).find(x => x.c.scheduleId === r.id);
-  if (!hit) { if (!add) return; const c = schedCard(r, null); add(g2 => ({ ...g2, parts: [...g2.parts, ...schedParts(r, c.id)], boards: { ...g2.boards, [vid]: { ...(g2.boards[vid] || b), backlog: [c, ...(g2.boards[vid] || b).backlog] } } })); hit = { c, k: 'backlog', i: 0 }; }
+  if (!hit) { if (!add) return; const c = schedCard(r, null); add(g2 => ({ ...g2, ...(t => ({ shelf: t.shelf, parts: [...g2.parts, ...t.parts] }))(takeFromShelf(g2, schedParts(r, c.id))), boards: { ...g2.boards, [vid]: { ...(g2.boards[vid] || b), backlog: [c, ...(g2.boards[vid] || b).backlog] } } })); hit = { c, k: 'backlog', i: 0 }; }
   nav.go({ view: 'car', activeId: vid, sec: 'board' });
   nav.open({ kind: 'card', vid, form: cardForm(hit.c, hit.k, hit.i) });
 }

@@ -89,7 +89,7 @@ export type Board = Record<Col, Task[]>;
 
 export interface Part { // unit: '' or absent = counted; cost is per unit
   id: string; vid: string; cardId: string | null; recId?: string | null; name: string; partNo: string; vendor: string;
-  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed'; url: string; files?: FileRef[]; at?: string; by?: string; src?: string;
+  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed'; url: string; files?: FileRef[]; at?: string; by?: string; src?: string; fromShelf?: string; // fromShelf: the spare it was taken from
   kind?: 'part' | CostKind; // labour and shipping are costs on a job, not parts; absent: worked out from the name (see costKind)
 }
 export type CostKind = 'labour' | 'shipping';

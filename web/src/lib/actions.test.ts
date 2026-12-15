@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
 
@@ -237,7 +237,7 @@ test('To-do drops schedule cards whose reminder is deleted, done or no longer du
 
 test('a service reminder\'s parts go onto its To-do card as Needed, and leave with an unused card', () => {
   const r: Reminder = { id: 'rp', vid: 'v1', title: 'Oil', dueDate: '2000-01-01', dueOdo: '', repeatDays: 182, repeatDist: '', done: false, repeatFrom: 'done', parts: [{ name: 'Oil filter', partNo: 'W610', qty: 1 }, { name: '5W-30', partNo: '', qty: 4 }] };
-  const g = raiseDue({ ...g0, reminders: [...g0.reminders, r] }, T);
+  const g = raiseDue({ ...g0, shelf: [], reminders: [...g0.reminders, r] }, T);
   const card = g.boards.v1.backlog.find(c => c.scheduleId === 'rp')!;
   const ps = g.parts.filter(p => p.cardId === card.id);
   assert.deepEqual(ps.map(p => [p.name, p.qty, p.status]), [['Oil filter', 1, 'Needed'], ['5W-30', 4, 'Needed']]);
@@ -294,4 +294,21 @@ test('paperwork: a rego upload becomes the car\'s document and a history entry; 
   assert.equal(mail.inbox?.length || 0, 0); assert.equal(mail.records.at(-1)!.type, 'Insurance');
   const two = fileMail(g0, { by: 'u1', subject: 'Policy #insurance', files: [ref('d')] }, null); // several cars, no plate: waits in the inbox, tagged
   assert.equal(two.inbox!.at(-1)!.kind, 'insurance');
+});
+
+test('a reminder takes its parts from the shelf when they are there, and puts them back if the job goes unused', () => {
+  const r: Reminder = { id: 'rs', vid: 'v2', title: 'Oil', dueDate: '2000-01-01', dueOdo: '', repeatDays: 182, repeatDist: '', done: false, repeatFrom: 'done', parts: [{ name: 'Oil filter', partNo: 'HU 718/5x', qty: 1 }, { name: '5W-30', partNo: '', qty: 6 }] };
+  const shelf = [{ id: 'mb', name: 'Mann oil filter', partNo: 'hu 718/5X', qty: 3, fits: 'Mercedes', at: '' }, { id: 'oil', name: '5W-30', partNo: '', qty: 5, fits: '', at: '' }];
+  const g = raiseDue({ ...g0, shelf, reminders: [...g0.reminders, r] }, T);
+  const card = g.boards.v2.backlog.find(c => c.scheduleId === 'rs')!, ps = g.parts.filter(p => p.cardId === card.id);
+  assert.deepEqual(ps.map(p => [p.name, p.status, p.fromShelf]), [['Oil filter', 'In stock', 'mb'], ['5W-30', 'Needed', undefined]]); // 6 L wanted, 5 on the shelf: not taken
+  assert.deepEqual(g.shelf.map(x => [x.id, x.qty]), [['mb', 2], ['oil', 5]]);
+  const g2 = raiseDue({ ...g, reminders: g.reminders.filter(x => x.id !== 'rs') }, T);
+  assert.deepEqual(g2.shelf.map(x => [x.id, x.qty]), [['mb', 3], ['oil', 5]]);
+  assert.ok(!g2.parts.some(p => p.cardId === card.id));
+  // by name only when the spare fits any car or names this one; the last one leaves the shelf
+  const one = (fits: string, vid = 'v1') => takeFromShelf({ ...g0, shelf: [{ id: 's', name: 'Oil filter', partNo: '', qty: 1, fits, at: '' }] }, [{ id: 'p', vid, cardId: 'c', name: 'oil filter', partNo: '', vendor: '', qty: 1, cost: '', status: 'Needed', url: '' }]);
+  assert.equal(one('').parts[0].status, 'In stock'); assert.deepEqual(one('').shelf, []);
+  assert.equal(one('Mariner (MX-5)').parts[0].status, 'In stock');
+  assert.equal(one('BMW E30', 'v1').parts[0].status, 'Needed');
 });
