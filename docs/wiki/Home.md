@@ -22,6 +22,7 @@ Try the [live demo](https://trentnbauer.github.io/Garage/) before deployment. De
 
 - [CrowdSec](CrowdSec.md): optional security integration.
 - [Fail2Ban](Fail2Ban.md) provides another option for blocking repeated sign-in failures.
+- [Translating Garage](Translating.md): add or update a language.
 - [Technical reference](Technical-Reference.md): migration, authentication, development and release process.
 
 ## Screenshots

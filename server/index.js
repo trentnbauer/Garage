@@ -72,6 +72,12 @@ import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withPro
 import { NROWS } from '../web/src/lib/notify.ts';
 import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEditForm, remForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, track } from '../web/src/lib/actions.ts';
 import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
+import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl } from '../web/src/lib/i18n.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Each request, email and notification runs in its reader's language; this keeps it across awaits.
+const langStore = new AsyncLocalStorage();
+langContext({ get: () => langStore.getStore(), run: (pair, fn) => langStore.run(pair, fn) });
 import { depthUnit, parseDepth, WHEELS } from '../web/src/lib/tyres.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
 import { queryTerms, searchBooks } from '../web/src/lib/manual.ts';
@@ -258,7 +264,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const log = (by, text) => db.write({ log: [{ id: randomBytes(5).toString('hex'), at: new Date().toISOString(), by, vid: null, text }, ...db.read('log', []) || []].slice(0, 500), version: version() + 1 });
   const version = () => db.read('version', 0);
 
-  const send = (res, code, body, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
+  // Error messages go out in the reader's language (see the request handler); the English text is the key.
+  const send = (res, code, body, headers = {}) => { if (typeof body?.error === 'string') body = { ...body, error: tl(body.error) }; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
   const body = req => new Promise((ok, fail) => {
     if (req.headers['content-length'] !== '0' && (req.headers['content-length'] || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(req.headers['content-type'] || '')) { req.resume(); return fail(Object.assign(new Error('Send JSON.'), { code: 415 })); }
     let size = 0; const chunks = [];
@@ -345,7 +352,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const costOk = b.cost == null || (Number.isFinite(Number(b.cost)) && Number(b.cost) >= 0), cost = b.cost == null ? '' : String(Number(b.cost));
         const DATE = 'Send date as YYYY-MM-DD, not in the future, or leave it out for today.', COST = 'Send cost as a number, or leave it out.';
         if (em) { // edit (PATCH, only the fields sent) or delete (DELETE) a saved item, as the app does
-          const kind = em[2], id = uri(em[3]), del = req.method === 'DELETE', has = k => b[k] !== undefined, miss = what => send(res, 404, { error: `No ${what} with that id on this car.` });
+          const kind = em[2], id = uri(em[3]), del = req.method === 'DELETE', has = k => b[k] !== undefined, miss = what => send(res, 404, { error: tl('No {what} with that id on this car.', { what }) });
           const num = (x, max) => x == null || x === '' ? '' : Number.isFinite(Number(x)) && Number(x) >= 0 && Number(x) < max ? Number(x) : NaN;
           if (kind === 'records') {
             const r = g.records.find(x => x.id === id && x.vid === vid);
@@ -510,7 +517,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const m = mans.find(x => x.id === uri(mm[2]));
           if (!m) return send(res, 404, { error: 'No manual with that id on this car.' });
           const pages = await textOf(m), n = +mm[3];
-          if (n < 1 || n > pages.length) return send(res, 404, { error: `Pages run from 1 to ${pages.length}.` });
+          if (n < 1 || n > pages.length) return send(res, 404, { error: tl('Pages run from 1 to {n}.', { n: pages.length }) });
           return send(res, 200, { manual: m.id, page: n, text: pages[n - 1], marks: (m.marks || []).filter(k => k.page === n) });
         }
         const q = new URL(req.url, 'http://x').searchParams.get('q') || '';
@@ -621,7 +628,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
     if (path === '/api/login' && req.method === 'POST') {
       const b = await body(req), a = auth();
-      if (oauthMode(a)) return send(res, 403, { error: `Sign in with ${sso(a).map(p => p.name).join(' or ') || 'OAuth2'} instead.` });
+      if (oauthMode(a)) return send(res, 403, { error: tl('Sign in with {x} instead.', { x: sso(a).map(p => p.name).join(tl(' or ')) || 'OAuth2' }) });
       const users = db.read('users', []);
       const u = users.find(x => x.id === b.userId && !x.removed);
       if (!u) return send(res, 404, { error: 'No such person.' });
@@ -777,6 +784,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         // Units offered for parts: short unit names only; absent or null means the default set.
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
         if (typeof b.seenTour === 'boolean') patch.seenTour = b.seenTour; // the quick tour shows once per person
+        if (typeof b.lang === 'string') { if (b.lang && !LANGS[b.lang]) return send(res, 400, { error: 'Garage isn’t in that language yet.' }); patch.lang = b.lang; } // '' follows their browser
+        if (typeof b.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/.test(b.locale)) patch.locale = b.locale;
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && oauthMode(a)) return send(res, 403, { error: 'PINs are unavailable while OAuth2 sign-in is enabled.' });
@@ -907,7 +916,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.secret === null) { db.write({ ['secret:oauth:' + key]: '' }); p.on = false; }
         if (typeof b.on === 'boolean') p.on = b.on;
         const nx = { ...a, providers: { ...a.providers, [key]: (({ oProvider, ...rest }) => rest)(p) } };
-        if (p.on && !oauthReady(nx, key)) return send(res, 400, { error: `Fill in ${p.oName}’s client ID, client secret${key === 'github' ? '' : ' and issuer'} first.` });
+        if (p.on && !oauthReady(nx, key)) return send(res, 400, { error: key === 'github' ? tl('Fill in {x}’s client ID and client secret first.', { x: p.oName }) : tl('Fill in {x}’s client ID, client secret and issuer first.', { x: p.oName }) });
         if (oauthOn(a) && !live(nx).length) nx.google = false; // the last provider went off
         saveAuth(nx);
         if ('secret' in b) log(me.id, b.secret ? `saved the ${p.oName} client secret` : `removed the ${p.oName} client secret`);
@@ -959,7 +968,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
         if (b.removed) await allowSync('', u.email);
         else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
-        if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: `${u.name} already has a PIN. Reset their sign-in first.` });
+        if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: tl('{x} already has a PIN. Reset their sign-in first.', { x: u.name }) });
         const code = !oauthMode(a) && !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
         log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s ${oauthMode(a) ? 'two-factor' : 'PIN and two-factor'}` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${ROLE_NAME[patch.role || u.role]}`);
         return send(res, 200, code ? { code } : {});
@@ -1056,7 +1065,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (![0, 5, 10, 20].includes(nx.banAfter)) return send(res, 400, { error: 'Pick off, 5, 10 or 20 failed sign-ins.' });
         if (![0, 300, 600, 1200].includes(nx.rateLimit)) return send(res, 400, { error: 'Pick off, 300, 600 or 1200 requests a minute.' });
         const bad = String(nx.proxies).split(/[\s,]+/).filter(x => x && !proxyList(x).length);
-        if (bad.length) return send(res, 400, { error: `${bad[0]} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.` });
+        if (bad.length) return send(res, 400, { error: tl('{x} isn’t an IP address. List each proxy’s exact IP; ranges and names aren’t trusted.', { x: bad[0] }) });
         nx.proxies = proxyList(nx.proxies).join(', ');
         nx.machineId = nx.machineId.trim(); nx.turnstileSite = nx.turnstileSite.trim();
         if (!/^[\w-]{0,100}$/.test(nx.turnstileSite)) return send(res, 400, { error: 'That Turnstile site key doesn’t look right. Copy it from Cloudflare → Turnstile.' });
@@ -1416,7 +1425,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
   const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, tunnel: tunnel.state().status !== 'stopped', key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
-  return createServer(async (req, res) => {
+  // The reader's language: theirs if signed in, else what their browser asks for.
+  const langFor = req => { const u = userOf(req); if (u) return langOf(u); const al = String(req.headers['accept-language'] || '').split(',').map(x => x.split(';')[0].trim()).filter(Boolean).slice(0, 10); const l = resolveLang(undefined, al); return [l, localeFor(l, al)]; };
+  return createServer((req, res) => { const [l, l2] = langFor(req); return inLang(l, l2, () => handle(req, res)); });
+  async function handle(req, res) {
     let path;
     try { path = new URL(req.url || '/', 'http://x').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }
     if (path.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
@@ -1487,7 +1499,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     });
     try { if (path.startsWith('/api/')) await api(req, res, path); else await file(req, res, path); }
     catch (e) { if (!res.headersSent) send(res, [400, 404, 413, 415].includes(e.code) ? e.code : 500, { error: e.code ? e.message : 'Server error' }); if (!e.code) console.error(e); }
-  });
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

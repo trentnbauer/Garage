@@ -6,6 +6,7 @@ import type { Store } from '../lib/store.ts';
 import { openSchedule } from './Dialogs.tsx';
 import { Icon } from './icons.tsx';
 import { DateField } from './Stepped.tsx';
+import { tl } from '../lib/i18n.ts';
 
 type Item = ReturnType<Calc['dueFor']>[number];
 
@@ -30,17 +31,17 @@ export function DueRows({ items, calc, nav, store, me, narrow, showCar }: { item
       if (old) {
         const yrs = Math.round(i.late / 365), last = r.lastDone || remHistory(g, r)[0]?.date;
         pill = `~${yrs} yr${yrs === 1 ? '' : 's'}`;
-        sub = [`~${yrs} year${yrs === 1 ? '' : 's'} overdue`, last ? 'last done ' + fdate(last) : '', 'probably a stale record'].filter(Boolean).join(' · ');
+        sub = [`~${yrs} year${yrs === 1 ? '' : 's'} overdue`, last ? tl('last done {fdate}', { fdate: fdate(last) }) : '', 'probably a stale record'].filter(Boolean).join(' · ');
       } else {
         pill = i.status;
-        sub = <>{i.due}{s?.text && <> · <span style={{ color: 'var(--warn)' }}>{s.text}</span></>}{s?.k === 'parts' && s.part && <>{narrow ? <br /> : ' · '}{narrow ? 'Job is On hold' : 'job On hold'}, filter {s.part}</>}</>;
+        sub = <>{i.due}{s?.text && <> · <span style={{ color: 'var(--warn)' }}>{s.text}</span></>}{s?.k === 'parts' && s.part && <>{narrow ? <br /> : ' · '}{tl('{x}, filter {part}', { x: narrow ? tl('Job is On hold') : tl('job On hold'), part: s.part })}</>}</>;
       }
     } else {
-      key = x.c.id; title = x.c.title; color = x.color; solid = x.blk; pill = x.blk ? 'Blocker' : x.status; sub = x.due;
+      key = x.c.id; title = x.c.title; color = x.color; solid = x.blk; pill = x.blk ? tl('Blocker') : x.status; sub = x.due;
       go = () => openCard(); open = null;
       done = () => nav.open({ kind: 'record', vid: x.v.id, form: logForm(g, x.v.id, x.c, calc.stats(x.v).odo, calc.TODAY) });
     }
-    const doneBtn = (primary: boolean) => me.role === 'viewer' ? null : <button className={primary ? 'btn-p' : 'btn'} onClick={done} style={small}><Icon n="check" s={13} w={2.4} />Done</button>;
+    const doneBtn = (primary: boolean) => me.role === 'viewer' ? null : <button className={primary ? 'btn-p' : 'btn'} onClick={done} style={small}><Icon n="check" s={13} w={2.4} />{tl('Done')}</button>;
     return (
       <div key={key} className="row" style={{ display: 'flex', flexWrap: narrow ? 'wrap' : 'nowrap', gap: narrow ? 10 : 14, alignItems: narrow ? 'flex-start' : 'center', padding: '12px 0' }}>
         <span className="pill" style={{ minWidth: 72, textAlign: 'center', background: solid ? color : tint(color, '22'), color: solid ? '#140f05' : color }}>{pill}</span>
@@ -50,11 +51,11 @@ export function DueRows({ items, calc, nav, store, me, narrow, showCar }: { item
         </button>
         <span style={{ display: 'flex', gap: 8, flex: 'none', ...(narrow ? { marginLeft: 86 } : {}) }}>
           {old && fix?.id === key ? <>
-            <span style={{ width: 150 }}><DateField label="Last service date" value={fix.date} onChange={d => setFix({ id: key, date: d > calc.TODAY ? calc.TODAY : d })} placeholder="Pick a date" /></span>
-            <button className="btn-p" disabled={!fix.date} onClick={() => { const r = x.kind === 'rem' ? x.r : null; if (r) store.update(g2 => setLastDone(g2, r.id, fix.date, calc.stats(x.v).odo, me.id)); setFix(null); }} style={{ ...small, height: 40 }}>Save</button>
+            <span style={{ width: 150 }}><DateField label={tl('Last service date')} value={fix.date} onChange={d => setFix({ id: key, date: d > calc.TODAY ? calc.TODAY : d })} placeholder={tl('Pick a date')} /></span>
+            <button className="btn-p" disabled={!fix.date} onClick={() => { const r = x.kind === 'rem' ? x.r : null; if (r) store.update(g2 => setLastDone(g2, r.id, fix.date, calc.stats(x.v).odo, me.id)); setFix(null); }} style={{ ...small, height: 40 }}>{tl('Save')}</button>
           </> : old ? <>
-            <button className="btn-p" onClick={() => setFix({ id: key, date: '' })} style={small}>Set last service date</button>{doneBtn(false)}
-          </> : <>{doneBtn(true)}<button className="btn" onClick={open || go} style={small}>Open task</button></>}
+            <button className="btn-p" onClick={() => setFix({ id: key, date: '' })} style={small}>{tl('Set last service date')}</button>{doneBtn(false)}
+          </> : <>{doneBtn(true)}<button className="btn" onClick={open || go} style={small}>{tl('Open task')}</button></>}
         </span>
       </div>
     );

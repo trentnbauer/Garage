@@ -6,6 +6,7 @@ import { withDemo } from './demo-brakes.ts';
 import { numberTasks, raiseDue } from './actions.ts';
 import { merge } from './merge.ts';
 import type { AiReq } from './ai.ts';
+import { tl } from './i18n.ts';
 
 export const DEMO = !!import.meta.env.VITE_DEMO;
 
@@ -60,7 +61,7 @@ export function useStore(): Store {
   const fetchState = useCallback(async (ifChanged = false) => {
     if (DEMO) { const garage = raiseDue(withDemo(seed())); setS({ garage, me: garage.users[0].id }); return; } // the demo opens already signed in; Sign out still shows the picker
     const r = await call('GET', '/api/state').catch(() => null);
-    if (!r?.ok) { if (!ifChanged) setError('Can’t reach the Garage server.'); return; }
+    if (!r?.ok) { if (!ifChanged) setError(tl('Can’t reach the Garage server.')); return; }
     if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) return;
     setChallenge(typeof r.json.challenge === 'string' ? r.json.challenge : '');
     if (typeof r.json.appVersion === 'string') runningVersion = r.json.appVersion;
@@ -88,7 +89,7 @@ export function useStore(): Store {
     if (r?.ok) { version.current = r.json.version; base.current = g; setError(''); chan?.postMessage({ version: version.current, me: meRef.current }); return; }
     dirty.current = true; // kept, and tried again with the next change
     if (r?.status === 409) await fetchState(); // another tab or person saved first: merge onto theirs and save again
-    else setError(r?.json.error || 'Couldn’t save. Your last change may be lost.');
+    else setError(r?.json.error || tl('Couldn’t save. Your last change may be lost.'));
   }
 
   // Another tab saved or signed in or out: catch up.
@@ -101,7 +102,7 @@ export function useStore(): Store {
   // View-only people can look but not change anything: the server refuses their saves, so the app doesn't try.
   const ro = useRef(false); ro.current = !!s && s.garage.users?.find(u => u.id === s.me)?.role === 'viewer';
   const update = useCallback((fn: (g: Garage) => Garage) => {
-    if (ro.current) { setError('You have view-only access, so changes aren’t saved.'); window.setTimeout(() => setError(e => (e.startsWith('You have view-only') ? '' : e)), 4000); return; }
+    if (ro.current) { setError(tl('You have view-only access, so changes aren’t saved.')); window.setTimeout(() => setError(e => (e.startsWith('You have view-only') ? '' : e)), 4000); return; }
     setS(cur => {
       if (!cur) return cur;
       const garage = raiseDue(fn(cur.garage)); mine.current = garage; dirty.current = true; // a change (odometer, new schedule) can bring a job due
@@ -113,7 +114,7 @@ export function useStore(): Store {
   const login = useCallback(async (userId: string, cred: { pin?: string; newPin?: string; code?: string; setupCode?: string }) => {
     if (DEMO) { setS(cur => cur && { ...cur, me: userId }); return {}; }
     const r = await call('POST', '/api/login', { userId, ...cred });
-    if (!r.ok) return { error: r.json.error || 'Couldn’t sign in' };
+    if (!r.ok) return { error: r.json.error || tl('Couldn’t sign in') };
     if (r.json.tfa) return { ticket: r.json.ticket as string, totp: !!r.json.totp, passkey: !!r.json.passkey };
     await load();
     return {};
@@ -121,7 +122,7 @@ export function useStore(): Store {
 
   const loginTotp = useCallback(async (ticket: string, code: string) => {
     const r = await call('POST', '/api/login/totp', { ticket, code });
-    if (!r.ok) return r.json.error || 'Couldn’t sign in';
+    if (!r.ok) return r.json.error || tl('Couldn’t sign in');
     await load();
     return '';
   }, [load]);
@@ -131,10 +132,10 @@ export function useStore(): Store {
       setS(cur => cur && { ...cur, garage: { ...cur.garage, users: cur.garage.users.map(u => (u.id === cur.me ? { ...u, ...(body as object) } : u)) } });
       return { ok: true, json: {} };
     }
-    if (DEMO) return { ok: false, json: { error: 'The demo doesn’t save account or admin changes.' } };
+    if (DEMO) return { ok: false, json: { error: tl('The demo doesn’t save account or admin changes.') } };
     // Send any queued edit first, so the reload after this call can't drop it.
     window.clearTimeout(timer.current); await serial(save);
-    const r = await call(method, path, body).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
+    const r = await call(method, path, body).catch(() => ({ ok: false, status: 0, json: { error: tl('Can’t reach the Garage server.') } }));
     if (r.ok) await load();
     return { ok: r.ok, json: r.json };
   }, [load, serial]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -146,29 +147,29 @@ export function useStore(): Store {
       return '';
     }
     const r = await call('POST', '/api/users', { name, color, pin: pin || undefined });
-    if (!r.ok) return r.json.error || 'Couldn’t add that person';
+    if (!r.ok) return r.json.error || tl('Couldn’t add that person');
     await load();
     return '';
   }, [load]);
 
   const setup = useCallback(async (d: Parameters<Store['setup']>[0]) => {
-    const r = await call('POST', '/api/setup', d).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
-    if (!r.ok) return r.json.error || 'Couldn’t set up the garage.';
+    const r = await call('POST', '/api/setup', d).catch(() => ({ ok: false, status: 0, json: { error: tl('Can’t reach the Garage server.') } }));
+    if (!r.ok) return r.json.error || tl('Couldn’t set up the garage.');
     await load();
     return '';
   }, [load]);
 
   // A prompt, or a chat with options. With onText the reply streams in as it's written.
   const ai = useCallback(async (req: string | AiReq, onText?: (t: string) => void): Promise<{ text?: string; error?: string }> => {
-    if (DEMO) return { error: 'The demo can’t reach an AI provider. On your own server an admin sets one up in Admin settings → AI help.' };
+    if (DEMO) return { error: tl('The demo can’t reach an AI provider. On your own server an admin sets one up in Admin settings → AI help.') };
     const b = typeof req === 'string' ? { prompt: req } : req;
     if (!onText) {
-      const r = await call('POST', '/api/ai', b).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
-      return r.ok ? { text: String(r.json.text || '') } : { error: r.json.error || 'The AI request failed.' };
+      const r = await call('POST', '/api/ai', b).catch(() => ({ ok: false, status: 0, json: { error: tl('Can’t reach the Garage server.') } }));
+      return r.ok ? { text: String(r.json.text || '') } : { error: r.json.error || tl('The AI request failed.') };
     }
     try {
       const r = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, stream: true }), credentials: 'same-origin' });
-      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); return { error: j.error || 'The AI request failed.' }; }
+      if (!r.ok || !r.body) { const j = await r.json().catch(() => ({})); return { error: j.error || tl('The AI request failed.') }; }
       const rd = r.body.getReader(), dec = new TextDecoder();
       let buf = '';
       for (;;) {
@@ -184,8 +185,8 @@ export function useStore(): Store {
         }
         if (done) break;
       }
-    } catch { return { error: 'Can’t reach the Garage server.' }; }
-    return { error: 'The AI reply was cut off. Try again.' };
+    } catch { return { error: tl('Can’t reach the Garage server.') }; }
+    return { error: tl('The AI reply was cut off. Try again.') };
   }, []);
 
   const logout = useCallback(() => {
@@ -194,8 +195,8 @@ export function useStore(): Store {
   }, [load]);
 
   const solve = useCallback(async (token: string) => {
-    const r = await call('POST', '/api/challenge', { token }).catch(() => ({ ok: false, status: 0, json: { error: 'Can’t reach the Garage server.' } }));
-    if (!r.ok) return r.json.error || 'That didn’t work. Try again.';
+    const r = await call('POST', '/api/challenge', { token }).catch(() => ({ ok: false, status: 0, json: { error: tl('Can’t reach the Garage server.') } }));
+    if (!r.ok) return r.json.error || tl('That didn’t work. Try again.');
     setChallenge(''); await load(); return '';
   }, [load]);
 

@@ -7,8 +7,9 @@ import { addDays, type Calc, type User } from '../lib/model.ts';
 import { type NKey, type Note, notifications, prefsOf } from '../lib/notify.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { SHOW_UPDATE } from './Releases.tsx';
+import { tl } from '../lib/i18n.ts';
 
-const TABS: [string, string, NKey[]][] = [['all', 'All', []], ['mentions', 'Mentions', ['mention']], ['reminders', 'Reminders', ['overdue', 'soon']], ['board', 'Board', ['assigned', 'blocker', 'parts', 'done']]];
+const TABS: [string, string, NKey[]][] = [['all', tl('All'), []], ['mentions', tl('Mentions'), ['mention']], ['reminders', tl('Reminders'), ['overdue', 'soon']], ['board', tl('Board'), ['assigned', 'blocker', 'parts', 'done']]];
 const ICON: Partial<Record<NKey, [IconName, string]>> = { overdue: ['bell', '#f2685f'], soon: ['bell', '#e8b04b'], blocker: ['alert', '#e8b04b'], parts: ['box', '#5b84ff'], done: ['check', '#3fcf8e'], update: ['sparkle', '#8fa9ff'] };
 const load = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
@@ -81,10 +82,10 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
     </div>
   );
   const dot = <span style={{ width: 8, height: 8, marginTop: 6, borderRadius: '50%', background: 'var(--acc)', flex: 'none' }} />;
-  const empty = <div style={{ padding: '24px 10px', fontSize: 13, color: 'var(--mut)', textAlign: 'center' }}>{all.length ? 'Nothing here.' : 'You’re all caught up.'}</div>;
+  const empty = <div style={{ padding: '24px 10px', fontSize: 13, color: 'var(--mut)', textAlign: 'center' }}>{all.length ? tl('Nothing here.') : tl('You’re all caught up.')}</div>;
 
   const button = (
-    <button ref={bellRef} type="button" className="plain hov" onClick={() => setOpen(!open)} title="Notifications" aria-label={`Notifications${unread.length ? `, ${unread.length} unread` : ''}`} aria-expanded={open}
+    <button ref={bellRef} type="button" className="plain hov" onClick={() => setOpen(!open)} title={tl('Notifications')} aria-label={tl('Notifications{x}', { x: unread.length ? tl(', {length} unread', { length: unread.length }) : '' })} aria-expanded={open}
       style={{ position: 'relative', width: big ? 44 : 36, height: big ? 44 : 36, flex: 'none', borderRadius: '50%', border: '1px solid var(--line2)', background: open ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Icon n="bell" s={18} />
       {unread.length > 0 && <span className="mono" style={{ position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--down)', color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--frame)' }}>{unread.length > 99 ? '99+' : unread.length}</span>}
@@ -94,11 +95,11 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   let panel: ReactNode = null;
   // Full screen on phones, outside the sticky header so nothing floats over it.
   if (open && narrow) panel = createPortal(
-    <div role="dialog" aria-label="Notifications" style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--bg)', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
+    <div role="dialog" aria-label={tl('Notifications')} style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--bg)', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '20px 16px 16px' }}>
-        <button type="button" className="plain icon-btn" onClick={() => setOpen(false)} aria-label="Back" style={{ color: 'var(--fg)' }}><Icon n="chevron" s={20} style={{ transform: 'rotate(90deg)' }} /></button>
-        <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 28, flex: 1 }}>Notifications</span>
-        <button type="button" className="plain" onClick={() => mark(all.map(n => n.id))} style={{ fontSize: 13, fontWeight: 500, minHeight: 36 }}>Read all</button>
+        <button type="button" className="plain icon-btn" onClick={() => setOpen(false)} aria-label={tl('Back')} style={{ color: 'var(--fg)' }}><Icon n="chevron" s={20} style={{ transform: 'rotate(90deg)' }} /></button>
+        <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 28, flex: 1 }}>{tl('Notifications')}</span>
+        <button type="button" className="plain" onClick={() => mark(all.map(n => n.id))} style={{ fontSize: 13, fontWeight: 500, minHeight: 36 }}>{tl('Read all')}</button>
       </div>
       {tabs(32)}
       <div style={{ borderTop: '1px solid var(--line)', padding: '0 16px' }}>
@@ -109,8 +110,8 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
               <span style={{ fontSize: 14, lineHeight: 1.4 }}>{title(n)}</span>
               {n.excerpt && n.key === 'mention' && <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.4 }}>{n.excerpt}</span>}
               {n.key === 'overdue' && <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="plain" onClick={e => { e.stopPropagation(); markDone(n); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>Open task</button>
-                <button type="button" className="btn" onClick={e => { e.stopPropagation(); doSnooze(n); }} style={{ boxSizing: 'border-box' }}>Snooze</button>
+                <button type="button" className="plain" onClick={e => { e.stopPropagation(); markDone(n); }} style={{ height: 36, padding: '0 16px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>{tl('Open task')}</button>
+                <button type="button" className="btn" onClick={e => { e.stopPropagation(); doSnooze(n); }} style={{ boxSizing: 'border-box' }}>{tl('Snooze')}</button>
               </div>}
               <span className="mono" style={{ fontSize: 10, color: 'var(--mut)' }}>{n.car} · {ago(n.at).replace(' ago', '')}</span>
             </div>
@@ -123,8 +124,8 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
     <div className="scrim" onClick={() => setOpen(false)} />
     <div className="menu notifications-menu" style={{ position: 'fixed', right: panelPos.right, top: panelPos.top, width: 'min(420px, calc(100vw - 16px))', maxHeight: panelPos.maxHeight, overflowY: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px 10px', borderBottom: '1px solid var(--line)', marginBottom: 4 }}>
-        <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>Notifications</span>
-        <button type="button" className="link" onClick={() => mark(all.map(n => n.id))}>Mark all read</button>
+        <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{tl('Notifications')}</span>
+        <button type="button" className="link" onClick={() => mark(all.map(n => n.id))}>{tl('Mark all read')}</button>
       </div>
       {tabs(26)}
       {list.map((n, i) => { const isRead = read.includes(n.id); return (
@@ -139,7 +140,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
         </button>); })}
       {!list.length && empty}
       <button type="button" className="plain hov" onClick={() => { setOpen(false); nav.go({ view: 'settings' }); }} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderTop: '1px solid var(--line)', marginTop: 4, fontSize: 13 }}>
-        <Icon n="gear" />Notification settings<span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>Older than 30 days are cleared</span>
+        <Icon n="gear" />{tl('Notification settings')}<span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--mut)' }}>{tl('Older than 30 days are cleared')}</span>
       </button>
     </div>
   </>, document.getElementById('root')?.firstElementChild || document.body);

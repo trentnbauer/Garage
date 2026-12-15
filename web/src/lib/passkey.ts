@@ -1,3 +1,5 @@
+
+import { tl } from './i18n.ts';
 // Passkeys in the browser: turn the server's options into WebAuthn calls and the results back into JSON.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const enc = (b: ArrayBuffer | null) => (b ? btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : undefined);
@@ -5,18 +7,18 @@ const dec = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/
 
 async function post(path: string, body: unknown) {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' }).catch(() => null);
-  const j = r ? await r.json().catch(() => ({})) : { error: 'Can’t reach the Garage server.' };
-  if (!r?.ok) throw new Error(j.error || 'That didn’t work.');
+  const j = r ? await r.json().catch(() => ({})) : { error: tl('Can’t reach the Garage server.') };
+  if (!r?.ok) throw new Error(j.error || tl('That didn’t work.'));
   return j;
 }
 /** A message fit to show for a failed passkey call. */
 export const pkError = (e: unknown) => {
   const x = e as { name?: string; message?: string };
-  return !window.PublicKeyCredential ? 'This browser doesn’t support passkeys.'
-    : x?.name === 'NotAllowedError' ? 'Passkey cancelled or timed out.'
-    : x?.name === 'SecurityError' ? 'Passkeys need Garage open on its own address, over HTTPS (or at localhost).'
-    : x?.name === 'InvalidStateError' ? 'That passkey is already on your account.'
-    : x?.message || 'Couldn’t use a passkey.';
+  return !window.PublicKeyCredential ? tl('This browser doesn’t support passkeys.')
+    : x?.name === 'NotAllowedError' ? tl('Passkey cancelled or timed out.')
+    : x?.name === 'SecurityError' ? tl('Passkeys need Garage open on its own address, over HTTPS (or at localhost).')
+    : x?.name === 'InvalidStateError' ? tl('That passkey is already on your account.')
+    : x?.message || tl('Couldn’t use a passkey.');
 };
 const deviceName = () => { const ua = navigator.userAgent; return /iPhone|iPad/.test(ua) ? 'iPhone / iPad' : /Mac/.test(ua) ? 'Mac' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : 'Passkey'; };
 

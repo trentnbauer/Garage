@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { Calc, counted, days, fdate, liso } from '../web/src/lib/model.ts';
 import { notifications, noteText, prefsOf } from '../web/src/lib/notify.ts';
 import { digestHtml, notesHtml, reportHtml, signinHtml, updateHtml } from './emails.js';
+import { locale } from '../web/src/lib/i18n.ts';
+import { inLang, langOf, tl } from '../web/src/lib/i18n.ts';
 
 const HOUR = 7; // digests and the monthly report go out from 7am server time (set TZ)
 
@@ -42,7 +44,7 @@ export function digestOf(g, today, odometers = false, base = '') {
 export function digestText(g, today, odometers = false) {
   const { cars, stale } = digestOf(g, today, odometers);
   const blocks = cars.map(c => [c.name, ...c.items.map(it => '  • ' + it.text)].join('\n'));
-  if (stale.length) blocks.push(['Update the odometer, so distance reminders stay accurate', ...stale.map(s => `  • ${s.name}: ${s.last ? 'last reading ' + s.last : 'no reading yet'}`)].join('\n'));
+  if (stale.length) blocks.push([tl('Update the odometer, so distance reminders stay accurate'), ...stale.map(s => `  • ${s.name}: ${s.last ? tl('last reading {date}', { date: s.last }) : tl('no reading yet')}`)].join('\n'));
   return blocks.join('\n\n');
 }
 
@@ -61,36 +63,42 @@ export function createMailer({ read, write, garage, send, smtp, users, base = ()
     const s = smtp(); if (!s.enabled || !s.host) return;
     const g = garage(), today = liso(at), c = new Calc(g, today), cars = g.vehicles.filter(v => !v.sold), b = base();
     const sent = [];
-    for (const u of people()) {
-      const p = prefsOf(u, s); if (quietNow(p.quiet, at)) continue;
+    for (const u of people()) await inLang(...langOf(u), async () => { // each person's emails in their language
+      const p = prefsOf(u, s); if (quietNow(p.quiet, at)) return;
       // New notifications since the last check, each sent once. The first check for someone only records what's there.
       const notes = notifications(g, u.id, today), key = 'mail:seen:' + u.id, old = read(key, null);
       write({ [key]: notes.map(n => n.id) });
       const fresh = old ? notes.filter(n => !old.includes(n.id) && p.email[n.key]) : [];
       if (fresh.length) {
-        const subject = fresh.length === 1 ? fresh[0].title.map(x => x[0]).join('') : `${fresh.length} new notifications`;
+        const subject = fresh.length === 1 ? fresh[0].title.map(x => x[0]).join('') : tl('{n} new notifications', { n: fresh.length });
         const html = fresh.length === 1 && fresh[0].key === 'update' && g.update ? updateHtml({ base: b, subject, version: g.update.name, items: g.update.items }) : notesHtml({ base: b, subject, notes: fresh });
-        if (await mail([u.email], subject, fresh.map(n => '• ' + noteText(n)).join('\n') + '\n\nOpen Garage to see more.', html)) sent.push('notes:' + u.id);
+        if (await mail([u.email], subject, fresh.map(n => '• ' + noteText(n)).join('\n') + '\n\n' + tl('Open Garage to see more.'), html)) sent.push('notes:' + u.id);
       }
       if (at.getHours() >= HOUR) {
         const weekly = p.digest === 'weekly', due = p.digest === 'daily' || (weekly && at.getDay() === 1), dk = 'mail:digest:' + u.id;
         if (due && read(dk, '') !== today) {
           write({ [dk]: today });
-          const text = digestText(g, today, at.getDay() === 1), subject = `Garage: what’s due ${weekly ? 'this week' : 'today'}`;
-          const html = text && digestHtml({ base: b, subject, weekly, date: at.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }), ...digestOf(g, today, at.getDay() === 1, b) });
-          if (text && await mail([u.email], subject, text + '\n\nOpen Garage to log the work.', html)) sent.push('digest:' + u.id);
+          const text = digestText(g, today, at.getDay() === 1), subject = weekly ? tl('Garage: what’s due this week') : tl('Garage: what’s due today');
+          const html = text && digestHtml({ base: b, subject, weekly, date: at.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }), ...digestOf(g, today, at.getDay() === 1, b) });
+          if (text && await mail([u.email], subject, text + '\n\n' + tl('Open Garage to log the work.'), html)) sent.push('digest:' + u.id);
         }
       }
-    }
-    const month = today.slice(0, 7), admins = people().filter(u => u.role === 'admin').map(u => u.email);
+    });
+    const month = today.slice(0, 7), admins = people().filter(u => u.role === 'admin');
     if (at.getHours() >= HOUR && s.summary && admins.length && at.getDate() === 1 && read('mail:summary', '') !== month) {
       write({ 'mail:summary': month });
       const last = liso(new Date(at.getFullYear(), at.getMonth() - 1, 1)).slice(0, 7);
       const recs = g.records.filter(r => r.date.startsWith(last));
-      const rows = cars.map(v => { const rs = recs.filter(r => r.vid === v.id); return { name: carName(v), n: rs.length, amount: c.money(rs.reduce((a, r) => a + counted(r), 0), true) }; }).filter(r => r.n);
-      const lines = rows.map(r => `${r.name}: ${r.n} entr${r.n === 1 ? 'y' : 'ies'}, ${r.amount}`);
-      const total = c.money(recs.reduce((a, r) => a + counted(r), 0), true), title = new Date(last + '-01T00:00').toLocaleDateString('en-AU', { month: 'long', year: 'numeric' }), subject = `Garage: ${title} report`;
-      if (await mail(admins, subject, lines.length ? `Spent ${total} across ${recs.length} entries.\n\n${lines.join('\n')}` : 'Nothing was logged last month.', reportHtml({ base: b, subject, month: title, total, count: recs.length, rows }))) sent.push('summary');
+      // One email per language, so each admin reads it in theirs; with one language, that's one email to all of them.
+      const groups = new Map(); for (const u of admins) { const k = langOf(u).join(' '); groups.set(k, [...(groups.get(k) || []), u]); }
+      let ok = false;
+      for (const [k, us] of groups) await inLang(...k.split(' '), async () => {
+        const rows = cars.map(v => { const rs = recs.filter(r => r.vid === v.id); return { name: carName(v), n: rs.length, amount: c.money(rs.reduce((a, r) => a + counted(r), 0), true) }; }).filter(r => r.n);
+        const lines = rows.map(r => `${r.name}: ${r.n === 1 ? tl('1 entry') : tl('{n} entries', { n: r.n })}, ${r.amount}`);
+        const total = c.money(recs.reduce((a, r) => a + counted(r), 0), true), title = new Date(last + '-01T00:00').toLocaleDateString(locale(), { month: 'long', year: 'numeric' }), subject = tl('Garage: {month} report', { month: title });
+        if (await mail(us.map(u => u.email), subject, lines.length ? tl('Spent {total} across {n} entries.', { total, n: recs.length }) + '\n\n' + lines.join('\n') : tl('Nothing was logged last month.'), reportHtml({ base: b, subject, month: title, total, count: recs.length, rows }))) ok = true;
+      });
+      if (ok) sent.push('summary');
     }
     return sent;
   }
@@ -102,9 +110,11 @@ export function createMailer({ read, write, garage, send, smtp, users, base = ()
     write({ [key]: [...known, dev].slice(-50) });
     const u = users().find(x => x.id === user.id) || user;
     if (!known.size || !s.enabled || !s.host || !u.email || !prefsOf(u, s).email.signin) return false;
-    const subject = `New sign-in for ${u.name}`, browser = String(userAgent || 'unknown browser').slice(0, 300), when = new Date().toLocaleString('en-AU');
+    return inLang(...langOf(u), () => {
+    const subject = tl('New sign-in for {name}', { name: u.name }), browser = String(userAgent || tl('unknown browser')).slice(0, 300), when = new Date().toLocaleString(locale());
     const from = [ip, place].filter(Boolean).join(' · ');
-    return mail([u.email], subject, `${u.name} signed in to Garage from a browser it hasn’t seen before:\n\n${browser}\n${when}${from ? '\nFrom ' + from : ''}\n\nIf this wasn’t you, an admin can reset your sign-in in Admin settings → People & roles.`, signinHtml({ base: base(), subject, name: u.name, browser, when, ip, place }));
+    return mail([u.email], subject, tl('{name} signed in to Garage from a browser it hasn’t seen before:', { name: u.name }) + `\n\n${browser}\n${when}${from ? '\n' + tl('From {x}', { x: from }) : ''}\n\n` + tl('If this wasn’t you, an admin can reset your sign-in in Admin settings → People & roles.'), signinHtml({ base: base(), subject, name: u.name, browser, when, ip, place }));
+    });
   }
 
   return { tick, signedIn };

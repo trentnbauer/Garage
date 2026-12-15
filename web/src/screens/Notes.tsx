@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Tab } from './Car.tsx';
 import { GrowArea } from '../ui/Dialogs.tsx';
+import { tl } from '../lib/i18n.ts';
 
 // Inline markdown: `code`, **bold**, *italic*. Built as React nodes, so nothing is injected as HTML.
 function inline(t: string, key = 0): ReactNode[] {
@@ -55,19 +56,19 @@ export function Notes({ calc, car, store }: Tab) {
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 12px', borderBottom: '1px solid var(--line)' }}>
         <div role="tablist" style={{ display: 'flex', gap: 4, padding: 3, background: 'var(--card2)', borderRadius: 10 }}>
-          {([['edit', 'Write'], ['preview', 'Preview']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={mode === k} type="button" className="plain" onClick={() => setMode(k)} style={{ padding: '5px 12px', borderRadius: 8, fontSize: 13, background: mode === k ? 'var(--card)' : 'transparent', color: mode === k ? 'var(--fg)' : 'var(--mut)' }}>{l}</button>)}
+          {([['edit', tl('Write')], ['preview', tl('Preview')]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={mode === k} type="button" className="plain" onClick={() => setMode(k)} style={{ padding: '5px 12px', borderRadius: 8, fontSize: 13, background: mode === k ? 'var(--card)' : 'transparent', color: mode === k ? 'var(--fg)' : 'var(--mut)' }}>{tl(l)}</button>)}
         </div>
         {mode === 'edit' && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {['Torque specs', 'Fluids & capacities', 'Wiring', 'Known quirks'].map(l => <button key={l} type="button" className="btn ghost" onClick={() => addSec(l)} title="Add a section" style={{ height: 30, padding: '0 10px', fontSize: 12, gap: 4 }}><span>+</span><span>{l}</span></button>)}
+          {[tl('Torque specs'), tl('Fluids & capacities'), tl('Wiring'), tl('Known quirks')].map(l => <button key={l} type="button" className="btn ghost" onClick={() => addSec(l)} title={tl('Add a section')} style={{ height: 30, padding: '0 10px', fontSize: 12, gap: 4 }}><span>+</span><span>{l}</span></button>)}
         </div>}
         <span role="status" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--mut)' }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', background: state === 'saving' ? 'var(--warn)' : 'var(--up)' }} />{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : 'Saved automatically'}
+          <span style={{ width: 7, height: 7, borderRadius: '50%', background: state === 'saving' ? 'var(--warn)' : 'var(--up)' }} />{state === 'saving' ? tl('Saving…') : state === 'saved' ? tl('Saved') : tl('Saved automatically')}
         </span>
       </div>
       {mode === 'edit' ? <>
-        <GrowArea aria-label="Notes" value={text} onChange={e => set(e.target.value)} placeholder="Write anything about this car. Markdown works: ## Heading, - list item, **bold**, `code`." style={{ width: '100%', boxSizing: 'border-box', minHeight: 'max(440px, calc(100vh - 330px))', border: 0, background: 'transparent', color: 'var(--fg)', padding: 18, fontSize: 15, lineHeight: 1.7, fontFamily: 'var(--mono)' }} />
-        <div style={{ padding: '8px 18px 12px', fontSize: 12, color: 'var(--mut)' }}>Markdown: ## heading · - list · **bold** · `code` · | tables | too |</div>
-      </> : <div style={{ padding: '6px 22px 22px', minHeight: 440 }}><div style={{ fontSize: 15, color: 'var(--fg)' }}>{text.trim() ? <Markdown src={text} /> : <p style={{ color: 'var(--mut)' }}>Nothing written yet.</p>}</div></div>}
+        <GrowArea aria-label={tl('Notes')} value={text} onChange={e => set(e.target.value)} placeholder={tl('Write anything about this car. Markdown works: ## Heading, - list item, **bold**, `code`.')} style={{ width: '100%', boxSizing: 'border-box', minHeight: 'max(440px, calc(100vh - 330px))', border: 0, background: 'transparent', color: 'var(--fg)', padding: 18, fontSize: 15, lineHeight: 1.7, fontFamily: 'var(--mono)' }} />
+        <div style={{ padding: '8px 18px 12px', fontSize: 12, color: 'var(--mut)' }}>{tl('Markdown: ## heading · - list · **bold** · `code` · | tables | too |')}</div>
+      </> : <div style={{ padding: '6px 22px 22px', minHeight: 440 }}><div style={{ fontSize: 15, color: 'var(--fg)' }}>{text.trim() ? <Markdown src={text} /> : <p style={{ color: 'var(--mut)' }}>{tl('Nothing written yet.')}</p>}</div></div>}
     </div>
   );
 }

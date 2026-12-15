@@ -1,8 +1,10 @@
+
+import { tl } from './i18n.ts';
 // Tyre sets, tread readings and what the wear pattern says (alignment or pressures).
 // Depths are stored as entered, in the garage's own unit (mm, or 32nds of an inch): see depthUnit. Garage never converts between them.
 
 export type Wheel = 'fl' | 'fr' | 'rl' | 'rr';
-export const WHEELS: [Wheel, string][] = [['fl', 'Front left'], ['fr', 'Front right'], ['rl', 'Rear left'], ['rr', 'Rear right']];
+export const WHEELS: [Wheel, string][] = [['fl', tl('Front left')], ['fr', tl('Front right')], ['rl', tl('Rear left')], ['rr', tl('Rear right')]];
 /** Inner (engine side), centre and outer groove, plus the cold pressure. */
 export type Groove = { i: number | null; c: number | null; o: number | null; bar?: number | null };
 export interface TreadRead { id: string; date: string; odo: number | ''; set: string; w: Partial<Record<Wheel, Groove>>; rotated?: boolean }

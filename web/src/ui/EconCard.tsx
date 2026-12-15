@@ -1,5 +1,6 @@
 import { type Calc, ECON_FULLS, econSeries, type Vehicle } from '../lib/model.ts';
 import { usePersisted } from '../lib/store.ts';
+import { tl } from '../lib/i18n.ts';
 
 /** Fuel economy, shown only after three full-tank fills (no estimate before then). Used on Costs and Overview. */
 export function EconCard({ calc, car, onFuel }: { calc: Calc; car: Vehicle; onFuel?: () => void }) {
@@ -11,16 +12,16 @@ export function EconCard({ calc, car, onFuel }: { calc: Calc; car: Vehicle; onFu
   return (
     <div className="card" style={{ gap: 12 }}>
       <div className="card-h" style={{ alignItems: 'flex-start' }}>
-        <span style={{ fontSize: 13, color: 'var(--mut)' }}>Fuel economy · {car.nickname || car.model}</span>
-        {ready ? onFuel && <button className="link" onClick={onFuel}>Fuel log</button> : <span className="label">{n} of {ECON_FULLS} full tanks</span>}
+        <span style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('Fuel economy · {x}', { x: car.nickname || car.model })}</span>
+        {ready ? onFuel && <button className="link" onClick={onFuel}>{tl('Fuel log')}</button> : <span className="label">{tl('{n} of {ECON_FULLS} full tanks', { n, ECON_FULLS })}</span>}
       </div>
       <span className="mono" style={{ fontWeight: 700, fontSize: 30, lineHeight: 1.1 }}>{ready ? txt(st.econ!) : '—'} <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--mut)' }}>{eu}</span></span>
-      {ready ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>Average over {st.fulls} full tanks{es.length > 1 ? ` · best ${txt(Math.max(...es))} · worst ${txt(Math.min(...es))}` : ''}</span> : <>
+      {ready ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Average over {fulls} full tanks{x}', { fulls: st.fulls, x: es.length > 1 ? tl(' · best {txt} · worst {txt2}', { txt: txt(Math.max(...es)), txt2: txt(Math.min(...es)) }) : '' })}</span> : <>
         <div aria-hidden style={{ display: 'flex', gap: 4 }}>{Array.from({ length: ECON_FULLS }, (_, i) => <span key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: i < n ? 'var(--up)' : 'var(--line2)' }} />)}</div>
-        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>Tick “Full tank” when you fill to the top. After three full-tank fills Garage works out {eu}. No estimate until then.</span>
+        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('Tick “Full tank” when you fill to the top. After three full-tank fills Garage works out {eu}. No estimate until then.', { eu })}</span>
         {!seen && <div role="note" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 12, lineHeight: 1.45 }}>
-          <span style={{ flex: 1 }}>Fuel economy needs three full tanks. Partial fills roll into the next full one, so they never skew the number.</span>
-          <button type="button" className="plain" onClick={() => setHint({ seen: true })} style={{ fontWeight: 600, color: 'var(--up)' }}>Got it</button>
+          <span style={{ flex: 1 }}>{tl('Fuel economy needs three full tanks. Partial fills roll into the next full one, so they never skew the number.')}</span>
+          <button type="button" className="plain" onClick={() => setHint({ seen: true })} style={{ fontWeight: 600, color: 'var(--up)' }}>{tl('Got it')}</button>
         </div>}
       </>}
     </div>

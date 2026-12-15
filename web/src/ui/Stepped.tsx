@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from 'react';
 import { fdate, type Vehicle } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
+import { tl } from '../lib/i18n.ts';
 
 /** Frame for the stepped dialogs (Add fill-up, New task, Add a car): one fixed height, a kicker with the step,
  *  a progress bar, and Back/Cancel left with Next/primary right in the same place on every step. */
@@ -21,18 +22,18 @@ export function Stepped({ kicker, step, steps, title, narrow, fuel, onClose, onB
           {narrow && <span aria-hidden style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />}
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-              <span className="label">{kicker} · {step} of {steps}</span>
+              <span className="label">{tl('{kicker} · {step} of {steps}', { kicker, step, steps })}</span>
               <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, lineHeight: 1.15 }}>{title}</span>
             </div>
-            <button type="button" className="plain icon-btn" onClick={onClose} title="Close" aria-label="Close"><Icon n="x" /></button>
+            <button type="button" className="plain icon-btn" onClick={onClose} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
           </div>
-          <div role="progressbar" aria-valuemin={1} aria-valuemax={steps} aria-valuenow={step} aria-label={`Step ${step} of ${steps}`} style={{ display: 'flex', gap: 4 }}>
+          <div role="progressbar" aria-valuemin={1} aria-valuemax={steps} aria-valuenow={step} aria-label={tl('Step {step} of {steps}', { step, steps })} style={{ display: 'flex', gap: 4 }}>
             {Array.from({ length: steps }, (_, i) => <span key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: i < step ? bar : 'var(--line2)' }} />)}
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: narrow ? '16px 18px' : '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>{children}</div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', padding: narrow ? '12px 18px calc(16px + env(safe-area-inset-bottom))' : '14px 22px 22px' }}>
-          <button type="button" className="btn" onClick={onBack || onClose} style={{ ...btn, boxSizing: 'border-box' }}>{onBack ? 'Back' : 'Cancel'}</button>
+          <button type="button" className="btn" onClick={onBack || onClose} style={{ ...btn, boxSizing: 'border-box' }}>{onBack ? tl('Back') : tl('Cancel')}</button>
           <button type="submit" className={primary} disabled={nextOff} style={{ ...btn, opacity: nextOff ? 0.45 : 1, cursor: nextOff ? 'not-allowed' : 'pointer' }}>{next}</button>
         </div>
       </form>
@@ -58,14 +59,14 @@ export function Choice({ on, onClick, title, sub, right, radio, color = 'var(--f
 /** Pill chips for a short single choice (fuel grade, priority, start column). */
 export function Chips<T extends string>({ value, opts, onPick, label }: { value: T; opts: (T | [T, string])[]; onPick: (v: T) => void; label: string }) {
   return <div role="radiogroup" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-    {opts.map(o => { const [k, l] = Array.isArray(o) ? o : [o, o]; const on = k === value; return (
+    {opts.map(o => { const [k, l] = Array.isArray(o) ? o : [o, tl(o)]; const on = k === value; return (
       <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => onPick(k)}
         style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 400, border: `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}`, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{l}</button>); })}
   </div>;
 }
 
 /** A date input that shows the date AU style ("8 Dec 2026") whatever the browser's locale; the native picker still opens. */
-export function DateField({ value, onChange, label, placeholder = 'No date' }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string }) {
+export function DateField({ value, onChange, label, placeholder = tl('No date') }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string }) {
   return <span className="field" style={{ position: 'relative', display: 'flex', alignItems: 'center', boxSizing: 'border-box', color: value ? 'var(--fg)' : 'var(--mut)' }}>
     {value ? fdate(value) : placeholder}
     <input type="date" aria-label={label} value={value} onChange={e => onChange(e.target.value)} onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: the native control still works */ } }}
@@ -75,7 +76,7 @@ export function DateField({ value, onChange, label, placeholder = 'No date' }: {
 
 /** Which car? cards: name, a line under it, and the plate. */
 export function CarList({ cars, vid, onPick, sub }: { cars: Vehicle[]; vid: string; onPick: (id: string) => void; sub: (v: Vehicle) => string }) {
-  return <div role="radiogroup" aria-label="Which car?" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+  return <div role="radiogroup" aria-label={tl('Which car?')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
     {cars.map(x => { const on = x.id === vid; return (
       <button key={x.id} type="button" role="radio" aria-checked={on} className="plain" onClick={() => onPick(x.id)}
         style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 14, border: `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}`, background: on ? 'var(--card2)' : 'transparent', textAlign: 'left' }}>
@@ -87,4 +88,4 @@ export function CarList({ cars, vid, onPick, sub }: { cars: Vehicle[]; vid: stri
       </button>); })}
   </div>;
 }
-export const USE: Record<string, string> = { daily: 'Daily', weekend: 'Weekend', track: 'Track', storage: 'In storage' };
+export const USE: Record<string, string> = { daily: tl('Daily'), weekend: tl('Weekend'), track: tl('Track'), storage: tl('In storage') };

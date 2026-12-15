@@ -6,6 +6,7 @@ import { addPasskey, pkError } from '../lib/passkey.ts';
 import type { Store } from '../lib/store.ts';
 import qrcode from 'qrcode-generator';
 import { Icon } from '../ui/icons.tsx';
+import { LANGS, resolveLang, tl } from '../lib/i18n.ts';
 
 export const ACC: [string, string][] = [['Graphite', ''], ['Blue', '#5b84ff'], ['Teal', '#4fc3d9'], ['Green', '#3fcf8e'], ['Amber', '#e8b04b'], ['Orange', '#e8935b'], ['Red', '#f2685f'], ['Violet', '#b48cff']];
 const msg = (m: { t: string; ok: boolean } | null) => m && <span role="status" style={{ fontSize: 12, color: m.ok ? 'var(--up)' : 'var(--down)' }}>{m.t}</span>;
@@ -21,7 +22,7 @@ export const Seg = <T extends string>({ value, opts, onPick, mono }: { value: T;
     {opts.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={value === k} className="plain" onClick={() => onPick(k)} style={{ padding: mono ? '6px 14px' : '6px 12px', borderRadius: 9, fontSize: 13, fontFamily: mono ? 'var(--mono)' : undefined, background: value === k ? 'var(--acc)' : 'transparent', color: value === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
   </div>
 );
-export const Back = ({ nav }: { nav: Nav }) => <button className="btn" onClick={() => nav.go({ view: 'home' })} title="Back to garage" style={{ padding: '0 14px 0 10px', fontWeight: 500 }}><Icon n="chevron" s={15} style={{ transform: 'rotate(90deg)' }} />Garage</button>;
+export const Back = ({ nav }: { nav: Nav }) => <button className="btn" onClick={() => nav.go({ view: 'home' })} title={tl('Back to garage')} style={{ padding: '0 14px 0 10px', fontWeight: 500 }}><Icon n="chevron" s={15} style={{ transform: 'rotate(90deg)' }} />{tl('Garage')}</button>;
 
 export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g, set = g.settings, a = g.auth;
@@ -32,16 +33,16 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
 
   const saveName = () => { const n = name.trim(); if (n && n !== me.name) store.api('POST', '/api/me', { name: n }); };
   const savePin = async () => {
-    if (pin.length < 4) { setPinMsg({ t: 'Use at least 4 digits.', ok: false }); return; }
+    if (pin.length < 4) { setPinMsg({ t: tl('Use at least 4 digits.'), ok: false }); return; }
     const r = await store.api('POST', '/api/pin', { pin });
-    setPinMsg(r.ok ? { t: 'PIN saved.', ok: true } : { t: r.json.error || 'Couldn’t save the PIN.', ok: false }); if (r.ok) setPin('');
+    setPinMsg(r.ok ? { t: tl('PIN saved.'), ok: true } : { t: r.json.error || tl('Couldn’t save the PIN.'), ok: false }); if (r.ok) setPin('');
   };
-  const clearPin = async () => { const r = await store.api('DELETE', '/api/pin'); setPinMsg(r.ok ? { t: 'PIN removed.', ok: true } : { t: r.json.error || '', ok: false }); };
+  const clearPin = async () => { const r = await store.api('DELETE', '/api/pin'); setPinMsg(r.ok ? { t: tl('PIN removed.'), ok: true } : { t: r.json.error || '', ok: false }); };
 
   const curAcc = set.accent || '', custom = !!curAcc && !ACC.some(x => x[1] === curAcc);
   const rows = [
-    { label: 'Full width', hint: 'Use the whole screen. Off caps pages at a comfortable width on large monitors.', on: !!set.fullWidth, flip: () => setS({ fullWidth: !set.fullWidth }) },
-    { label: 'Show total spend', hint: 'Fleet, per-car and yearly totals. Individual costs stay visible.', on: set.showTotals !== false, flip: () => setS({ showTotals: set.showTotals === false }) },
+    { label: tl('Full width'), hint: tl('Use the whole screen. Off caps pages at a comfortable width on large monitors.'), on: !!set.fullWidth, flip: () => setS({ fullWidth: !set.fullWidth }) },
+    { label: tl('Show total spend'), hint: tl('Fleet, per-car and yearly totals. Individual costs stay visible.'), on: set.showTotals !== false, flip: () => setS({ showTotals: set.showTotals === false }) },
   ];
   const num = (k: keyof S) => (e: ChangeEvent<HTMLInputElement>) => setS({ [k]: e.target.value === '' ? '' : +e.target.value } as Partial<S>);
 
@@ -49,77 +50,83 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
   // Back from linking an account (Settings → Security): open that tab and say how it went.
   const [linkMsg] = useState(() => { const m = new URLSearchParams(location.search).get('oauthLink'); if (m !== null) history.replaceState(history.state, '', location.pathname); return m; });
   const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>(linkMsg !== null ? 'security' : 'app');
-  const tabs = ([['app', 'App settings', 'App', 'gear'], ['profile', 'Profile', 'Profile', 'users'], ['security', 'Security', 'Security', 'shield'], ['notify', 'Notifications', 'Alerts', 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
-  const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>Saved automatically</span>;
+  const tabs = ([['app', tl('App settings'), tl('App'), 'gear'], ['profile', tl('Profile'), 'Profile', 'users'], ['security', tl('Security'), 'Security', 'shield'], ['notify', tl('Notifications'), tl('Alerts'), 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
+  const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>{tl('Saved automatically')}</span>;
   const lock = (k: 'units' | 'currency') => (g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env: a restart puts that value back` : '');
   const accStyle = (on: boolean) => ({ width: 30, height: 30, borderRadius: '50%', boxShadow: `0 0 0 2px var(--card), 0 0 0 ${on ? 4 : 0}px var(--fg)` });
 
   const app = <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 14, alignItems: 'start' }}>
     <div style={card}>
-      {head('Units')}
-      {(['units', 'currency'] as const).map((k, i) => <Row key={k} first={!i} narrow={narrow && k === 'currency'} label={k === 'units' ? 'Distance' : 'Currency'} hint={lock(k) || (k === 'units' ? 'Odometer, intervals and economy' : 'Costs and totals')}>
+      {head(tl('Units'))}
+      {(['units', 'currency'] as const).map((k, i) => <Row key={k} first={!i} narrow={narrow && k === 'currency'} label={k === 'units' ? tl('Distance') : tl('Currency')} hint={lock(k) || (k === 'units' ? tl('Odometer, intervals and economy') : tl('Costs and totals'))}>
         <Seg mono value={String(set[k])} opts={(k === 'units' ? [['mi', 'mi'], ['km', 'km']] : [['$', '$'], ['€', '€'], ['£', '£']]) as [string, string][]} onPick={v => setS({ [k]: v } as Partial<S>)} />
       </Row>)}
-      <Row narrow={narrow} label="Fuel price" hint={`Per ${set.units === 'mi' ? 'gallon' : 'litre'}, in dollars or cents`}><Seg mono value={set.fuelCents ? 'c' : 'd'} opts={[['d', set.currency + '1.899'], ['c', '189.9¢']]} onPick={v => setS({ fuelCents: v === 'c' } as Partial<S>)} /></Row>
+      <Row narrow={narrow} label={tl('Fuel price')} hint={tl('Per {x}, in dollars or cents', { x: set.units === 'mi' ? 'gallon' : 'litre' })}><Seg mono value={set.fuelCents ? 'c' : 'd'} opts={[['d', set.currency + '1.899'], ['c', '189.9¢']]} onPick={v => setS({ fuelCents: v === 'c' } as Partial<S>)} /></Row>
     </div>
     <PartUnitsCard store={store} me={me} calc={calc} />
     <div style={card}>
-      {head('Due soon', 'A reminder turns amber when it’s within either window, red once it’s passed.')}
+      {head(tl('Due soon'), tl('A reminder turns amber when it’s within either window, red once it’s passed.'))}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Within (days)</span><input className="field" type="number" value={set.soonDays} onChange={num('soonDays')} style={{ fontFamily: 'var(--mono)' }} /></label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Within ({calc.u})</span><input className="field" type="number" value={set.soonDist} onChange={num('soonDist')} style={{ fontFamily: 'var(--mono)' }} /></label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Within (days)')}</span><input className="field" type="number" value={set.soonDays} onChange={num('soonDays')} style={{ fontFamily: 'var(--mono)' }} /></label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Within ({u})', { u: calc.u })}</span><input className="field" type="number" value={set.soonDist} onChange={num('soonDist')} style={{ fontFamily: 'var(--mono)' }} /></label>
       </div>
-      <Row label="Hide done tasks after" hint="Days before finished cards fold away. The 3 newest always stay.">
-        <input type="number" min="0" aria-label="Hide done tasks after (days)" value={set.hideDoneDays} onChange={num('hideDoneDays')} style={{ height: 36, width: 80, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
+      <Row label={tl('Hide done tasks after')} hint={tl('Days before finished cards fold away. The 3 newest always stay.')}>
+        <input type="number" min="0" aria-label={tl('Hide done tasks after (days)')} value={set.hideDoneDays} onChange={num('hideDoneDays')} style={{ height: 36, width: 80, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
       </Row>
     </div>
     <div style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-      <div style={{ flex: '1 1 220px' }}>{head('Calendar feed', 'Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.')}</div>
-      <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}><Icon n="download" s={15} />Download .ics</button>
+      <div style={{ flex: '1 1 220px' }}>{head(tl('Calendar feed'), tl('Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.'))}</div>
+      <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}><Icon n="download" s={15} />{tl('Download .ics')}</button>
     </div>
     <div style={card}>
-      <Row first narrow={narrow} label="Theme" hint="On this device only. System follows your device’s light or dark setting."><Seg value={nav.theme} opts={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]} onPick={v => nav.setTheme(v as Theme)} /></Row>
+      <Row first narrow={narrow} label={tl('Theme')} hint={tl('On this device only. System follows your device’s light or dark setting.')}><Seg value={nav.theme} opts={[['dark', tl('Dark')], ['light', tl('Light')], ['system', tl('System')]]} onPick={v => nav.setTheme(v as Theme)} /></Row>
+      <Row narrow={narrow} label={tl('Language')} hint={tl('For you on every device, and in your emails and notifications. Automatic follows your browser.')}>
+        <select className="field" aria-label={tl('Language')} style={{ padding: '0 10px', width: 'auto' }} value={me.lang || ''} onChange={e => store.api('POST', '/api/me', { lang: e.target.value })}>
+          <option value="">{tl('Automatic ({x})', { x: LANGS[resolveLang('')] })}</option>
+          {Object.entries(LANGS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+        </select>
+      </Row>
     </div>
     <div style={card}>
-      {head('Accent colour', 'Buttons, highlights and selected tabs')}
-      <div role="radiogroup" aria-label="Accent colour" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      {head(tl('Accent colour'), tl('Buttons, highlights and selected tabs'))}
+      <div role="radiogroup" aria-label={tl('Accent colour')} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         {ACC.map(([label, hex]) => <button key={label} type="button" role="radio" aria-checked={curAcc === hex} className="plain" onClick={() => setS({ accent: hex })} title={label} aria-label={label} style={{ ...accStyle(curAcc === hex), background: hex || '#ececec' }} />)}
-        <label title="Custom colour" style={{ ...accStyle(custom), position: 'relative', cursor: 'pointer', background: 'conic-gradient(#f2685f,#e8b04b,#3fcf8e,#4fc3d9,#5b84ff,#b48cff,#f2685f)' }}>
-          <input type="color" aria-label="Custom colour" value={/^#[0-9a-f]{6}$/i.test(curAcc) ? curAcc : '#5b84ff'} onChange={e => setS({ accent: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }} />
+        <label title={tl('Custom colour')} style={{ ...accStyle(custom), position: 'relative', cursor: 'pointer', background: 'conic-gradient(#f2685f,#e8b04b,#3fcf8e,#4fc3d9,#5b84ff,#b48cff,#f2685f)' }}>
+          <input type="color" aria-label={tl('Custom colour')} value={/^#[0-9a-f]{6}$/i.test(curAcc) ? curAcc : '#5b84ff'} onChange={e => setS({ accent: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }} />
         </label>
       </div>
     </div>
     <div style={card}>
-      {head('Layout')}
+      {head(tl('Layout'))}
       {rows.map((t, i) => <Row key={t.label} first={!i} label={t.label} hint={t.hint}><Toggle on={t.on} label={t.label} onClick={t.flip} /></Row>)}
     </div>
     <div style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-      <div style={{ flex: '1 1 220px' }}>{head('Help', 'Six short slides: logging, due items, parts, fuel economy, diagnosis and installing the app.')}</div>
-      <button className="btn" onClick={() => nav.go({ tour: true })}>Replay the quick tour</button>
+      <div style={{ flex: '1 1 220px' }}>{head(tl('Help'), tl('Six short slides: logging, due items, parts, fuel economy, diagnosis and installing the app.'))}</div>
+      <button className="btn" onClick={() => nav.go({ tour: true })}>{tl('Replay the quick tour')}</button>
     </div>
   </div>;
 
   const profile = <div style={{ ...card, maxWidth: 720 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <span style={{ width: 44, height: 44, borderRadius: '50%', flex: 'none', background: me.color, color: '#0b0b0b', fontWeight: 700, fontSize: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(me.name[0] || '?').toUpperCase()}</span>
-      <div><div style={{ fontSize: 15, fontWeight: 600 }}>{me.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admin' : me.role === 'viewer' ? 'View only' : 'Member'} · this device</div></div>
+      <div><div style={{ fontSize: 15, fontWeight: 600 }}>{me.name}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{x} · this device', { x: me.role === 'admin' ? tl('Admin') : me.role === 'viewer' ? tl('View only') : tl('Member') })}</div></div>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 12, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Your name</span><input className="field" placeholder="Shown in the greeting" value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Open a car on</span>
-        <select className="field" style={{ padding: '0 10px' }} value={set.defaultSec} onChange={e => setS({ defaultSec: e.target.value })}><option value="overview">Overview</option><option value="board">Build board</option><option value="history">Service history</option><option value="reminders">Reminders</option><option value="parts">Parts</option><option value="notes">Notes</option></select></label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Your name')}</span><input className="field" placeholder={tl('Shown in the greeting')} value={name} onChange={e => setName(e.target.value)} onBlur={saveName} /></label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Open a car on')}</span>
+        <select className="field" style={{ padding: '0 10px' }} value={set.defaultSec} onChange={e => setS({ defaultSec: e.target.value })}><option value="overview">{tl('Overview')}</option><option value="board">{tl('Build board')}</option><option value="history">{tl('Service history')}</option><option value="reminders">{tl('Reminders')}</option><option value="parts">{tl('Parts')}</option><option value="notes">{tl('Notes')}</option></select></label>
     </div>
-    {!oauthOnly(a) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 16, borderTop: '1px solid var(--line)' }}><span className="label">Your PIN</span>
+    {!oauthOnly(a) && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 16, borderTop: '1px solid var(--line)' }}><span className="label">{tl('Your PIN')}</span>
       <div style={{ display: 'flex', gap: 8 }}>
-        <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? 'Saved. Type a new one to change it' : '4–8 digits'} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
-        <button type="button" className="btn-p" onClick={savePin} style={{ alignSelf: 'center', ...(pin ? {} : { background: 'var(--card2)', color: 'var(--mut)', cursor: 'default' }) }}>Save</button>
+        <input className="field" type="password" inputMode="numeric" autoComplete="new-password" placeholder={me.hasPin ? tl('Saved. Type a new one to change it') : tl('4–8 digits')} value={pin} onChange={e => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinMsg(null); }} style={{ flex: 1 }} />
+        <button type="button" className="btn-p" onClick={savePin} style={{ alignSelf: 'center', ...(pin ? {} : { background: 'var(--card2)', color: 'var(--mut)', cursor: 'default' }) }}>{tl('Save')}</button>
       </div>
-      {pinMsg ? msg(pinMsg) : <span style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? 'Admins always need a PIN.' : a.signins ? 'Needed to sign in, unless you use an authenticator app instead.' : 'Optional while sign-ins are off. Stops others picking your profile.'}</span>}
-      {me.hasPin && !needPin && <button type="button" className="plain ghost-del" onClick={clearPin} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>Remove PIN</button>}
+      {pinMsg ? msg(pinMsg) : <span style={{ fontSize: 12, color: 'var(--mut)' }}>{me.role === 'admin' ? tl('Admins always need a PIN.') : a.signins ? tl('Needed to sign in, unless you use an authenticator app instead.') : tl('Optional while sign-ins are off. Stops others picking your profile.')}</span>}
+      {me.hasPin && !needPin && <button type="button" className="plain ghost-del" onClick={clearPin} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>{tl('Remove PIN')}</button>}
     </label>}
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-      <button className="btn" onClick={store.logout}>Switch person</button>
-      {me.role === 'admin' && <button className="btn" onClick={() => nav.go({ view: 'admin' })}>Manage people in Admin settings</button>}
+      <button className="btn" onClick={store.logout}>{tl('Switch person')}</button>
+      {me.role === 'admin' && <button className="btn" onClick={() => nav.go({ view: 'admin' })}>{tl('Manage people in Admin settings')}</button>}
     </div>
   </div>;
 
@@ -128,10 +135,10 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
       <div style={{ maxWidth: 1000, margin: '0 auto', padding: narrow ? '20px 16px 120px' : '32px 32px 64px', display: 'flex', flexDirection: 'column', gap: narrow ? 16 : 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Back nav={nav} />
-          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 28 : 38, lineHeight: 1.1 }}>Settings</span>
+          <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 28 : 38, lineHeight: 1.1 }}>{tl('Settings')}</span>
           {!narrow && saved}
         </div>
-        <div role="tablist" aria-label="Settings sections" style={narrow ? { display: 'grid', gridTemplateColumns: `repeat(${tabs.length},minmax(0,1fr))`, gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)', border: '1px solid var(--line)' } : { display: 'flex', gap: 4, borderBottom: '1px solid var(--line)' }}>
+        <div role="tablist" aria-label={tl('Settings sections')} style={narrow ? { display: 'grid', gridTemplateColumns: `repeat(${tabs.length},minmax(0,1fr))`, gap: 4, padding: 4, borderRadius: 16, background: 'var(--card)', border: '1px solid var(--line)' } : { display: 'flex', gap: 4, borderBottom: '1px solid var(--line)' }}>
           {tabs.map(([k, l, short, ic]) => { const on = tab === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain" onClick={() => setTab(k)} style={narrow
             ? { height: 56, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? 'var(--acc)' : 'transparent'}`, background: on ? 'var(--accs)' : 'transparent' }
             : { height: 44, padding: '0 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', boxShadow: on ? 'inset 0 -2px 0 var(--acc)' : undefined }}><Icon n={ic} s={16} />{narrow ? short : l}</button>; })}
@@ -163,8 +170,8 @@ const NGROUPS: [string, NKey[]][] = [['Tasks', ['mention', 'assigned', 'blocker'
 function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc: Calc; narrow: boolean }) {
   const g = calc.g, ready = !!(g.smtp?.enabled && g.smtp.host);
   const [p, setP] = useState<Prefs>(() => prefsOf(me, g.smtp)), [email, setEmail] = useState(me.email || ''), [err, setErr] = useState('');
-  const save = async (next: Prefs) => { setP(next); const r = await store.api('POST', '/api/me', { notify: next }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save.'); };
-  const saveEmail = async () => { const e = email.trim(); if (e === (me.email || '')) return; const r = await store.api('POST', '/api/me', { email: e }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save the email.'); };
+  const save = async (next: Prefs) => { setP(next); const r = await store.api('POST', '/api/me', { notify: next }); setErr(r.ok ? '' : r.json.error || tl('Couldn’t save.')); };
+  const saveEmail = async () => { const e = email.trim(); if (e === (me.email || '')) return; const r = await store.api('POST', '/api/me', { email: e }); setErr(r.ok ? '' : r.json.error || tl('Couldn’t save the email.')); };
   const off = { opacity: 0.45, pointerEvents: 'none' as const };
   const rows = NROWS.filter(r => r[0] !== 'update' || me.role === 'admin'), keys = rows.map(r => r[0]);
   // All / None set every switch at once (email only while email is set up); anything else is Custom.
@@ -175,15 +182,15 @@ function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc:
     <span className="label" style={{ padding: '10px 0 8px' }}>{title}</span>
     {rs.map(([k, label, hint]) => <div key={k} title={hint} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: '1px solid var(--line)' }}>
       <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{label}</span>
-      <Chip on={p.app[k]} label="App" title={`${label} in app`} onClick={() => save({ ...p, app: { ...p.app, [k]: !p.app[k] } })} />
-      <Chip on={ready && p.email[k]} off={!ready} label="Email" title={`${label} by email`} onClick={() => save({ ...p, email: { ...p.email, [k]: !p.email[k] } })} />
+      <Chip on={p.app[k]} label={tl('App')} title={tl('{label} in app', { label })} onClick={() => save({ ...p, app: { ...p.app, [k]: !p.app[k] } })} />
+      <Chip on={ready && p.email[k]} off={!ready} label={tl('Email')} title={tl('{label} by email', { label })} onClick={() => save({ ...p, email: { ...p.email, [k]: !p.email[k] } })} />
     </div>)}
   </div>; };
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 720, width: '100%' }}>
     <div style={{ ...card, gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        {head('What reaches you', 'Only for cars you can see.')}
-        <Seg value={mode} opts={[['all', 'All'], ['custom', 'Custom'], ['none', 'None']]} onPick={v => { if (v !== 'custom') setAll(v === 'all'); }} />
+        {head(tl('What reaches you'), tl('Only for cars you can see.'))}
+        <Seg value={mode} opts={[['all', tl('All')], ['custom', tl('Custom')], ['none', tl('None')]]} onPick={v => { if (v !== 'custom') setAll(v === 'all'); }} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: '0 28px', alignItems: 'start' }}>
         {group(NGROUPS[0])}
@@ -193,16 +200,16 @@ function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc:
     </div>
     <div style={{ ...card, gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        {head('Email delivery', 'Where and when emails arrive.')}
-        <span className="pill" style={{ background: ready ? '#3fcf8e22' : 'var(--card2)', color: ready ? 'var(--up)' : 'var(--mut)' }}>{ready ? 'Email ready' : 'Email off'}</span>
+        {head(tl('Email delivery'), tl('Where and when emails arrive.'))}
+        <span className="pill" style={{ background: ready ? '#3fcf8e22' : 'var(--card2)', color: ready ? 'var(--up)' : 'var(--mut)' }}>{ready ? tl('Email ready') : tl('Email off')}</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.1fr) auto minmax(0,1.1fr)', gap: 12, paddingTop: 14, borderTop: '1px solid var(--line)', alignItems: 'end' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">Email to</span><input className="field" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} onBlur={saveEmail} /></label>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">Reminder digest</span><Seg value={p.digest} opts={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']]} onPick={v => save({ ...p, digest: v })} /></div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">Quiet hours</span>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{[0, 1].map(i => <Fragment key={i}>{i === 1 && <span className="mut">–</span>}<input className="field mono" type="time" aria-label={i ? 'Quiet hours end' : 'Quiet hours start'} value={p.quiet[i]} onChange={e => setP({ ...p, quiet: (i ? [p.quiet[0], e.target.value] : [e.target.value, p.quiet[1]]) as [string, string] })} onBlur={() => save(p)} style={{ flex: 1, minWidth: 0 }} /></Fragment>)}</div></div>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Email to')}</span><input className="field" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} onBlur={saveEmail} /></label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">{tl('Reminder digest')}</span><Seg value={p.digest} opts={[['off', tl('Off')], ['daily', tl('Daily')], ['weekly', tl('Weekly')]]} onPick={v => save({ ...p, digest: v })} /></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(ready ? {} : off) }}><span className="label">{tl('Quiet hours')}</span>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{[0, 1].map(i => <Fragment key={i}>{i === 1 && <span className="mut">–</span>}<input className="field mono" type="time" aria-label={i ? tl('Quiet hours end') : tl('Quiet hours start')} value={p.quiet[i]} onChange={e => setP({ ...p, quiet: (i ? [p.quiet[0], e.target.value] : [e.target.value, p.quiet[1]]) as [string, string] })} onBlur={() => save(p)} style={{ flex: 1, minWidth: 0 }} /></Fragment>)}</div></div>
       </div>
-      <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{ready ? 'The digest gathers overdue and due-soon reminders across every car. During quiet hours emails wait until morning; in-app is unaffected.' : 'Email is off for this garage. An admin can set it up in Admin settings.'}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{ready ? tl('The digest gathers overdue and due-soon reminders across every car. During quiet hours emails wait until morning; in-app is unaffected.') : tl('Email is off for this garage. An admin can set it up in Admin settings.')}</span>
     </div>
   </div>;
 }
@@ -210,10 +217,10 @@ function NotifyCard({ store, me, calc, narrow }: { store: Store; me: User; calc:
 // Which units show in the unit pickers for parts. Saved to your own profile.
 function PartUnitsCard({ store, me, calc }: { store: Store; me: User; calc: Calc }) {
   const [on, setOn] = useState(() => unitsOn(me, calc.u)), [err, setErr] = useState('');
-  const flip = async (u: string) => { const next = on.includes(u) ? on.filter(x => x !== u) : [...on, u]; setOn(next); const r = await store.api('POST', '/api/me', { partUnits: next }); setErr(r.ok ? '' : r.json.error || 'Couldn’t save.'); };
-  const groups = [['count', 'Counted'], [calc.u === 'km' ? 'metric' : 'imperial', calc.u === 'km' ? 'Metric' : 'US'], [calc.u === 'km' ? 'imperial' : 'metric', calc.u === 'km' ? 'US' : 'Metric']] as const;
+  const flip = async (u: string) => { const next = on.includes(u) ? on.filter(x => x !== u) : [...on, u]; setOn(next); const r = await store.api('POST', '/api/me', { partUnits: next }); setErr(r.ok ? '' : r.json.error || tl('Couldn’t save.')); };
+  const groups = [['count', tl('Counted')], [calc.u === 'km' ? 'metric' : 'imperial', calc.u === 'km' ? tl('Metric') : 'US'], [calc.u === 'km' ? 'imperial' : 'metric', calc.u === 'km' ? 'US' : 'Metric']] as const;
   return <div style={card}>
-    {head('Part units', 'The units you can pick for a part, e.g. 4.5 L of oil. “Each” is always there. Just for you.')}
+    {head(tl('Part units'), tl('The units you can pick for a part, e.g. 4.5 L of oil. “Each” is always there. Just for you.'))}
     {groups.map(([sys, label]) => <div key={sys} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
       <span className="label" style={{ width: 70, flex: 'none', lineHeight: '32px' }}>{label}</span>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{UNITS.filter(x => x.sys === sys && x.u).map(x => { const o = on.includes(x.u); return <button key={x.u} type="button" className="plain" aria-pressed={o} onClick={() => flip(x.u)} style={{ height: 32, padding: '0 12px', borderRadius: 999, border: `1px solid ${o ? 'var(--fg)' : 'var(--line2)'}`, color: o ? 'var(--fg)' : 'var(--mut)', fontSize: 13 }}>{o && '✓ '}{x.label}</button>; })}</div>
@@ -229,51 +236,51 @@ const qrUrl = (text: string) => { const q = qrcode(0, 'M'); q.addData(text); q.m
 export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User; a: Garage['auth']; nav: Nav; gate?: boolean }) {
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [tfaMsg, setTfaMsg] = useState<{ t: string; ok: boolean } | null>(null), [copied, setCopied] = useState(false);
   const required = a.tfaRequire === 'all' || ((a.tfaRequire === 'admins' || a.tfaRequire === 'settings') && me.role === 'admin');
-  const pkAdd = async () => { setTfaMsg(null); try { await addPasskey(); await store.api('GET', '/api/state'); setTfaMsg({ t: 'Passkey added.', ok: true }); } catch (e) { setTfaMsg({ t: pkError(e), ok: false }); } };
-  const pkRemove = (k: { id: string; name: string }) => nav.ask({ title: 'Remove this passkey?', body: `“${k.name}” won’t sign you in any more.`, label: 'Remove', fn: async () => { const r = await store.api('DELETE', '/api/passkeys/' + encodeURIComponent(k.id)); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  const pkAdd = async () => { setTfaMsg(null); try { await addPasskey(); await store.api('GET', '/api/state'); setTfaMsg({ t: tl('Passkey added.'), ok: true }); } catch (e) { setTfaMsg({ t: pkError(e), ok: false }); } };
+  const pkRemove = (k: { id: string; name: string }) => nav.ask({ title: tl('Remove this passkey?'), body: tl('“{name}” won’t sign you in any more.', { name: k.name }), label: tl('Remove'), fn: async () => { const r = await store.api('DELETE', '/api/passkeys/' + encodeURIComponent(k.id)); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
   const totpStart = async () => { setTfaMsg(null); const r = await store.api('POST', '/api/totp/start'); if (r.ok) { setSetup(r.json as { secret: string; uri: string }); setCode(''); setCopied(false); } else setTfaMsg({ t: r.json.error || '', ok: false }); };
-  const totpVerify = async (e: FormEvent) => { e.preventDefault(); const r = await store.api('POST', '/api/totp/verify', { code }); if (r.ok) { setSetup(null); setTfaMsg({ t: 'Authenticator app is on.', ok: true }); } else { setTfaMsg({ t: r.json.error || '', ok: false }); setCode(''); } };
-  const totpOff = () => nav.ask({ title: 'Turn off the authenticator app?', body: 'You won’t be asked for a code when you sign in.', label: 'Turn off', fn: async () => { const r = await store.api('DELETE', '/api/totp'); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  const totpVerify = async (e: FormEvent) => { e.preventDefault(); const r = await store.api('POST', '/api/totp/verify', { code }); if (r.ok) { setSetup(null); setTfaMsg({ t: tl('Authenticator app is on.'), ok: true }); } else { setTfaMsg({ t: r.json.error || '', ok: false }); setCode(''); } };
+  const totpOff = () => nav.ask({ title: tl('Turn off the authenticator app?'), body: tl('You won’t be asked for a code when you sign in.'), label: tl('Turn off'), fn: async () => { const r = await store.api('DELETE', '/api/totp'); setTfaMsg(r.ok ? null : { t: r.json.error || '', ok: false }); } });
   const has2 = has2fa(me, a), pks = me.passkeys || [];
   if (a.tfaTotp === false && a.tfaPasskey === false) return null;
   return (
     <div style={{ ...card, gap: 14, borderColor: gate ? 'transparent' : 'var(--line)', ...(gate ? { padding: 0 } : {}) }}>
-      {!gate && <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}><span className="card-t">Two-factor sign-in</span>
+      {!gate && <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}><span className="card-t">{tl('Two-factor sign-in')}</span>
         {(() => { const [t, c] = has2 ? ['On', '#3fcf8e'] : required ? ['Required', '#e8b04b'] : ['Off', '#8d9099']; return <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: c + '22', color: c }}>{t}</span>; })()}</div>}
-      {required && !has2 && !gate && <div style={{ fontSize: 13, lineHeight: 1.5, padding: '10px 12px', borderRadius: 12, background: 'rgba(232,176,75,.12)', color: '#e8b04b' }}>An admin requires two-factor for your account. Set up an authenticator app or a passkey below to carry on.</div>}
+      {required && !has2 && !gate && <div style={{ fontSize: 13, lineHeight: 1.5, padding: '10px 12px', borderRadius: 12, background: 'rgba(232,176,75,.12)', color: '#e8b04b' }}>{tl('An admin requires two-factor for your account. Set up an authenticator app or a passkey below to carry on.')}</div>}
       {a.tfaTotp !== false && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Authenticator app</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.hasTotp ? 'On — you’ll be asked for a 6-digit code after signing in.' : 'A 6-digit code from an app on your phone.'}</div></div>
-          {me.hasTotp && !setup && <button type="button" className="btn" style={btnW} onClick={totpOff}>Turn off</button>}
-          {!me.hasTotp && !setup && <button type="button" className="btn-p" style={btnW} onClick={totpStart}>Set up</button>}
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{tl('Authenticator app')}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{me.hasTotp ? tl('On — you’ll be asked for a 6-digit code after signing in.') : tl('A 6-digit code from an app on your phone.')}</div></div>
+          {me.hasTotp && !setup && <button type="button" className="btn" style={btnW} onClick={totpOff}>{tl('Turn off')}</button>}
+          {!me.hasTotp && !setup && <button type="button" className="btn-p" style={btnW} onClick={totpStart}>{tl('Set up')}</button>}
         </div>
         {setup && (
           <form onSubmit={totpVerify} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
-            <span style={{ fontSize: 13, lineHeight: 1.5 }}>1. In Google Authenticator, 1Password, Authy or similar, scan this code — or enter the key, or open the link on your phone.</span>
-            <img src={qrUrl(setup.uri)} alt="QR code for your authenticator app" width={180} height={180} style={{ borderRadius: 10, imageRendering: 'pixelated' }} />
+            <span style={{ fontSize: 13, lineHeight: 1.5 }}>{tl('1. In Google Authenticator, 1Password, Authy or similar, scan this code — or enter the key, or open the link on your phone.')}</span>
+            <img src={qrUrl(setup.uri)} alt={tl('QR code for your authenticator app')} width={180} height={180} style={{ borderRadius: 10, imageRendering: 'pixelated' }} />
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="mono" style={{ fontSize: 15, letterSpacing: '.08em', padding: '8px 12px', borderRadius: 10, background: 'var(--card)', userSelect: 'all' }}>{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</span>
-              <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(setup.secret).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy key'}</button>
-              <a href={setup.uri} style={{ fontSize: 13 }}>Open in authenticator</a>
+              <button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(setup.secret).then(() => setCopied(true), () => {})}>{copied ? tl('Copied') : tl('Copy key')}</button>
+              <a href={setup.uri} style={{ fontSize: 13 }}>{tl('Open in authenticator')}</a>
             </div>
-            <span style={{ fontSize: 13 }}>2. Enter the 6-digit code it shows.</span>
+            <span style={{ fontSize: 13 }}>{tl('2. Enter the 6-digit code it shows.')}</span>
             <div style={{ display: 'flex', gap: 8 }}>
-              <input className="field" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" aria-label="6-digit code" value={code} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6) { const f = e.target.form; setTimeout(() => f?.requestSubmit()); } }} style={{ width: 150, background: 'var(--card2)', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
-              <button type="submit" className="btn-p" style={{ height: 40 }}>Verify &amp; turn on</button>
-              <button type="button" className="btn" style={{ height: 40, boxSizing: 'border-box' }} onClick={() => setSetup(null)}>Cancel</button>
+              <input className="field" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" aria-label={tl('6-digit code')} value={code} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6) { const f = e.target.form; setTimeout(() => f?.requestSubmit()); } }} style={{ width: 150, background: 'var(--card2)', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} />
+              <button type="submit" className="btn-p" style={{ height: 40 }}>{tl('Verify & turn on')}</button>
+              <button type="button" className="btn" style={{ height: 40, boxSizing: 'border-box' }} onClick={() => setSetup(null)}>{tl('Cancel')}</button>
             </div>
           </form>
         )}
       </div>}
       {a.tfaPasskey !== false && <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingBottom: pks.length ? 8 : 0 }}>
-          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>Passkeys</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Face ID, Touch ID, Windows Hello or a security key. Signs you in without a password.</div></div>
-          <button type="button" className="btn-p" style={btnW} onClick={pkAdd}>{pks.length ? 'Add' : 'Set up'}</button>
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{tl('Passkeys')}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Face ID, Touch ID, Windows Hello or a security key. Signs you in without a password.')}</div></div>
+          <button type="button" className="btn-p" style={btnW} onClick={pkAdd}>{pks.length ? tl('Add') : tl('Set up')}</button>
         </div>
-        {pks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· added {fdate(k.at.slice(0, 10))}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => pkRemove(k)}>Remove</button></div>)}
+        {pks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>{tl('· added {fdate}', { fdate: fdate(k.at.slice(0, 10)) })}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => pkRemove(k)}>{tl('Remove')}</button></div>)}
       </div>}
       {has2 && !required && !gate && <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 12, borderTop: '1px solid var(--line)', cursor: 'pointer' }}>
-        <span style={{ minWidth: 0 }}><span style={{ display: 'block', fontSize: 14 }}>Always use two steps</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>{me.mfa ? 'On: after your PIN you’re asked for your authenticator code or passkey.' : me.hasTotp ? 'Off: a passkey or your authenticator code also signs you in on its own.' : 'Off: your PIN or your passkey each signs you in on its own.'}</span></span>
+        <span style={{ minWidth: 0 }}><span style={{ display: 'block', fontSize: 14 }}>{tl('Always use two steps')}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--mut)' }}>{me.mfa ? tl('On: after your PIN you’re asked for your authenticator code or passkey.') : me.hasTotp ? tl('Off: a passkey or your authenticator code also signs you in on its own.') : tl('Off: your PIN or your passkey each signs you in on its own.')}</span></span>
         <input type="checkbox" role="switch" checked={!!me.mfa} onChange={e => store.api('POST', '/api/me', { mfa: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: 0 }} />
       </label>}
       {msg(tfaMsg)}
@@ -286,18 +293,18 @@ export function TwoFactor({ store, me, a, nav, gate }: { store: Store; me: User;
 function Linked({ store, me, a, nav, back }: { store: Store; me: User; a: Garage['auth']; nav: Nav; back: string | null }) {
   const [err, setErr] = useState('');
   const links = me.oauthLinks || {};
-  const unlink = (p: { key: string; name: string }) => nav.ask({ title: `Unlink ${p.name}?`, body: `${links[p.key]} won’t sign you in to this profile any more${me.email && links[p.key] !== me.email ? '' : ' unless it’s your profile’s email'}.`, label: 'Unlink', fn: async () => { const r = await store.api('DELETE', '/api/oauth/link/' + p.key); setErr(r.ok ? '' : r.json.error || ''); } });
-  const note = err ? { t: err, ok: false } : back === 'linked' ? { t: 'Account linked.', ok: true } : back ? { t: back, ok: false } : null;
+  const unlink = (p: { key: string; name: string }) => nav.ask({ title: tl('Unlink {name}?', { name: p.name }), body: tl('{x} won’t sign you in to this profile any more{x2}.', { x: links[p.key], x2: me.email && links[p.key] !== me.email ? '' : tl(' unless it’s your profile’s email') }), label: tl('Unlink'), fn: async () => { const r = await store.api('DELETE', '/api/oauth/link/' + p.key); setErr(r.ok ? '' : r.json.error || ''); } });
+  const note = err ? { t: err, ok: false } : back === 'linked' ? { t: tl('Account linked.'), ok: true } : back ? { t: back, ok: false } : null;
   return (
     <div style={{ ...card, gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="card-t">Linked accounts</span>
-        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Link an account to sign in to this profile with it, even if its email isn’t {me.email ? <span style={{ overflowWrap: 'anywhere' }}>{me.email}</span> : 'on your profile'}.</span>
+        <span className="card-t">{tl('Linked accounts')}</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>{tl('Link an account to sign in to this profile with it, even if its email isn’t')} {me.email ? <span style={{ overflowWrap: 'anywhere' }}>{me.email}</span> : tl('on your profile')}.</span>
       </div>
       {(a.sso || []).map(p => <div key={p.key} style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 10, borderTop: '1px solid var(--line)', fontSize: 14 }}>
         <span className="mut"><Icon n="lock" s={15} /></span>
         <span style={{ flex: 1, minWidth: 0 }}>{p.name}{links[p.key] && <span className="mut" style={{ display: 'block', fontSize: 12, overflowWrap: 'anywhere' }}>{links[p.key]}</span>}</span>
-        {links[p.key] ? <button type="button" className="btn" style={btnW} onClick={() => unlink(p)}>Unlink</button> : <a className="btn-p" href={`/api/oauth/start?p=${p.key}&link=1`} style={{ ...btnW, textDecoration: 'none' }}>Link</a>}
+        {links[p.key] ? <button type="button" className="btn" style={btnW} onClick={() => unlink(p)}>{tl('Unlink')}</button> : <a className="btn-p" href={`/api/oauth/start?p=${p.key}&link=1`} style={{ ...btnW, textDecoration: 'none' }}>{tl('Link')}</a>}
       </div>)}
       {msg(note)}
     </div>
@@ -311,28 +318,28 @@ function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
   const make = async (e: FormEvent) => {
     e.preventDefault(); setM(null);
     const r = await store.api('POST', '/api/apikeys', { name: name.trim() });
-    if (r.ok) { setFresh((r.json as { key: string }).key); setCopied(false); setName(''); } else setM({ t: r.json.error || 'Couldn’t make the key.', ok: false });
+    if (r.ok) { setFresh((r.json as { key: string }).key); setCopied(false); setName(''); } else setM({ t: r.json.error || tl('Couldn’t make the key.'), ok: false });
   };
-  const remove = (k: { id: string; name: string }) => nav.ask({ title: 'Remove this API key?', body: `Anything using “${k.name}” stops working.`, label: 'Remove', fn: async () => { const r = await store.api('DELETE', '/api/apikeys/' + k.id); setM(r.ok ? null : { t: r.json.error || '', ok: false }); } });
+  const remove = (k: { id: string; name: string }) => nav.ask({ title: tl('Remove this API key?'), body: tl('Anything using “{name}” stops working.', { name: k.name }), label: tl('Remove'), fn: async () => { const r = await store.api('DELETE', '/api/apikeys/' + k.id); setM(r.ok ? null : { t: r.json.error || '', ok: false }); } });
   return (
     <div style={{ ...card, gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="card-t">API keys</span>
-        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>Read every car's details, service history, reminders, parts, notes and tasks, and add odometer readings, fill-ups and tasks, or mark reminders done (for example from Home Assistant). Send the key as <span className="mono">Authorization: Bearer &lt;key&gt;</span> to <span className="mono" style={{ overflowWrap: 'anywhere' }}>{origin}/api/v1/cars</span>.</span>
+        <span className="card-t">{tl('API keys')}</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>{tl('Read every car\'s details, service history, reminders, parts, notes and tasks, and add odometer readings, fill-ups and tasks, or mark reminders done (for example from Home Assistant). Send the key as')} <span className="mono">{tl('Authorization: Bearer <key>')}</span> {tl('to')} <span className="mono" style={{ overflowWrap: 'anywhere' }}>{tl('{origin}/api/v1/cars', { origin })}</span>.</span>
       </div>
       {fresh && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: 14, background: 'var(--card2)' }}>
-        <span style={{ fontSize: 13 }}>Copy your key now. Garage won’t show it again.</span>
+        <span style={{ fontSize: 13 }}>{tl('Copy your key now. Garage won’t show it again.')}</span>
         <span className="mono" style={{ fontSize: 13, padding: '8px 12px', borderRadius: 10, background: 'var(--card)', userSelect: 'all', overflowWrap: 'anywhere' }}>{fresh}</span>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn-p" onClick={() => navigator.clipboard?.writeText(fresh).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy key'}</button>
-          <button type="button" className="btn" onClick={() => setFresh('')}>Done</button>
+          <button type="button" className="btn-p" onClick={() => navigator.clipboard?.writeText(fresh).then(() => setCopied(true), () => {})}>{copied ? tl('Copied') : tl('Copy key')}</button>
+          <button type="button" className="btn" onClick={() => setFresh('')}>{tl('Done')}</button>
         </div>
       </div>}
       <form onSubmit={make} style={{ display: 'flex', gap: 8 }}>
-        <input className="field" placeholder="Name, e.g. Home Assistant" aria-label="API key name" maxLength={60} value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, minWidth: 0, background: 'var(--card2)' }} />
-        <button type="submit" className="btn-p" style={btnW}>Make key</button>
+        <input className="field" placeholder={tl('Name, e.g. Home Assistant')} aria-label={tl('API key name')} maxLength={60} value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, minWidth: 0, background: 'var(--card2)' }} />
+        <button type="submit" className="btn-p" style={btnW}>{tl('Make key')}</button>
       </form>
-      {ks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· made {fdate(k.at.slice(0, 10))}{k.used ? ` · last used ${fdate(k.used)}` : ' · not used yet'}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => remove(k)}>Remove</button></div>)}
+      {ks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>{tl('· made {fdate}{x}', { fdate: fdate(k.at.slice(0, 10)), x: k.used ? tl(' · last used {fdate}', { fdate: fdate(k.used) }) : tl(' · not used yet') })}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => remove(k)}>{tl('Remove')}</button></div>)}
       {msg(m)}
     </div>
   );
@@ -344,10 +351,10 @@ export function TwoFactorGate({ store, me, a, nav }: { store: Store; me: User; a
     <div style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div role="dialog" aria-modal="true" aria-labelledby="tfa-gate" style={{ width: 'min(560px,100%)', maxHeight: '90vh', overflow: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow)' }}>
         <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="lock" s={20} /></span>
-        <span id="tfa-gate" style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>Set up two-factor sign-in</span>
-        <span style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>An admin requires it for your account. Add an authenticator app or a passkey to carry on. It takes about a minute, and you can change it later in Settings.</span>
+        <span id="tfa-gate" style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{tl('Set up two-factor sign-in')}</span>
+        <span style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>{tl('An admin requires it for your account. Add an authenticator app or a passkey to carry on. It takes about a minute, and you can change it later in Settings.')}</span>
         <TwoFactor store={store} me={me} a={a} nav={nav} gate />
-        <button type="button" className="link" onClick={store.logout} style={{ alignSelf: 'flex-start', fontSize: 13 }}>Not you? Switch person</button>
+        <button type="button" className="link" onClick={store.logout} style={{ alignSelf: 'flex-start', fontSize: 13 }}>{tl('Not you? Switch person')}</button>
       </div>
     </div>
   );

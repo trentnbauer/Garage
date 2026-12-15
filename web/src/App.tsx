@@ -17,6 +17,7 @@ import { Mechanics } from './screens/Mechanics.tsx';
 import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
+import { lang, resolveLang, setLang, tl } from './lib/i18n.ts';
 
 export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule' | 'file'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
 export type Theme = 'dark' | 'light' | 'system';
@@ -57,7 +58,7 @@ export function App() {
     const next: Ui = hit ? { ...rest, activeId: hit.vid } : { ...rest, view: 'home' };
     window.history.replaceState({ garageUi: next }, '', toPath(next));
     setUi(next);
-    if (hit) setDlg({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i) }); else setToast('That task isn’t here any more.');
+    if (hit) setDlg({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i) }); else setToast(tl('That task isn’t here any more.'));
   }, [ui.task, !!store.g]);
   useEffect(() => {
     if (DEMO) return;
@@ -65,6 +66,16 @@ export function App() {
     if (location.pathname !== path) window.history.replaceState(window.history.state, '', path);
   }, [dlg, ui]);
   const { g, me } = store;
+  // Language: the person's choice, else their browser's. A change reloads, so text set up when the page loaded follows it.
+  const mine = g?.users.find(u => u.id === me);
+  useEffect(() => {
+    document.documentElement.lang = lang();
+    if (!mine) return;
+    const want = resolveLang(mine.lang);
+    if (want !== lang()) { setLang(want); location.reload(); return; }
+    // The server writes emails and notifications in this language, so it keeps the browser's when nobody chose one.
+    if (!DEMO && !mine.lang && navigator.language && mine.locale !== navigator.language) void store.api('POST', '/api/me', { locale: navigator.language });
+  }, [mine?.lang, mine?.locale, !!mine]);
   // No custom accent: the theme's own --acc applies (near-white in dark, near-black in light).
   const t = g?.settings.accent ? accentTheme(g.settings.accent, light) : null;
   const rootStyle = { ...(t ? { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg } : {}), minHeight: '100vh', display: 'flow-root' } as CSSProperties;
@@ -73,7 +84,7 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, theme: themePref.mode, setTheme: mode => setThemePref({ mode }), go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast('That part of Garage isn’t built yet.'), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); },
+  const nav: Nav = { ui, theme: themePref.mode, setTheme: mode => setThemePref({ mode }), go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast(tl('That part of Garage isn’t built yet.')), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); },
     preview: f => { if (!file) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setFile(f); } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
@@ -111,5 +122,5 @@ export function App() {
 /** A photo or video full screen. Click outside a video (anywhere on a photo) or Esc closes it, before anything under it. */
 function Lightbox({ src, video, onClose }: { src: string; video?: boolean; onClose: () => void }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
-  return <div role="dialog" aria-label="Photo" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, cursor: 'zoom-out' }}>{video ? <video src={src} controls autoPlay playsInline aria-label="Video" onClick={e => e.stopPropagation()} style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8, cursor: 'auto' }} /> : <div role="img" aria-label="Photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${src}")`, backgroundSize: 'contain', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} />}</div>;
+  return <div role="dialog" aria-label={tl('Photo')} onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, cursor: 'zoom-out' }}>{video ? <video src={src} controls autoPlay playsInline aria-label={tl('Video')} onClick={e => e.stopPropagation()} style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8, cursor: 'auto' }} /> : <div role="img" aria-label={tl('Photo')} style={{ width: '100%', height: '100%', backgroundImage: `url("${src}")`, backgroundSize: 'contain', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }} />}</div>;
 }
