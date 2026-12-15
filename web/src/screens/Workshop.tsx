@@ -231,7 +231,7 @@ function SpareDialog({ d, set, save, close, remove }: DP<SpareF>) {
           <F label="Part no." grow="2 1 0"><input className="field mono" value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></F>
           <F label="Qty" grow="1 1 0"><input className="field mono" type="number" min="1" value={f.qty} onChange={e => up({ qty: e.target.value })} /></F>
         </div>
-        <F label="Fits"><input className="field" placeholder="Optional. Any car if blank" value={f.fits} onChange={e => up({ fits: e.target.value })} /></F>
+        <F label="Fits"><input className="field" placeholder="Optional, e.g. Mercedes. Any car if blank" value={f.fits} onChange={e => up({ fits: e.target.value })} /></F>
         {codeField(f.code, code => up({ code }))}
         {foot(close, remove, 'Save')}
       </form>

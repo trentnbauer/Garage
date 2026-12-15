@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 
 export const now = () => new Date().toISOString();
@@ -285,9 +285,9 @@ export function applyJob(g: Garage, vid: string, id: string, r: Reminder): Garag
   const t = hit.c, add = t.labour ? 0 : r.labour || 0;
   const card: Task = { ...t, note: [t.note, r.notes].filter(Boolean).join('\n\n'), labour: (t.labour || 0) + add, est: Math.round(((t.est || 0) + add) * 100) / 100,
     ...(!t.checklist?.length && r.checklist?.some(Boolean) ? { checklist: r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) } : {}) };
-  const parts = schedParts(r, id).map(({ src, ...p }) => p); // the task's own parts, not the app's
+  const took = takeFromShelf(g, schedParts(r, id).map(({ src, ...p }) => p)); // the task's own parts, not the app's
   const b = g.boards[vid];
-  return { ...g, parts: [...g.parts, ...parts], boards: { ...g.boards, [vid]: { ...b, [hit.k]: b[hit.k].map(x => (x.id === id ? card : x)) } } };
+  return { ...g, shelf: took.shelf, parts: [...g.parts, ...took.parts], boards: { ...g.boards, [vid]: { ...b, [hit.k]: b[hit.k].map(x => (x.id === id ? card : x)) } } };
 }
 
 /** Start a saved job: a new Backlog task in its lane with everything the job lists. pid: the new task's id. */
@@ -323,6 +323,27 @@ export function schedCard(r: Reminder, by: string | null): Task {
 export const schedParts = (r: Reminder, cardId: string): Part[] =>
   (r.parts || []).map(p => ({ id: uid(), vid: r.vid, cardId, recId: null, name: p.name, partNo: p.partNo, vendor: '', qty: p.qty || 1, ...(p.unit ? { unit: p.unit } : {}), cost: '' as const, status: 'Needed' as const, url: '', at: now(), src: 'schedule' }));
 
+/** A schedule's Needed parts that are on the shelf are taken from it as In stock, so the job doesn't send you shopping for them.
+ * A spare matches by part number; without one on both, by name, when the spare fits any car or names this one. Only a whole quantity is taken. */
+export function takeFromShelf(g: Garage, parts: Part[]): { shelf: ShelfItem[]; parts: Part[] } {
+  let shelf = g.shelf || [];
+  const low = (x?: string) => (x || '').trim().toLowerCase();
+  const out = parts.map(p => {
+    if (p.status !== 'Needed') return p;
+    const v = g.vehicles.find(x => x.id === p.vid), car = [v?.nickname, v?.model, v?.make].map(low).filter(Boolean);
+    const s = shelf.find(x => x.qty >= (p.qty || 1) && (low(x.partNo) && low(p.partNo) ? low(x.partNo) === low(p.partNo)
+      : low(x.name) === low(p.name) && (!low(x.fits) || car.some(c => low(x.fits).includes(c)))));
+    if (!s) return p;
+    shelf = shelf.flatMap(x => (x.id !== s.id ? [x] : x.qty > (p.qty || 1) ? [{ ...x, qty: x.qty - (p.qty || 1) }] : []));
+    return { ...p, status: 'In stock' as const, vendor: 'From the shelf', partNo: p.partNo || s.partNo, fromShelf: s.id };
+  });
+  return { shelf, parts: out };
+}
+/** Spares taken for a job that's gone unused go back on the shelf. */
+function backToShelf(shelf: ShelfItem[], p: Part): ShelfItem[] {
+  return shelf.some(x => x.id === p.fromShelf) ? shelf.map(x => (x.id === p.fromShelf ? { ...x, qty: x.qty + (p.qty || 1) } : x)) : [...shelf, { id: p.fromShelf!, name: p.name, partNo: p.partNo, qty: p.qty || 1, fits: '', at: now() }];
+}
+
 /** Keep To-do in step with reminders. Safe to run any time.
  * Raises a Backlog card for each schedule that's overdue or 90% through its interval and has no open card.
  * Clears Backlog / Up next cards whose schedule was deleted or completed, or isn't due any more (an app-raised card,
@@ -349,8 +370,14 @@ export function raiseDue(g: Garage, TODAY = today()): Garage {
   }
   if (!changed) return numberTasks(g);
   // A removed card's parts: the app's unordered ones go with it; anything bought stays, unlinked.
-  const kept = (g.parts || []).flatMap(p => (p.cardId && gone.has(p.cardId) ? (p.src === 'schedule' && p.status === 'Needed' ? [] : [{ ...p, cardId: null }]) : [p]));
-  return numberTasks({ ...g, boards, parts: parts.length || gone.size ? [...kept, ...parts] : g.parts });
+  let shelf = g.shelf || [];
+  const kept = (g.parts || []).flatMap(p => {
+    if (!p.cardId || !gone.has(p.cardId)) return [p];
+    if (p.src === 'schedule' && p.status === 'In stock' && p.fromShelf) { shelf = backToShelf(shelf, p); return []; }
+    return p.src === 'schedule' && p.status === 'Needed' ? [] : [{ ...p, cardId: null }];
+  });
+  const took = takeFromShelf({ ...g, shelf }, parts);
+  return numberTasks({ ...g, boards, shelf: took.shelf, parts: parts.length || gone.size ? [...kept, ...took.parts] : g.parts });
 }
 
 /** Every task gets a number once, from the garage's counter: #1, #2… Tasks from before numbers get theirs oldest first.
