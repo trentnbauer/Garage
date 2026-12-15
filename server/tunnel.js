@@ -76,6 +76,12 @@ export async function applyTunnel({ accountId, appUrl, prevUrl, allow, service }
     const spSaved = await api(spOld ? 'PUT' : 'POST', `${a}/access/policies${spOld ? '/' + spOld.id : ''}`, sp), spDomain = `${host}/p`, spApp = apps.find(x => x.domain === spDomain) || apps.find(x => x.name === sp.name); // moves with the App URL
     await api(spApp ? 'PUT' : 'POST', `${a}/access/apps${spApp ? '/' + spApp.id : ''}`, { name: sp.name, domain: spDomain, type: 'self_hosted', session_duration: '24h', policies: [{ id: spSaved.id, precedence: 1 }] });
     log.push(`Access application "${sp.name}" ${spApp ? 'updated' : 'created'}: bypass (everyone) for ${spDomain}`);
+    // The API and its file downloads are for scripts and apps that can't sign in to Access: Garage checks their API key, and a wrong key counts as a failed sign-in.
+    for (const [name, path] of [[`${NAME} — API`, '/api/v1'], [`${NAME} — API files`, '/api/files']]) {
+      const domain = host + path, old = apps.find(x => x.domain === domain) || apps.find(x => x.name === name);
+      await api(old ? 'PUT' : 'POST', `${a}/access/apps${old ? '/' + old.id : ''}`, { name, domain, type: 'self_hosted', session_duration: '24h', policies: [{ id: spSaved.id, precedence: 1 }] });
+      log.push(`Access application "${name}" ${old ? 'updated' : 'created'}: bypass (everyone) for ${domain}`);
+    }
     // For signing in through Access: the application's audience tag and the team's domain, which the signed token names.
     access.aud = put?.aud || app?.aud || '';
     try { access.authDomain = String((await api('GET', `${a}/access/organizations`))?.auth_domain || ''); }

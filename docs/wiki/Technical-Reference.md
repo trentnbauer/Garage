@@ -158,7 +158,7 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 - Members and admins can make and turn off links; view-only people see the list.
 - The shared page can't reach the rest of Garage: it opens in its own sandbox, loads nothing from anywhere, and asks search engines not to index it.
 - Links use the **App URL** (Admin settings → Cloudflare tunnel) when one is set, otherwise the address you're using. A link made on your home network only works there, so set the App URL or open Garage at its public address before sharing.
-- **Cloudflare Access:** when Garage's tunnel has an allow list, Garage adds a second Access application for `<App URL>/p` that lets everyone through, so buyers aren't asked to sign in; the rest of Garage still needs the allow list. If you manage Access yourself, add a bypass for the `/p/` path.
+- **Cloudflare Access:** when Garage's tunnel has an allow list, Garage adds a second Access application for `<App URL>/p` that lets everyone through, so buyers aren't asked to sign in; the rest of Garage still needs the allow list. It does the same for `<App URL>/api/v1` and `<App URL>/api/files`, so scripts and apps can use the API without an Access sign-in; Garage still checks their API key. If you manage Access yourself, add a bypass for the `/p/`, `/api/v1/` and `/api/files/` paths.
 
 ### Service history duplicates
 
@@ -261,7 +261,7 @@ The API uses the existing 5 MiB JSON request limit, including embedded scene ima
 
 ### API
 
-Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer.
+Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer. A request with a wrong or stopped key counts as a failed sign-in for CrowdSec and Fail2Ban, so guessing keys gets an IP banned. Through Garage's Cloudflare tunnel the API is public, with no Access sign-in in front of it: the key is the only lock.
 
 Send the key as `Authorization: Bearer <key>`. The API can read everything, search workshop manuals, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, mark reminders done, and edit or delete history entries, tasks, reminders and parts. Anything else gets 405.
 

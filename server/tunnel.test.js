@@ -45,6 +45,7 @@ test('setup makes the tunnel, route, DNS and Access, then moves them when the Ap
   assert.deepEqual(cf.acct.apps[0].policies, [{ id: 'p1', precedence: 1 }]);
   // Shared paperwork links get their own application that lets everyone through, for that path only.
   assert.deepEqual([cf.acct.apps[1].domain, cf.acct.apps[1].policies, cf.acct.policies[1].decision, cf.acct.policies[1].include], ['garage.example.com/p', [{ id: 'p2', precedence: 1 }], 'bypass', [{ everyone: {} }]]);
+  assert.deepEqual(cf.acct.apps.slice(2).map(x => [x.domain, x.policies[0].id]), [['garage.example.com/api/v1', 'p2'], ['garage.example.com/api/files', 'p2']]); // the API checks its own keys
   assert.deepEqual(r.access, { aud: 'aud-1', authDomain: 'team.cloudflareaccess.com' }); // what signing in through Access checks
   cf.acct.noOrg = true; // without the Organizations permission the tunnel still applies; only Access sign-in waits
   const r0 = await applyTunnel(cfg, 'tok', cf.fetch); delete cf.acct.noOrg;
@@ -54,7 +55,7 @@ test('setup makes the tunnel, route, DNS and Access, then moves them when the Ap
   assert.match(r2.log[0], /Found tunnel/);
   assert.deepEqual(cf.acct.records.map(x => x.name), ['car.example.com']);
   assert.equal(cf.acct.tunnels.length, 1);
-  assert.deepEqual(cf.acct.apps.map(x => x.domain), ['car.example.com', 'car.example.com/p']);
+  assert.deepEqual(cf.acct.apps.map(x => x.domain), ['car.example.com', 'car.example.com/p', 'car.example.com/api/v1', 'car.example.com/api/files']);
   assert.deepEqual([cf.acct.policies[0].decision, cf.acct.policies[0].include], ['bypass', [{ everyone: {} }]]);
 });
 
