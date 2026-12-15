@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Garage } from './model.ts';
-import { fileToWorkshop, findCode, guessAs, listLine, lowStock, ownedAs, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
+import { fileToWorkshop, findCode, guessAs, parseReceiptTidy, receiptTidyPrompt, listLine, lowStock, ownedAs, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
 
 test('low stock is at or below the low mark, never when none is set', () => {
   const c = (qty: number, low: number | null) => ({ id: String(qty) + low, name: 'x', qty, unit: '', low, loc: '', at: '' });
@@ -95,4 +95,23 @@ test('a listed tool goes back to the same line, and one you own is found by mode
   assert.equal(ownedAs(mine, { name: 'ryobi ratchet', model: '' })?.id, 't');
   assert.equal(ownedAs(mine, { name: 'Hammer', model: '' }), undefined);
   assert.equal(ownedAs([{ ...mine[0], want: true }], { name: 'Ryobi ratchet', model: '' }), undefined);
+});
+
+test('AI tidies shop-invoice lines; a garbled or skipped line is left as it was', () => {
+  assert.match(receiptTidyPrompt(['554174 SPANNER SET 5PC FLARE MET TP* EA 26.17 1 0.6 KG']), /\n0: 554174 SPANNER SET 5PC FLARE MET TP\* EA 26\.17 1 0\.6 KG$/);
+  const r = parseReceiptTidy('```json\n{"items":[{"i":0,"name":"Flare nut spanner set, metric, 5 piece","as":"tool","type":"Spanner set","code":"554174","qty":1,"specs":[{"k":"Pieces","v":5},{"k":"","v":"x"}]},{"i":9,"name":"Out of range"},{"i":1,"name":"Brake cleaner","as":"nonsense","qty":-3}]}\n```', 3);
+  assert.deepEqual(r[0], { name: 'Flare nut spanner set, metric, 5 piece', as: 'tool', type: 'Spanner set', code: '554174', qty: 1, unit: '', specs: [{ k: 'Pieces', v: '5', ai: true }] });
+  assert.equal(r[1]?.as, 'spare'); assert.equal(r[1]?.qty, 1);
+  assert.equal(r[2], null);
+  assert.deepEqual(parseReceiptTidy('sorry', 2), [null, null]);
+});
+
+test('a tidied tool keeps its type, specs and shop code; a spare keeps the code as its part number', () => {
+  const g = { tools: [], shelf: [], consumables: [], inbox: [{ id: 'm1', at: '2026-12-14T09:00:00Z', by: 'u1', subject: 'Invoice', files: [] }] } as unknown as Garage;
+  const out = fileToWorkshop(g, 'm1', [
+    { name: 'Flare nut spanner set', qty: 1, cost: 26.17, as: 'tool', type: 'Spanner set', code: '554174', specs: [{ k: 'Pieces', v: '5' }] },
+    { name: 'Line clamp, small', qty: 1, cost: 18.81, as: 'spare', code: '12579' },
+  ], () => 'n', 'now');
+  assert.deepEqual([out.tools[0].type, out.tools[0].specs.map(x => x.k)], ['Spanner set', ['Pieces', 'Shop code', 'Price', 'Bought']]);
+  assert.equal(out.shelf[0].partNo, '12579');
 });

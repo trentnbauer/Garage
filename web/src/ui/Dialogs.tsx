@@ -15,7 +15,7 @@ import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
-import { fileToWorkshop, guessAs, lowStock, type ReceiptAs, wantTool } from '../lib/workshop.ts';
+import { fileToWorkshop, guessAs, lowStock, parseReceiptTidy, type ReceiptAs, type ReceiptLine, receiptTidyPrompt, wantTool } from '../lib/workshop.ts';
 import { askParts, findPages, manualRefs, pagesOf, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { FuelDialog } from './FuelDialog.tsx';
@@ -1842,7 +1842,15 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
   const g = calc.g, items = g.inbox || [], live = g.vehicles.filter(v => !v.sold), all = tasks(g).filter(x => OPEN.includes(x.col));
   const [to, setTo] = useState<Record<string, string>>({});
   // To workshop: the receipt is read here, and each item is marked as a tool, consumable or spare before anything is saved.
-  const [ws, setWs] = useState<{ id: string; busy?: boolean; err?: string; items?: (ReceiptItem & { as: ReceiptAs })[] } | null>(null);
+  const [ws, setWs] = useState<{ id: string; busy?: boolean; tidying?: boolean; err?: string; items?: (ReceiptLine & { selected?: boolean })[] } | null>(null);
+  // Tidy with AI: shop codes and abbreviations become a name, type, item code and specs. Only the lines' text is sent.
+  const tidyWs = async () => {
+    if (!ws?.items?.length) return;
+    const cur = ws; setWs({ ...cur, tidying: true, err: '' });
+    const r = await store.ai({ prompt: receiptTidyPrompt(cur.items!.map(x => x.name)), json: true, temperature: 0 }).catch(e => ({ text: '', error: String((e as Error)?.message || e) }));
+    const t = r.error ? [] : parseReceiptTidy(r.text || '', cur.items!.length);
+    setWs({ ...cur, tidying: false, err: r.error || (t.some(Boolean) ? '' : 'The AI didn’t return anything usable. Edit the names yourself, or try again.'), items: cur.items!.map((x, i) => (t[i] ? { ...x, ...t[i]!, qty: x.qty } : x)) });
+  };
   const readWs = async (it: InboxItem) => {
     const r = it.files.find(readable); if (!r) return;
     setWs({ id: it.id, busy: true });
@@ -1889,6 +1897,10 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
             {ws?.id === it.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 12, background: 'var(--card2)' }}>
               {ws.busy && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Reading the receipt…</span>}
               {ws.err && <span role="alert" style={{ fontSize: 13, color: 'var(--down)' }}>{ws.err}</span>}
+              {ws.items && g.ai?.enabled && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button type="button" className="btn" onClick={tidyWs} disabled={ws.tidying} title="Turn shop codes and abbreviations into a name, type and specs"><Icon n="sparkle" s={15} />{ws.tidying ? 'Tidying…' : 'Tidy with AI'}</button>
+                <span className="mut" style={{ fontSize: 12, flex: 1, minWidth: 180 }}>For invoice lines like “554174 SPANNER SET 5PC FLARE MET”. Check what it writes.</span>
+              </div>}
               {ws.items?.map((x, i) => (
                 <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input className="field" aria-label="Item" value={x.name} onChange={e => setWs({ ...ws, items: ws.items!.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) })} style={{ flex: '1 1 200px', opacity: x.as === 'skip' ? 0.5 : 1 }} />
@@ -1897,6 +1909,9 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
                     <option value="tool">Tool</option><option value="consumable">Consumable</option><option value="spare">Spare part</option><option value="skip">Leave out</option>
                   </select>
                   <button type="button" className="plain icon-btn" aria-label={`Remove ${x.name || 'this item'}`} title="Remove this line" onClick={() => setWs({ ...ws, items: ws.items!.filter((_, j) => j !== i) })} style={{ color: 'var(--mut)', flex: 'none' }}><Icon n="x" s={16} /></button>
+                  {(x.type || x.code || !!x.specs?.length) && <div className="mono" style={{ flexBasis: '100%', display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11, color: 'var(--mut)', marginTop: -2 }}>
+                    {[x.type && ['Type', x.type], x.code && ['Code', x.code], ...(x.specs || []).map(y => [y.k, y.v])].filter(Boolean).map((y, k) => <span key={k} style={{ padding: '3px 9px', borderRadius: 999, background: 'var(--card)' }}>{(y as string[])[0]} <span style={{ color: 'var(--fg)' }}>{(y as string[])[1]}</span></span>)}
+                  </div>}
                 </div>
               ))}
               {!ws.busy && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

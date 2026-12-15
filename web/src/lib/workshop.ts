@@ -109,15 +109,49 @@ export const guessAs = (name: string, g?: Pick<Garage, 'consumables' | 'shelf'>)
 };
 
 /** Files an emailed receipt's items to the workshop and takes the email out of the inbox. A consumable or spare with the same name gets the quantity added; a tool keeps the receipt and its price. */
-export function fileToWorkshop(g: Garage, itemId: string, items: { name: string; qty: number; cost: number; as: ReceiptAs }[], id: () => string, at: string): Garage {
+export type ReceiptLine = { name: string; qty: number; cost: number; as: ReceiptAs; type?: string; code?: string; unit?: string; specs?: ToolSpec[] }; // type, code, unit, specs: filled by Tidy with AI
+export function fileToWorkshop(g: Garage, itemId: string, items: ReceiptLine[], id: () => string, at: string): Garage {
   const it: InboxItem | undefined = (g.inbox || []).find(x => x.id === itemId); if (!it) return g;
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase(), day = it.at.slice(0, 10);
   let { tools, consumables, shelf } = g;
   for (const x of items.filter(x => x.as !== 'skip' && x.name.trim() && x.qty >= 1)) {
     const name = x.name.trim().slice(0, 120), qty = Math.round(x.qty);
-    if (x.as === 'consumable') consumables = consumables.some(c => same(c.name, name)) ? consumables.map(c => (same(c.name, name) ? { ...c, qty: c.qty + qty } : c)) : [...consumables, { id: id(), name, qty, unit: '', low: null, loc: '', at }];
-    else if (x.as === 'spare') shelf = shelf.some(c => same(c.name, name)) ? shelf.map(c => (same(c.name, name) ? { ...c, qty: c.qty + qty } : c)) : [...shelf, { id: id(), name, partNo: '', qty, fits: '', at }];
-    else for (let i = 0; i < Math.min(qty, 20); i++) tools = [...tools, { id: id(), type: '', name, model: '', specs: [...(x.cost > 0 ? [{ k: 'Price', v: x.cost.toFixed(2) }] : []), { k: 'Bought', v: day }], loc: '', lent: '', notes: it.subject ? `From the receipt “${it.subject}”` : '', at, files: it.files }];
+    if (x.as === 'consumable') consumables = consumables.some(c => same(c.name, name)) ? consumables.map(c => (same(c.name, name) ? { ...c, qty: c.qty + qty } : c)) : [...consumables, { id: id(), name, qty, unit: x.unit || '', low: null, loc: '', at }];
+    else if (x.as === 'spare') shelf = shelf.some(c => same(c.name, name)) ? shelf.map(c => (same(c.name, name) ? { ...c, qty: c.qty + qty } : c)) : [...shelf, { id: id(), name, partNo: x.code || '', qty, fits: '', at }];
+    else for (let i = 0; i < Math.min(qty, 20); i++) tools = [...tools, { id: id(), type: x.type || '', name, model: '', specs: [...(x.specs || []), ...(x.code ? [{ k: 'Shop code', v: x.code }] : []), ...(x.cost > 0 ? [{ k: 'Price', v: x.cost.toFixed(2) }] : []), { k: 'Bought', v: day }], loc: '', lent: '', notes: it.subject ? `From the receipt “${it.subject}”` : '', at, files: it.files }];
   }
   return { ...g, tools, consumables, shelf, inbox: (g.inbox || []).filter(x => x.id !== itemId) };
+}
+
+/** Asks AI to turn shop-invoice lines ("554174 SPANNER SET 5PC FLARE MET TP* EA 26.17 1 0.6 KG") into names a person reads. */
+export const receiptTidyPrompt = (lines: string[]) => `These lines are from a shop receipt or trade invoice for a home mechanic's workshop. Shop invoices squash items into codes and abbreviations. Rewrite each one as usable data.
+
+Answer with JSON only, like:
+{"items":[{"i":0,"name":"Flare nut spanner set, metric, 5 piece","as":"tool","type":"Spanner set","code":"554174","qty":1,"unit":"","specs":[{"k":"Pieces","v":"5"},{"k":"Sizes","v":"Metric"}]}]}
+
+Rules:
+- One entry per line, with "i" the line's number.
+- name: what it is in plain words, sentence case, abbreviations spelled out (MET = metric, PC = piece, SML = small, LGE = large, SS = stainless steel). Put the brand first if the line has one.
+- as: "tool" for tools and equipment, "consumable" for things used up (oils, sprays, cleaners, tape, gloves, rags, abrasives), "spare" for car parts kept on the shelf.
+- type: a short group, such as Spanner set, Pliers, Brake cleaner, Oil filter.
+- code: the shop's item number if the line starts with one, else "".
+- qty: how many were bought if the line makes it clear, else 1. unit: for consumables, such as L, ml, cans or a pack; else "".
+- specs: sizes, drive, length, capacity or pieces the line gives, with units. Never add a size or spec the line doesn't give.
+- Leave out prices, weights, "EA" and other order codes.
+
+${lines.map((l, i) => `${i}: ${l}`).join('\n')}`;
+/** The AI's tidied lines, by line number; a line it skipped or garbled is left as it was (null). */
+export function parseReceiptTidy(text: string, n: number): ({ name: string; as: ReceiptAs; type: string; code: string; qty: number; unit: string; specs: ToolSpec[] } | null)[] {
+  const out: ReturnType<typeof parseReceiptTidy> = Array(n).fill(null), m = text.match(/\{[\s\S]*\}/);
+  let o: { items?: unknown } = {};
+  try { o = JSON.parse(m ? m[0] : ''); } catch { return out; }
+  const str = (x: unknown, k: number) => (typeof x === 'string' || typeof x === 'number' ? String(x).trim().slice(0, k) : '');
+  for (const r of Array.isArray(o.items) ? o.items as Record<string, unknown>[] : []) {
+    const i = Number(r?.i), name = str(r?.name, 120);
+    if (!Number.isInteger(i) || i < 0 || i >= n || !name) continue;
+    const as = (['tool', 'consumable', 'spare'] as const).find(x => x === r.as) || 'spare', qty = Math.round(Number(r.qty));
+    out[i] = { name, as, type: str(r.type, 40), code: str(r.code, 40), qty: qty >= 1 && qty <= 999 ? qty : 1, unit: str(r.unit, 20),
+      specs: (Array.isArray(r.specs) ? r.specs : []).map((x: { k?: unknown; v?: unknown }) => ({ k: str(x?.k, 60), v: str(x?.v, 80), ai: true })).filter(x => x.k && x.v).slice(0, 12) };
+  }
+  return out;
 }
