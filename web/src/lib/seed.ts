@@ -202,11 +202,12 @@ function workshop(at: string): Pick<Garage, 'shelf' | 'consumables' | 'tools'> {
       { id: 'cn1', name: 'WD-40', qty: 2, unit: 'cans', low: 1, loc: 'Shelf above the bench', at },
       { id: 'cn2', name: 'Brake cleaner', qty: 1, unit: 'cans', low: 2, loc: 'Shelf above the bench', at },
       { id: 'cn3', name: 'Nitrile gloves', qty: 60, unit: 'gloves', low: 20, loc: 'Top drawer', at },
-      { id: 'cn4', name: 'Engine oil 10W-40', qty: 4, unit: 'L', low: 5, loc: 'Under the bench', at },
+      { id: 'cn4', name: 'Car wax', qty: 1, unit: 'tins', low: null, loc: 'Under the bench', at },
       { id: 'cn5', name: 'Cable ties', qty: 80, unit: '', low: null, loc: 'Second drawer', at },
     ],
     shelf: [
       { id: 'sp1', name: 'Oil filter', partNo: '', qty: 2, fits: 'Mariner (MX-5)', at },
+      { id: 'sp4', name: 'Engine oil 10W-40', partNo: '', qty: 4, fits: '', at },
       { id: 'sp2', name: 'H4 headlight globe', partNo: '', qty: 1, fits: '', at },
       { id: 'sp3', name: 'Blade fuses (assorted)', partNo: '', qty: 20, fits: '', at },
     ],

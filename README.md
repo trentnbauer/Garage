@@ -20,7 +20,7 @@
 
 - **Service history and costs:** Log servicing, fuel and costs, and set reminders by date or distance.
 - **Job board:** Run repairs and projects, with parts, labour and shipping costs, photos, notes and a diagnosis timeline for faults.
-- **Workshop:** Keep your tools, spare parts and consumables (oil, WD-40, brake cleaner) in one place, by location and barcode. Type a tool's model number and AI fills in its specs, such as an impact wrench's torque; paste a kit's contents or a page from a brand's site and AI sorts it into tools, keeping socket and spanner sets together; or email a receipt in and file its items straight to the workshop. Consumables running low go on the shopping list.
+- **Workshop:** Keep your tools, spare parts and shop consumables (WD-40, brake cleaner, car wax) in one place, by location and barcode. Type a tool's model number and AI fills in its specs, such as an impact wrench's torque; paste a kit's contents or a page from a brand's site and AI sorts it into tools, keeping socket and spanner sets together; or email a receipt in and file its items straight to the workshop. Consumables running low go on the shopping list.
 - **Tyre tracking:** Track tyre sets and tread depth (in mm or 32nds, to match your garage), with warnings when wear points to alignment or pressures.
 - **Paperwork:** Keep documents, receipts and workshop manuals with each car, and forward receipts by email to have Garage OCR and file them.
 - **Multiple users:** Share your garage with the people who work on your cars, and give a buyer or workshop a paperwork pack.
