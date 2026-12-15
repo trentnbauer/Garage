@@ -41,6 +41,26 @@ export function tl(s: string, vars?: Record<string, unknown>, l = lang()): strin
   return vars ? out.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? (vars[k] == null || vars[k] === false ? '' : String(vars[k])) : m)) : out; // false and null show nothing, as in JSX
 }
 
+/** English text with its placeholders filled, for text that's saved, such as activity-log entries: they stay in English and tlog() translates them where they're shown. */
+export const tx = (s: string, vars?: Record<string, unknown>) => tl(s, vars, 'en');
+
+const pats: Record<string, [RegExp, string, string[]][]> = {};
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Saved English text (written with tx()) in the current language: an exact key, or a key with placeholders whose shape it fits. */
+export function tlog(text: string, l = lang()): string {
+  const d = DICTS[l];
+  if (!d || !text) return text;
+  if (d[text]) return d[text];
+  const ps = pats[l] ||= Object.keys(d).filter(k => /\{\w+\}/.test(k) && k.replace(/\{\w+\}/g, '').trim().length > 3)
+    .sort((a, b) => b.replace(/\{\w+\}/g, '').length - a.replace(/\{\w+\}/g, '').length) // the most specific shape wins
+    .map(k => [new RegExp('^' + k.split(/\{\w+\}/).map(esc).join('([^]+?)') + '$'), k, [...k.matchAll(/\{(\w+)\}/g)].map(m => m[1])]);
+  for (const [re, k, names] of ps) {
+    const m = text.match(re);
+    if (m) return tl(k, Object.fromEntries(names.map((n, i) => [n, d[m[i + 1]] || m[i + 1]])), l); // a value that's itself a known word, like a part status, is translated too
+  }
+  return text;
+}
+
 /** Runs fn with another language and locale in force, for server text sent to one person. */
 export function inLang<T>(l: string | undefined, l2: string | undefined, fn: () => T): T {
   const a = l && LANGS[l] ? l : 'en', pair = [a, l2 && l2.toLowerCase().split('-')[0] === a ? l2 : a] as const;

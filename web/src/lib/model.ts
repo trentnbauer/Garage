@@ -1,6 +1,6 @@
 // Garage data model (see DATA_MODEL.md in the design handoff) and the pure logic around it.
 import type { Tyres } from './tyres.ts';
-import { tl, locale } from './i18n.ts';
+import { tl, locale, tx } from './i18n.ts';
 
 export type Units = 'km' | 'mi';
 export type Col = 'backlog' | 'next' | 'parts' | 'progress' | 'done'; // 'parts' is shown as On hold
@@ -182,7 +182,9 @@ export const COLS: [Col, string, string][] = [['backlog', tl('Backlog'), '#8d909
 export const OPEN: Col[] = ['backlog', 'next', 'parts', 'progress'];
 /** Boards saved before Do next existed lack that column. */
 export const emptyBoard = (): Board => ({ backlog: [], next: [], parts: [], progress: [], done: [] });
-export const COLNAME: Record<Col, string> = { backlog: tl('Backlog'), next: tl('Do next'), parts: tl('On hold'), progress: tl('In progress'), done: tl('Done') };
+/** Column names in English, for saved activity text (shown through tlog()). */
+export const COL_EN: Record<Col, string> = { backlog: 'Backlog', next: 'Do next', parts: 'On hold', progress: 'In progress', done: 'Done' };
+export const COLNAME = Object.fromEntries(Object.entries(COL_EN).map(([k, v]) => [k, tl(v)])) as Record<Col, string>;
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
 export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', 'Purchase of car': '#e8935b', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
   Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Paint, body & rust': '#e8935b', 'Body & rust': '#e8935b', General: '#a3a6ad' };
@@ -496,8 +498,8 @@ export function moveCard(g: Garage, vid: string, id: string, toCol: Col, idx: nu
   if (f === toCol && fi < idx) idx--;
   let records = g.records, parts = g.parts, log = g.log;
   if (f !== toCol) {
-    card = { ...card, activity: [...(card.activity || []), ev(`Moved from ${COLNAME[f]} to ${COLNAME[toCol]}`, by)] };
-    log = [{ id: uid(), at: new Date().toISOString(), by, vid, text: `moved "${card.title}" to ${COLNAME[toCol]}` }, ...log];
+    card = { ...card, activity: [...(card.activity || []), ev(tx('Moved from {x} to {x2}', { x: COL_EN[f], x2: COL_EN[toCol] }), by)] };
+    log = [{ id: uid(), at: new Date().toISOString(), by, vid, text: tx('moved "{title}" to {x}', { title: card.title, x: COL_EN[toCol] }) }, ...log];
   }
   if (toCol === 'done' && f !== 'done') {
     if (!card.logged) {
@@ -507,7 +509,7 @@ export function moveCard(g: Garage, vid: string, id: string, toCol: Col, idx: nu
       card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
     const inst = parts.filter(p => p.cardId === id && p.status === 'In stock');
-    card = { ...card, activity: [...(card.activity || []), ...inst.map(p => ev(`Marked “${p.name || 'a part'}” as installed`, by))] };
+    card = { ...card, activity: [...(card.activity || []), ...inst.map(p => ev(tx('Marked “{x}” as installed', { x: p.name || 'a part' }), by))] };
     parts = parts.map(p => (p.cardId === id && p.status === 'In stock' ? { ...p, status: 'Installed' as const } : p));
   } else if (f === 'done' && toCol !== 'done') {
     if (card.autoRec) records = records.filter(r => r.id !== card.autoRec);

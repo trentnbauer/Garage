@@ -12,7 +12,7 @@ import { Back, Seg, Toggle } from './Settings.tsx';
 
 import { AdminData } from './AdminData.tsx';
 import { StepUp } from './StepUp.tsx';
-import { tl, locale } from '../lib/i18n.ts';
+import { tl, tlog, locale } from '../lib/i18n.ts';
 
 type ActivityEntry = { id: string; at: string; by: string | null; vid: string | null; text: string; source?: string; method?: string; ip?: string | null; device?: string | null };
 type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'crowdsec' | 'log' | 'env' | 'data';
@@ -149,7 +149,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
                 {shown.map(l => { const w = l.source && !l.by ? { name: l.source, color: '#8d9099' } : who(l.by); return (
                   <div key={l.id} className="row" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0' }}>
                     <span title={w.name} style={{ width: 28, height: 28, flex: 'none', borderRadius: '50%', background: w.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{w.name[0]?.toUpperCase()}</span>
-                    <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4 }}><b style={{ fontWeight: 600 }}>{l.by === me.id ? tl('You') : w.name}</b> <span className="mut">{l.text}{l.source && l.by ? tl(' in {source}', { source: l.source }) : ''}</span>
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.4 }}><b style={{ fontWeight: 600 }}>{l.by === me.id ? tl('You') : w.name}</b> <span className="mut">{tlog(l.text)}{l.source && l.by ? tl(' in {source}', { source: l.source }) : ''}</span>
                       {(l.method || l.ip) && <div style={{ color: 'var(--mut)', marginTop: 3, fontSize: 12, overflowWrap: 'anywhere' }}>
                         <div>{tl('{x}IP {x2}', { x: l.method && `${l.method} · `, x2: l.ip || 'unavailable' })}</div>
                         {l.method && <div>{l.device || tl('Device details unavailable')}</div>}

@@ -8,7 +8,7 @@ import { dataUrl, shrink } from '../lib/files.ts';
 import { track } from '../lib/actions.ts';
 import { Modal } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
-import { tl, locale } from '../lib/i18n.ts';
+import { tl, locale, tx } from '../lib/i18n.ts';
 
 type Row = { on: boolean; title: string; months: string; dist: string; tpl: string };
 
@@ -56,7 +56,7 @@ export function ScheduleImport({ calc, car, store, me, nav, onClose }: { calc: C
   const add = () => {
     store.update(g2 => {
       const rems = chosen.map(r => scheduleRem({ title: r.title, days: monthsToDays(Math.round(+r.months) || 0), dist: +r.dist > 0 ? Math.round(+r.dist) : 0 }, r.tpl, car.id, odo, u, g2.records, calc.TODAY));
-      return track({ ...g2, reminders: [...g2.reminders, ...rems] }, me.id, car.id, `added ${rems.length} reminder${rems.length === 1 ? '' : 's'} from the service schedule`);
+      return track({ ...g2, reminders: [...g2.reminders, ...rems] }, me.id, car.id, (rems.length === 1 ? tx('added {length} reminder from the service schedule', { length: rems.length }) : tx('added {length} reminders from the service schedule', { length: rems.length })));
     });
     nav.say(tl('Added {length} reminder{x} from the service schedule', { length: chosen.length, x: chosen.length === 1 ? '' : 's' }));
     onClose();

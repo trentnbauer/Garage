@@ -7,7 +7,7 @@ import type { Tab } from './Car.tsx';
 import { newRemForm, remEditForm, remForm } from '../lib/actions.ts';
 import { AI0, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, askSchedule, askTypicalSchedule, key, type SchedJob, srcLink } from '../lib/manual.ts';
-import { tl, locale } from '../lib/i18n.ts';
+import { tl, locale, tx } from '../lib/i18n.ts';
 
 export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, u = calc.u;
@@ -44,7 +44,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
       const add = picked.map(j => ({ ...templateRem([j.title, new RegExp(j.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), j.days || 0, j.dist || '', false, []], car.id, odo, u, g2.records, calc.TODAY), ...(j.days ? {} : { repeatDays: '' as const, dueDate: '' }),
         ...(parts[j.title]?.length ? { parts: parts[j.title] } : {}),
         notes: j.src ? tl('Interval from {src}', { src: j.src }) : sched.est ? tl('Interval suggested by AI from the make and model. Check it against the owner’s manual.') : '' }));
-      return add.length ? { ...g2, reminders: [...g2.reminders, ...add], log: [{ id: add[0].id, at: new Date().toISOString(), by: me.id, vid: car.id, text: tl('added {length} reminder{x} {what}', { length: add.length, x: add.length === 1 ? '' : 's', what }) }, ...g2.log] } : g2;
+      return add.length ? { ...g2, reminders: [...g2.reminders, ...add], log: [{ id: add[0].id, at: new Date().toISOString(), by: me.id, vid: car.id, text: tx('added {length} reminder{x} {what}', { length: add.length, x: add.length === 1 ? '' : 's', what }) }, ...g2.log] } : g2;
     });
     setSched(failed ? { note: tl('Added {length} reminder{x}. AI couldn’t list parts for {failed} of them; add those by editing the reminder.', { length: picked.length, x: picked.length === 1 ? '' : 's', failed }) } : null);
   };
@@ -136,7 +136,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
                 ? <span style={{ flex: 'none', height: 32, display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, color: 'var(--up)' }}><Icon n="check" s={14} w={2.4} />{tl('Added')}</span>
                 : <button className="btn-p" style={{ flex: 'none', height: 32, padding: '0 14px', gap: 4 }} onClick={() => store.update(g2 => {
                     const r = templateRem(tp, car.id, odo, u, g2.records, calc.TODAY);
-                    return { ...g2, reminders: [...g2.reminders, r], log: [{ id: r.id, at: new Date().toISOString(), by: me.id, vid: car.id, text: tl('added reminder "{x}" (due {fdate})', { x: tp[0], fdate: fdate(r.dueDate) }) }, ...g2.log] };
+                    return { ...g2, reminders: [...g2.reminders, r], log: [{ id: r.id, at: new Date().toISOString(), by: me.id, vid: car.id, text: tx('added reminder "{x}" (due {fdate})', { x: tp[0], fdate: fdate(r.dueDate) }) }, ...g2.log] };
                   })}><Icon n="plus" s={13} w={2.4} />{tl('Add')}</button>}
             </div>
           );

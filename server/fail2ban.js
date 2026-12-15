@@ -2,6 +2,7 @@ import { appendFileSync, renameSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
+import { tx } from '../web/src/lib/i18n.ts';
 
 const MAX_LOG_BYTES = 4 * 1024 * 1024;
 
@@ -39,8 +40,8 @@ export function fail2ban(dir) {
         try { event = JSON.parse(line); } catch { return []; }
         if (!event || !/^[a-f0-9]{32}$/.test(event.id) || !isIP(event.ip || '') ||
             !['ban', 'unban'].includes(event.action) || !Number.isFinite(Date.parse(event.at))) return [];
-        const text = event.action === 'unban' ? 'unblocked address'
-          : event.reason === 'auth' ? 'blocked address after failed sign-ins' : 'blocked address';
+        const text = event.action === 'unban' ? tx('unblocked address')
+          : event.reason === 'auth' ? tx('blocked address after failed sign-ins') : tx('blocked address');
         return [{ id: event.id, at: new Date(event.at).toISOString(), by: null, vid: null, source: 'Fail2Ban', text, ip: event.ip }];
       }).slice(-500).reverse();
     },

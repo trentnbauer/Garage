@@ -48,6 +48,7 @@ When Garage's text changes, run `npm run i18n` in `web/` to rewrite `en.json`. T
 
 - Put every word a person sees through `tl()`: `tl('Saved')`, or `tl('{n} parts', { n })` with values. A test fails if a screen has bare text in its markup, or a bare title, label or placeholder.
 - Write whole sentences with placeholders, not sentences pieced together with `+`. Word order differs between languages.
+- Text that's saved, like activity-log entries, is written in English with `tx()`, for example `tx('took “{name}” from the shelf', { name })`, and shown with `tlog()`. Older entries translate too, as long as their wording matches a key.
 - Stored values stay in English, such as record types, part statuses and priorities. Translate them where they're shown: `{tl(r.type)}`.
 - Lists built when a file loads, such as column and section names, are fine in the browser, because changing language reloads the page. On the server, build text inside the function that sends it. Each request, email and notification runs in its reader's language there.
 - Leave prompts to the AI in English. Garage tells the AI which language to answer in.

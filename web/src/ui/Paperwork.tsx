@@ -7,7 +7,7 @@ import { packHTML, packSources, PW0, type PackOpts } from '../lib/pack.ts';
 import { DEMO, type Store } from '../lib/store.ts';
 import qrcode from 'qrcode-generator';
 import { Icon } from './icons.tsx';
-import { inLang, lang, LANGS, localeFor, tl } from '../lib/i18n.ts';
+import { inLang, lang, LANGS, localeFor, tl, tx } from '../lib/i18n.ts';
 
 const dataUrl = (b: Blob) => new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ok(''); r.readAsDataURL(b); });
 const qrUrl = (text: string) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(6, 4); };
@@ -66,14 +66,14 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
     const d = r ? await r.json().catch(() => ({})) : {};
     setBusy(false);
     if (!r?.ok || !d.token) { setMsg(d.error || tl('The link couldn’t be made. Check your connection and try again.')); return; }
-    store.update(g2 => track(g2, me, car.id, 'shared the paperwork pack by link'));
+    store.update(g2 => track(g2, me, car.id, tx('shared the paperwork pack by link')));
     setQr(d.token); setMsg(tl('Link made. Anyone with it, or the QR code, can open this pack until you turn it off.'));
     load();
   };
   const unshare = async (t: string) => {
     const r = await fetch(`/api/shares/${t}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
     if (!r?.ok) { setMsg(tl('That link couldn’t be turned off. Try again.')); return; }
-    store.update(g2 => track(g2, me, car.id, 'turned off a shared paperwork link'));
+    store.update(g2 => track(g2, me, car.id, tx('turned off a shared paperwork link')));
     if (qr === t) setQr('');
     setMsg(tl('Link turned off. Anyone who opens it now sees that it’s gone.')); load();
   };
@@ -82,7 +82,7 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
     if (busy) return; setBusy(true); setMsg(tl('Gathering receipts and photos…'));
     const html = await build();
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' })), fname = `${(car.nickname || car.model || 'car').replace(/[^\w-]+/g, '-')}-paperwork-${calc.TODAY}.html`;
-    store.update(g2 => track(g2, me, car.id, mode === 'open' ? 'opened the paperwork pack' : 'exported the paperwork pack'));
+    store.update(g2 => track(g2, me, car.id, mode === 'open' ? tx('opened the paperwork pack') : tx('exported the paperwork pack')));
     setBusy(false);
     if (mode === 'open') { const w = window.open(url, '_blank'); if (w) { setMsg(tl('Opened in a new tab — use Print / Save as PDF there.')); setTimeout(() => URL.revokeObjectURL(url), 60000); return; } }
     const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
