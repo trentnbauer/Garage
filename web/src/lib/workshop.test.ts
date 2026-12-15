@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Garage } from './model.ts';
-import { fileToWorkshop, findCode, guessAs, parseReceiptTidy, receiptTidyPrompt, listLine, lowStock, ownedAs, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
+import { fileToWorkshop, findCode, guessAs, mergeSpecs, parseSpecText, parseReceiptTidy, receiptTidyPrompt, listLine, lowStock, ownedAs, parseTool, parseToolList, groupSets, toolFor, toolListLines } from './workshop.ts';
 
 test('low stock is at or below the low mark, never when none is set', () => {
   const c = (qty: number, low: number | null) => ({ id: String(qty) + low, name: 'x', qty, unit: '', low, loc: '', at: '' });
@@ -114,4 +114,10 @@ test('a tidied tool keeps its type, specs and shop code; a spare keeps the code 
   ], () => 'n', 'now');
   assert.deepEqual([out.tools[0].type, out.tools[0].specs.map(x => x.k)], ['Spanner set', ['Pieces', 'Shop code', 'Price', 'Bought']]);
   assert.equal(out.shelf[0].partNo, '12579');
+});
+
+test('specs pasted from a page: tab, colon or wide-gap separated; same names replaced', () => {
+  const t = 'Piece Count\t5 Piece\nSpanner Sizes\t9×11mm, 10×12mm, 13×14mm, 15×17mm, 16×18mm\nBlade Material: Chrome Vanadium\nFinish    Mirror Polished\n\nJust a sentence here';
+  assert.deepEqual(parseSpecText(t), [{ k: 'Piece Count', v: '5 Piece' }, { k: 'Spanner Sizes', v: '9×11mm, 10×12mm, 13×14mm, 15×17mm, 16×18mm' }, { k: 'Blade Material', v: 'Chrome Vanadium' }, { k: 'Finish', v: 'Mirror Polished' }]);
+  assert.deepEqual(mergeSpecs([{ k: 'Finish', v: 'old' }, { k: 'Price', v: '26.17' }], [{ k: 'finish', v: 'Mirror Polished' }]), [{ k: 'Price', v: '26.17' }, { k: 'finish', v: 'Mirror Polished' }]);
 });
