@@ -24,7 +24,7 @@ import { DateField, Stepped } from './Stepped.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg, Toggle } from '../screens/Settings.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { tl, locale } from '../lib/i18n.ts';
+import { tl, tlog, locale, tx } from '../lib/i18n.ts';
 
 export type OdoForm = { cur: number; add: string; reading: string; fix: boolean };
 export type Dlg =
@@ -127,7 +127,8 @@ type P<D> = { d: D; set: (d: D) => void; calc: Calc; store: Store; me: User; nav
 export function foldSum(as: Activity[]) {
   const n: Record<string, number> = {};
   as.forEach(a => { const t = a.text, k = /part|install|order/i.test(t) ? 'part status' : /^Moved/.test(t) ? 'move' : /assign/i.test(t) ? 'assignee' : /estimate|cost|labour/i.test(t) ? 'estimate' : /type|area/i.test(t) ? 'type' : /photo/i.test(t) ? 'photo' : 'edit'; n[k] = (n[k] || 0) + 1; });
-  return Object.entries(n).map(([k, c]) => (c > 1 ? `${c} ${k === 'part status' ? tl('part statuses') : k + 's'}` : k)).join(', ');
+  const L: Record<string, [string, string]> = { 'part status': [tl('part status'), tl('{n} part statuses')], move: [tl('move'), tl('{n} moves')], assignee: [tl('assignee'), tl('{n} assignees')], estimate: [tl('estimate'), tl('{n} estimates')], type: [tl('type'), tl('{n} types')], photo: [tl('photo'), tl('{n} photos')], edit: [tl('edit'), tl('{n} edits')] };
+  return Object.entries(n).map(([k, c]) => (c > 1 ? L[k][1].replace('{n}', String(c)) : L[k][0])).join(', ');
 }
 
 // ---------- Log service / Add fill-up / mark done ----------
@@ -507,10 +508,10 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       records: g2.records.map(x => x.id !== r.id ? x : fuel
         ? { ...x, ...patch, gallons: ed.gallons === '' ? undefined : +ed.gallons, partial: ed.partial, missed: ed.missed }
         : { ...x, ...patch, notMine: ed.notMine || undefined, actions: actions.length ? actions : undefined }),
-    }, me.id, r.vid, fuel ? 'edited a fill-up' : `edited "${patch.title}" in service history`));
+    }, me.id, r.vid, fuel ? tx('edited a fill-up') : tx('edited "{title}" in service history', { title: patch.title })));
     stopEdit();
   };
-  const del = () => nav.ask({ title: tl('Delete this entry?'), body: tl('“{title}” · {fdate} will be removed from service history, with its attachments. This can’t be undone.', { title: r.title, fdate: fdate(r.date) }), label: tl('Delete entry'), fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, `deleted entry "${r.title}"`)); close(); } });
+  const del = () => nav.ask({ title: tl('Delete this entry?'), body: tl('“{title}” · {fdate} will be removed from service history, with its attachments. This can’t be undone.', { title: r.title, fdate: fdate(r.date) }), label: tl('Delete entry'), fn: () => { store.update(g2 => track({ ...g2, records: g2.records.filter(x => x.id !== r.id) }, null, r.vid, tx('deleted entry "{title}"', { title: r.title }))); close(); } });
   if (ed) {
     // Notes, actions and parts show as one line each until tapped.
     const fold = (k: string, label: string, sum: string, body: ReactNode) => opened[k] ? body
@@ -781,7 +782,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     } : x));
     setEditingNote(''); setEditDraft('');
   };
-  const body = (a: Activity) => { const ms = mentions(a.text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(refText(a.text.slice(pos, m.start), 't' + pos)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }} title={m.label.startsWith('#') ? m.task.task.title : undefined}>{m.label.startsWith('#') ? m.label : '@' + m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(refText(a.text.slice(pos), 'end')); return nodes; };
+  const body = (a: Activity) => { const text = a.kind === 'event' ? tlog(a.text) : a.text, ms = mentions(text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(refText(text.slice(pos, m.start), 't' + pos)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }} title={m.label.startsWith('#') ? m.task.task.title : undefined}>{m.label.startsWith('#') ? m.label : '@' + m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(refText(text.slice(pos), 'end')); return nodes; };
   const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
   // One note can be pinned: it shows at the top of the feed as the task's current status.
   const pin = (a: Activity) => patchActivity(f.activity.map(x => (x.id === a.id ? { ...x, pinned: !a.pinned || undefined } : x.pinned ? { ...x, pinned: undefined } : x)));
@@ -1015,7 +1016,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     const mk = (a: AiAction): CheckItem => ({ id: uid(), label: a.text, result: null, ...(a.spec ? { spec: a.spec } : {}) });
     // New steps replace the list; a step it keeps (same wording) keeps its tick.
     const stepsOf = (old: CheckItem[]) => [...(sets.length ? sets.map(a => { const o = old.find(x => x.label.toLowerCase() === a.text.toLowerCase()); return o ? { ...o, spec: a.spec || o.spec } : mk(a); }) : old), ...adds.map(mk)];
-    const put = <T extends { activity?: Activity[]; checklist?: CardForm['checklist'] }>(x: T): T => ({ ...x, activity: [...(x.activity || []), ...notes, ...(acts.length ? [ev(sets.length ? tl('Replaced the steps and applied {x} other change{x2} suggested by AI', { x: acts.length - sets.length, x2: acts.length - sets.length === 1 ? '' : 's' }) : tl('Added {length} change{x} suggested by AI', { length: acts.length, x: acts.length === 1 ? '' : 's' }), me.id)] : [])], ...(adds.length || sets.length ? { checklist: stepsOf(x.checklist?.length ? x.checklist : cl) } : {}) });
+    const put = <T extends { activity?: Activity[]; checklist?: CardForm['checklist'] }>(x: T): T => ({ ...x, activity: [...(x.activity || []), ...notes, ...(acts.length ? [ev(sets.length ? (acts.length - sets.length === 1 ? tx('Replaced the steps and applied 1 other change suggested by AI') : tx('Replaced the steps and applied {n} other changes suggested by AI', { n: acts.length - sets.length })) : acts.length === 1 ? tx('Added 1 change suggested by AI') : tx('Added {n} changes suggested by AI', { n: acts.length }), me.id)] : [])], ...(adds.length || sets.length ? { checklist: stepsOf(x.checklist?.length ? x.checklist : cl) } : {}) });
     if (open.current) set({ ...live.current, form: put(live.current.form) });
     store.update(g2 => {
       const b = structuredClone(g2.boards[vid]);
@@ -1026,7 +1027,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // A copy of this task to start again later: New task and Reminders list it under Saved jobs.
   const saveAsJob = () => {
     const r = jobFromTask(g, vid, { title: f.title, note: f.note, priority: f.priority, lane: f.lane, checklist: f.checklist, labour: +f.labour || 0 }, cid);
-    store.update(g2 => track({ ...g2, reminders: [...g2.reminders, r] }, me.id, vid, `saved "${r.title}" as a template`));
+    store.update(g2 => track({ ...g2, reminders: [...g2.reminders, r] }, me.id, vid, tx('saved "{title}" as a template', { title: r.title })));
     nav.say(tl('Saved “{title}” as a template. Start it from New task or Reminders, under Saved jobs.', { title: r.title }));
   };
   // A new reminder filled in from this task (title, description, priority, labour, checklist or parts), to set when it's due.
@@ -1041,7 +1042,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     if (receiptBusy) return;
     setReceiptBusy(true);
     try {
-      if (!attached) { const ref = await upload(file); patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev(tl('Attached receipt'), me.id)] }); }
+      if (!attached) { const ref = await upload(file); patchCard({ files: [...(f.files || []), ref], activity: [...f.activity, ev(tx('Attached receipt'), me.id)] }); }
       const items = await receiptItems(file, g.ai?.enabled ? store.ai : undefined);
       setReceipt(items);
     } catch (e) { nav.ask({ title: tl('Receipt import'), body: (e as Error).message, label: 'OK', fn: () => {} }); }
@@ -1064,12 +1065,12 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     setIdeas(null);
     if (!items.length) return;
     store.update(g2 => ({ ...g2, parts: [...g2.parts, ...items.map(x => ({ id: uid(), vid, cardId: cid, partNo: x.partNo, vendor: '', by: me.id, at: new Date().toISOString(), name: x.name, url: '', cost: '' as const, qty: x.qty, unit: x.unit, status: 'Needed' as const }))] }));
-    addEvent(`Added ${items.length} part${items.length === 1 ? '' : 's'} suggested by AI`);
+    addEvent(items.length === 1 ? tx('Added 1 part suggested by AI') : tx('Added {n} parts suggested by AI', { n: items.length }));
   };
   const acceptReceipt = () => {
     const items = (receipt || []).filter(x => x.selected && x.name.trim() && Number.isFinite(x.cost) && x.cost >= 0 && Number.isFinite(x.qty) && x.qty >= 1);
     store.update(g2 => ({ ...g2, parts: [...g2.parts, ...items.map(x => ({ id: uid(), vid, cardId: cid, partNo: '', vendor: '', by: me.id, at: new Date().toISOString(), name: x.name.trim(), url: '', cost: x.cost, qty: x.qty, status: 'Ordered' as const }))] }));
-    if (items.length) addEvent(tl('Imported {length} receipt items', { length: items.length }));
+    if (items.length) addEvent(tx('Imported {length} receipt items', { length: items.length }));
     setReceipt(null);
   };
   const addPhotos = async (files: File[]) => {
@@ -1086,7 +1087,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         } catch (e) { errors.push(fl.name + ': ' + (e as Error).message); }
       }
       const n = addedPhotos.length + addedFiles.length;
-      if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, { ...ev(n === 1 ? tl('Added a photo or attachment') : tl('Added {n} photos and attachments', { n }), me.id), ...(addedPhotos.length ? { photos: addedPhotos.map(x => ({ id: x.id, src: x.src })) } : {}) }] });
+      if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, { ...ev(n === 1 ? tx('Added a photo or attachment') : tx('Added {n} photos and attachments', { n }), me.id), ...(addedPhotos.length ? { photos: addedPhotos.map(x => ({ id: x.id, src: x.src })) } : {}) }] });
       if (errors.length) nav.ask({ title: tl('Some files could not be added'), body: errors.join('; '), label: 'OK', fn: () => {} });
     } finally { setPhotoBusy(''); }
   };
@@ -1109,14 +1110,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
     const cost = pm.kind !== 'part', data = { name: pm.name.trim(), partNo: cost ? '' : pm.partNo.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: cost ? 1 : toQty(pm.qty), unit: cost ? undefined : pm.unit || undefined, status: cost ? 'Installed' as const : pm.status, kind: kindToSave(pm.kind, pm.name.trim()) };
     store.update(g2 => ({ ...g2, parts: pm.id ? g2.parts.map(x => (x.id === pm.id ? { ...x, ...data } : x)) : [...g2.parts, { id: uid(), vid, cardId: cid, vendor: '', by: me.id, at: new Date().toISOString(), ...data }] }));
-    addEvent(pm.id ? `Edited ${cost ? COSTNAME[pm.kind as CostKind].toLowerCase() + ' cost' : 'part'} “${data.name}”` : cost ? tl('Added {toLowerCase} cost “{name}”', { toLowerCase: COSTNAME[pm.kind as CostKind].toLowerCase(), name: data.name }) : tl('Added part “{name}” to the parts list', { name: data.name }));
+    addEvent(pm.id ? (cost ? tx('Edited {kind} cost “{name}”', { kind: pm.kind, name: data.name }) : tx('Edited part “{name}”', { name: data.name })) : cost ? tx('Added {kind} cost “{name}”', { kind: pm.kind, name: data.name }) : tx('Added part “{name}” to the parts list', { name: data.name }));
     setPm(null);
   };
   const cycle = (id: string, cur: PM['status'], name: string) => {
     const nx = PSTAT[(PSTAT.indexOf(cur) + 1) % PSTAT.length];
     const r = setPartStatus(g, id, nx, me.id);
     store.update(() => r.g);
-    if (!f.id) { addEvent(`Marked “${name}” as ${nx === 'In stock' ? tl('in stock') : nx.toLowerCase()}`); return; }
+    if (!f.id) { addEvent(tx('Marked “{name}” as {status}', { name, status: nx.toLowerCase() })); return; }
     // Keep the dialog's copy of the task in step with the events setPartStatus added on the board.
     const onBoard = Object.values(r.g.boards[vid]).flat().find(x => x.id === f.id)?.activity || [];
     const activity = [...f.activity, ...onBoard.filter(a => !f.activity.some(x => x.id === a.id))].sort((a, b) => a.at.localeCompare(b.at));
@@ -1768,7 +1769,7 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
     const cost = f.kind !== 'part', name = f.name.trim();
     // A cost has no part number, quantity or status; it is just an amount on a job.
     const data = { name, partNo: cost ? '' : f.partNo, vendor: f.vendor, qty: cost ? 1 : toQty(f.qty), unit: cost ? undefined : f.unit || undefined, cost: +f.cost || 0, status: cost ? 'Installed' as const : f.status, cardId: f.cardId || null, url: f.url.trim(), kind: kindToSave(f.kind, name) };
-    store.update(g2 => track(f.id ? { ...g2, parts: g2.parts.map(p => (p.id === f.id ? { ...p, ...data } : p)) } : { ...g2, parts: [...g2.parts, { id: uid(), vid: d.vid, ...data, by: me.id, at: new Date().toISOString() }] }, me.id, d.vid, `${f.id ? 'edited' : 'added'} ${cost ? COSTNAME[f.kind as CostKind].toLowerCase() + ' cost' : 'part'} "${data.name}"`));
+    store.update(g2 => track(f.id ? { ...g2, parts: g2.parts.map(p => (p.id === f.id ? { ...p, ...data } : p)) } : { ...g2, parts: [...g2.parts, { id: uid(), vid: d.vid, ...data, by: me.id, at: new Date().toISOString() }] }, me.id, d.vid, cost ? (f.id ? tx('edited {kind} cost "{name}"', { kind: f.kind, name: data.name }) : tx('added {kind} cost "{name}"', { kind: f.kind, name: data.name })) : f.id ? tx('edited part "{name}"', { name: data.name }) : tx('added part "{name}"', { name: data.name })));
     done();
   };
   return (
@@ -1817,7 +1818,7 @@ function SellDialog({ d, set, calc, store, me, close, done }: P<Extract<Dlg, { k
   const f = d.form, v = calc.g.vehicles.find(x => x.id === d.vid)!, up = (p: Partial<typeof f>) => set({ ...d, form: { ...f, ...p } });
   const save = (e: FormEvent) => {
     e.preventDefault();
-    store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === d.vid ? { ...x, sold: { date: f.date || today(), price: f.price === '' ? null : +f.price, to: f.to.trim() } } : x)); return track({ ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) }, me.id, d.vid, 'marked the car as sold'); });
+    store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === d.vid ? { ...x, sold: { date: f.date || today(), price: f.price === '' ? null : +f.price, to: f.to.trim() } } : x)); return track({ ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) }, me.id, d.vid, tx('marked the car as sold')); });
     done();
   };
   const inp = { height: 40, minWidth: 0, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14 };
@@ -1862,7 +1863,7 @@ function InboxDialog({ calc, store, me, nav, close }: P<Extract<Dlg, { kind: 'in
   };
   const fileWs = (it: InboxItem) => {
     const items = (ws?.items || []).filter(x => Number.isFinite(x.qty) && x.qty >= 1), n = items.filter(x => x.as !== 'skip' && x.name.trim()).length;
-    store.update(g2 => track(fileToWorkshop(g2, it.id, items, uid, new Date().toISOString()), me.id, null, `added ${n} item${n === 1 ? '' : 's'} from a receipt to the workshop`));
+    store.update(g2 => track(fileToWorkshop(g2, it.id, items, uid, new Date().toISOString()), me.id, null, (n === 1 ? tx('added {n} item from a receipt to the workshop', { n }) : tx('added {n} items from a receipt to the workshop', { n }))));
     setWs(null); nav.say(tl('Added {n} item{x} to the workshop', { n, x: n === 1 ? '' : 's' }));
   };
   const addr = g.mailIn?.enabled ? g.mailIn.address || (g.mailIn.useSmtp ? g.smtp?.user : g.mailIn.user) || '' : '';
@@ -1933,8 +1934,8 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   const [copied, setCopied] = useState(false), [tab, setTab] = useState<'buy' | 'wish'>('buy'), [wish, setWish] = useState('');
   const wants = (g.tools || []).filter(t => t.want);
   // Got it: the tool moves off the wishlist into the Workshop's Tools tab.
-  const gotIt = (t: Tool) => store.update(g2 => track({ ...g2, tools: g2.tools.map(x => (x.id === t.id ? { ...x, want: undefined, at: new Date().toISOString() } : x)) }, me.id, null, `got the ${t.name || t.type}`));
-  const addWish = (e: FormEvent) => { e.preventDefault(); const n = wish.trim(); if (!n) return; store.update(g2 => track({ ...g2, tools: [...g2.tools, wantTool(n, '', new Date().toISOString(), uid())] }, me.id, null, `added the ${n} to the tool wishlist`)); setWish(''); };
+  const gotIt = (t: Tool) => store.update(g2 => track({ ...g2, tools: g2.tools.map(x => (x.id === t.id ? { ...x, want: undefined, at: new Date().toISOString() } : x)) }, me.id, null, tx('got the {x}', { x: t.name || t.type })));
+  const addWish = (e: FormEvent) => { e.preventDefault(); const n = wish.trim(); if (!n) return; store.update(g2 => track({ ...g2, tools: [...g2.tools, wantTool(n, '', new Date().toISOString(), uid())] }, me.id, null, tx('added the {n} to the tool wishlist', { n }))); setWish(''); };
   const tabBtn = (k: 'buy' | 'wish', label: string, n: number) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="plain" onClick={() => setTab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: tab === k ? 600 : 400, color: tab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: tab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{label}{n > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>;
   const cardT: Record<string, string> = {};
   Object.values(g.boards).forEach(b => Object.values(b).forEach(l => l.forEach(c => { cardT[c.id] = c.title; })));
@@ -1945,7 +1946,7 @@ function ShopDialog({ d, set, calc, store, me, close }: P<Extract<Dlg, { kind: '
   need.forEach(p => { const k = (p.vendor || '').trim() || NS; (by[k] = by[k] || []).push(p); });
   const keys = Object.keys(by).sort((x, y) => Number(x === NS) - Number(y === NS) || sum(by[y]) - sum(by[x]));
   // Marking ordered goes through setPartStatus, so a Backlog task moves to On hold.
-  const mark = (ids: string[]) => store.update(g2 => track(ids.reduce((acc, id) => setPartStatus(acc, id, 'Ordered', me.id).g, g2), me.id, null, `marked ${ids.length} part${ids.length === 1 ? '' : 's'} as ordered`));
+  const mark = (ids: string[]) => store.update(g2 => track(ids.reduce((acc, id) => setPartStatus(acc, id, 'Ordered', me.id).g, g2), me.id, null, (ids.length === 1 ? tx('marked {length} part as ordered', { length: ids.length }) : tx('marked {length} parts as ordered', { length: ids.length }))));
   const low = sc ? [] : lowStock(g);
   const lowTxt = low.length ? [tl('Workshop stock'), ...low.map(c => `- [ ] ${c.name} · ${c.qty}${c.unit ? ' ' + c.unit : ''} left`)].join('\n') : '';
   const txt = [...keys.map(k => [k, ...by[k].map(p => '- [ ] ' + p.name + (p.partNo ? ' · ' + p.partNo : '') + (fmtQty(p) ? ' ' + fmtQty(p) : '') + ' · ' + vName(p.vid) + (+p.cost ? ' · ' + calc.money(+p.cost * (p.qty || 1), true) : '') + (p.url ? ' · ' + p.url : ''))].join('\n')), lowTxt].filter(Boolean).join('\n\n');

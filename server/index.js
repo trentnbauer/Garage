@@ -72,7 +72,7 @@ import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withPro
 import { NROWS } from '../web/src/lib/notify.ts';
 import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEditForm, remForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, track } from '../web/src/lib/actions.ts';
 import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
-import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl } from '../web/src/lib/i18n.ts';
+import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl, tx } from '../web/src/lib/i18n.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 // Each request, email and notification runs in its reader's language; this keeps it across awaits.
@@ -89,7 +89,7 @@ const PORT = +(process.env.PORT || 3000);
 const DATA_DIR = resolve(process.env.DATA_DIR || join(here, '..', 'data'));
 const STATIC_DIR = resolve(process.env.STATIC_DIR || join(here, '..', 'web', 'dist'));
 const MAX_BODY = 5 * 1024 * 1024;
-const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: 'an admin', member: 'a member', viewer: 'view-only' };
+const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: tx('an admin'), member: tx('a member'), viewer: tx('view-only') };
 const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
 const MAX_SHARE = 100 * 1024 * 1024; // a shared pack with its receipts and photos inlined
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
@@ -321,7 +321,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const t = randomBytes(32).toString('hex'); db.addSession(t, id, mfa);
     const u = db.read('users', []).find(x => x.id === id);
     recordSecurity({
-      by: id, text: 'signed in', method, ip: req.clientIp || null,
+      by: id, text: tx('signed in'), method, ip: req.clientIp || null,
       device: String(req.headers['user-agent'] || '').trim().slice(0, 300) || null,
     });
     if (u) mailer.signedIn(u, req.headers['user-agent'], { ip: req.clientIp || security.ipOf(req), place: security.placeOf(req) }).catch(() => {}); // a new browser may get a sign-in alert
@@ -357,7 +357,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           if (kind === 'records') {
             const r = g.records.find(x => x.id === id && x.vid === vid);
             if (!r) return miss('history entry');
-            if (del) { save(track({ ...g, records: g.records.filter(x => x !== r) }, who.id, vid, `deleted entry "${r.title}"`)); return send(res, 200, {}); }
+            if (del) { save(track({ ...g, records: g.records.filter(x => x !== r) }, who.id, vid, tx('deleted entry "{title}"', { title: r.title }))); return send(res, 200, {}); }
             const TYPES = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Registration', 'Insurance', 'Other'], type = has('type') ? b.type : r.type, date = has('date') ? dateOf() : r.date, title = has('title') ? text(b.title, 120) : r.title, odo = has('odometer') ? odoOf() : r.odo;
             if (type !== r.type && (r.type === 'Fuel' || !TYPES.includes(type))) return bad('Send type as Service, Repair, Inspection, Upgrade, Registration, Insurance or Other. A fill-up stays a fill-up.');
             if (!title) return bad('Send title: what was done.');
@@ -367,13 +367,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
             if (has('odometer') && !odo) return bad('Send odometer as a number.');
             const nr = { ...r, type, date, title, odo, cost: has('cost') ? (b.cost == null || b.cost === '' ? null : Number(b.cost)) : r.cost, notes: has('notes') ? text(b.notes, 2000) : r.notes };
             if (has('where')) { if (b.where) nr.where = b.where; else delete nr.where; }
-            const out = save(track({ ...g, records: g.records.map(x => (x === r ? nr : x)) }, who.id, vid, `edited entry "${title}"`));
+            const out = save(track({ ...g, records: g.records.map(x => (x === r ? nr : x)) }, who.id, vid, tx('edited entry "{title}"', { title })));
             return send(res, 200, { record: out.records.find(x => x.id === id) });
           }
           if (kind === 'tasks') {
             const hit = Object.entries(g.boards?.[vid] || {}).flatMap(([col, l]) => (Array.isArray(l) ? l : []).map((c, i) => ({ c, col, i }))).find(x => x.c?.id === id);
             if (!hit) return miss('task');
-            if (del) { save(track(deleteCard(g, vid, id), who.id, vid, `deleted task "${hit.c.title}"`)); return send(res, 200, {}); }
+            if (del) { save(track(deleteCard(g, vid, id), who.id, vid, tx('deleted task "{title}"', { title: hit.c.title }))); return send(res, 200, {}); }
             const title = has('title') ? text(b.title, 60) : hit.c.title, col = has('column') ? b.column : hit.col;
             if (!title) return bad('Send title: the task’s name.');
             if (has('priority') && !['High', 'Medium', 'Low'].includes(b.priority)) return bad('Send priority as High, Medium or Low.');
@@ -396,7 +396,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           }
           const p = g.parts.find(x => x.id === id && x.vid === vid); // parts
           if (!p) return miss('part');
-          if (del) { save(track({ ...g, parts: g.parts.filter(x => x !== p) }, who.id, vid, `removed part "${p.name}"`)); return send(res, 200, {}); }
+          if (del) { save(track({ ...g, parts: g.parts.filter(x => x !== p) }, who.id, vid, tx('removed part "{name}"', { name: p.name }))); return send(res, 200, {}); }
           const qty = has('qty') ? Number(b.qty) : p.qty, pc = has('cost') ? num(b.cost, 1e7) : p.cost;
           if (!(qty > 0 && qty < 1e5)) return bad('Send qty as a number above 0.');
           if (Number.isNaN(pc)) return bad('Send cost as a number (per unit), or null to clear it.');
@@ -405,7 +405,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const np = { ...p, qty, cost: pc, name: has('name') ? text(b.name, 120) : p.name, partNo: has('partNo') ? text(b.partNo, 60) : p.partNo, vendor: has('vendor') ? text(b.vendor, 120) : p.vendor };
           let g2 = { ...g, parts: g.parts.map(x => (x === p ? np : x)) };
           if (has('status') && b.status !== p.status) g2 = setPartStatus(g2, id, b.status, who.id).g;
-          const out = save(track(g2, who.id, vid, `edited part "${np.name}"`));
+          const out = save(track(g2, who.id, vid, tx('edited part "{name}"', { name: np.name })));
           return send(res, 200, { part: out.parts.find(x => x.id === id) });
         }
         if (wm[2] === 'odometer') {
@@ -470,7 +470,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const reading = { id: uid(), set: set.id, date, odo, w, ...(b.rotated === true ? { rotated: true } : {}) };
           const when = new Date().toISOString();
           save({ ...g, vehicles: g.vehicles.map(c => (c.id === vid ? { ...c, tyres: { ...c.tyres, reads: [...(c.tyres.reads || []), reading] } } : c)),
-            log: [{ id: uid(), at: when, by: who.id, vid, text: 'logged tread depth' }, ...g.log] });
+            log: [{ id: uid(), at: when, by: who.id, vid, text: tx('logged tread depth') }, ...g.log] });
           return send(res, 201, { reading });
         }
         if (wm[2] === 'tasks') {
@@ -546,14 +546,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (ks.length >= 10) return send(res, 400, { error: 'You can have up to 10 API keys. Remove one first.' });
         const key = 'garage_' + randomBytes(32).toString('hex'), id = randomBytes(6).toString('hex');
         db.write({ ['apikeys:' + me.id]: [...ks, { id, name, at: new Date().toISOString(), hash: sha(key) }], version: version() + 1 });
-        log(me.id, `made an API key (${name})`);
+        log(me.id, tx('made an API key ({name})', { name }));
         return send(res, 200, { id, key });
       }
       if (dm && req.method === 'DELETE') {
         const k = ks.find(x => x.id === dm[1]);
         if (!k) return send(res, 404, { error: 'Not found' });
         db.write({ ['apikeys:' + me.id]: ks.filter(x => x !== k), version: version() + 1 });
-        log(me.id, `removed an API key (${k.name})`);
+        log(me.id, tx('removed an API key ({name})', { name: k.name }));
         return send(res, 200, {});
       }
       return send(res, 405, { error: 'Method not allowed.' });
@@ -622,7 +622,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', fuelCents: st.fuelCents === true, ...envSet.settings };
       const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], consumables: [], tools: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
       db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
-      savePin(u.id, b.pin); log(u.id, 'set up the garage');
+      savePin(u.id, b.pin); log(u.id, tx('set up the garage'));
       return send(res, 200, { me: u.id }, startSession(u.id, req, 'PIN setup'));
     }
 
@@ -681,7 +681,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       delete links[ulm[1]];
       if (oauthMode(auth()) && !me.email && !Object.keys(links).length) return send(res, 400, { error: 'This linked account is how you sign in. Ask an admin to set your email in People & roles first.' });
       db.write({ users: db.read('users', []).map(x => (x.id === me.id ? { ...x, oauthLinks: links } : x)), version: version() + 1 });
-      log(me.id, `unlinked their ${providerOf(auth(), ulm[1]).oName} account`);
+      log(me.id, tx('unlinked their {oName} account', { oName: providerOf(auth(), ulm[1]).oName }));
       return send(res, 200, {});
     }
     if (path === '/api/oauth/start' && req.method === 'GET') {
@@ -714,7 +714,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const other = users.find(x => !x.removed && x.id !== me.id && mine(x));
         if (other) return back(`${who.email} already signs in as ${other.name}.`);
         db.write({ users: users.map(x => (x.id === me.id ? { ...x, oauthLinks: { ...x.oauthLinks, [who.key]: who.email } } : x)), version: version() + 1 });
-        log(me.id, `linked their ${current.oName} account (${who.email})`);
+        log(me.id, tx('linked their {oName} account ({email})', { oName: current.oName, email: who.email }));
         return back('linked');
       }
       let u = users.find(x => !x.removed && mine(x));
@@ -723,7 +723,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const open = !['google', 'microsoft', 'github'].includes(current.oProvider) && !String(current.allowed || '').trim();
         if (users.some(x => x.removed && mine(x)) || !(open || allowedBy(current.allowed, who.email))) return go('/?oauth=' + encodeURIComponent(`${who.email} isn’t allowed into this garage. Ask an admin to add you.`));
         u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: current.googleRole === 'admin' ? 'admin' : 'member' };
-        users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, `joined through ${current.oName}`);
+        users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, tx('joined through {oName}', { oName: current.oName }));
       }
       const method = `OAuth2 (${current.oName})`;
       if (step2(u)) { const t = issueTicket(u.id, method); return go(`/?tfa=${t}&name=${encodeURIComponent(u.name)}&totp=${a.tfaTotp && totpOf(u.id) ? 1 : 0}&passkey=${a.tfaPasskey && keysOf(u.id).length ? 1 : 0}`); }
@@ -789,7 +789,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         setMe(patch); return send(res, 200, {});
       }
       if (path === '/api/pin' && oauthMode(a)) return send(res, 403, { error: 'PINs are unavailable while OAuth2 sign-in is enabled.' });
-      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); revokeTickets(me.id); db.dropSessions(me.id, token(req)); log(me.id, 'changed their PIN'); return send(res, 200, {}); }
+      if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); revokeTickets(me.id); db.dropSessions(me.id, token(req)); log(me.id, tx('changed their PIN')); return send(res, 200, {}); }
       if (path === '/api/pin' && req.method === 'DELETE') {
         if (me.role === 'admin' || a.signins) return send(res, 400, { error: me.role === 'admin' ? 'Admins always need a PIN.' : 'Everyone needs a PIN while sign-ins are on.' });
         db.clearPin(me.id); return send(res, 200, {});
@@ -803,25 +803,25 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const secret = pending.get(me.id);
         if (!secret) return send(res, 400, { error: 'Start the setup again.' });
         if (!totpOk(secret, b.code)) return send(res, 400, { error: 'That code didn’t match. Try the newest one.' });
-        pending.delete(me.id); db.write({ ['totp:' + me.id]: secret }); log(me.id, 'turned on an authenticator app');
+        pending.delete(me.id); db.write({ ['totp:' + me.id]: secret }); log(me.id, tx('turned on an authenticator app'));
         return send(res, 200, {});
       }
       if (path === '/api/totp' && req.method === 'DELETE') {
         if (required && !(a.tfaPasskey && keysOf(me.id).length)) return send(res, 400, { error: 'Two-factor is required for you — add a passkey before turning this off.' });
-        db.write({ ['totp:' + me.id]: '' }); log(me.id, 'turned off their authenticator app');
+        db.write({ ['totp:' + me.id]: '' }); log(me.id, tx('turned off their authenticator app'));
         return send(res, 200, {});
       }
       if (!a.tfaPasskey && path.startsWith('/api/passkeys') && req.method !== 'DELETE') return send(res, 400, { error: 'Passkeys are off. Ask an admin.' });
       if (path === '/api/passkeys/options' && req.method === 'POST') return send(res, 200, await pk.registerOptions(me, req));
       if (path === '/api/passkeys' && req.method === 'POST') {
-        try { const k = await pk.register(me, b.response, b.name, req); log(me.id, `added a passkey (${k.name})`); return send(res, 200, { id: k.id }); }
+        try { const k = await pk.register(me, b.response, b.name, req); log(me.id, tx('added a passkey ({name})', { name: k.name })); return send(res, 200, { id: k.id }); }
         catch (e) { return send(res, 400, { error: e.message }); }
       }
       const km = path.match(/^\/api\/passkeys\/([\w-]{1,512})$/);
       if (km && req.method === 'DELETE') {
         const left = keysOf(me.id).filter(k => k.id !== km[1]);
         if (required && !left.length && !(a.tfaTotp && totpOf(me.id))) return send(res, 400, { error: 'Two-factor is required for you — set up an authenticator app before removing your last passkey.' });
-        db.write({ ['passkeys:' + me.id]: left }); log(me.id, 'removed a passkey');
+        db.write({ ['passkeys:' + me.id]: left }); log(me.id, tx('removed a passkey'));
         return send(res, 200, {});
       }
     }
@@ -919,8 +919,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (p.on && !oauthReady(nx, key)) return send(res, 400, { error: key === 'github' ? tl('Fill in {x}’s client ID and client secret first.', { x: p.oName }) : tl('Fill in {x}’s client ID, client secret and issuer first.', { x: p.oName }) });
         if (oauthOn(a) && !live(nx).length) nx.google = false; // the last provider went off
         saveAuth(nx);
-        if ('secret' in b) log(me.id, b.secret ? `saved the ${p.oName} client secret` : `removed the ${p.oName} client secret`);
-        if (typeof b.on === 'boolean') log(me.id, `turned ${b.on ? 'on' : 'off'} ${p.oName} sign-in`);
+        if ('secret' in b) log(me.id, b.secret ? tx('saved the {oName} client secret', { oName: p.oName }) : tx('removed the {oName} client secret', { oName: p.oName }));
+        if (typeof b.on === 'boolean') log(me.id, (b.on ? tx('turned on {oName} sign-in', { oName: p.oName }) : tx('turned off {oName} sign-in', { oName: p.oName })));
         return send(res, 200, {});
       }
       if (path === '/api/admin/users' && req.method === 'POST') {
@@ -930,7 +930,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
         if (email && users.some(x => !x.removed && x.email === email)) return send(res, 400, { error: 'Someone already has that email.' });
         const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', ...(email ? { email } : {}) };
-        db.write({ users: [...users, u], version: version() + 1 }); log(me.id, `added ${name} as ${ROLE_NAME[u.role]}`);
+        db.write({ users: [...users, u], version: version() + 1 }); log(me.id, tx('added {name} as {x}', { name, x: ROLE_NAME[u.role] }));
         if (email) await allowSync(email);
         const code = !oauthMode(a) ? newSetupCode(u.id) : '', s = smtpCfg();
         // With an email and email set up, the invite goes to them too. The link is the one Copy invite link gives.
@@ -970,7 +970,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
         if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: tl('{x} already has a PIN. Reset their sign-in first.', { x: u.name }) });
         const code = !oauthMode(a) && !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
-        log(me.id, b.removed ? `removed ${u.name}` : b.resetPin ? `reset ${u.name}’s ${oauthMode(a) ? 'two-factor' : 'PIN and two-factor'}` : b.setupCode ? `made a setup code for ${u.name}` : 'email' in patch && !patch.role ? `set ${u.name}’s email` : `made ${u.name} ${ROLE_NAME[patch.role || u.role]}`);
+        log(me.id, b.removed ? tx('removed {name}', { name: u.name }) : b.resetPin ? (oauthMode(a) ? tx('reset {name}’s two-factor', { name: u.name }) : tx('reset {name}’s PIN and two-factor', { name: u.name })) : b.setupCode ? tx('made a setup code for {name}', { name: u.name }) : 'email' in patch && !patch.role ? tx('set {name}’s email', { name: u.name }) : tx('made {name} {x}', { name: u.name, x: ROLE_NAME[patch.role || u.role] }));
         return send(res, 200, code ? { code } : {});
       }
       if (path === '/api/admin/ai' && req.method === 'PUT') {
@@ -979,8 +979,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if ('small' in b && !['auto', 'on', 'off'].includes(nx.small)) return send(res, 400, { error: 'Small model mode is auto, on or off.' });
         if ('ctx' in b && (!Number.isInteger(nx.ctx) || nx.ctx < 2048 || nx.ctx > 262144)) return send(res, 400, { error: 'Context size should be between 2,048 and 262,144 tokens.' });
         db.write({ ai: nx, ...(typeof b.apiKey === 'string' ? { 'secret:aiKey': b.apiKey.trim() } : b.apiKey === null ? { 'secret:aiKey': '' } : {}) });
-        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} AI help`);
-        if ('apiKey' in b) log(me.id, b.apiKey ? 'saved the AI API key' : 'removed the AI API key');
+        if ('enabled' in b) log(me.id, (nx.enabled ? tx('turned on AI help') : tx('turned off AI help')));
+        if ('apiKey' in b) log(me.id, b.apiKey ? tx('saved the AI API key') : tx('removed the AI API key'));
         return send(res, 200, {});
       }
       if (path === '/api/admin/ai/test' && req.method === 'POST') {
@@ -992,15 +992,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!['starttls', 'ssl', 'none'].includes(nx.security)) return send(res, 400, { error: 'Unknown security setting.' });
         if (!['app', 'urgent'].includes(nx.defaults)) return send(res, 400, { error: 'Unknown default.' });
         db.write({ smtp: nx, ...(typeof b.pass === 'string' ? { 'secret:smtpPass': b.pass } : b.pass === null ? { 'secret:smtpPass': '' } : {}) });
-        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} email`);
-        if ('pass' in b) log(me.id, b.pass ? 'saved the SMTP password' : 'removed the SMTP password');
+        if ('enabled' in b) log(me.id, (nx.enabled ? tx('turned on email') : tx('turned off email')));
+        if ('pass' in b) log(me.id, b.pass ? tx('saved the SMTP password') : tx('removed the SMTP password'));
         return send(res, 200, {});
       }
       if (path === '/api/admin/smtp/test' && req.method === 'POST') {
         const c = smtpCfg();
         try {
           await sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to: [String(b.to || '')], subject: 'Garage test email', text: `This is a test from Garage, sent by ${me.name}.\n\nIf you can read this, email is set up.`, html: testHtml({ base: tunCfg().appUrl, subject: 'Garage test email', name: me.name }) });
-          log(me.id, 'sent a test email'); return send(res, 200, {});
+          log(me.id, tx('sent a test email')); return send(res, 200, {});
         } catch (e) { return send(res, 400, { error: e.message }); }
       }
       if (path === '/api/admin/mailin' && req.method === 'PUT') {
@@ -1008,8 +1008,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!Number.isInteger(nx.port) || nx.port < 1 || nx.port > 65535) return send(res, 400, { error: 'The port is a number, usually 993.' });
         if (nx.address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nx.address)) return send(res, 400, { error: 'That address doesn’t look right.' });
         db.write({ mailIn: nx, ...(typeof b.pass === 'string' ? { 'secret:imapPass': b.pass } : b.pass === null ? { 'secret:imapPass': '' } : {}) });
-        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} email-in`);
-        if ('pass' in b) log(me.id, b.pass ? 'saved the email-in password' : 'removed the email-in password');
+        if ('enabled' in b) log(me.id, (nx.enabled ? tx('turned on email-in') : tx('turned off email-in')));
+        if ('pass' in b) log(me.id, b.pass ? tx('saved the email-in password') : tx('removed the email-in password'));
         return send(res, 200, {});
       }
       // Push notifications: add, change, remove and test a destination. The URL and token are write-only.
@@ -1018,7 +1018,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!PUSH_TYPES.includes(b.type)) return send(res, 400, { error: 'Pick Discord, ntfy, Home Assistant or Webhook.' });
         if (list.length >= 10) return send(res, 400, { error: 'Garage can send to 10 places at most. Remove one first.' });
         const d = { id: randomBytes(6).toString('hex'), type: b.type, name: { discord: 'Discord', ntfy: 'ntfy', homeassistant: 'Home Assistant', webhook: 'Webhook' }[b.type], enabled: true, events: [...PUSH_DEFAULT] };
-        db.write({ push: [...list, d] }); log(me.id, `added ${d.name} notifications`);
+        db.write({ push: [...list, d] }); log(me.id, tx('added {name} notifications', { name: d.name }));
         return send(res, 200, { id: d.id });
       }
       const pm = path.match(/^\/api\/admin\/push\/([0-9a-f]{12})(\/test)?$/);
@@ -1029,12 +1029,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           if (!sec[d.id]?.url) return send(res, 400, { error: 'Save the URL first.' });
           try { await deliver(d.type, sec[d.id], [{ key: 'test', car: '', vid: null, text: 'Test from Garage', detail: `Sent by ${me.name}. If you can read this, ${d.name} is set up.`, url: tunCfg().appUrl || '' }]); }
           catch (e) { return send(res, 400, { error: e.cause?.message || e.message }); }
-          log(me.id, `sent a test to ${d.name}`); return send(res, 200, {});
+          log(me.id, tx('sent a test to {name}', { name: d.name })); return send(res, 200, {});
         }
         if (req.method === 'DELETE') {
           const { [d.id]: _, ...rest } = sec;
           db.write({ push: list.filter(x => x.id !== d.id), 'secret:push': rest, ['push:seen:' + d.id]: null, ['push:run:' + d.id]: null });
-          log(me.id, `removed ${d.name} notifications`); return send(res, 200, {});
+          log(me.id, tx('removed {name} notifications', { name: d.name })); return send(res, 200, {});
         }
         if (req.method !== 'PUT') return send(res, 405, { error: 'Use PUT, DELETE or POST /test.' });
         const nx = { ...d, ...pick(b, { name: '', enabled: true }) }, s2 = { ...sec[d.id] };
@@ -1050,8 +1050,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (typeof b.token === 'string') s2.token = b.token.trim().slice(0, 500); else if (b.token === null) delete s2.token;
         // Switched back on: what happened while it was off isn't sent, only what happens next.
         db.write({ push: list.map(x => (x.id === d.id ? nx : x)), 'secret:push': { ...sec, [d.id]: s2 }, ...(nx.enabled && !d.enabled ? { ['push:seen:' + d.id]: null } : {}) });
-        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} ${nx.name} notifications`);
-        if ('url' in b || 'token' in b) log(me.id, `saved the ${nx.name} ${'url' in b ? 'address' : 'token'}`);
+        if ('enabled' in b) log(me.id, (nx.enabled ? tx('turned on {name} notifications', { name: nx.name }) : tx('turned off {name} notifications', { name: nx.name })));
+        if ('url' in b || 'token' in b) log(me.id, ('url' in b ? tx('saved the {name} address', { name: nx.name }) : tx('saved the {name} token', { name: nx.name })));
         return send(res, 200, {});
       }
       if (path === '/api/admin/mailin/check' && req.method === 'POST') {
@@ -1071,14 +1071,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!/^[\w-]{0,100}$/.test(nx.turnstileSite)) return send(res, 400, { error: 'That Turnstile site key doesn’t look right. Copy it from Cloudflare → Turnstile.' });
         const sec = (f, k) => (typeof b[f] === 'string' ? { [k]: b[f].trim() } : b[f] === null ? { [k]: '' } : {});
         db.write({ crowdsec: nx, ...sec('key', 'secret:crowdsecKey'), ...sec('machinePass', 'secret:crowdsecMachinePass'), ...sec('turnstileSecret', 'secret:turnstileSecret') });
-        if ('enabled' in b) log(me.id, `turned ${nx.enabled ? 'on' : 'off'} CrowdSec`);
-        if ('rateLimit' in b) log(me.id, nx.rateLimit ? `limited each IP to ${nx.rateLimit} requests a minute` : 'turned off the request limit');
-        if ('banScanners' in b) log(me.id, `turned ${nx.banScanners ? 'on' : 'off'} CrowdSec blocks for scanners`);
-        if ('banAfter' in b) log(me.id, nx.banAfter ? `set CrowdSec to block an IP after ${nx.banAfter} failed sign-ins` : 'turned off CrowdSec blocks for failed sign-ins');
-        if ('failure' in b) log(me.id, `set CrowdSec to ${({ ban: 'block everyone', pass: 'let traffic through', captcha: 'require a captcha' })[nx.failure]} when it can’t be reached`);
-        if ('key' in b) log(me.id, b.key ? 'saved the CrowdSec bouncer key' : 'removed the CrowdSec bouncer key');
-        if ('turnstileSecret' in b) log(me.id, b.turnstileSecret ? 'saved the Turnstile secret key' : 'removed the Turnstile secret key');
-        if ('machinePass' in b) log(me.id, b.machinePass ? 'saved the CrowdSec machine password' : 'removed the CrowdSec machine password');
+        if ('enabled' in b) log(me.id, (nx.enabled ? tx('turned on CrowdSec') : tx('turned off CrowdSec')));
+        if ('rateLimit' in b) log(me.id, nx.rateLimit ? tx('limited each IP to {rateLimit} requests a minute', { rateLimit: nx.rateLimit }) : tx('turned off the request limit'));
+        if ('banScanners' in b) log(me.id, (nx.banScanners ? tx('turned on CrowdSec blocks for scanners') : tx('turned off CrowdSec blocks for scanners')));
+        if ('banAfter' in b) log(me.id, nx.banAfter ? tx('set CrowdSec to block an IP after {banAfter} failed sign-ins', { banAfter: nx.banAfter }) : tx('turned off CrowdSec blocks for failed sign-ins'));
+        if ('failure' in b) log(me.id, tx('set CrowdSec to {x} when it can’t be reached', { x: ({ ban: tx('block everyone'), pass: tx('let traffic through'), captcha: tx('require a captcha') })[nx.failure] }));
+        if ('key' in b) log(me.id, b.key ? tx('saved the CrowdSec bouncer key') : tx('removed the CrowdSec bouncer key'));
+        if ('turnstileSecret' in b) log(me.id, b.turnstileSecret ? tx('saved the Turnstile secret key') : tx('removed the Turnstile secret key'));
+        if ('machinePass' in b) log(me.id, b.machinePass ? tx('saved the CrowdSec machine password') : tx('removed the CrowdSec machine password'));
         return send(res, 200, {});
       }
       if (path === '/api/admin/crowdsec/test' && req.method === 'POST') { const err = await security.check(); return err ? send(res, 400, { error: err }) : send(res, 200, {}); }
@@ -1089,12 +1089,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (!['4h', '24h', '168h', '720h', '8760h'].includes(dur)) return send(res, 400, { error: 'Pick how long to block it.' });
         if (ip === security.ipOf(req)) return send(res, 400, { error: 'That’s the address you’re using right now, so you’d lock yourself out.' });
         try { await security.add(ip, dur, String(b.reason || '').trim().slice(0, 200)); } catch (e) { return send(res, 400, { error: e.message }); }
-        recordSecurity({ by: me.id, source: 'CrowdSec', text: `blocked address for ${dur}`, ip }); return send(res, 200, {});
+        recordSecurity({ by: me.id, source: 'CrowdSec', text: tx('blocked address for {dur}', { dur }), ip }); return send(res, 200, {});
       }
       const dm = path.match(/^\/api\/admin\/crowdsec\/decisions\/(\d{1,18})$/);
       if (dm && req.method === 'DELETE') {
         try { await security.remove(dm[1]); } catch (e) { return send(res, 400, { error: e.message }); }
-        recordSecurity({ by: me.id, source: 'CrowdSec', text: 'unblocked address', ip: isIP(String(b.ip || '')) ? b.ip : null }); return send(res, 200, {});
+        recordSecurity({ by: me.id, source: 'CrowdSec', text: tx('unblocked address'), ip: isIP(String(b.ip || '')) ? b.ip : null }); return send(res, 200, {});
       }
       if (path === '/api/admin/import/scan' && req.method === 'POST') {
         let src;
@@ -1126,7 +1126,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const secrets = new URL(req.url, 'http://x').searchParams.get('secrets') === '1';
         const a2 = auth(), pk = live(a2)[0] || PROVIDER_KEYS.find(k => a2.providers[k]?.clientId) || 'google', pp = providerOf(a2, pk); // OAUTH_* describe one provider
         const docs = { settings: () => db.read('settings', null) || {}, auth: () => ({ ...a2, ...pp }), 'secret:oauthSecret': () => secretOf(pk), ai: aiCfg, smtp: smtpCfg, mailIn: inCfg, tunnel: tunCfg, crowdsec: csCfg };
-        if (secrets) log(me.id, 'exported settings as .env (with secrets)');
+        if (secrets) log(me.id, tx('exported settings as .env (with secrets)'));
         return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT, env }));
       }
       if (path === '/api/admin/tunnel' && req.method === 'GET') return send(res, 200, { ...tunView(), logs: tunnel.state().logs });
@@ -1149,11 +1149,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const setup = ['accountId', 'token', 'appUrl', 'allow'].some(k => typeof b[k] === 'string') || (nx.enabled && !db.read('secret:tunnelRun', ''));
         const err = setup ? await tunSetup(c.appUrl) : '';
         tunSync();
-        if (typeof b.token === 'string') log(me.id, 'connected a Cloudflare account');
-        if (b.token === null) log(me.id, 'removed the Cloudflare API token');
-        if (typeof b.appUrl === 'string' && nx.appUrl !== c.appUrl) log(me.id, nx.appUrl ? `set the App URL to ${hostOf(nx.appUrl)}` : 'cleared the App URL');
-        if (typeof b.allow === 'string' && nx.allow !== c.allow) { const n = nx.allow ? nx.allow.split('\n').length : 0; log(me.id, n ? `set ${n} allowed user${n === 1 ? '' : 's'} on the App URL` : 'made the App URL public'); }
-        if (typeof b.enabled === 'boolean' && b.enabled !== c.enabled) log(me.id, `${b.enabled ? 'started' : 'stopped'} the Cloudflare tunnel`);
+        if (typeof b.token === 'string') log(me.id, tx('connected a Cloudflare account'));
+        if (b.token === null) log(me.id, tx('removed the Cloudflare API token'));
+        if (typeof b.appUrl === 'string' && nx.appUrl !== c.appUrl) log(me.id, nx.appUrl ? tx('set the App URL to {hostOf}', { hostOf: hostOf(nx.appUrl) }) : tx('cleared the App URL'));
+        if (typeof b.allow === 'string' && nx.allow !== c.allow) { const n = nx.allow ? nx.allow.split('\n').length : 0; log(me.id, n ? (n === 1 ? tx('set {n} allowed user on the App URL', { n }) : tx('set {n} allowed users on the App URL', { n })) : tx('made the App URL public')); }
+        if (typeof b.enabled === 'boolean' && b.enabled !== c.enabled) log(me.id, (b.enabled ? tx('started the Cloudflare tunnel') : tx('stopped the Cloudflare tunnel')));
         return err ? send(res, 400, { error: err }) : send(res, 200, {});
       }
       return send(res, 404, { error: 'Not found' });
@@ -1442,12 +1442,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const localDecision = fail2banDir ? await localBans.decision(ip, !!turnstileSite) : null;
     if (localDecision?.status === 'blocked') return send(res, 403, { error: 'Access denied.' });
     const decision = await security.banned(ip, result => {
-      recordSecurity({ source: 'CrowdSec', text: result === 'ban' ? 'matched an active ban' : 'matched a captcha decision', ip });
+      recordSecurity({ source: 'CrowdSec', text: result === 'ban' ? tx('matched an active ban') : tx('matched a captcha decision'), ip });
     });
     if (decision === 'ban') return send(res, 403, { error: 'Access denied.' });
     const logBan = b => b && recordSecurity({
       source: 'CrowdSec', ip,
-      text: b.challenge ? `required a captcha: ${b.reason}` : `blocked address for ${b.duration === '4h' ? '4 hours' : 'a day'}: ${b.reason}`,
+      text: b.challenge ? tx('required a captcha: {reason}', { reason: b.reason }) : b.duration === '4h' ? tx('blocked address for 4 hours: {reason}', { reason: b.reason }) : tx('blocked address for a day: {reason}', { reason: b.reason }),
     });
     const ban = kind => security.strike(ip, kind).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
     const lim = security.limited(ip);

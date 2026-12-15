@@ -6,7 +6,7 @@ import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { ScanDialog } from '../ui/Scan.tsx';
 import type { Tab } from './Car.tsx';
-import { tl } from '../lib/i18n.ts';
+import { tl, tx } from '../lib/i18n.ts';
 
 type Sec = 'spares' | 'consumables' | 'tools';
 type ConF = { id?: string; name: string; qty: string; unit: string; low: string; loc: string; code: string };
@@ -66,7 +66,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
     const use = (p: ShelfItem, vid: string) => {
       const v = g.vehicles.find(x => x.id === vid); if (!v) return;
       up(g2 => track({ ...g2, shelf: g2.shelf.flatMap(x => (x.id !== p.id ? [x] : x.qty > 1 ? [{ ...x, qty: x.qty - 1 }] : [])),
-        parts: [...g2.parts, { id: uid(), vid, cardId: null, name: p.name, partNo: p.partNo || '', vendor: 'From the shelf', qty: 1, cost: '', status: 'In stock', url: '', at: new Date().toISOString() }] }, me.id, vid, `took “${p.name}” from the shelf`));
+        parts: [...g2.parts, { id: uid(), vid, cardId: null, name: p.name, partNo: p.partNo || '', vendor: 'From the shelf', qty: 1, cost: '', status: 'In stock', url: '', at: new Date().toISOString() }] }, me.id, vid, tx('took “{name}” from the shelf', { name: p.name })));
       setMsg(tl('Moved one “{name}” to {x}’s parts list.', { name: p.name, x: v.nickname || v.model }));
     };
     return <>
@@ -156,18 +156,18 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
     {sec === 'spares' ? spares() : sec === 'consumables' ? consumables() : tools()}
     {dlg?.kind === 'many' && <ManyDialog owned={g.tools} ai={g.ai?.enabled ? r => store.ai(r) : undefined} close={() => setDlg(null)} save={(list, loc) => {
       const at = new Date().toISOString();
-      up(g2 => track({ ...g2, tools: [...g2.tools, ...list.map(t => ({ id: uid(), type: t.type, name: t.name, model: t.model, specs: t.specs, loc, lent: '', notes: '', at }))] }, me.id, null, `added ${list.length} tool${list.length === 1 ? '' : 's'} to the workshop`));
+      up(g2 => track({ ...g2, tools: [...g2.tools, ...list.map(t => ({ id: uid(), type: t.type, name: t.name, model: t.model, specs: t.specs, loc, lent: '', notes: '', at }))] }, me.id, null, (list.length === 1 ? tx('added {length} tool to the workshop', { length: list.length }) : tx('added {length} tools to the workshop', { length: list.length }))));
       setDlg(null); nav.go({ sec: 'tools' });
     }} />}
     {dlg?.kind === 'scan' && <ScanDialog sub={tl('Finds the item it belongs to, or starts a new one.')} onClose={() => setDlg(null)} onCode={scanned} />}
     {dlg?.kind === 'con' && <ConDialog d={dlg} set={f => setDlg({ ...dlg, f })} close={() => setDlg(null)} save={f => {
       const c: Consumable = { id: f.id || uid(), name: f.name.trim(), qty: num(f.qty) ?? 0, unit: f.unit.trim(), low: num(f.low), loc: f.loc.trim(), code: f.code.trim() || undefined, at: g.consumables.find(x => x.id === f.id)?.at || new Date().toISOString() };
-      up(g2 => track({ ...g2, consumables: f.id ? g2.consumables.map(x => (x.id === f.id ? c : x)) : [...g2.consumables, c] }, me.id, null, f.id ? '' : `added “${c.name}” to the workshop`));
+      up(g2 => track({ ...g2, consumables: f.id ? g2.consumables.map(x => (x.id === f.id ? c : x)) : [...g2.consumables, c] }, me.id, null, f.id ? '' : tx('added “{name}” to the workshop', { name: c.name })));
       setDlg(null);
     }} remove={dlg.f.id ? () => nav.ask({ title: tl('Remove this item?'), body: tl('{x} will be removed from the workshop.', { x: dlg.f.name || tl('It') }), label: tl('Remove'), fn: () => { up(g2 => ({ ...g2, consumables: g2.consumables.filter(x => x.id !== dlg.f.id) })); setDlg(null); } }) : undefined} />}
     {dlg?.kind === 'spare' && <SpareDialog d={dlg} set={f => setDlg({ ...dlg, f })} close={() => setDlg(null)} save={f => {
       const s: ShelfItem = { ...(g.shelf.find(x => x.id === f.id) || { at: new Date().toISOString() }), id: f.id || uid(), name: f.name.trim(), partNo: f.partNo.trim(), qty: Math.max(1, Math.round(num(f.qty) || 1)), fits: f.fits.trim(), code: f.code.trim() || undefined };
-      up(g2 => track({ ...g2, shelf: f.id ? g2.shelf.map(x => (x.id === f.id ? s : x)) : [...g2.shelf, s] }, me.id, null, f.id ? '' : `put “${s.name}” on the shelf`));
+      up(g2 => track({ ...g2, shelf: f.id ? g2.shelf.map(x => (x.id === f.id ? s : x)) : [...g2.shelf, s] }, me.id, null, f.id ? '' : tx('put “{name}” on the shelf', { name: s.name })));
       setDlg(null);
     }} remove={dlg.f.id ? () => nav.ask({ title: tl('Remove this spare?'), body: tl('{x} will be taken off the shelf.', { x: dlg.f.name || tl('It') }), label: tl('Remove'), fn: () => { up(g2 => ({ ...g2, shelf: g2.shelf.filter(x => x.id !== dlg.f.id) })); setDlg(null); } }) : undefined} />}
     {dlg?.kind === 'tool' && <ToolDialog d={dlg} set={f => setDlg({ ...dlg, f })} close={() => setDlg(null)} types={[...new Set(g.tools.filter(t => !t.want).map(t => t.type.trim()).filter(Boolean))]}
@@ -175,7 +175,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
       save={f => {
         const old = g.tools.find(x => x.id === f.id), lent = f.lent.trim();
         const t: Tool = { id: f.id || uid(), type: f.type.trim(), model: f.model.trim(), name: f.name.trim(), specs: f.specs.filter(s => s.k.trim() && s.v.trim()), loc: f.loc.trim(), lent, lentAt: lent ? (old?.lent === lent ? old.lentAt : new Date().toISOString()) : undefined, notes: f.notes.trim(), code: f.code.trim() || undefined, at: old?.at || new Date().toISOString(), ...(old?.want ? { want: true } : {}), ...(old?.files ? { files: old.files } : {}) };
-        up(g2 => track({ ...g2, tools: f.id ? g2.tools.map(x => (x.id === f.id ? t : x)) : [...g2.tools, t] }, me.id, null, !f.id ? `added the ${t.name || t.model || t.type || 'tool'} to the workshop` : lent && lent !== old?.lent ? `lent the ${t.name || t.model} to ${lent}` : ''));
+        up(g2 => track({ ...g2, tools: f.id ? g2.tools.map(x => (x.id === f.id ? t : x)) : [...g2.tools, t] }, me.id, null, !f.id ? tx('added the {x} to the workshop', { x: t.name || t.model || t.type || 'tool' }) : lent && lent !== old?.lent ? tx('lent the {x} to {lent}', { x: t.name || t.model, lent }) : ''));
         setDlg(null);
       }}
       remove={dlg.f.id ? () => nav.ask({ title: tl('Remove this tool?'), body: tl('{x} will be removed from the workshop.', { x: dlg.f.name || dlg.f.model || tl('It') }), label: tl('Remove'), fn: () => { up(g2 => ({ ...g2, tools: g2.tools.filter(x => x.id !== dlg.f.id) })); setDlg(null); } }) : undefined} />}

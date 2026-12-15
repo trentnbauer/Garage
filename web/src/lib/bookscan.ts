@@ -1,6 +1,7 @@
 // Service history from photos of a logbook (the stamped service book): AI reads the entries, the owner checks them, then they're added.
 import { type Garage, type Rec, type RecType, type Reminder, TEMPLATES, uid } from './model.ts';
 import { linkReminder, track } from './actions.ts';
+import { tx } from './i18n.ts';
 
 export type BookEntry = { date: string; odo: number | ''; title: string; type: RecType; cost: number | null; where: 'diy' | 'shop'; notes: string; items: string[] };
 /** A calendar day that exists: rules out 30 February and month 13. */
@@ -60,7 +61,7 @@ export function importBook(g: Garage, vid: string, entries: (BookEntry & { remId
   const recs: Rec[] = entries.map(e => ({ id: uid(), vid, by, type: e.type, date: e.date, odo: e.odo, title: e.title, cost: e.cost, where: e.where, notes: ['From the service book', e.notes].filter(Boolean).join(' · ') }));
   const top = Math.max(0, ...recs.map(r => +r.odo || 0));
   const vehicles = g.vehicles.map(v => (v.id === vid && top > +(v.odometer || 0) ? { ...v, odometer: top } : v));
-  let out = track({ ...g, records: [...recs, ...g.records], vehicles }, by, vid, `imported ${recs.length} entr${recs.length === 1 ? 'y' : 'ies'} from the service book`);
+  let out = track({ ...g, records: [...recs, ...g.records], vehicles }, by, vid, (recs.length === 1 ? tx('imported {length} entry from the service book', { length: recs.length }) : tx('imported {length} entries from the service book', { length: recs.length })));
   // Tick off the reminders each entry did, oldest first, so each reminder counts from its newest entry.
   entries.map((e, i) => [e, recs[i].id] as const).sort((a, b) => a[0].date.localeCompare(b[0].date))
     .forEach(([e, id]) => (e.remIds || []).forEach(rid => { out = linkReminder(out, id, rid, by); }));

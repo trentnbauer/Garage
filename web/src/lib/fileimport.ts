@@ -1,7 +1,7 @@
 // History from another app's export (CSV, TSV, semicolon files): AI or the owner matches its columns to Garage's fields, the owner checks the rows, then they're added.
 import { type Garage, type Rec, type RecType, uid } from './model.ts';
 import { track } from './actions.ts';
-import { tl } from './i18n.ts';
+import { tl, tx } from './i18n.ts';
 
 export const FIELDS = [
   ['date', 'Date'], ['odo', 'Odometer'], ['type', 'Type'], ['title', 'Description'], ['cost', 'Cost'],
@@ -147,5 +147,5 @@ export function importRows(g: Garage, vid: string, rows: ImportRow[], file: stri
     ...(e.type === 'Fuel' ? { gallons: e.volume || undefined, partial: e.partial } : {}) }));
   const top = Math.max(0, ...recs.map(r => +r.odo || 0));
   const vehicles = g.vehicles.map(v => (v.id === vid && top > +(v.odometer || 0) ? { ...v, odometer: top } : v));
-  return track({ ...g, records: [...recs, ...g.records], vehicles }, by, vid, `imported ${recs.length} entr${recs.length === 1 ? 'y' : 'ies'} from ${file}`);
+  return track({ ...g, records: [...recs, ...g.records], vehicles }, by, vid, (recs.length === 1 ? tx('imported 1 entry from {file}', { file }) : tx('imported {length} entries from {file}', { length: recs.length, file })));
 }

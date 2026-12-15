@@ -6,7 +6,7 @@ import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { Toggle } from './Settings.tsx';
 import type { Tab } from './Car.tsx';
-import { tl } from '../lib/i18n.ts';
+import { tl, tx } from '../lib/i18n.ts';
 
 const T0: Tyres = { sets: [], reads: [] };
 // Front axle one hue, rear another; left solid, right dashed, so no wheel is told apart by colour alone.
@@ -36,10 +36,10 @@ export function TyresTab({ calc, car, nav, store, me, narrow }: Tab) {
     const ex = g0.reminders.find(r => r.vid === car.id && !r.done && !r.manual && /alignment/i.test(r.title));
     const rem = ex ? { ...ex, dueDate: calc.TODAY, notes: [ex.notes, note].filter(Boolean).join('\n') }
       : { ...templateRem(TEMPLATES.find(x => x[0] === 'Wheel alignment')!, car.id, odo, calc.u, g0.records, calc.TODAY), dueDate: calc.TODAY, notes: note };
-    return track({ ...g0, reminders: ex ? g0.reminders.map(r => (r.id === ex.id ? rem : r)) : [...g0.reminders, rem] }, me.id, car.id, 'made a wheel alignment due from tread wear');
+    return track({ ...g0, reminders: ex ? g0.reminders.map(r => (r.id === ex.id ? rem : r)) : [...g0.reminders, rem] }, me.id, car.id, tx('made a wheel alignment due from tread wear'));
   });
   const swap = (s: TyreSet) => setT(x => ({ ...x, on: s.id, sets: x.sets.map(y => y.id === s.id ? { ...y, fitted: { date: calc.TODAY, odo } }
-    : y.id === x.on ? { ...y, dist: setDist(y, odo), fitted: undefined } : y) }), `fitted the ${s.name} tyres`);
+    : y.id === x.on ? { ...y, dist: setDist(y, odo), fitted: undefined } : y) }), tx('fitted the {name} tyres', { name: s.name }));
   // Fitting a set asks for its tread straight away, so wear is measured from the day it went on.
   const fit = (s: TyreSet) => { swap(s); setDlg({ kind: 'read', fitted: true }); };
 
@@ -150,11 +150,11 @@ export function TyresTab({ calc, car, nav, store, me, narrow }: Tab) {
     </>}
 
     {dlg?.kind === 'set' && <SetDialog set={dlg.set} first={!t.sets.length} close={() => setDlg(null)}
-      save={s => setT(x => { const isNew = !x.sets.some(y => y.id === s.id); return { ...x, sets: isNew ? [...x.sets, s] : x.sets.map(y => (y.id === s.id ? s : y)), on: isNew && !x.sets.length ? s.id : x.on }; }, dlg.set ? '' : `added the ${s.name} tyres`)}
-      remove={dlg.set && (() => { const s = dlg.set!; nav.ask({ title: tl('Delete the {name} set?', { name: s.name }), body: tl('Its tread readings are deleted too.'), label: tl('Delete'), fn: () => { setT(x => ({ ...x, sets: x.sets.filter(y => y.id !== s.id), reads: x.reads.filter(r => r.set !== s.id), on: x.on === s.id ? undefined : x.on }), `deleted the ${s.name} tyres`); setDlg(null); } }); })}
+      save={s => setT(x => { const isNew = !x.sets.some(y => y.id === s.id); return { ...x, sets: isNew ? [...x.sets, s] : x.sets.map(y => (y.id === s.id ? s : y)), on: isNew && !x.sets.length ? s.id : x.on }; }, dlg.set ? '' : tx('added the {name} tyres', { name: s.name }))}
+      remove={dlg.set && (() => { const s = dlg.set!; nav.ask({ title: tl('Delete the {name} set?', { name: s.name }), body: tl('Its tread readings are deleted too.'), label: tl('Delete'), fn: () => { setT(x => ({ ...x, sets: x.sets.filter(y => y.id !== s.id), reads: x.reads.filter(r => r.set !== s.id), on: x.on === s.id ? undefined : x.on }), tx('deleted the {name} tyres', { name: s.name })); setDlg(null); } }); })}
       fit={!t.sets.length ? { date: calc.TODAY, odo } : undefined} />}
     {dlg?.kind === 'read' && on && <ReadDialog read={dlg.read} fitted={dlg.fitted} car={car} set={on} odo={odo} today={calc.TODAY} unit={calc.u} depth={unit} prev={reads[reads.length - 1] || all[all.length - 1]} close={() => setDlg(null)}
-      save={r => setT(x => ({ ...x, reads: x.reads.some(y => y.id === r.id) ? x.reads.map(y => (y.id === r.id ? r : y)) : [...x.reads, r] }), dlg.read ? '' : 'logged tread depth')}
+      save={r => setT(x => ({ ...x, reads: x.reads.some(y => y.id === r.id) ? x.reads.map(y => (y.id === r.id ? r : y)) : [...x.reads, r] }), dlg.read ? '' : tx('logged tread depth'))}
       remove={dlg.read && (() => { const id = dlg.read!.id; setT(x => ({ ...x, reads: x.reads.filter(y => y.id !== id) })); setDlg(null); })} />}
   </>;
 }

@@ -1,6 +1,7 @@
 // LubeLogger → Garage: turns LubeLogger's collections into Garage objects for the review screen and the import.
 // Follows the design's LUBELOGGER_IMPORT.md field by field. The server reads the source; this does the mapping.
 import { addMonths, type Col, type FileRef, type Garage, type OdoReading, type Part, type Rec, type Reminder, type ShelfItem, type Task, syncRego, today, uid, type Vehicle, emptyBoard } from './model.ts';
+import { tx } from './i18n.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Dump = Record<string, any>;
@@ -159,7 +160,7 @@ export function applyPlan(g: Garage, p: Plan, stored: Record<string, { id: strin
   return {
     ...g, vehicles, boards, notes, records: [...p.records.map(fill), ...g.records], reminders: syncRego(vehicles, [...g.reminders, ...p.reminders]),
     parts: [...g.parts, ...p.parts.map(fill)], shelf: [...(g.shelf || []), ...p.shelf],
-    log: [{ id: uid(), at: new Date().toISOString(), by, vid: null, text: `imported ${n} item${n === 1 ? '' : 's'} from LubeLogger` }, ...g.log],
+    log: [{ id: uid(), at: new Date().toISOString(), by, vid: null, text: n === 1 ? tx('imported 1 item from LubeLogger') : tx('imported {n} items from LubeLogger', { n }) }, ...g.log],
   };
 }
 

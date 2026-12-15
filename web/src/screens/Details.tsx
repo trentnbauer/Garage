@@ -10,7 +10,7 @@ import { ScheduleImport } from '../ui/ScheduleImport.tsx';
 import { askSpecs, buildToc, type Line, mergeSpecs, readPages, skip } from '../lib/manual.ts';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
-import { tl, locale } from '../lib/i18n.ts';
+import { tl, locale, tx } from '../lib/i18n.ts';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
 const DOCS: [NonNullable<Vehicle['docs']>[0]['kind'], string, string][] = [['rego', tl('Rego certificate'), tl('Current registration papers')], ['rwc', tl('Roadworthy certificate'), tl('Needed to sell or re-register')], ['insurance', tl('Insurance policy'), tl('Certificate of currency or PDS')], ['purchase', tl('Purchase receipt'), tl('Bill of sale, invoice or contract')]];
@@ -31,7 +31,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       setManMsg({ ok: true, t: `Uploading ${fl.name}…` });
       const file = await upload(fl), text = await upload(new File([JSON.stringify(pages)], fl.name + '.pages.json', { type: 'application/json' }));
       const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src, ...(toc.length ? { toc } : {}) }; // toc: used only if the PDF has no contents of its own
-      store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, `uploaded workshop manual "${fl.name}"`));
+      store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, tx('uploaded workshop manual "{name}"', { name: fl.name })));
       setManMsg({ ok: true, t: tl('Added {name} · {length} pages. AI will check it first.', { name: fl.name, length: pages.length }) });
       // With AI on, read the new manual's spec pages straight away. Like Fill with AI on Specs, it only fills blanks.
       if (!g.ai?.enabled) return;
@@ -39,7 +39,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       try {
         const { reply, source } = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => setManMsg({ ok: true, t: tl('Added {name}. AI is reading its {toLowerCase}…', { name: fl.name, toLowerCase: t.toLowerCase() }) }));
         const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF, source), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
-        if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, `filled ${n} specs from the manual with AI`) : g2; });
+        if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, tx('filled {n} specs from the manual with AI', { n })) : g2; });
         setManMsg({ ok: true, t: n ? tl('Added {name}, and AI filled {n} spec{x} from it. Check them on the Specs tab.{skip}', { name: fl.name, n, x: n === 1 ? '' : 's', skip: skip(r0.skipped) }) : tl('Added {name} · {length} pages. AI found no new specs in it.{skip}', { name: fl.name, length: pages.length, skip: skip(r0.skipped) }) });
       } catch (e) { setManMsg({ ok: true, t: tl('Added {name} · {length} pages. Couldn’t read specs from it: {message}', { name: fl.name, length: pages.length, message: (e as Error).message }) }); }
     } catch (err) { setManMsg({ ok: false, t: (err as Error).message || tl('Couldn’t read that file.') }); }
@@ -101,7 +101,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
   const removeCar = () => nav.ask({ title: tl('Remove {x}?', { x: car.nickname || car.model }), body: tl('“{year} {make} {model}” and all its history, reminders, parts, tasks and notes will be deleted. Export a backup first if you might want it back.', { year: car.year, make: car.make, model: car.model }), label: tl('Delete vehicle'),
     fn: () => { store.update(g2 => { const boards = { ...g2.boards }, notes = { ...g2.notes }; delete boards[vid]; delete notes[vid];
       return { ...g2, vehicles: g2.vehicles.filter(x => x.id !== vid), records: g2.records.filter(x => x.vid !== vid), reminders: g2.reminders.filter(x => x.vid !== vid), parts: g2.parts.filter(x => x.vid !== vid), boards, notes }; }); nav.go({ view: 'home' }); } });
-  const unsell = () => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, sold: null } : x)); return track({ ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) }, me.id, vid, 'undid the sale'); });
+  const unsell = () => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, sold: null } : x)); return track({ ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) }, me.id, vid, tx('undid the sale')); });
   const backup = () => { const { vehicles, records, reminders, parts, boards, notes, settings, shelf, consumables, tools } = g; download(`garage-backup-${today()}.json`, JSON.stringify({ app: 'garage', version: 3, vehicles, records, reminders, parts, boards, notes, settings, shelf, consumables, tools }, null, 2), 'application/json'); };
 
   const group = (gr: (typeof groups)[0]) => { const on = !!editing[gr.title]; return (

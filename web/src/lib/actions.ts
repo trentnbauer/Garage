@@ -1,7 +1,7 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, COL_EN, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
-import { locale } from './i18n.ts';
+import { locale, tx } from './i18n.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -63,7 +63,7 @@ export function setLastDone(g: Garage, remId: string, date: string, odo: number,
   const r = g.reminders.find(x => x.id === remId);
   if (!r || !date) return g;
   const nx: Reminder = { ...r, lastDone: date, dueDate: r.repeatDays ? nextDue(date, +r.repeatDays) : r.repeatDist ? '' : r.dueDate, dueOdo: r.repeatDist ? odo + +r.repeatDist : r.dueOdo };
-  return track({ ...g, reminders: g.reminders.map(x => (x.id === remId ? nx : x)) }, by, r.vid, `set "${r.title}" as last done ${date}`);
+  return track({ ...g, reminders: g.reminders.map(x => (x.id === remId ? nx : x)) }, by, r.vid, tx('set "{title}" as last done {date}', { title: r.title, date }));
 }
 
 /** Tick off a reminder with an entry already in history: link them, and count the next due from the entry unless it's older than the last time done. */
@@ -71,7 +71,7 @@ export function linkReminder(g: Garage, recId: string, remId: string, by: string
   const rec = g.records.find(x => x.id === recId), rem = g.reminders.find(x => x.id === remId);
   if (!rec || !rem) return g;
   const roll = rec.date >= (rem.lastDone || '');
-  return track({ ...g, records: g.records.map(x => (x.id === recId ? withRem(x, remId) : x)), reminders: roll ? g.reminders.map(x => (x.id === remId ? rollReminder(x, rec.date, +rec.odo) : x)) : g.reminders }, by, rec.vid, `ticked off reminder "${rem.title}" with "${rec.title}"`);
+  return track({ ...g, records: g.records.map(x => (x.id === recId ? withRem(x, remId) : x)), reminders: roll ? g.reminders.map(x => (x.id === remId ? rollReminder(x, rec.date, +rec.odo) : x)) : g.reminders }, by, rec.vid, tx('ticked off reminder "{title}" with "{title2}"', { title: rem.title, title2: rec.title }));
 }
 
 export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null, TODAY = today()): { g: Garage } | { odoErr: string } {
@@ -109,7 +109,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   if (linked) {
     const b = structuredClone(boards[vid]);
     b[linked.k] = b[linked.k].filter(x => x.id !== linked!.c.id);
-    b.done.unshift({ ...linked.c, logged: true, autoRec: rec.id, doneAt: rec.date, activity: [...(linked.c.activity || []), ev(`Moved from ${COLNAME[linked.k]} to Done — linked to “${rec.title}” in service history`, by)] });
+    b.done.unshift({ ...linked.c, logged: true, autoRec: rec.id, doneAt: rec.date, activity: [...(linked.c.activity || []), ev(tx('Moved from {x} to Done — linked to “{title}” in service history', { x: COL_EN[linked.k], title: rec.title }), by)] });
     boards = { ...boards, [vid]: b }; rec.cardId = linked.c.id;
   }
   if (fails.length) {
@@ -135,9 +135,9 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
 
   let out: Garage = { ...g, records: [rec, ...g.records], parts, vehicles, boards, reminders };
   ids.forEach(id => { const p = g.parts.find(x => x.id === id); if (p?.cardId && p.status !== 'Installed') out = cardEvent(out, vid, p.cardId, `Marked “${p.name || 'a part'}” as installed`, by); });
-  if (linked) out = track(out, by, vid, `moved "${linked.c.title}" to Done`);
+  if (linked) out = track(out, by, vid, tx('moved "{title}" to Done', { title: linked.c.title }));
   const vol = unit === 'km' ? 'L' : 'gal';
-  return { g: track(out, by, vid, fails.length ? `logged check "${rec.title}" · ${fails.length} failed → added ${fails.length === 1 ? 'a task' : fails.length + ' tasks'} to Backlog` : f.fromReminder ? (f.isCheck ? `passed check "${rec.title}"` : `completed "${rec.title}"`) : rec.type === 'Fuel' ? `added a fill-up · ${rec.gallons || 0} ${vol}` : `logged ${rec.type.toLowerCase()} "${rec.title}"`) };
+  return { g: track(out, by, vid, fails.length ? (fails.length === 1 ? tx('logged check "{title}" · 1 failed → added a task to Backlog', { title: rec.title }) : tx('logged check "{title}" · {length} failed → added {length} tasks to Backlog', { title: rec.title, length: fails.length })) : f.fromReminder ? (f.isCheck ? tx('passed check "{title}"', { title: rec.title }) : tx('completed "{title}"', { title: rec.title })) : rec.type === 'Fuel' ? tx('added a fill-up · {x} {vol}', { x: rec.gallons || 0, vol }) : tx('logged {toLowerCase} "{title}"', { toLowerCase: rec.type.toLowerCase(), title: rec.title })) };
 }
 
 // ---------- tasks ----------
@@ -162,8 +162,8 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   const fields: [keyof Task, string, unknown][] = [['title', 'title', f.title], ['type', 'type', f.type], ['priority', 'priority', f.priority], ['est', 'estimate', est], ['drive', 'driving limit', f.drive], ['note', 'description', f.note], ['assignee', 'assignee', f.assignee], ['due', 'target date', f.due]];
   const changed = orig ? fields.filter(([k, , v]) => String(orig[k] ?? (k === 'drive' ? 'N/A' : '')) !== String(v ?? '')).map(x => x[1]) : [];
   let activity = [...f.activity];
-  if (!f.id) activity = [ev('Task created in ' + COLNAME[f.col], by), ...activity];
-  else { if (changed.length) activity.push(ev('Edited ' + changed.join(', '), by)); if (f.origCol !== f.col) activity.push(ev(`Moved from ${COLNAME[f.origCol!]} to ${COLNAME[f.col]}`, by)); }
+  if (!f.id) activity = [ev(tx('Task created in {x}', { x: COL_EN[f.col] }), by), ...activity];
+  else { if (changed.length) activity.push(ev(tx('Edited {join}', { join: changed.join(', ') }), by)); if (f.origCol !== f.col) activity.push(ev(tx('Moved from {x} to {x2}', { x: COL_EN[f.origCol!], x2: COL_EN[f.col] }), by)); }
   let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, notMine: f.notMine || undefined, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
     photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
   card.lane = f.lane || laneOf(orig || card); // lane is stored now that type no longer implies it
@@ -179,7 +179,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
       const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee : by };
       records = [rec, ...records]; card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
-    parts.filter(p => p.cardId === id && p.status === 'In stock').forEach(p => card.activity!.push(ev(`Marked “${p.name || 'a part'}” as installed`, by)));
+    parts.filter(p => p.cardId === id && p.status === 'In stock').forEach(p => card.activity!.push(ev(tx('Marked “{x}” as installed', { x: p.name || 'a part' }), by)));
     parts = parts.map(p => (p.cardId === id && p.status === 'In stock' ? { ...p, status: 'Installed' as const } : p));
   } else if (from === 'done' && f.col !== 'done') {
     if (card.autoRec) records = records.filter(r => r.id !== card.autoRec);
@@ -194,7 +194,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
 
 /** Each task mentioned (@id) in text from task `from` gets a note saying it's linked there, once. */
 export function linkBack(g: Garage, from: string, text: string, by: string | null): Garage {
-  const note = `Linked from @${from}`;
+  const note = tx('Linked from @{from}', { from });
   const hits = mentions(text, g).flatMap(m => (m.task && m.task.task.id !== from && !(m.task.task.activity || []).some(a => a.text === note) ? [m.task] : []));
   if (!hits.length) return g;
   const boards = { ...g.boards };
@@ -215,18 +215,18 @@ export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: str
   const b = p.cardId ? out.boards[p.vid] : null, i = b ? b.backlog.findIndex(c => c.id === p.cardId) : -1;
   if (nx === 'Ordered' && b && i > -1) {
     const nb = structuredClone(b), [cd] = nb.backlog.splice(i, 1);
-    cd.activity = [...(cd.activity || []), ev(`Moved from Backlog to On hold — ${p.name || 'a part'} ordered`, by)];
+    cd.activity = [...(cd.activity || []), ev(tx('Moved from Backlog to On hold — {x} ordered', { x: p.name || 'a part' }), by)];
     nb.parts.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; moved = true;
   }
   // The last part arriving takes the task out of On hold, back to the top of the Backlog.
   const j = b && (nx === 'In stock' || nx === 'Installed') ? b.parts.findIndex(c => c.id === p.cardId) : -1;
   if (j > -1 && out.parts.filter(x => x.cardId === p.cardId).every(x => x.status === 'In stock' || x.status === 'Installed')) {
     const nb = structuredClone(out.boards[p.vid]), [cd] = nb.parts.splice(j, 1);
-    cd.activity = [...(cd.activity || []), ev('Moved from On hold to Backlog — all parts in stock', by)];
+    cd.activity = [...(cd.activity || []), ev(tx('Moved from On hold to Backlog — all parts in stock'), by)];
     nb.backlog.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; ready = true;
   }
   out = cardEvent(out, p.vid, p.cardId, `Marked “${p.name || 'a part'}” as ${nx === 'In stock' ? 'in stock' : nx.toLowerCase()}`, by);
-  return { g: track(out, by, p.vid, `marked "${p.name || 'a part'}" as ${nx.toLowerCase()}` + (moved ? ' → task moved to On hold' : ready ? ' → task back in Backlog' : '')), moved, ready };
+  return { g: track(out, by, p.vid, moved ? tx('marked "{name}" as {status} → task moved to On hold', { name: p.name || 'a part', status: nx.toLowerCase() }) : ready ? tx('marked "{name}" as {status} → task back in Backlog', { name: p.name || 'a part', status: nx.toLowerCase() }) : tx('marked "{name}" as {status}', { name: p.name || 'a part', status: nx.toLowerCase() })), moved, ready };
 }
 
 // ---------- reminders, odometer, vehicles ----------
@@ -242,21 +242,21 @@ export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | nu
     manual: job || undefined, labour: +f.labour > 0 ? Math.round(+f.labour * 100) / 100 : undefined, priority: f.priority !== 'Medium' ? f.priority : undefined, parts: f.isCheck && !job ? [] : f.parts.map(p => ({ name: p.name.trim(), partNo: p.partNo.trim(), qty: toQty(p.qty), ...(p.unit ? { unit: p.unit } : {}) })).filter(p => p.name),
     checklist: f.isCheck || job ? [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean) : [], notes: f.notes.trim(), repeatFrom: f.repeatFrom, ...sched };
   const what = job ? 'saved job' : 'reminder';
-  if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, `edited ${what} "${data.title}"`);
-  if (job) return track({ ...g, reminders: [...g.reminders, { id: uid(), vid, ...data, done: false }] }, by, vid, `added saved job "${data.title}"`);
+  if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, tx('edited {what} "{title}"', { what, title: data.title }));
+  if (job) return track({ ...g, reminders: [...g.reminders, { id: uid(), vid, ...data, done: false }] }, by, vid, tx('added saved job "{title}"', { title: data.title }));
   const id = uid(), rec = f.recId ? g.records.find(x => x.id === f.recId) : undefined;
   // A new reminder is due now (shows overdue) until it's first done; then the repeat counts from that.
-  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, dueDate: data.dueDate || TODAY, done: false }] }, by, vid, `added reminder "${data.title}"`);
+  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, dueDate: data.dueDate || TODAY, done: false }] }, by, vid, tx('added reminder "{title}"', { title: data.title }));
   // Set from a history entry: blank due fields count the repeat from that entry, and the entry links to the reminder.
   const due = { dueDate: data.dueDate || (data.repeatDays ? addDays(rec.date, data.repeatDays) : ''), dueOdo: data.dueOdo !== '' ? data.dueOdo : data.repeatDist && +rec.odo ? +rec.odo + data.repeatDist : '' as const };
-  return track({ ...g, records: g.records.map(x => (x.id === rec.id ? withRem(x, id) : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, `added reminder "${data.title}" from "${rec.title}"`);
+  return track({ ...g, records: g.records.map(x => (x.id === rec.id ? withRem(x, id) : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, tx('added reminder "{title}" from "{title2}"', { title: data.title, title2: rec.title }));
 }
 
 export function setOdometer(g: Garage, vid: string, cur: number, add: string, reading: string, by: string | null, TODAY = today()): Garage {
   const fix = reading !== '' && reading != null, nx = fix ? +reading : cur + (+add || 0);
   if (nx <= cur) return g; // odometers only go up; old entries are corrected in History
   const vehicles = g.vehicles.map(v => (v.id === vid ? { ...v, odometer: nx, odoAt: TODAY, odoLog: [...(v.odoLog || []), { date: TODAY, odo: nx, src: fix ? 'correction' as const : 'reading' as const }] } : v));
-  return track({ ...g, vehicles }, by, vid, `updated the odometer to ${nx.toLocaleString(locale())} ${g.settings.units} (+${(nx - cur).toLocaleString(locale())})`);
+  return track({ ...g, vehicles }, by, vid, tx('updated the odometer to {toLocaleString} {units} (+{toLocaleString2})', { toLocaleString: nx.toLocaleString(locale()), units: g.settings.units, toLocaleString2: (nx - cur).toLocaleString(locale()) }));
 }
 
 /** last: when each usual service was last done ('' = not given, skipped). unsure: start that reminder from today. */
@@ -275,7 +275,7 @@ export function addVehicle(g: Garage, f: VehForm, by: string | null, TODAY = tod
     const from = l.unsure ? TODAY : l.date;
     return [{ ...templateRem(tp, id, v.odometer as number, g.settings.units, [], from), lastDone: from }];
   });
-  return { id, g: track({ ...g, vehicles, reminders: [...syncRego(vehicles, g.reminders), ...seeded], boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, `added ${v.year} ${v.make} ${v.model} to the garage`) };
+  return { id, g: track({ ...g, vehicles, reminders: [...syncRego(vehicles, g.reminders), ...seeded], boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, tx('added {year} {make} {model} to the garage', { year: v.year, make: v.make, model: v.model })) };
 }
 
 // ---------- saved jobs ----------
@@ -317,7 +317,7 @@ export function remFormFromTask(g: Garage, vid: string, t: Parameters<typeof job
 export function schedCard(r: Reminder, by: string | null): Task {
   const type = remType(r);
   return { id: uid(), title: r.title, type: type === 'Service' ? 'General' : type === 'Insurance' ? 'Registration' : type, priority: r.priority || 'Medium', est: r.labour || 0, labour: r.labour || 0, note: r.notes || '', drive: 'N/A', lane: 'maintenance', scheduleId: r.id,
-    checklist: r.checklist?.some(Boolean) ? r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? `Started early from the “${r.title}” schedule` : `Raised by the “${r.title}” schedule`, by)] };
+    checklist: r.checklist?.some(Boolean) ? r.checklist.filter(Boolean).map(label => ({ id: uid(), label, result: null })) : undefined, createdBy: by, createdAt: now(), activity: [ev(by ? tx('Started early from the “{title}” schedule', { title: r.title }) : tx('Raised by the “{title}” schedule', { title: r.title }), by)] };
 }
 
 /** The parts a schedule lists, as Needed parts on the card it raised. src 'schedule' marks them as the app's, so an unused card's can go with it. */
@@ -429,7 +429,7 @@ export function addPaperwork(g: Garage, vid: string, kind: PaperKind, files: Fil
   if (!files.length || !g.vehicles.some(v => v.id === vid)) return g;
   const vehicles = g.vehicles.map(v => (v.id === vid ? { ...v, docs: [...(v.docs || []).filter(d => d.kind !== kind), { ...files[0], kind }] } : v)), pr = PAPER_REC[kind];
   const records = pr ? [...g.records, { id: uid(), vid, type: pr[0], date: TODAY, odo: '' as const, title: pr[1], cost: null, notes: '', by, files }] : g.records;
-  return track({ ...g, vehicles, records }, by, vid, `added the ${(label || pr?.[1] || 'paperwork').toLowerCase()}`);
+  return track({ ...g, vehicles, records }, by, vid, tx('added the {toLowerCase}', { toLowerCase: (label || pr?.[1] || 'paperwork').toLowerCase() }));
 }
 /** #rego, #insurance or #roadworthy in an email's subject says what kind of paperwork it is. */
 export const paperKind = (s: string): PaperKind | null => { const m = /(?:^|[^\w#&])#(rego|registration|insurance|rwc|roadworthy)(?!\w)/i.exec(s || ''); return m ? ({ rego: 'rego', registration: 'rego', insurance: 'insurance', rwc: 'rwc', roadworthy: 'rwc' } as const)[m[1].toLowerCase() as 'rego'] : null; };
@@ -437,7 +437,7 @@ export const paperKind = (s: string): PaperKind | null => { const m = /(?:^|[^\w
 /** An emailed-in message: its files go to the task the subject names (by number); or, tagged #rego, #insurance or #roadworthy, to the one car it can tell (the only car, or the plate in the subject) as paperwork; else to the paperwork inbox. */
 export function fileMail(g: Garage, m: { by: string; subject: string; files: FileRef[] }, n: number | null): Garage {
   const hit = n == null ? null : tasks(g).find(x => x.task.num === n);
-  if (hit) return patchAny(g, hit.task.id, t => ({ ...t, files: [...(t.files || []), ...m.files], activity: [...(t.activity || []), ev(`Emailed in: ${m.subject || '(no subject)'}`, m.by)] }));
+  if (hit) return patchAny(g, hit.task.id, t => ({ ...t, files: [...(t.files || []), ...m.files], activity: [...(t.activity || []), ev(tx('Emailed in: {x}', { x: m.subject || tx('(no subject)') }), m.by)] }));
   const kind = paperKind(m.subject), live = g.vehicles.filter(v => !v.sold), flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   const car = kind && m.files.length ? (live.length === 1 ? live[0] : live.find(v => v.plate && flat(m.subject).includes(flat(v.plate)))) : undefined;
   if (kind && car) return addPaperwork(g, car.id, kind, m.files, m.by);
@@ -450,7 +450,7 @@ export function fileInbox(g: Garage, itemId: string, to: { task: string } | { vi
   if ('paper' in to) { const out = addPaperwork(g, to.vid, to.paper, it.files, by, TODAY); return out === g ? g : { ...out, inbox: (out.inbox || []).filter(x => x.id !== itemId) }; }
   const id = 'task' in to ? to.task : to.pid;
   if ('vid' in to) g = saveCard({ ...g, boards: { ...g.boards, [to.vid]: g.boards[to.vid] || emptyBoard() } }, to.vid, { ...newCardForm('backlog'), pid: to.pid, title: it.subject || 'Emailed paperwork' }, by, TODAY);
-  const out = patchAny(g, id, t => ({ ...t, files: [...(t.files || []), ...it.files], activity: [...(t.activity || []), ev(`Filed from the paperwork inbox: ${it.subject || '(no subject)'}`, by)] }));
+  const out = patchAny(g, id, t => ({ ...t, files: [...(t.files || []), ...it.files], activity: [...(t.activity || []), ev(tx('Filed from the paperwork inbox: {x}', { x: it.subject || tx('(no subject)') }), by)] }));
   return out === g ? g : { ...out, inbox: (out.inbox || []).filter(x => x.id !== itemId) };
 }
 
@@ -473,14 +473,14 @@ const patchTask = (g: Garage, vid: string, id: string, fn: (t: Task) => Task | n
 
 /** Hide a schedule's card from Due now for a week. It stays on the board, so no new one is raised. */
 export const snoozeCard = (g: Garage, vid: string, id: string, by: string | null, TODAY = today()): Garage =>
-  patchTask(g, vid, id, t => ({ ...t, snoozedUntil: addDays(TODAY, 7), activity: [...(t.activity || []), ev('Snoozed for 7 days', by)] }));
+  patchTask(g, vid, id, t => ({ ...t, snoozedUntil: addDays(TODAY, 7), activity: [...(t.activity || []), ev(tx('Snoozed for 7 days'), by)] }));
 
 /** Skip this time: the schedule moves on with nothing logged, and its card goes. */
 export function skipCard(g: Garage, vid: string, id: string, by: string | null, TODAY = today()): Garage {
   const t = findCard(g, vid, id)?.c; if (!t?.scheduleId) return g;
   const v = g.vehicles.find(x => x.id === vid)!, odo = new Calc(g, TODAY).stats(v).odo;
   const out = patchTask({ ...g, reminders: g.reminders.map(r => (r.id === t.scheduleId ? rollReminder(r, TODAY, odo) : r)) }, vid, id, () => null);
-  return track(out, by, vid, `skipped "${t.title}" this time`);
+  return track(out, by, vid, tx('skipped "{title}" this time', { title: t.title }));
 }
 
 /** Edit entry: link exactly `ids` to the entry (as installed), unlink the rest of its parts, and add `nps` as new installed parts. */

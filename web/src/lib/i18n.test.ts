@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dicts, inLang, langOf, LANGS, lang, localeFor, locale, resolveLang, tl } from './i18n.ts';
-import { AREAS, FUELS, PRIO, PSTAT, RTYPES } from './model.ts';
+import { dicts, inLang, langOf, LANGS, lang, localeFor, locale, resolveLang, tl, tlog, tx } from './i18n.ts';
+import { AREAS, COSTNAME, FUELS, PRIO, PSTAT, RTYPES } from './model.ts';
 
 const here = dirname(fileURLToPath(import.meta.url)), src = join(here, '..'), server = join(here, '../../../server');
 const files = (dir: string, re: RegExp): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(d => (d.isDirectory() ? (d.name === 'node_modules' ? [] : files(join(dir, d.name), re)) : re.test(d.name) && !/\.test\./.test(d.name) ? [join(dir, d.name)] : []));
@@ -14,9 +14,9 @@ const unquote = (q: string, body: string) => new Function(`return ${q}${body}${q
 
 /** Every text the code passes to tl() as a literal, plus stored values it translates where they're shown. */
 function keys(): string[] {
-  const out = new Set<string>([...RTYPES, ...PSTAT, ...PSTAT.map(x => x.toLowerCase()), ...Object.keys(PRIO), ...AREAS, ...FUELS]);
+  const out = new Set<string>([...RTYPES, ...RTYPES.map(x => x.toLowerCase()), ...PSTAT, ...PSTAT.map(x => x.toLowerCase()), ...Object.keys(PRIO), ...AREAS, ...FUELS, ...Object.keys(COSTNAME)]);
   for (const f of [...files(src, /\.(ts|tsx)$/), ...files(server, /\.js$/)]) {
-    for (const m of readFileSync(f, 'utf8').matchAll(/\btl\(\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/g)) out.add(m[1] != null ? unquote("'", m[1]) : unquote('"', m[2]));
+    for (const m of readFileSync(f, 'utf8').matchAll(/\bt[lx]\(\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/g)) out.add(m[1] != null ? unquote("'", m[1]) : unquote('"', m[2]));
   }
   return [...out].sort();
 }
@@ -78,4 +78,17 @@ test('screens put their text through tl(), so it can be translated', async () =>
     visit(sf, false);
   }
   assert.deepEqual(bare, [], 'wrap these in tl()');
+});
+
+test('saved English log text shows translated, values and all', () => {
+  const d = dicts();
+  d.zz = { 'took “{name}” from the shelf': 'nahm „{name}“ vom Regal', 'marked “{name}” as {status}': '„{name}“ als {status} markiert', 'ordered': 'bestellt', 'undid the sale': 'Verkauf rückgängig' };
+  try {
+    assert.equal(tlog('took “Brake pads” from the shelf', 'zz'), 'nahm „Brake pads“ vom Regal');
+    assert.equal(tlog('marked “Oil filter” as ordered', 'zz'), '„Oil filter“ als bestellt markiert'); // a known value is translated too
+    assert.equal(tlog('undid the sale', 'zz'), 'Verkauf rückgängig');
+    assert.equal(tlog('something nobody translated', 'zz'), 'something nobody translated');
+    assert.equal(tlog('took “x” from the shelf', 'en'), 'took “x” from the shelf');
+    assert.equal(tx('took “{name}” from the shelf', { name: 'x' }), 'took “x” from the shelf');
+  } finally { delete d.zz; }
 });

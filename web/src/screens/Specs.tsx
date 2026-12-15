@@ -5,7 +5,7 @@ import { AI0, isSmall } from '../lib/ai.ts';
 import { fluidRows, SPEC_DEF, type SpecRow, type Specs as SpecsT, uid } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
-import { tl } from '../lib/i18n.ts';
+import { tl, tx } from '../lib/i18n.ts';
 
 type Group = { key: string; title: string; hint: string; cols: [string, string, string, number][]; rows: SpecRow[]; addLabel: string; custom: boolean; canHide: boolean;
   add: () => void; setCell: (i: number, f: string, v: string) => void; removeRow: (i: number) => void; hide: () => void; wrong?: (i: number, f: string) => void; onTitle?: (t: string) => void; titleV?: string };
@@ -49,7 +49,7 @@ export function Specs({ calc, car, nav, store, me }: Tab) {
     try {
       const { reply, source } = await askSpecs(car, store.ai, undefined, isSmall({ ...AI0, ...calc.g.ai }), t => setAi({ busy: true, ok: true, msg: tl('Reading {toLowerCase}…', { toLowerCase: t.toLowerCase() }) }));
       const before = structuredClone(car.specs || {}), m = mergeSpecs(before, reply, SPEC_DEF, source), n = m.added + m.filled;
-      if (n) store.update(g => track({ ...g, vehicles: g.vehicles.map(x => (x.id === car.id ? { ...x, specs: m.specs } : x)) }, me.id, car.id, `filled ${n} specs from the manual with AI`));
+      if (n) store.update(g => track({ ...g, vehicles: g.vehicles.map(x => (x.id === car.id ? { ...x, specs: m.specs } : x)) }, me.id, car.id, tx('filled {n} specs from the manual with AI', { n })));
       setAi({ ok: true, undo: n ? before : null, msg: n ? tl('Added {added} spec{x}{x2} from the manual{x3}.{skip} Check them against the page before relying on them.', { added: m.added, x: m.added === 1 ? '' : 's', x2: m.filled ? tl(' and filled {filled} blank value{x}', { filled: m.filled, x: m.filled === 1 ? '' : 's' }) : '', x3: m.pages.length ? ' (p. ' + m.pages.slice(0, 8).join(', ') + (m.pages.length > 8 ? '…' : '') + ')' : '', skip: skip(m.skipped) }) : tl('Nothing new found — everything the manual covers is already filled in.{skip}', { skip: skip(m.skipped) }) });
     } catch (e) { setAi({ ok: false, msg: (e as Error).message || tl('The AI request failed.') }); }
   };
