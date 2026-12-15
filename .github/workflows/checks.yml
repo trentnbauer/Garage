@@ -1,0 +1,66 @@
+name: Checks
+
+# On every pull request: the tests and type check, and a comparison of the demo's screen text with main's.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm ci
+        working-directory: server
+      - name: Type check
+        run: npx tsc --noEmit -p .
+        working-directory: web
+      - name: Web tests
+        run: npm test
+        working-directory: web
+      - name: Server tests
+        run: npm test
+        working-directory: server
+
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: head
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            head/web/package-lock.json
+            base/web/package-lock.json
+      - name: Build both demos
+        run: |
+          for d in base head; do (cd "$d/web" && npm ci && npx vite build --config vite.demo.config.ts); done
+      - name: Install a browser
+        # Playwright isn't one of Garage's packages, so it's installed for this job only.
+        run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+        working-directory: head/web
+      - name: Compare screen text with main
+        run: node scripts/screen-diff.cjs ../../base/web/dist-demo dist-demo "$GITHUB_STEP_SUMMARY"
+        working-directory: head/web

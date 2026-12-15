@@ -397,6 +397,13 @@ Tests: `npm test` in `web/` checks the logic against the design's figures, and `
 
 The public demo (`npx vite build --config vite.demo.config.ts`) runs the same app with the sample data in memory and saves nothing.
 
+Every pull request runs the **Checks** workflow:
+
+- **tests**: the type check and both test suites.
+- **screens**: builds the demo from the pull request and from `main`, opens the same screens and dialogs in both, and lists every changed line of text, label or placeholder in the run's summary. Changed text isn't a failure: check that each change was meant. New errors in the browser console fail the job.
+
+To run the screen check locally, build both demos, then run `node scripts/screen-diff.cjs <main's dist-demo> <your dist-demo>` in `web/`. It needs Playwright and Chromium (`npm install --no-save playwright && npx playwright install chromium`).
+
 ## Versions and releases
 
 Every pull request needs exactly one label: `release: fix`, `release: minor`, `release: major` or `release: none`. When it merges into `main`, that label sets the next version (see `.github/scripts/next-version.sh`). A tag and GitHub release are created, and the Docker image is published to `ghcr.io/trentnbauer/garage`. `release: none` publishes nothing.
