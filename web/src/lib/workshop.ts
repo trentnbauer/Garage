@@ -116,7 +116,8 @@ export function groupSets(lines: string): string {
 }
 
 export type ReceiptAs = 'tool' | 'consumable' | 'spare' | 'skip';
-const CONSUMABLE = /\b(oil(?! filter)|wd-?40|grease|lubric|spray|cleaner|degreaser|fluid|coolant|antifreeze|tape|gloves?|rags?|wipes|sealant|silicone|loctite|thread ?lock|cable ties?|zip ties?|sandpaper|abrasive|polish|wax|solvent|adhesive|glue|primer|paint|rust|penetrat|contact cleaner|brake clean|shop towel|absorbent)/i;
+// Shop supplies only: oil, coolant and fluids that go into a car are spares, kept with its other parts.
+const CONSUMABLE = /\b(wd-?40|grease|lubric|spray|cleaner|degreaser|tape|gloves?|rags?|wipes|sealant|silicone|loctite|thread ?lock|cable ties?|zip ties?|sandpaper|abrasive|polish|wax|solvent|adhesive|glue|primer|paint|rust|penetrat|contact cleaner|brake clean|shop towel|absorbent)/i;
 const TOOL = /\b(socket|spanner|wrench|ratchet|screwdriver|driver|pliers|cutters?|hammer|mallet|jack|stands?|gauge|tester|multimeter|meter|torch|light|drill|grinder|saw|vice|clamp|puller|separator|press|kit|set|tool|charger|inflator|compressor|creeper|funnel|scanner|obd)\b/i;
 /** Where a receipt line most likely belongs in the workshop: consumables first, as "brake cleaner spray" isn't a tool. */
 export const guessAs = (name: string, g?: Pick<Garage, 'consumables' | 'shelf'>): ReceiptAs => {
@@ -148,7 +149,7 @@ Answer with JSON only, like:
 Rules:
 - One entry per line, with "i" the line's number.
 - name: what it is in plain words, sentence case, abbreviations spelled out (MET = metric, PC = piece, SML = small, LGE = large, SS = stainless steel). Put the brand first if the line has one.
-- as: "tool" for tools and equipment, "consumable" for things used up (oils, sprays, cleaners, tape, gloves, rags, abrasives), "spare" for car parts kept on the shelf.
+- as: "tool" for tools and equipment, "consumable" for shop supplies used up across jobs (WD-40, sprays, cleaners, grease, tape, gloves, rags, abrasives, polish, wax), "spare" for car parts and the fluids that go into a car (engine oil, coolant, brake fluid, filters, bulbs).
 - type: a short group, such as Spanner set, Pliers, Brake cleaner, Oil filter.
 - code: the shop's item number if the line starts with one, else "".
 - qty: how many were bought if the line makes it clear, else 1. unit: for consumables, such as L, ml, cans or a pack; else "".

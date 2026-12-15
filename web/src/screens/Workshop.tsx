@@ -197,7 +197,7 @@ function ConDialog({ d, set, save, close, remove }: DP<ConF>) {
   const sub = (e: FormEvent) => { e.preventDefault(); if (f.name.trim()) save(f); };
   const step = (n: number) => up({ qty: String(Math.max(0, +((num(f.qty) ?? 0) + n).toFixed(2))) });
   return (
-    <Modal title={f.id ? f.name || 'Consumable' : 'Add a consumable'} sub={f.id ? undefined : 'Sprays, fluids, gloves, rags: things that get used up.'} onClose={close} width={480}>
+    <Modal title={f.id ? f.name || 'Consumable' : 'Add a consumable'} sub={f.id ? undefined : 'Shop supplies that get used up: WD-40, brake cleaner, gloves, rags, wax. Oil and fluids for a car go in Spares.'} onClose={close} width={480}>
       <form onSubmit={sub} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {note(d.note)}
         <F label="Name"><input className="field" autoFocus={!f.id} placeholder="e.g. WD-40 300 g" value={f.name} onChange={e => up({ name: e.target.value })} /></F>

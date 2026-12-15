@@ -108,7 +108,7 @@ export const fmtQty = (p: { qty: number; unit?: string }) => (p.unit ? `${+p.qty
 export const toQty = (v: unknown) => (+(v as number) > 0 ? Math.round(+(v as number) * 1000) / 1000 : 1);
 
 export interface ShelfItem { id: string; name: string; partNo: string; qty: number; fits: string; at: string; src?: string; code?: string } // code: a scanned barcode
-/** Workshop stock that gets used up: sprays, fluids, gloves. low: at or below it, it goes on the Shopping list (null: never). */
+/** Shop supplies that get used up: sprays, cleaners, gloves, wax. Oil and fluids that go into a car are spares (ShelfItem). low: at or below it, it goes on the Shopping list (null: never). */
 export interface Consumable { id: string; name: string; qty: number; unit: string; low: number | null; loc: string; at: string; code?: string }
 /** ai: filled from the AI's memory and not checked by anyone yet; cleared when the value is edited. */
 export interface ToolSpec { k: string; v: string; ai?: boolean }

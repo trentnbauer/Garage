@@ -65,7 +65,9 @@ test('receipt lines get a sensible default home in the workshop', () => {
   assert.equal(guessAs('Kincrome 1/2" torque wrench'), 'tool');
   assert.equal(guessAs('Ryobi 18V charger'), 'tool');
   assert.equal(guessAs('Oil filter Z386'), 'spare');
-  assert.equal(guessAs('Penrite 10W-40 engine oil 5L'), 'consumable');
+  assert.equal(guessAs('Penrite 10W-40 engine oil 5L'), 'spare');
+  assert.equal(guessAs('Bendix brake fluid DOT 4'), 'spare');
+  assert.equal(guessAs('Meguiars car wax'), 'consumable');
   assert.equal(guessAs('Ryco air filter A1785'), 'spare');
   assert.equal(guessAs('CRC Brakleen 400g', { consumables: [{ name: 'crc brakleen 400g' }], shelf: [] } as never), 'consumable');
 });
