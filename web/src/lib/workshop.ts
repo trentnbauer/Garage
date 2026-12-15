@@ -39,6 +39,22 @@ export function parseTool(text: string): { name: string; specs: ToolSpec[] } {
   return { name: str(o.name, 120), specs };
 }
 
+/** Specs pasted from a maker's or shop's page: one per line, name and value split by a tab, a colon or a wide gap. */
+export function parseSpecText(text: string): ToolSpec[] {
+  return text.split('\n').flatMap(l => {
+    const m = l.trim().match(/^([^\t:]{1,60}?)\s*(?:\t+|:\s*|\s{2,})(.+)$/);
+    return m && m[2].trim() ? [{ k: m[1].trim(), v: m[2].trim().slice(0, 80) }] : [];
+  }).slice(0, 20);
+}
+/** For pasted text without a clear name–value layout: AI picks out the specs, taking only what the text says. */
+export const specTextPrompt = (text: string) => `Below is text copied from a web page about a tool. Pick out its specifications for a home mechanic's tool record: sizes, drive, piece count, capacity, torque, voltage, material and the like, with units. Use only what the text says; leave out prices, delivery and marketing.
+Answer with JSON only: {"name": "", "specs": [{"k": "<spec name>", "v": "<value with unit>"}]}
+
+TEXT:
+${text.slice(0, 8000)}`;
+/** Pasted specs merged in: a spec with the same name is replaced, the rest are added. */
+export const mergeSpecs = (have: ToolSpec[], add: ToolSpec[]) => [...have.filter(x => !add.some(y => y.k.toLowerCase() === x.k.toLowerCase())), ...add];
+
 type Ask = (req: { prompt: string; json?: boolean; temperature?: number }) => Promise<{ text?: string; error?: string }>;
 export async function askTool(ai: Ask, type: string, model: string) {
   const r = await ai({ prompt: toolPrompt(type, model), json: true, temperature: 0 });

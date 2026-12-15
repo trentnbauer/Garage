@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { type Consumable, type ShelfItem, type Tool, type ToolSpec, uid } from '../lib/model.ts';
-import { askTool, findCode, groupSets, listLine, ownedAs, parseToolList, toolListLines, toolListPrompt } from '../lib/workshop.ts';
+import { askTool, findCode, groupSets, listLine, mergeSpecs, ownedAs, parseSpecText, parseTool, parseToolList, specTextPrompt, toolListLines, toolListPrompt } from '../lib/workshop.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { ScanDialog } from '../ui/Scan.tsx';
@@ -256,6 +256,21 @@ function ToolDialog({ d, set, save, close, remove, types, ai }: DP<ToolF> & { ty
     setBusy(false);
   };
   const spec = (i: number, p: Partial<ToolSpec>) => up({ specs: f.specs.map((s, j) => (j === i ? { ...s, ...p, ai: false } : s)) });
+  // Paste specs: a page's spec table goes in as rows; text without a clear layout goes to AI, which takes only what the text says.
+  const [paste, setPaste] = useState<string | null>(null);
+  const addPasted = async () => {
+    const t = (paste || '').trim(); if (!t) return;
+    let rows = parseSpecText(t);
+    if (!rows.length && ai) {
+      setBusy(true); setErr('');
+      const r = await ai({ prompt: specTextPrompt(t), json: true, temperature: 0 }).catch(e => ({ text: '', error: String((e as Error)?.message || e) }));
+      setBusy(false);
+      if (r.error) return setErr(r.error);
+      rows = parseTool(r.text || '').specs.map(x => ({ k: x.k, v: x.v })); // from the pasted page, not the AI's memory
+    }
+    if (!rows.length) return setErr(ai ? 'No specs found in that text.' : 'No specs found. Put each on its own line, as Name: value.');
+    setErr(''); setPaste(null); up({ specs: mergeSpecs(f.specs, rows), more: true });
+  };
   return (
     <Modal title={f.id ? f.name || f.model || 'Tool' : 'Add a tool'} sub={f.id ? [f.type, f.model].filter(Boolean).join(' · ') : 'Type and model number are enough. AI help can fill in the specs.'} onClose={close} width={560}>
       <form onSubmit={sub} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -277,6 +292,13 @@ function ToolDialog({ d, set, save, close, remove, types, ai }: DP<ToolF> & { ty
             <span className="label">Specs</span>
             {ai && <button type="button" className="plain" onClick={look} disabled={busy || !f.model.trim()} style={{ fontSize: 13, color: 'var(--acc)', display: 'flex', gap: 5, alignItems: 'center' }}><Icon n="sparkle" s={13} />{busy ? 'Looking up…' : f.specs.some(s => s.ai) ? 'Look up again' : 'Look up specs'}</button>}
           </div>
+          {paste !== null ? <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 14, background: 'var(--card2)' }}>
+            <textarea className="field" aria-label="Pasted specs" rows={5} autoFocus value={paste} onChange={e => setPaste(e.target.value)} placeholder={'Paste the specs from the maker’s or shop’s page, e.g.\nPiece Count\t5 Piece\nSpanner Sizes\t9×11mm, 10×12mm'} style={{ height: 'auto', padding: '10px 12px', resize: 'vertical', background: 'var(--card)' }} />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn" onClick={() => setPaste(null)}>Cancel</button>
+              <button type="button" className="btn-p" onClick={addPasted} disabled={busy || !paste.trim()}>{busy ? 'Reading…' : 'Add specs'}</button>
+            </div>
+          </div> : <button type="button" className="plain" onClick={() => setPaste('')} style={{ alignSelf: 'flex-start', fontSize: 13, color: 'var(--acc)', marginTop: -6 }}>Paste specs from a web page</button>}
           {f.specs.some(s => s.ai) && <span className="mut" style={{ fontSize: 12, lineHeight: 1.5, marginTop: -6 }}><Icon n="sparkle" s={11} /> From the AI’s memory, not a web search. Check them against the maker’s page before relying on them; editing a value marks it as yours.</span>}
           {f.specs.map((s, i) => (
             <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 32px', gap: 8, alignItems: 'center' }}>
