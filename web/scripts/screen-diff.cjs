@@ -17,7 +17,7 @@ const serve = d => new Promise(ok => {
   }).listen(0, () => ok(s));
 });
 
-async function crawl(browser, port) {
+async function crawl(browser, port, paths) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
   await ctx.addInitScript(() => { const D = Date, fixed = new D('2026-12-15T10:00:00').getTime(); globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [fixed])); } static now() { return fixed; } }; Math.random = () => 0.42; localStorage.clear(); sessionStorage.clear(); });
   await ctx.route(/^https?:\/\/(?!localhost)/, r => r.abort()); // no outside calls: both builds see the same nothing
@@ -34,7 +34,7 @@ async function crawl(browser, port) {
     }
     return true;
   };
-  for (const steps of PATHS) {
+  for (const steps of paths) {
     const at = steps.join(' › ') || 'Home';
     if (!(await start(steps))) { out[at] = '(not found)'; continue; }
     out[at] = await text();
@@ -57,7 +57,10 @@ async function crawl(browser, port) {
   const [oldDir, newDir, summary] = process.argv.slice(2);
   if (!oldDir || !newDir) { console.error('Usage: node scripts/screen-diff.cjs <old dist-demo> <new dist-demo> [summary.md]'); process.exit(2); }
   const [s1, s2] = await Promise.all([serve(oldDir), serve(newDir)]), browser = await chromium.launch();
-  const a = await crawl(browser, s1.address().port), b = await crawl(browser, s2.address().port);
+  // the paths split over a few pages per build, all at once: one page at a time took 15 minutes in CI
+  const N = 3, both = await Promise.all([s1, s2].flatMap(s => [...Array(N)].map((_, i) => crawl(browser, s.address().port, PATHS.filter((_, j) => j % N === i)))));
+  const join = rs => ({ out: Object.assign({}, ...rs.map(r => r.out)), errors: [...new Set(rs.flatMap(r => r.errors))] });
+  const a = join(both.slice(0, N)), b = join(both.slice(N));
   await browser.close(); s1.close(); s2.close();
   const md = [], changed = [];
   for (const k of new Set([...Object.keys(a.out), ...Object.keys(b.out)])) {
