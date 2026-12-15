@@ -1,6 +1,6 @@
 # Fail2Ban
 
-Use the Fail2Ban stack to block clients after repeated failed PIN, authenticator code, setup-code or passkey sign-ins. The bundled jail bans an IP for 24 hours after 10 failures within 15 minutes. Garage returns HTTP 403 to that client across the app.
+Use the Fail2Ban stack to block clients after repeated failed PIN, authenticator code, setup-code or passkey sign-ins, or API requests with a wrong, removed or viewer's API key. The bundled jail bans an IP for 24 hours after 10 failures within 15 minutes. Garage returns HTTP 403 to that client across the app.
 
 Run from the Garage checkout after the image containing this feature has been published. If you pin `GARAGE_IMAGE_TAG`, select a release containing Fail2Ban support.
 

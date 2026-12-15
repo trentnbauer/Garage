@@ -1474,7 +1474,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
     res.once('finish', () => {
       const status = res.statusCode;
-      if (authRoute && [400, 401, 403, 404, 429].includes(status)) {
+      const badKey = status === 401 && /^Bearer\s/i.test(req.headers.authorization || '') && !apiUser(req); // a wrong, revoked or viewer's API key counts like a failed sign-in
+      if ((authRoute && [400, 401, 403, 404, 429].includes(status)) || badKey) {
         if (localDecision?.status === 'passed') localDecision.status = 'blocked';
         if (fail2banDir && !proxyList(csCfg().proxies).includes(ip)) localBans.failure(ip);
         security.event(ip, 'garage_auth_failed');

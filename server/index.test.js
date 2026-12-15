@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from './db.js';
@@ -375,6 +375,15 @@ test('Fail2Ban challenges automatic bans, keeps manual bans and reblocks after a
   assert.equal((await call('192.0.2.10')).status, 403);
   rmSync(join(dir, 'bans', '192.0.2.10'));
   assert.equal((await call('192.0.2.10')).status, 200);
+  // a wrong API key is logged for Fail2Ban like a failed sign-in; no key at all is not
+  const api = (ip, auth) => fetch(`http://127.0.0.1:${app.address().port}/api/v1/cars`, { headers: { 'x-forwarded-for': ip, ...(auth ? { authorization: auth } : {}) } });
+  assert.equal((await api('192.0.2.20', 'Bearer garage_' + '0'.repeat(64))).status, 401);
+  assert.equal((await api('192.0.2.21', 'Bearer nonsense')).status, 401);
+  assert.equal((await api('192.0.2.22')).status, 401);
+  const lines = readFileSync(join(dir, 'log', 'auth.log'), 'utf8');
+  assert.match(lines, /garage_auth_failed 192\.0\.2\.20\n/);
+  assert.match(lines, /garage_auth_failed 192\.0\.2\.21\n/);
+  assert.doesNotMatch(lines, /192\.0\.2\.22/);
 });
 
 test('task whiteboards are authenticated, retain Excalidraw data and follow completed tasks', async t => {
