@@ -106,7 +106,7 @@ Hover over a 🟠 or 🔴 in the Garage column to see what is missing.
 <tr><td>Public link or QR for a buyer or workshop</td><td align="center">👑</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🔴</td></tr>
 <tr><td>Mobile app</td><td align="center" title="Garage is an installable web app with a phone layout, not a native iOS or Android app.">🟠</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">🔴</td><td align="center">✅</td></tr>
 <tr><td>Entering data offline</td><td align="center" title="Garage needs a connection to its server. Entries cannot be queued while offline.">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">🟠</td><td align="center">🔴</td><td align="center">✅</td><td align="center">🔴</td><td align="center">🟠</td></tr>
-<tr><td>Languages</td><td align="center" title="The interface is in English only (issue #231).">🔴</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td></tr>
+<tr><td>Languages</td><td align="center" title="Translation-ready, with dates and numbers in your locale, but only English so far.">🟠</td><td align="center">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🟠</td></tr>
 <tr><td>Units and currency</td><td align="center" title="Distance and part units can be switched, and tread depth follows the garage (mm for km, 32nds for miles). Nothing is converted between metric and imperial, and distance units and currency are set for the whole garage, not per person.">🟠</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">✅</td></tr>
 <tr><td>You own the data, with backups</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🟠</td><td align="center">🔴</td></tr>
 <tr><td>Price</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">✅</td><td align="center">🔴</td></tr>
@@ -124,7 +124,7 @@ The apps compared:
 - Engine-hour meters
 - VIN or catalogue lookup
 - Offline entry and a native app
-- Languages ([#231](https://github.com/trentnbauer/Garage/issues/231))
+- Languages: translation-ready, but only English so far ([how to add one](docs/wiki/Translating.md))
 - Per-person distance units and currency
 
 ## Notes

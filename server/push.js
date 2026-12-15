@@ -2,6 +2,7 @@
 // Admin settings › Email & push. The URLs and tokens are secrets: they stay on the server.
 import { liso } from '../web/src/lib/model.ts';
 import { notifications, PUSH_KEYS } from '../web/src/lib/notify.ts';
+import { inLang, langOf, tl } from '../web/src/lib/i18n.ts';
 
 export const PUSH_TYPES = ['discord', 'ntfy', 'homeassistant', 'webhook'];
 export { PUSH_KEYS }; // events about the garage, not one person: mentions and assignments go to that person
@@ -17,7 +18,7 @@ export function eventOf(n, base = '') {
 /** The request for one destination: a test, or the events from one check. */
 export function requestOf(type, url, token, events) {
   const line = e => (e.car ? `${e.car}: ` : '') + e.text + (e.detail ? ` — ${e.detail}` : '');
-  const title = events.length === 1 ? (events[0].car ? `${events[0].car}: ${events[0].text}` : events[0].text) : `Garage: ${events.length} new notifications`;
+  const title = events.length === 1 ? (events[0].car ? `${events[0].car}: ${events[0].text}` : events[0].text) : tl('Garage: {length} new notifications', { length: events.length });
   const message = events.length === 1 ? events[0].detail || events[0].text : events.map(line).join('\n');
   const auth = token ? { authorization: `Bearer ${token}` } : {}, json = { 'content-type': 'application/json' };
   if (type === 'discord') {
@@ -39,7 +40,7 @@ export function requestOf(type, url, token, events) {
 export async function deliver(type, secret, events, fetchFn = fetch) {
   const { url, init } = requestOf(type, secret.url, secret.token, events);
   const r = await fetchFn(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10_000) });
-  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}${r.statusText ? ' ' + r.statusText : ''}.`);
+  if (!r.ok) throw new Error(tl('{host} answered {status}{x}.', { host: new URL(url).host, status: r.status, x: r.statusText ? ' ' + r.statusText : '' }));
 }
 
 /** Checks for new garage-wide events and sends each destination the ones it wants. The first check for a destination only records what's there. */
@@ -48,6 +49,8 @@ export function createPusher({ read, write, garage, list, secrets, base = () => 
     const dests = list().filter(d => d.enabled), sent = [];
     if (!dests.length) return sent;
     const g = garage(), today = liso(at), b = base();
+    // Destinations are shared, so they get the language of the garage's first admin.
+    return inLang(...langOf((g.users || []).find(u => u.role === 'admin' && !u.removed)), async () => {
     // notifications() is per person: a stand-in admin sees every garage-wide event, and the update notice.
     const notes = notifications({ ...g, users: [...(g.users || []), { id: '@push', name: 'Garage', role: 'admin' }] }, '@push', today).filter(n => PUSH_KEYS.includes(n.key));
     for (const d of dests) {
@@ -64,6 +67,7 @@ export function createPusher({ read, write, garage, list, secrets, base = () => 
       write({ [key]: notes.map(n => n.id).filter(id => !failed || !fresh.some(n => n.id === id)) });
     }
     return sent;
+    });
   }
   return { tick };
 }

@@ -1,8 +1,9 @@
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { filterLookup, type LookupItem } from '../lib/lookup.ts';
+import { tl } from '../lib/i18n.ts';
 
 /** A type-to-search picker that looks and works like the @ mention list in notes. value '' with no item for it shows the placeholder. */
-export function Lookup({ items, value = '', onChange, label, placeholder, empty = 'Nothing matches', autoFocus, style }: {
+export function Lookup({ items, value = '', onChange, label, placeholder, empty = tl('Nothing matches'), autoFocus, style }: {
   items: LookupItem[]; value?: string; onChange: (v: string) => void; label: string; placeholder: string; empty?: string; autoFocus?: boolean; style?: CSSProperties;
 }) {
   const listId = useId(), [open, setOpen] = useState(false), [q, setQ] = useState(''), [active, setActive] = useState(0);

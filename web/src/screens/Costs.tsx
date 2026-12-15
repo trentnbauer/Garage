@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type Calc, fdate, fuelPerDist, TCOL, type Vehicle } from '../lib/model.ts';
 import { EconCard } from '../ui/EconCard.tsx';
 import type { Nav } from '../App.tsx';
+import { tl } from '../lib/i18n.ts';
 
 const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const CATS: [string, string[]][] = [['Maintenance', ['Service', 'Inspection']], ['Repairs', ['Repair']], ['Mods', ['Upgrade']], ['Insurance', ['Insurance']], ['Rego', ['Registration']], ['Fuel', ['Fuel']], ['Other', ['Other']]];
@@ -32,15 +33,15 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   const monthsIn = year === T.slice(0, 4) ? +T.slice(5, 7) : 12;
 
   const tiles = all ? [
-    { k: 'Spent', v: calc.money(spent), sub: `Since ${fdate(since)}` },
-    { k: 'Per year', v: calc.money(spent / yrsOwned), sub: 'Average' },
-    { k: 'Fuel share', v: spent ? `${Math.round((fuel / spent) * 100)}%` : '—', sub: 'of spend' },
-    { k: 'Entries', v: String(recs.length), sub: 'With a cost or not' },
+    { k: tl('Spent'), v: calc.money(spent), sub: tl('Since {fdate}', { fdate: fdate(since) }) },
+    { k: tl('Per year'), v: calc.money(spent / yrsOwned), sub: tl('Average') },
+    { k: tl('Fuel share'), v: spent ? `${Math.round((fuel / spent) * 100)}%` : '—', sub: tl('of spend') },
+    { k: tl('Entries'), v: String(recs.length), sub: tl('With a cost or not') },
   ] : [
-    { k: `Spent ${year}`, v: calc.money(spent), sub: `${recs.length} entries` },
-    { k: 'Per month', v: calc.money(spent / monthsIn), sub: 'Average' },
-    { k: 'Fuel share', v: spent ? `${Math.round((fuel / spent) * 100)}%` : '—', sub: 'of spend' },
-    { k: 'All time', v: calc.money(st.total), sub: `Since ${fdate(since)}` },
+    { k: `Spent ${year}`, v: calc.money(spent), sub: tl('{length} entries', { length: recs.length }) },
+    { k: tl('Per month'), v: calc.money(spent / monthsIn), sub: tl('Average') },
+    { k: tl('Fuel share'), v: spent ? `${Math.round((fuel / spent) * 100)}%` : '—', sub: tl('of spend') },
+    { k: tl('All time'), v: calc.money(st.total), sub: tl('Since {fdate}', { fdate: fdate(since) }) },
   ];
 
   const bars = all
@@ -58,32 +59,32 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
 
   const tot = pp + st.total;
   const tcoRows = [
-    { k: 'Purchase price', v: pp ? calc.money(pp) : '—', fg: 'var(--fg)' },
-    { k: 'Spent since', v: calc.money(st.total), fg: 'var(--fg)' },
-    { k: `Per ${u}`, v: perKm ? calc.money(st.total / drove, true) : 'Add odometer at purchase', fg: perKm ? 'var(--fg)' : 'var(--mut)' },
-    { k: 'Estimated value', v: val != null ? calc.money(val) : 'Not set', fg: val != null ? 'var(--fg)' : 'var(--mut)' },
+    { k: tl('Purchase price'), v: pp ? calc.money(pp) : '—', fg: 'var(--fg)' },
+    { k: tl('Spent since'), v: calc.money(st.total), fg: 'var(--fg)' },
+    { k: `Per ${u}`, v: perKm ? calc.money(st.total / drove, true) : tl('Add odometer at purchase'), fg: perKm ? 'var(--fg)' : 'var(--mut)' },
+    { k: tl('Estimated value'), v: val != null ? calc.money(val) : tl('Not set'), fg: val != null ? 'var(--fg)' : 'var(--mut)' },
   ];
 
   const pillB = (y: string, label: string, on: boolean, fn: () => void) => <button key={y} type="button" className="plain" aria-pressed={on} onClick={fn} style={{ flex: 'none', whiteSpace: 'nowrap', height: 30, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, background: on ? 'var(--fg)' : 'transparent', color: on ? 'var(--bg)' : 'var(--mut)' }}>{label}</button>;
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-        <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 26 }}>Costs</span>
-        <div role="group" aria-label="Period" style={{ position: 'relative', display: 'flex', gap: 2, padding: 3, borderRadius: 999, border: '1px solid var(--line2)' }}>
-          {pillB('all', 'All time', all, () => setYear('all'))}
+        <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 26 }}>{tl('Costs')}</span>
+        <div role="group" aria-label={tl('Period')} style={{ position: 'relative', display: 'flex', gap: 2, padding: 3, borderRadius: 999, border: '1px solid var(--line2)' }}>
+          {pillB('all', tl('All time'), all, () => setYear('all'))}
           {years.slice(0, 3).map(y => pillB(y, y, !all && y === year, () => setYear(y)))}
-          {years.length > 3 && pillB('older', (!all && years.indexOf(year) > 2 ? year : 'Older') + ' ▾', !all && years.indexOf(year) > 2, () => setOlder(!older))}
+          {years.length > 3 && pillB('older', (!all && years.indexOf(year) > 2 ? year : tl('Older')) + ' ▾', !all && years.indexOf(year) > 2, () => setOlder(!older))}
           {older && <>
             <div className="scrim" onClick={() => setOlder(false)} />
-            <div className="menu" role="dialog" aria-label="Earlier years" style={{ right: 0, top: 42, width: 300, padding: 12 }}>
-              <div className="label" style={{ marginBottom: 8 }}>Earlier years · {years[years.length - 1]}–{years[3]}</div>
+            <div className="menu" role="dialog" aria-label={tl('Earlier years')} style={{ right: 0, top: 42, width: 300, padding: 12 }}>
+              <div className="label" style={{ marginBottom: 8 }}>{tl('Earlier years · {x}–{x2}', { x: years[years.length - 1], x2: years[3] })}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
                 {years.slice(3).map(y => <button key={y} type="button" className="plain mono" aria-pressed={y === year} onClick={() => { setYear(y); setOlder(false); }} style={{ height: 30, borderRadius: 8, fontSize: 12, background: y === year ? 'var(--fg)' : 'var(--card2)', color: y === year ? 'var(--bg)' : 'var(--fg)' }}>{y}</button>)}
               </div>
             </div>
           </>}
         </div>
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)' }}>From Service history and the Fuel log</span>
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)' }}>{tl('From Service history and the Fuel log')}</span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,420px),1fr))', gap: 12, alignItems: 'stretch' }}>
@@ -100,10 +101,10 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
           </div>
         </div>
         <div className="card" style={{ gap: 14 }}>
-          <span style={{ fontSize: 13, color: 'var(--mut)' }}>Total cost · {all ? 'all time' : year}</span>
+          <span style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('Total cost · {x}', { x: all ? 'all time' : year })}</span>
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
             <span className="mono" style={{ fontWeight: 700, fontSize: 36, lineHeight: 1 }}>{calc.money(spent)}</span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{all ? 'Since ' + fdate(since) : recs.length + ' entries'}</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{all ? tl('Since {fdate}', { fdate: fdate(since) }) : tl('{length} entries', { length: recs.length })}</span>
           </div>
           {cat.map(c => (
             <div key={c.k} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -119,7 +120,7 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
 
       <div className="ov-grid">
         <div className="card" style={{ gap: 10, minHeight: 280, gridColumn: '1 / -1' }}>
-          <div className="card-h"><span className="card-t">{all ? 'Spend by year' : `Spend by month, ${year}`}</span><span className="mono mut" style={{ fontSize: 12 }}>{calc.money(spent)}</span></div>
+          <div className="card-h"><span className="card-t">{all ? tl('Spend by year') : tl('Spend by month, {year}', { year })}</span><span className="mono mut" style={{ fontSize: 12 }}>{calc.money(spent)}</span></div>
           <div style={{ flex: 1, minHeight: 170, display: 'grid', gridTemplateColumns: `repeat(${bars.length || 1},minmax(0,1fr))`, gap: 6, alignItems: 'end', borderBottom: '1px solid var(--line)' }}>
             {bars.map((m, i) => (
               <div key={m.key} className="bar" title={`${m.label}: ${calc.money(m.total)}`} style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: 4 }}>
@@ -134,10 +135,10 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
         </div>
 
         <div className="card s2" style={{ gap: 12 }}>
-          <div className="card-h"><span className="card-t">Cost of ownership <span className="mut" style={{ fontSize: 12, fontWeight: 400 }}>all time</span></span><button className="link" onClick={() => nav.go({ sec: 'details' })}>Edit</button></div>
+          <div className="card-h"><span className="card-t">{tl('Cost of ownership')} <span className="mut" style={{ fontSize: 12, fontWeight: 400 }}>{tl('all time')}</span></span><button className="link" onClick={() => nav.go({ sec: 'details' })}>{tl('Edit')}</button></div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span className="mono" style={{ fontWeight: 700, fontSize: 26 }}>{calc.money(tot)}</span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sale != null ? `Net ${calc.money(tot - sale)} after selling for ${calc.money(sale)}` : val != null ? `Net ${calc.money(tot - val)} after its estimated value` : 'Purchase price plus everything spent since'}</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sale != null ? tl('Net {money} after selling for {money2}', { money: calc.money(tot - sale), money2: calc.money(sale) }) : val != null ? tl('Net {money} after its estimated value', { money: calc.money(tot - val) }) : tl('Purchase price plus everything spent since')}</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
             {tcoRows.map(t => <div key={t.k} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '7px 0', fontSize: 13 }}><span className="mut">{t.k}</span><span className="mono" style={{ color: t.fg }}>{t.v}</span></div>)}
@@ -145,21 +146,21 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
         </div>
 
         <div className="card s2" style={{ gap: 4 }}>
-          <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">Biggest costs{all ? '' : ` · ${year}`}</span><button className="link" onClick={() => nav.go({ sec: 'history' })}>History</button></div>
+          <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">{tl('Biggest costs{x}', { x: all ? '' : ` · ${year}` })}</span><button className="link" onClick={() => nav.go({ sec: 'history' })}>{tl('History')}</button></div>
           {biggest.map(r => (
-            <button key={r.id} type="button" className="plain row" onClick={() => nav.open({ kind: 'entry', vid: car.id, id: r.id })} title="Open entry" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', textAlign: 'left' }}>
+            <button key={r.id} type="button" className="plain row" onClick={() => nav.open({ kind: 'entry', vid: car.id, id: r.id })} title={tl('Open entry')} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', textAlign: 'left' }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', background: TCOL[r.type] || 'var(--mut)' }} />
-              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</div><div style={{ fontSize: 11, color: 'var(--mut)' }}>{r.type} · {fdate(r.date)}</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</div><div style={{ fontSize: 11, color: 'var(--mut)' }}>{tl(r.type)} · {fdate(r.date)}</div></div>
               <span className="mono" style={{ fontSize: 12 }}>{calc.money(r.cost)}</span>
             </button>
           ))}
-          {!biggest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>Nothing spent{all ? '' : ` in ${year}`}.</span>}
+          {!biggest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('Nothing spent{x}.', { x: all ? '' : tl(' in {year}', { year }) })}</span>}
         </div>
       </div>
 
       <div className="card" style={{ gap: 4 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}><span className="card-t">Total recorded <span className="mut" style={{ fontSize: 12, fontWeight: 400 }}>all time</span></span><span className="mono" style={{ fontWeight: 700, fontSize: 22 }}>{calc.money(every)}</span></div>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{others.length ? `Includes ${calc.money(every - st.total)} from ${others.length} ${others.length === 1 ? 'entry' : 'entries'} marked not my cost.` : 'Every cost in this car’s history.'} Purchase price isn’t included.</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}><span className="card-t">{tl('Total recorded')} <span className="mut" style={{ fontSize: 12, fontWeight: 400 }}>{tl('all time')}</span></span><span className="mono" style={{ fontWeight: 700, fontSize: 22 }}>{calc.money(every)}</span></div>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{x} Purchase price isn’t included.', { x: others.length ? tl('Includes {money} from {length} {x} marked not my cost.', { money: calc.money(every - st.total), length: others.length, x: others.length === 1 ? 'entry' : 'entries' }) : tl('Every cost in this car’s history.') })}</span>
       </div>
     </>
   );

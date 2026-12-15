@@ -1,4 +1,5 @@
 // AI help: a question or a chat in, plain text out. The provider and key are set in Admin settings → AI help.
+import { lang, LANGS } from '../web/src/lib/i18n.ts';
 import Anthropic from '@anthropic-ai/sdk';
 
 export const PROVIDERS = {
@@ -9,6 +10,8 @@ export const PROVIDERS = {
 // Models that take effort and the server-side refusal fallback.
 const CURRENT = new Set(['claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
 const SYSTEM = 'You are an experienced mechanic helping the owner of a project car work on it at home. Use the car and task details you are given. Reply in plain text — no markdown headings, tables or bold. Be practical and concise, use numbered steps for procedures, give specs where you are confident and say when they should be checked in a workshop manual, and call out anything safety-critical.';
+// Answers in the asker's language (each request runs in it); JSON field names stay as asked.
+const system = () => SYSTEM + (lang() === 'en' ? '' : ` Reply in ${LANGS[lang()]}. In JSON, keep the field names exactly as given.`);
 
 // The one tool: the AI asks Garage for more about the car. Its calls come back as "FETCH: …" lines, the same as a model without tools writes them.
 const FETCHES = { specs: "the car's recorded specs", history: 'the service history', notes: "the owner's notes on the car", manual: 'a search of the workshop manual', workshop: "the owner's tools, consumables and spare parts" };
@@ -48,7 +51,7 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
 
   if (cfg.provider === 'anthropic') {
     const client = deps.anthropic || new Anthropic({ apiKey: key });
-    const params = { model, max_tokens: 16000, system: SYSTEM, messages: msgs, ...(tool ? { tools: [{ name: tool.name, description: tool.description, input_schema: tool.schema }] } : {}) };
+    const params = { model, max_tokens: 16000, system: system(), messages: msgs, ...(tool ? { tools: [{ name: tool.name, description: tool.description, input_schema: tool.schema }] } : {}) };
     const api = CURRENT.has(model) ? client.beta.messages : client.messages, extra = CURRENT.has(model) ? { output_config: { effort: 'medium' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {};
     let res;
     try {
@@ -73,8 +76,8 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const doFetch = deps.fetch || fetch, ollama = cfg.provider === 'ollama', temperature = opts.temperature ?? 0.3;
   const body = plain => JSON.stringify(ollama
     // Ollama reads only 2–4k tokens unless asked, and cuts the start of a longer prompt without saying so: that's the car and the task.
-    ? { model, stream: !!onText, messages: [{ role: 'system', content: SYSTEM }, ...msgs], options: { num_ctx: cfg.ctx || 8192, temperature }, ...(!plain && opts.json ? { format: 'json' } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) }
-    : { model, stream: !!onText, messages: [{ role: 'system', content: SYSTEM }, ...msgs], temperature, ...(!plain && opts.json ? { response_format: { type: 'json_object' } } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) });
+    ? { model, stream: !!onText, messages: [{ role: 'system', content: system() }, ...msgs], options: { num_ctx: cfg.ctx || 8192, temperature }, ...(!plain && opts.json ? { format: 'json' } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) }
+    : { model, stream: !!onText, messages: [{ role: 'system', content: system() }, ...msgs], temperature, ...(!plain && opts.json ? { response_format: { type: 'json_object' } } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) });
   const post = plain => doFetch(base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) }, body: body(plain) });
   let r;
   try {

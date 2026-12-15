@@ -9,6 +9,7 @@ import { fuelCar, fuelRecord, odoForm, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { LogSheet, PlusFab } from './Car.tsx';
+import { tl } from '../lib/i18n.ts';
 
 export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean }) {
   const g = calc.g;
@@ -29,9 +30,9 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
   const fv = fuelCar(calc);
-  const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />Shopping list<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
+  const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />{tl('Shopping list')}<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
   const inN = (g.inbox || []).length;
-  const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title="Emailed paperwork waiting to be filed to a task" style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" />Paperwork<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
+  const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title={tl('Emailed paperwork waiting to be filed to a task')} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" />{tl('Paperwork')}<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
   const addCar = () => nav.open({ kind: 'vehicle', form: vehicleForm() });
 
   return (
@@ -40,8 +41,8 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
       <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 112px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: `${narrow ? 20 : 40}px 0 16px`, marginBottom: -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
           <div>
-            <div className="kicker">{(hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + ', ' + me.name}</div>
-            <div className="title" style={{ marginTop: 6 }}>Which car today?</div>
+            <div className="kicker">{(hr < 12 ? tl('Good morning') : hr < 18 ? tl('Good afternoon') : tl('Good evening')) + ', ' + me.name}</div>
+            <div className="title" style={{ marginTop: 6 }}>{tl('Which car today?')}</div>
           </div>
           <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
             {!narrow && inboxBtn}{!narrow && shopBtn}
@@ -57,9 +58,9 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             const urgent = n && n.i.rank < 2;
             return (
               <div key={v.id} className="car-card">
-                <div className="car-img" onClick={() => open(v)} title="Open car">
+                <div className="car-img" onClick={() => open(v)} title={tl('Open car')}>
                   <span style={{ position: 'absolute', top: 10, right: 10, zIndex: 2, fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap', maxWidth: 'calc(100% - 20px)', overflow: 'hidden', textOverflow: 'ellipsis', background: urgent ? n.i.color : '#3fcf8e', color: '#140f05', boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>
-                    {urgent ? `${n.i.rank === 0 ? 'Overdue' : 'Due'} · ${n.r.title}` : 'All clear'}
+                    {urgent ? `${n.i.rank === 0 ? tl('Overdue') : tl('Due')} · ${n.r.title}` : tl('All clear')}
                   </span>
                   {lim && (
                     <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', background: DRIVE[lim.drive!].color, color: '#140f05', fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '.02em' }}>
@@ -67,7 +68,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
                     </div>
                   )}
                   {v.photo
-                    ? <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${v.photo}")`, backgroundSize: 'cover', backgroundPosition: `${v.photoFrame?.x ?? 50}% ${v.photoFrame?.y ?? 50}%`, transform: `scale(${v.photoFrame?.zoom ?? 1})`, transformOrigin: `${v.photoFrame?.x ?? 50}% ${v.photoFrame?.y ?? 50}%` }} />
+                    ? <div role="img" aria-label={tl('Car photo')} style={{ width: '100%', height: '100%', backgroundImage: `url("${v.photo}")`, backgroundSize: 'cover', backgroundPosition: `${v.photoFrame?.x ?? 50}% ${v.photoFrame?.y ?? 50}%`, transform: `scale(${v.photoFrame?.zoom ?? 1})`, transformOrigin: `${v.photoFrame?.x ?? 50}% ${v.photoFrame?.y ?? 50}%` }} />
                     : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(120% 90% at 50% 0%, var(--accs), transparent 70%)' }}>
                         <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 54, lineHeight: 1, letterSpacing: '-.02em', color: 'var(--acc)' }}>{(v.model || v.make || '').split(' ')[0].slice(0, 6)}</span>
                       </div>}
@@ -82,27 +83,27 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
                   </div>
                   <div style={{ display: 'flex', gap: 8 }} />{/* stats slot, kept for the design's spacing */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13, color: 'var(--mut)' }}>
-                    <span>{n ? `${n.r.title} · ${n.i.short}` : 'Nothing scheduled'}</span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--fg)', fontWeight: 500 }}>Open<Icon n="arrow" s={15} /></span>
+                    <span>{n ? `${n.r.title} · ${n.i.short}` : tl('Nothing scheduled')}</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--fg)', fontWeight: 500 }}>{tl('Open')}<Icon n="arrow" s={15} /></span>
                   </div>
                 </button>
               </div>
             );
           })}
-          {me.role === 'viewer' ? null : narrow ? <button className="plain dashed-add" onClick={addCar} style={{ height: 64, borderRadius: 18, border: '1px dashed var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 15 }}><Icon n="plus" s={18} />Add a car</button>
+          {me.role === 'viewer' ? null : narrow ? <button className="plain dashed-add" onClick={addCar} style={{ height: 64, borderRadius: 18, border: '1px dashed var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 15 }}><Icon n="plus" s={18} />{tl('Add a car')}</button>
             : <button className="plain dashed-add" onClick={addCar} style={{ minHeight: 280, borderRadius: 20, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20, textAlign: 'center' }}>
               <span style={{ width: 46, height: 46, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} /></span>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>Add a car</span>
-              <span style={{ fontSize: 13, color: 'var(--mut)', maxWidth: 220 }}>Another daily, project or weekend car</span>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>{tl('Add a car')}</span>
+              <span style={{ fontSize: 13, color: 'var(--mut)', maxWidth: 220 }}>{tl('Another daily, project or weekend car')}</span>
             </button>}
         </div>
 
         {due.length > 0 && (
           <div className="card" style={{ gap: 4 }}>
             <div className="card-h" style={{ marginBottom: 8 }}>
-              <span className="card-t">Due</span>
+              <span className="card-t">{tl('Due')}</span>
               <span className="mono mut" style={{ fontSize: 11, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, `${nSoon} due soon`, counts.total ? `${counts.done} of ${counts.total} done` : ''].filter(Boolean).join(' · ')}</span>
+                <span>{[nBlk ? `${nBlk} blocker${nBlk > 1 ? 's' : ''}` : '', `${nOver} overdue`, tl('{nSoon} due soon', { nSoon }), counts.total ? `${counts.done} of ${counts.total} done` : ''].filter(Boolean).join(' · ')}</span>
               </span>
             </div>
             <DueRows items={due} calc={calc} nav={nav} store={store} me={me} narrow={narrow} showCar />
@@ -112,14 +113,14 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
         {sold.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <button className="plain" onClick={() => setSoldOpen(!soldOpen)} aria-expanded={soldOpen} style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}>
-              <span className="label">Sold &amp; archived</span><span className="mono" style={{ fontSize: 11 }}>{sold.length}</span><span>{soldOpen ? '▴' : '▾'}</span>
+              <span className="label">{tl('Sold & archived')}</span><span className="mono" style={{ fontSize: 11 }}>{sold.length}</span><span>{soldOpen ? '▴' : '▾'}</span>
             </button>
             {soldOpen && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,280px),1fr))', gap: 10 }}>
                 {sold.map(v => (
                   <button key={v.id} className="plain" onClick={() => open(v)} style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 2, opacity: 0.8 }}>
                     <span style={{ fontWeight: 600, fontSize: 15 }}>{v.nickname || v.model}</span>
-                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{v.year} {v.make} {v.model} · sold {fdate(v.sold!.date)}{v.sold!.to ? ' to ' + v.sold!.to : ''}</span>
+                    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{year} {make} {model} · sold {fdate}{x}', { year: v.year, make: v.make, model: v.model, fdate: fdate(v.sold!.date), x: v.sold!.to ? ' to ' + v.sold!.to : '' })}</span>
                   </button>
                 ))}
               </div>
@@ -145,12 +146,12 @@ function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: strin
   if (narrow && car) return <><PlusFab open={open} onClick={() => setOpen(true)} />{open && <LogSheet calc={calc} car={car} nav={nav} pick={many} close={() => setOpen(false)} />}</>;
   return <>
     {open && <div className="scrim" onClick={() => setOpen(false)} style={{ zIndex: 45, background: narrow ? 'rgba(0,0,0,.5)' : undefined }} />}
-    {open && <div className="menu" role="menu" aria-label="Log something" style={{ position: 'fixed', right: edge, bottom: `calc(${edge + 72}px + env(safe-area-inset-bottom))`, top: 'auto', width: 240, zIndex: 47, padding: 8 }}>
-      {item('fuel', 'var(--warn)', 'Fill-up', () => nav.open({ kind: 'record', vid, form: fuelRecord(calc, vid), pick: many }))}
-      {item('clipboard', 'var(--fg)', 'New task', () => nav.open({ kind: 'newtask', vid, pick: many }))}
-      {item('gauge', 'var(--fg)', 'Update odometer', () => nav.open({ kind: 'odo', vid, form: odoForm(calc, vid), pick: many }))}
+    {open && <div className="menu" role="menu" aria-label={tl('Log something')} style={{ position: 'fixed', right: edge, bottom: `calc(${edge + 72}px + env(safe-area-inset-bottom))`, top: 'auto', width: 240, zIndex: 47, padding: 8 }}>
+      {item('fuel', 'var(--warn)', tl('Fill-up'), () => nav.open({ kind: 'record', vid, form: fuelRecord(calc, vid), pick: many }))}
+      {item('clipboard', 'var(--fg)', tl('New task'), () => nav.open({ kind: 'newtask', vid, pick: many }))}
+      {item('gauge', 'var(--fg)', tl('Update odometer'), () => nav.open({ kind: 'odo', vid, form: odoForm(calc, vid), pick: many }))}
     </div>}
-    <button className="plain" onClick={() => setOpen(!open)} aria-label={open ? 'Close' : 'Log something'} aria-expanded={open} aria-haspopup="menu" title="Log something"
+    <button className="plain" onClick={() => setOpen(!open)} aria-label={open ? tl('Close') : tl('Log something')} aria-expanded={open} aria-haspopup="menu" title={tl('Log something')}
       style={{ position: 'fixed', right: edge, bottom: `calc(${edge}px + env(safe-area-inset-bottom))`, zIndex: 47, width: 56, height: 56, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}>
       <Icon n="plus" s={24} w={2.4} style={{ transition: 'transform .18s', transform: open ? 'rotate(45deg)' : 'none' }} />
     </button>

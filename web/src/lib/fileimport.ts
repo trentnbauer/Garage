@@ -1,10 +1,11 @@
 // History from another app's export (CSV, TSV, semicolon files): AI or the owner matches its columns to Garage's fields, the owner checks the rows, then they're added.
 import { type Garage, type Rec, type RecType, uid } from './model.ts';
 import { track } from './actions.ts';
+import { tl } from './i18n.ts';
 
 export const FIELDS = [
   ['date', 'Date'], ['odo', 'Odometer'], ['type', 'Type'], ['title', 'Description'], ['cost', 'Cost'],
-  ['volume', 'Fuel added'], ['ppu', 'Price per litre/gallon'], ['full', 'Full tank'], ['partial', 'Partial fill'], ['notes', 'Notes'],
+  ['volume', tl('Fuel added')], ['ppu', tl('Price per litre/gallon')], ['full', tl('Full tank')], ['partial', tl('Partial fill')], ['notes', 'Notes'],
 ] as const;
 export type Field = typeof FIELDS[number][0];
 /** Column index per field; kind is what a row is when the file has no type column; units are the file's own. */
@@ -141,7 +142,7 @@ Match the columns to these fields. Reply with JSON only, giving each field the e
 /** Add the chosen entries to the car's history. The odometer moves up to the newest reading, as when logging by hand. */
 export function importRows(g: Garage, vid: string, rows: ImportRow[], file: string, by: string | null): Garage {
   if (!rows.length) return g;
-  const from = `Imported from ${file}`;
+  const from = tl('Imported from {file}', { file });
   const recs: Rec[] = rows.map(e => ({ id: uid(), vid, by, type: e.type, date: e.date, odo: e.odo, title: e.title, cost: e.cost, notes: [e.notes, from].filter(Boolean).join('\n'),
     ...(e.type === 'Fuel' ? { gallons: e.volume || undefined, partial: e.partial } : {}) }));
   const top = Math.max(0, ...recs.map(r => +r.odo || 0));

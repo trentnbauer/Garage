@@ -1,5 +1,6 @@
 // Garage data model (see DATA_MODEL.md in the design handoff) and the pure logic around it.
 import type { Tyres } from './tyres.ts';
+import { tl, locale } from './i18n.ts';
 
 export type Units = 'km' | 'mi';
 export type Col = 'backlog' | 'next' | 'parts' | 'progress' | 'done'; // 'parts' is shown as On hold
@@ -73,7 +74,7 @@ export interface Task {
 export type LinkKind = 'blockedBy' | 'related' | 'duplicate' | 'parent';
 export interface TaskLink { to: string; kind: LinkKind }
 /** Each kind as read from the task holding it, then from the other task. */
-export const LINKS: [LinkKind, string, string][] = [['blockedBy', 'Blocked by', 'Blocks'], ['parent', 'Sub-task of', 'Sub-task'], ['related', 'Related to', 'Related to'], ['duplicate', 'Duplicate of', 'Duplicated by']];
+export const LINKS: [LinkKind, string, string][] = [['blockedBy', tl('Blocked by'), tl('Blocks')], ['parent', tl('Sub-task of'), tl('Sub-task')], ['related', tl('Related to'), tl('Related to')], ['duplicate', tl('Duplicate of'), tl('Duplicated by')]];
 export const tnum = (t: { num?: number }) => (t.num ? '#' + t.num : '');
 export type Lane = 'maintenance' | 'repairs' | 'mods';
 export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string; spec?: string } // spec: the figure the step needs, e.g. 25 Nm
@@ -93,10 +94,10 @@ export interface Part { // unit: '' or absent = counted; cost is per unit
   kind?: 'part' | CostKind; // labour and shipping are costs on a job, not parts; absent: worked out from the name (see costKind)
 }
 export type CostKind = 'labour' | 'shipping';
-export const COSTNAME: Record<CostKind, string> = { labour: 'Labour', shipping: 'Shipping' };
+export const COSTNAME: Record<CostKind, string> = { labour: tl('Labour'), shipping: tl('Shipping') };
 /** Units a part can be measured in. '' is counted (each) and is always offered. */
 export const UNITS: { u: string; label: string; sys: 'count' | 'metric' | 'imperial' }[] = [
-  { u: '', label: 'each', sys: 'count' }, { u: 'pair', label: 'pair', sys: 'count' }, { u: 'set', label: 'set', sys: 'count' }, { u: 'kit', label: 'kit', sys: 'count' },
+  { u: '', label: tl('each'), sys: 'count' }, { u: 'pair', label: tl('pair'), sys: 'count' }, { u: 'set', label: tl('set'), sys: 'count' }, { u: 'kit', label: tl('kit'), sys: 'count' },
   { u: 'L', label: 'L', sys: 'metric' }, { u: 'ml', label: 'ml', sys: 'metric' }, { u: 'kg', label: 'kg', sys: 'metric' }, { u: 'g', label: 'g', sys: 'metric' }, { u: 'm', label: 'm', sys: 'metric' }, { u: 'cm', label: 'cm', sys: 'metric' },
   { u: 'qt', label: 'qt', sys: 'imperial' }, { u: 'gal', label: 'gal', sys: 'imperial' }, { u: 'fl oz', label: 'fl oz', sys: 'imperial' }, { u: 'lb', label: 'lb', sys: 'imperial' }, { u: 'oz', label: 'oz', sys: 'imperial' }, { u: 'ft', label: 'ft', sys: 'imperial' },
 ];
@@ -116,6 +117,7 @@ export interface Tool { id: string; type: string; name: string; model: string; s
 
 export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;
+  lang?: string; locale?: string; // lang: the language they picked ('' or absent: their browser's); locale: their browser's, for server text
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string }[]; oauthLinks?: Record<string, string>; // provider → the email of the account linked in Settings → Security // PINs, TOTP secrets, passkey keys and API keys never leave the server
   seenTour?: boolean; // the quick tour has been shown (or skipped)
@@ -175,16 +177,16 @@ export const isMech = (g: Garage, id?: string | null) => !!id && !!(g.settings.m
 export const SETTINGS0: Settings = { units: 'km', currency: '$', soonDays: 14, soonDist: 500, accent: '', fullWidth: false, showTotals: true, defaultSec: 'overview', showDoneCol: true, hideDoneDays: 7 };
 
 // ---------- constants ----------
-export const COLS: [Col, string, string][] = [['backlog', 'Backlog', '#8d9099'], ['next', 'Do next', '#b48cff'], ['parts', 'On hold', '#e8b04b'], ['progress', 'In progress', '#5b84ff'], ['done', 'Done', '#3fcf8e']];
+export const COLS: [Col, string, string][] = [['backlog', tl('Backlog'), '#8d9099'], ['next', tl('Do next'), '#b48cff'], ['parts', tl('On hold'), '#e8b04b'], ['progress', tl('In progress'), '#5b84ff'], ['done', tl('Done'), '#3fcf8e']];
 /** The columns of work not yet done. */
 export const OPEN: Col[] = ['backlog', 'next', 'parts', 'progress'];
 /** Boards saved before Do next existed lack that column. */
 export const emptyBoard = (): Board => ({ backlog: [], next: [], parts: [], progress: [], done: [] });
-export const COLNAME: Record<Col, string> = { backlog: 'Backlog', next: 'Do next', parts: 'On hold', progress: 'In progress', done: 'Done' };
+export const COLNAME: Record<Col, string> = { backlog: tl('Backlog'), next: tl('Do next'), parts: tl('On hold'), progress: tl('In progress'), done: tl('Done') };
 export const RTYPES: RecType[] = ['Service', 'Repair', 'Inspection', 'Upgrade', 'Fuel', 'Registration', 'Insurance', 'Other'];
 export const TCOL: Record<string, string> = { Service: '#5b84ff', Repair: '#f2685f', Inspection: '#c9d65b', Upgrade: '#3fcf8e', Fuel: '#e8b04b', Registration: '#b48cff', Insurance: '#4fc3d9', 'Purchase of car': '#e8935b', Other: '#a3a6ad', Maintenance: '#5b84ff', Bodywork: '#e8935b', Electrical: '#e8b04b', Interior: '#b48cff',
   Engine: '#f2685f', Cooling: '#4fc3d9', 'Fuel & intake': '#e8935b', Exhaust: '#a3a6ad', Drivetrain: '#c98bff', Brakes: '#ff7f9d', 'Suspension & steering': '#5b84ff', 'Wheels & tyres': '#8fb3c9', 'Paint, body & rust': '#e8935b', 'Body & rust': '#e8935b', General: '#a3a6ad' };
-export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: 'No limits', color: '#8d9099' }, 'Around the block': { rank: 1, label: 'Around town', hint: 'Short trips only / no highway', color: '#e8b04b' }, 'Moving in garage': { rank: 2, label: 'Not road-safe', hint: 'Not road-safe', color: '#f2685f' } };
+export const DRIVE: Record<Drive, { rank: number; hint: string; color: string; label?: string }> = { 'N/A': { rank: 0, hint: tl('No limits'), color: '#8d9099' }, 'Around the block': { rank: 1, label: tl('Around town'), hint: tl('Short trips only / no highway'), color: '#e8b04b' }, 'Moving in garage': { rank: 2, label: tl('Not road-safe'), hint: tl('Not road-safe'), color: '#f2685f' } };
 /** The one wording for a drive limit everywhere it shows. */
 export const driveText = (d?: Drive | null) => (d && DRIVE[d]?.label) || '';
 /** Tasks done out of all tasks on a board, every column counted: "24 of 65 done". */
@@ -193,7 +195,7 @@ export function taskCounts(board: Partial<Board> | undefined) {
   return { done, open, total: done + open, text: `${done} of ${done + open} done` };
 }
 export const UCOLORS = ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'];
-export const SECS = { overview: 'Overview', details: 'Car details', specs: 'Specs', tyres: 'Tyres', board: 'To-do', photos: 'Build photos', history: 'Service history', fuel: 'Fuel log', reminders: 'Reminders', parts: 'Parts', notes: 'Notes', manual: 'Workshop manual', costs: 'Costs', spares: 'Spare parts', consumables: 'Consumables', tools: 'Tools' } as const;
+export const SECS = { overview: tl('Overview'), details: tl('Car details'), specs: tl('Specs'), tyres: tl('Tyres'), board: tl('To-do'), photos: tl('Build photos'), history: tl('Service history'), fuel: tl('Fuel log'), reminders: tl('Reminders'), parts: tl('Parts'), notes: tl('Notes'), manual: tl('Workshop manual'), costs: tl('Costs'), spares: tl('Spare parts'), consumables: tl('Consumables'), tools: tl('Tools') };
 export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];
@@ -229,7 +231,8 @@ export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:0
 export const addMonths = (d: string, n: number) => { const x = new Date(d + 'T00:00'); x.setMonth(x.getMonth() + n); return liso(x); };
 // Yearly repeats use calendar years so a leap day doesn't drift.
 export const nextDue = (d: string, n: number) => (n && n % 365 === 0 ? addMonths(d, (n / 365) * 12) : addDays(d, n));
-export const fdate = (d?: string) => (d ? new Date(d + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+export const fdate = (d?: string) => (d ? new Date(d + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+export const sdate = (d?: string) => (d ? new Date(d + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '—');
 export const uid = () => Math.random().toString(36).slice(2, 9);
 export const tint = (hex: string, a: string) => hex + a;
 
@@ -237,9 +240,9 @@ export const tint = (hex: string, a: string) => hex + a;
 export function money(n: number | null | '' | undefined, cur: string, dec?: boolean) {
   if (n == null || n === '') return '—';
   const x = Math.round(Number(n) * 100) / 100, d = dec || x % 1 !== 0;
-  return cur + x.toLocaleString('en-US', { minimumFractionDigits: d ? 2 : 0, maximumFractionDigits: d ? 2 : 0 });
+  return cur + x.toLocaleString(locale(), { minimumFractionDigits: d ? 2 : 0, maximumFractionDigits: d ? 2 : 0 });
 }
-export const dist = (n: number | '' | null | undefined, u: Units) => (n === '' || n == null ? '—' : Number(n).toLocaleString('en-US') + ' ' + u);
+export const dist = (n: number | '' | null | undefined, u: Units) => (n === '' || n == null ? '—' : Number(n).toLocaleString(locale()) + ' ' + u);
 
 /** The user-set accent, clamped to a readable lightness, with the text colour that sits on it. */
 export function accentTheme(hex?: string, light = false) {
@@ -411,16 +414,16 @@ export class Calc {
     const estD = hasOdo ? (left! <= 0 ? 0 : pause ? null : Math.round(left! / kpd)) : null;
     const odoOver = hasOdo && left! <= 0, dateOver = dD != null && dD <= 0, overdue = odoOver || dateOver;
     const soon = !overdue && ((dD != null && dD <= sw) || (hasOdo && left! <= sd) || (estD != null && estD <= sw));
-    const kmTxt = (n: number) => Math.abs(n).toLocaleString() + ' ' + u;
+    const kmTxt = (n: number) => Math.abs(n).toLocaleString(locale()) + ' ' + u;
     let due: string, short: string;
-    if (dateOver) { due = fdate(dueDate) + ' · ' + (dD ? -dD! + 'd overdue' : 'due today'); short = dD ? -dD! + ' days overdue' : 'due today'; }
-    else if (odoOver) { due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' over'; short = kmTxt(left!) + ' over'; }
-    else if (dD != null && (estD == null || dD <= estD)) { due = fdate(dueDate) + ' · in ' + dD + 'd'; short = 'in ' + dD + ' days'; }
+    if (dateOver) { due = fdate(dueDate) + ' · ' + (dD ? tl('{n}d overdue', { n: -dD! }) : tl('due today')); short = dD ? tl('{n} days overdue', { n: -dD! }) : tl('due today'); }
+    else if (odoOver) { due = tl('at {at} · {n} over', { at: this.dist(dueOdo), n: kmTxt(left!) }); short = tl('{n} over', { n: kmTxt(left!) }); }
+    else if (dD != null && (estD == null || dD <= estD)) { due = fdate(dueDate) + ' · ' + tl('in {n}d', { n: dD }); short = tl('in {n} days', { n: dD }); }
     // A dated forecast needs real driving data and a date within five years; otherwise just the distance left.
-    else if (estD != null && this.kpdOk[r.vid] && estD <= 1826) { const est = addDays(this.TODAY, estD); due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' to go · ≈ ' + fdate(est) + ' at ' + Math.round(kpd * 7) + ' ' + u + '/wk'; short = kmTxt(left!) + ' to go · ≈ ' + fdate(est).replace(/,? \d{4}$/, ''); }
-    else if (!hasOdo) { due = 'No date or distance set'; short = 'not scheduled'; }
-    else { due = 'at ' + this.dist(dueOdo) + ' · ' + kmTxt(left!) + ' to go' + (pause ? ' · date estimate paused while ' + pause : ''); short = kmTxt(left!) + ' to go'; }
-    if (!hasOdo && +(r.repeatDist || 0)) due += ' · distance not tracked';
+    else if (estD != null && this.kpdOk[r.vid] && estD <= 1826) { const est = addDays(this.TODAY, estD); due = tl('at {at} · {n} to go · ≈ {date} at {rate} {u}/wk', { at: this.dist(dueOdo), n: kmTxt(left!), date: fdate(est), rate: Math.round(kpd * 7), u }); short = tl('{n} to go · ≈ {date}', { n: kmTxt(left!), date: sdate(est) }); }
+    else if (!hasOdo) { due = tl('No date or distance set'); short = tl('not scheduled'); }
+    else { due = tl('at {at} · {n} to go', { at: this.dist(dueOdo), n: kmTxt(left!) }) + (pause ? ' · ' + tl('date estimate paused while {x}', { x: pause }) : ''); short = tl('{n} to go', { n: kmTxt(left!) }); }
+    if (!hasOdo && +(r.repeatDist || 0)) due += ' · ' + tl('distance not tracked');
     let pct = 0;
     if (dD != null) pct = Math.max(pct, Math.min(1, 1 - dD / (+(r.repeatDays || 0) || 180)));
     if (hasOdo) pct = Math.max(pct, Math.min(1, 1 - left! / (+(r.repeatDist || 0) || 3000)));
@@ -430,7 +433,7 @@ export class Calc {
     const every = Math.min(+(r.repeatDays || 0) || (r.repeatMonths ? r.repeatMonths * 30.4 : Infinity), +(r.repeatDist || 0) ? +r.repeatDist! / kpd : Infinity);
     // late: about how many days overdue, by date or by distance at this car's usual rate.
     const late = overdue ? Math.max(dD != null && dD < 0 ? -dD : 0, odoOver ? Math.round(-left! / kpd) : 0) : 0;
-    return { rank, color: STATUS_COL[rank], status: ['Overdue', 'Due soon', 'Upcoming'][rank], due, short, sortKey, every, late, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
+    return { rank, color: STATUS_COL[rank], status: [tl('Overdue'), tl('Due soon'), tl('Upcoming')][rank], due, short, sortKey, every, late, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
   }
 
   /** Why a due reminder isn't moving: its job on the board, that job's column, and a part still Needed or Ordered. */
@@ -469,9 +472,9 @@ export class Calc {
         const rank = blk || (dd != null && dd < 0) ? 0 : dd != null && dd <= soon ? 1 : dd != null ? 2 : null;
         if (rank == null || (!withUpcoming && rank === 2)) return;
         items.push({ kind: 'task', v, c, k, blk, rank, grp: rank === 0 && !(dd != null && dd < 0) ? 1 : 0, every: rank ? 0 : Infinity, key: blk ? -1e6 - d!.rank : dd!, color: blk ? d!.color : STATUS_COL[rank],
-          status: blk ? c.drive! : dd! < 0 ? 'Overdue' : rank === 1 ? 'Due soon' : 'Planned',
-          due: blk ? `Blocker · ${d!.hint.toLowerCase()} until fixed · ${COLNAME[k]}` : `Task · target ${fdate(c.due)}${dd! < 0 ? ' · ' + -dd! + 'd late' : dd === 0 ? ' · today' : ' · in ' + dd + 'd'} · ${COLNAME[k]}`,
-          short: blk ? c.drive + ' until fixed' : dd! < 0 ? -dd! + ' days late' : dd === 0 ? 'today' : 'in ' + dd + ' days' });
+          status: blk ? c.drive! : dd! < 0 ? tl('Overdue') : rank === 1 ? tl('Due soon') : tl('Planned'),
+          due: blk ? tl('Blocker · {x} until fixed · {col}', { x: d!.hint.toLowerCase(), col: COLNAME[k] }) : tl('Task · target {date}', { date: fdate(c.due) }) + (dd! < 0 ? ' · ' + tl('{n}d late', { n: -dd! }) : dd === 0 ? ' · ' + tl('today') : ' · ' + tl('in {n}d', { n: dd })) + ' · ' + COLNAME[k],
+          short: blk ? tl('{x} until fixed', { x: c.drive }) : dd! < 0 ? tl('{n} days late', { n: -dd! }) : dd === 0 ? tl('today') : tl('in {n} days', { n: dd }) });
       }));
     });
     return items.sort((a, b) => a.rank - b.rank || a.grp - b.grp || (a.every === b.every ? 0 : a.every - b.every) || a.key - b.key);

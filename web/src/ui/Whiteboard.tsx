@@ -3,6 +3,7 @@ import { convertToExcalidrawElements, Excalidraw, serializeAsJSON } from '@excal
 import '@excalidraw/excalidraw/index.css';
 import type { Store } from '../lib/store.ts';
 import { Icon } from './icons.tsx';
+import { tl } from '../lib/i18n.ts';
 
 type Api = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0];
 type Init = React.ComponentProps<typeof Excalidraw>['initialData'];
@@ -21,7 +22,7 @@ export default function Whiteboard({ store, vid, taskId, title, add, onAdded, on
     let live = true;
     store.api('GET', url).then(r => {
       if (!live) return;
-      if (!r.ok) { setErr(r.json.error || 'Couldn’t load the whiteboard.'); return; }
+      if (!r.ok) { setErr(r.json.error || tl('Couldn’t load the whiteboard.')); return; }
       const s = (r.json as { scene?: Scene | null }).scene;
       if (s) last.current = serializeAsJSON(s.elements, s.appState, s.files, 'database');
       setInit(s ? { ...s, scrollToContent: true } : {});
@@ -29,7 +30,7 @@ export default function Whiteboard({ store, vid, taskId, title, add, onAdded, on
     return () => { live = false; };
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = (json: string) => { store.api('PUT', url, JSON.parse(json)).then(r => setErr(r.ok ? '' : r.json.error || 'Couldn’t save the whiteboard.')); };
+  const save = (json: string) => { store.api('PUT', url, JSON.parse(json)).then(r => setErr(r.ok ? '' : r.json.error || tl('Couldn’t save the whiteboard.'))); };
   // Flush a pending save when the tab or dialog closes.
   useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); save(pending.current); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -43,7 +44,7 @@ export default function Whiteboard({ store, vid, taskId, title, add, onAdded, on
           api.addFiles([{ id: id as never, dataURL: (await dataUrl(blob)) as never, mimeType: blob.type as never, created: Date.now() }]);
           api.updateScene({ elements: [...api.getSceneElements(), ...convertToExcalidrawElements([{ type: 'image', fileId: id as never, x: 0, y, width: w * k, height: h * k }])] });
           y += h * k + 40;
-        } catch (e) { setErr('Couldn’t add a photo: ' + (e as Error).message); }
+        } catch (e) { setErr(tl('Couldn’t add a photo: {message}', { message: (e as Error).message })); }
       }
       api.scrollToContent(undefined, { fitToContent: true });
       onAdded();
@@ -53,16 +54,16 @@ export default function Whiteboard({ store, vid, taskId, title, add, onAdded, on
   // Esc belongs to Excalidraw here (deselect), not to the task dialog underneath, which would close.
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') e.stopPropagation(); }; document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h); }, []);
 
-  return <div role="dialog" aria-modal="true" aria-label={'Whiteboard: ' + title} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
+  return <div role="dialog" aria-modal="true" aria-label={tl('Whiteboard: {title}', { title })} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'var(--bg)', display: 'flex', flexDirection: 'column' }}>
     <div style={{ padding: '12px 12px 8px', display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
       <button type="button" className="plain" onClick={onClose} style={{ height: 40, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line2)', background: 'var(--card)', display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, maxWidth: '100%', fontSize: 14 }}>
-        <Icon n="arrow" s={16} style={{ transform: 'rotate(180deg)', flex: 'none' }} /><b style={{ fontWeight: 600, flex: 'none' }}>Back to task</b>
+        <Icon n="arrow" s={16} style={{ transform: 'rotate(180deg)', flex: 'none' }} /><b style={{ fontWeight: 600, flex: 'none' }}>{tl('Back to task')}</b>
         <span style={{ width: 1, alignSelf: 'stretch', margin: '10px 0', background: 'var(--line2)', flex: 'none' }} />
         <span style={{ color: 'var(--mut)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
       </button>
       {err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>}
     </div>
-    {!init ? <div style={{ padding: 20, fontSize: 13, color: 'var(--mut)' }}>{err ? '' : 'Loading the whiteboard…'}</div> :
+    {!init ? <div style={{ padding: 20, fontSize: 13, color: 'var(--mut)' }}>{err ? '' : tl('Loading the whiteboard…')}</div> :
     <div style={{ flex: 1, minHeight: 0 }}>
       <Excalidraw theme={document.documentElement.dataset.theme === "light" ? "light" : "dark"} initialData={init} excalidrawAPI={setApi} UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false } }}
         onChange={(els, st, files) => {

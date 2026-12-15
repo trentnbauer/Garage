@@ -1,6 +1,7 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
 import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
+import { locale } from './i18n.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
@@ -79,7 +80,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   if (f.type === 'Fuel') {
     const last = +(v?.odometer || 0), o = +f.odo || 0;
     if (!o) return { odoErr: 'Enter the odometer reading from the dash.' };
-    if (o < last) return { odoErr: `That’s lower than the last reading (${last.toLocaleString()} ${unit}). Check the dash.` };
+    if (o < last) return { odoErr: `That’s lower than the last reading (${last.toLocaleString(locale())} ${unit}). Check the dash.` };
   }
   const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0;
   const rec: Rec = { id: uid(), by: f.by || by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
@@ -255,7 +256,7 @@ export function setOdometer(g: Garage, vid: string, cur: number, add: string, re
   const fix = reading !== '' && reading != null, nx = fix ? +reading : cur + (+add || 0);
   if (nx <= cur) return g; // odometers only go up; old entries are corrected in History
   const vehicles = g.vehicles.map(v => (v.id === vid ? { ...v, odometer: nx, odoAt: TODAY, odoLog: [...(v.odoLog || []), { date: TODAY, odo: nx, src: fix ? 'correction' as const : 'reading' as const }] } : v));
-  return track({ ...g, vehicles }, by, vid, `updated the odometer to ${nx.toLocaleString()} ${g.settings.units} (+${(nx - cur).toLocaleString()})`);
+  return track({ ...g, vehicles }, by, vid, `updated the odometer to ${nx.toLocaleString(locale())} ${g.settings.units} (+${(nx - cur).toLocaleString(locale())})`);
 }
 
 /** last: when each usual service was last done ('' = not given, skipped). unsure: start that reminder from today. */

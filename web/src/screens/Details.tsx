@@ -10,9 +10,10 @@ import { ScheduleImport } from '../ui/ScheduleImport.tsx';
 import { askSpecs, buildToc, type Line, mergeSpecs, readPages, skip } from '../lib/manual.ts';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
+import { tl, locale } from '../lib/i18n.ts';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
-const DOCS: [NonNullable<Vehicle['docs']>[0]['kind'], string, string][] = [['rego', 'Rego certificate', 'Current registration papers'], ['rwc', 'Roadworthy certificate', 'Needed to sell or re-register'], ['insurance', 'Insurance policy', 'Certificate of currency or PDS'], ['purchase', 'Purchase receipt', 'Bill of sale, invoice or contract']];
+const DOCS: [NonNullable<Vehicle['docs']>[0]['kind'], string, string][] = [['rego', tl('Rego certificate'), tl('Current registration papers')], ['rwc', tl('Roadworthy certificate'), tl('Needed to sell or re-register')], ['insurance', tl('Insurance policy'), tl('Certificate of currency or PDS')], ['purchase', tl('Purchase receipt'), tl('Bill of sale, invoice or contract')]];
 const card = { breakInside: 'avoid' as const, marginBottom: 12, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 14 };
 
 export function Details({ calc, car, nav, store, me }: Tab) {
@@ -31,28 +32,28 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       const file = await upload(fl), text = await upload(new File([JSON.stringify(pages)], fl.name + '.pages.json', { type: 'application/json' }));
       const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src, ...(toc.length ? { toc } : {}) }; // toc: used only if the PDF has no contents of its own
       store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, `uploaded workshop manual "${fl.name}"`));
-      setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. AI will check it first.` });
+      setManMsg({ ok: true, t: tl('Added {name} · {length} pages. AI will check it first.', { name: fl.name, length: pages.length }) });
       // With AI on, read the new manual's spec pages straight away. Like Fill with AI on Specs, it only fills blanks.
       if (!g.ai?.enabled) return;
-      setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Reading its specs with AI…` });
+      setManMsg({ ok: true, t: tl('Added {name} · {length} pages. Reading its specs with AI…', { name: fl.name, length: pages.length }) });
       try {
-        const { reply, source } = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => setManMsg({ ok: true, t: `Added ${fl.name}. AI is reading its ${t.toLowerCase()}…` }));
+        const { reply, source } = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => setManMsg({ ok: true, t: tl('Added {name}. AI is reading its {toLowerCase}…', { name: fl.name, toLowerCase: t.toLowerCase() }) }));
         const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF, source), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
         if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, `filled ${n} specs from the manual with AI`) : g2; });
-        setManMsg({ ok: true, t: n ? `Added ${fl.name}, and AI filled ${n} spec${n === 1 ? '' : 's'} from it. Check them on the Specs tab.${skip(r0.skipped)}` : `Added ${fl.name} · ${pages.length} pages. AI found no new specs in it.${skip(r0.skipped)}` });
-      } catch (e) { setManMsg({ ok: true, t: `Added ${fl.name} · ${pages.length} pages. Couldn’t read specs from it: ${(e as Error).message}` }); }
-    } catch (err) { setManMsg({ ok: false, t: (err as Error).message || 'Couldn’t read that file.' }); }
+        setManMsg({ ok: true, t: n ? tl('Added {name}, and AI filled {n} spec{x} from it. Check them on the Specs tab.{skip}', { name: fl.name, n, x: n === 1 ? '' : 's', skip: skip(r0.skipped) }) : tl('Added {name} · {length} pages. AI found no new specs in it.{skip}', { name: fl.name, length: pages.length, skip: skip(r0.skipped) }) });
+      } catch (e) { setManMsg({ ok: true, t: tl('Added {name} · {length} pages. Couldn’t read specs from it: {message}', { name: fl.name, length: pages.length, message: (e as Error).message }) }); }
+    } catch (err) { setManMsg({ ok: false, t: (err as Error).message || tl('Couldn’t read that file.') }); }
   };
   // A manual from a download or public share link: the server fetches the PDF, then it's read and uploaded like a picked file.
   const [link, setLink] = useState('');
   const fromLink = async () => {
-    setManMsg({ ok: true, t: 'Downloading…' });
+    setManMsg({ ok: true, t: tl('Downloading…') });
     try {
       const r = await fetch('/api/manuals/fetch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: link.trim() }), credentials: 'same-origin' });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Couldn’t fetch that file.');
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || tl('Couldn’t fetch that file.'));
       const name = decodeURIComponent(r.headers.get('x-file-name') || 'manual.pdf');
       setLink(''); await addManual(new File([await r.blob()], name, { type: 'application/pdf' }));
-    } catch (e) { setManMsg({ ok: false, t: (e as Error).message || 'Couldn’t fetch that file.' }); }
+    } catch (e) { setManMsg({ ok: false, t: (e as Error).message || tl('Couldn’t fetch that file.') }); }
   };
   const setCar = (p: Partial<Vehicle>, rego = false) => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, ...p } : x)); return rego ? { ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) } : { ...g2, vehicles }; });
   const onField = (f: Field) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -65,39 +66,39 @@ export function Details({ calc, car, nav, store, me }: Tab) {
   const logOdo = Math.max(0, ...g.records.filter(r => r.vid === vid).map(r => +r.odo || 0));
   const showIns = !!(car.insurer || car.policyNo); // the full insurance group appears once there's an insurer
   const groups: { title: string; note?: string; fields: Field[] }[] = [
-    { title: 'Identity', note: 'Daily drivers rank higher in the Due list when reminders fall on the same day.', fields: [
-      { label: 'Name', k: 'nickname', wide: true, ph: 'Shown large — falls back to model' }, { label: 'Use', k: 'usage', def: 'weekend', noBlank: true, options: [['daily', 'Daily'], ['weekend', 'Weekend'], ['track', 'Track'], ['storage', 'In storage']] },
-      { label: 'Year', k: 'year', num: true }, { label: 'Make', k: 'make' }, { label: 'Model', k: 'model' }, { label: 'Chassis code', k: 'chassisCode', mono: true, ph: 'e.g. W123, E30' }, { label: 'Colour', k: 'colour' }, { label: 'VIN / chassis no.', k: 'vin', mono: true, wide: true }] },
-    { title: 'Registration', note: car.regoExpiry ? `A “Rego renewal” reminder follows this expiry. Marking it done rolls the expiry forward ${+(car.regoTerm || 12)} months.` : 'Set an expiry date and a renewal reminder is created automatically.', fields: [
-      { label: 'Rego number', k: 'plate', mono: true, ph: 'ABC-123' }, { label: 'Rego period', k: 'regoTerm', num: true, def: 12, noBlank: true, options: [[3, '3 months'], [6, '6 months'], [12, '12 months']] }, { label: 'Rego expiry', k: 'regoExpiry', type: 'date' }, { label: 'Insurance renewal', k: 'insuranceRenewal', type: 'date' }] },
+    { title: tl('Identity'), note: tl('Daily drivers rank higher in the Due list when reminders fall on the same day.'), fields: [
+      { label: tl('Name'), k: 'nickname', wide: true, ph: tl('Shown large — falls back to model') }, { label: tl('Use'), k: 'usage', def: 'weekend', noBlank: true, options: [['daily', tl('Daily')], ['weekend', tl('Weekend')], ['track', tl('Track')], ['storage', tl('In storage')]] },
+      { label: tl('Year'), k: 'year', num: true }, { label: tl('Make'), k: 'make' }, { label: tl('Model'), k: 'model' }, { label: tl('Chassis code'), k: 'chassisCode', mono: true, ph: 'e.g. W123, E30' }, { label: tl('Colour'), k: 'colour' }, { label: tl('VIN / chassis no.'), k: 'vin', mono: true, wide: true }] },
+    { title: tl('Registration'), note: car.regoExpiry ? tl('A “Rego renewal” reminder follows this expiry. Marking it done rolls the expiry forward {x} months.', { x: +(car.regoTerm || 12) }) : tl('Set an expiry date and a renewal reminder is created automatically.'), fields: [
+      { label: tl('Rego number'), k: 'plate', mono: true, ph: tl('ABC-123') }, { label: tl('Rego period'), k: 'regoTerm', num: true, def: 12, noBlank: true, options: [[3, '3 months'], [6, '6 months'], [12, '12 months']] }, { label: tl('Rego expiry'), k: 'regoExpiry', type: 'date' }, { label: tl('Insurance renewal'), k: 'insuranceRenewal', type: 'date' }] },
     showIns
-      ? { title: 'Insurance', note: car.insuranceRenewal ? 'An “Insurance renewal” reminder follows the renewal date and rolls forward a year when you mark it done.' : 'Add the renewal date and Garage reminds you before it lapses.', fields: [
-          { label: 'Insurer', k: 'insurer' }, { label: 'Policy number', k: 'policyNo', mono: true }, { label: 'Cover type', k: 'coverType', ph: 'Agreed value, comprehensive' }, { label: 'Agreed value', k: 'agreedValue', num: true },
-          { label: 'Annual premium', k: 'premium', num: true }, { label: 'Claims phone', k: 'claimsPhone', mono: true, ph: '13 00 00' }] }
-      : { title: 'Insurance', note: 'Just the basics for now. More fields (policy number, cover, premium) appear once you add the insurer.', fields: [{ label: 'Insurer', k: 'insurer', ph: 'e.g. Shannons', wide: true }] },
-    { title: 'Mechanical', note: 'Oil, tyres, torque settings and part numbers live in Specs.', fields: [
-      { label: 'Engine', k: 'engine' }, { label: 'Transmission', k: 'transmission' }, { label: 'Fuel system', k: 'fuelSystem', options: ['Carburettor', 'Fuel injection', 'Diesel', 'Electric'], ph: looks ? 'Looks like ' + looks.toLowerCase() : '' },
-      { label: 'Fuel type', k: 'fuelType', options: [...FUELS, 'Electric', 'Hybrid'] }] },
-    { title: 'Ownership', note: `Odometer reads ${calc.stats(car).odo.toLocaleString()} ${u}, the highest of your logs (${logOdo.toLocaleString()}) and odometer updates. Enter a reading only if the car shows more.`, fields: [
-      { label: 'Purchase date', k: 'purchaseDate', type: 'date' }, { label: 'Purchase price', k: 'purchasePrice', num: true }, { label: 'Odometer at purchase', k: 'purchaseOdo', num: true, ph: 'For cost per ' + u },
-      { label: 'Estimated value today', k: 'estValue', num: true, ph: 'Optional' }, { label: 'Bought from', k: 'boughtFrom', wide: true }, { label: `Odometer reading (${u})`, k: 'odometer', num: true, ph: 'Full reading, if higher' }] },
+      ? { title: tl('Insurance'), note: car.insuranceRenewal ? tl('An “Insurance renewal” reminder follows the renewal date and rolls forward a year when you mark it done.') : tl('Add the renewal date and Garage reminds you before it lapses.'), fields: [
+          { label: tl('Insurer'), k: 'insurer' }, { label: tl('Policy number'), k: 'policyNo', mono: true }, { label: tl('Cover type'), k: 'coverType', ph: tl('Agreed value, comprehensive') }, { label: tl('Agreed value'), k: 'agreedValue', num: true },
+          { label: tl('Annual premium'), k: 'premium', num: true }, { label: tl('Claims phone'), k: 'claimsPhone', mono: true, ph: '13 00 00' }] }
+      : { title: tl('Insurance'), note: tl('Just the basics for now. More fields (policy number, cover, premium) appear once you add the insurer.'), fields: [{ label: tl('Insurer'), k: 'insurer', ph: tl('e.g. Shannons'), wide: true }] },
+    { title: tl('Mechanical'), note: tl('Oil, tyres, torque settings and part numbers live in Specs.'), fields: [
+      { label: tl('Engine'), k: 'engine' }, { label: tl('Transmission'), k: 'transmission' }, { label: tl('Fuel system'), k: 'fuelSystem', options: ['Carburettor', 'Fuel injection', 'Diesel', 'Electric'], ph: looks ? tl('Looks like {toLowerCase}', { toLowerCase: looks.toLowerCase() }) : '' },
+      { label: tl('Fuel type'), k: 'fuelType', options: [...FUELS, 'Electric', 'Hybrid'] }] },
+    { title: tl('Ownership'), note: tl('Odometer reads {toLocaleString} {u}, the highest of your logs ({toLocaleString2}) and odometer updates. Enter a reading only if the car shows more.', { toLocaleString: calc.stats(car).odo.toLocaleString(locale()), u, toLocaleString2: logOdo.toLocaleString(locale()) }), fields: [
+      { label: tl('Purchase date'), k: 'purchaseDate', type: 'date' }, { label: tl('Purchase price'), k: 'purchasePrice', num: true }, { label: tl('Odometer at purchase'), k: 'purchaseOdo', num: true, ph: tl('For cost per {u}', { u }) },
+      { label: tl('Estimated value today'), k: 'estValue', num: true, ph: tl('Optional') }, { label: tl('Bought from'), k: 'boughtFrom', wide: true }, { label: tl('Odometer reading ({u})', { u }), k: 'odometer', num: true, ph: tl('Full reading, if higher') }] },
   ];
 
   // A rego or insurance reminder that doesn't follow the date on the car (one added by hand, or imported) gets called out.
   const odo = calc.stats(car).odo;
-  const clash = ([['rego', 'rego', 'regoExpiry', 'expiry'], ['ins', 'insurance', 'insuranceRenewal', 'renewal date']] as const).flatMap(([auto, word, k, what]) => {
+  const clash = ([['rego', 'rego', 'regoExpiry', 'expiry'], ['ins', 'insurance', 'insuranceRenewal', tl('renewal date')]] as const).flatMap(([auto, word, k, what]) => {
     const r = g.reminders.find(x => x.vid === vid && !x.done && x.dueDate && (x.auto === auto || (!x.auto && new RegExp(word === 'rego' ? '\\brego\\b|registration' : 'insurance', 'i').test(x.title))) && x.dueDate !== car[k]);
-    return r ? [`The ${word} reminder says “${calc.remInfo(r, odo).short}”. Set the ${what} so they match.`] : [];
+    return r ? [tl('The {word} reminder says “{short}”. Set the {what} so they match.', { word, short: calc.remInfo(r, odo).short, what })] : [];
   });
   const docs = car.docs || [];
   const [editing, setEditing] = useState<Record<string, boolean>>({});
   const uploadDoc = (kind: (typeof DOCS)[0][0], label: string) => pick(async f => {
     setDocMsg('');
-    if (!/^image\//.test(f.type) && f.size > 25 * 1048576) { setDocMsg('That file is over 25 MB. Save a smaller PDF or a photo of it.'); return; }
+    if (!/^image\//.test(f.type) && f.size > 25 * 1048576) { setDocMsg(tl('That file is over 25 MB. Save a smaller PDF or a photo of it.')); return; }
     try { const ref = await upload(f); store.update(g2 => addPaperwork(g2, vid, kind, [ref], me.id, calc.TODAY, label)); } // also a history entry, so each renewal's papers are kept
     catch (e) { setDocMsg((e as Error).message); }
   });
-  const removeCar = () => nav.ask({ title: `Remove ${car.nickname || car.model}?`, body: `“${car.year} ${car.make} ${car.model}” and all its history, reminders, parts, tasks and notes will be deleted. Export a backup first if you might want it back.`, label: 'Delete vehicle',
+  const removeCar = () => nav.ask({ title: tl('Remove {x}?', { x: car.nickname || car.model }), body: tl('“{year} {make} {model}” and all its history, reminders, parts, tasks and notes will be deleted. Export a backup first if you might want it back.', { year: car.year, make: car.make, model: car.model }), label: tl('Delete vehicle'),
     fn: () => { store.update(g2 => { const boards = { ...g2.boards }, notes = { ...g2.notes }; delete boards[vid]; delete notes[vid];
       return { ...g2, vehicles: g2.vehicles.filter(x => x.id !== vid), records: g2.records.filter(x => x.vid !== vid), reminders: g2.reminders.filter(x => x.vid !== vid), parts: g2.parts.filter(x => x.vid !== vid), boards, notes }; }); nav.go({ view: 'home' }); } });
   const unsell = () => store.update(g2 => { const vehicles = g2.vehicles.map(x => (x.id === vid ? { ...x, sold: null } : x)); return track({ ...g2, vehicles, reminders: syncRego(vehicles, g2.reminders) }, me.id, vid, 'undid the sale'); });
@@ -105,25 +106,25 @@ export function Details({ calc, car, nav, store, me }: Tab) {
 
   const group = (gr: (typeof groups)[0]) => { const on = !!editing[gr.title]; return (
         <div key={gr.title} style={card}>
-          <div className="card-h"><span className="card-t">{gr.title}</span><button className="link" onClick={() => setEditing({ ...editing, [gr.title]: !on })}>{on ? 'Done' : 'Edit'}</button></div>
+          <div className="card-h"><span className="card-t">{gr.title}</span><button className="link" onClick={() => setEditing({ ...editing, [gr.title]: !on })}>{on ? tl('Done') : tl('Edit')}</button></div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
             {gr.fields.map(f => { const v = (car[f.k] as string | number | undefined) ?? f.def ?? ''; if (!on) {
               // Read mode: plain text, so nothing changes by accident and long values wrap.
               const opt = f.options?.map(o => (Array.isArray(o) ? o : [o, o])).find(o => String(o[0]) === String(v));
-              const shown = v === '' ? '' : opt ? opt[1] : f.type === 'date' ? fdate(String(v)) : f.num && f.k !== 'year' ? Number(v).toLocaleString() : String(v);
+              const shown = v === '' ? '' : opt ? opt[1] : f.type === 'date' ? fdate(String(v)) : f.num && f.k !== 'year' ? Number(v).toLocaleString(locale()) : String(v);
               return <div key={String(f.k)} style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: f.wide ? '1 / -1' : 'auto', minWidth: 0 }}><span className="label">{f.label}</span><span className={f.mono || f.num ? 'mono' : undefined} style={{ fontSize: 14, color: shown ? 'var(--fg)' : 'var(--mut)', overflowWrap: 'anywhere' }}>{shown || '—'}</span></div>;
             } return (
               <label key={String(f.k)} style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: f.wide ? '1 / -1' : 'auto' }}>
                 <span className="label">{f.label}</span>
                 {f.options
-                  ? <select className="field" style={{ padding: '0 10px' }} value={String(v)} onChange={onField(f)}>{!f.noBlank && <option value="">Not set</option>}{f.options.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return <option key={ov} value={ov}>{ol}</option>; })}</select>
+                  ? <select className="field" style={{ padding: '0 10px' }} value={String(v)} onChange={onField(f)}>{!f.noBlank && <option value="">{tl('Not set')}</option>}{f.options.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, tl(o)]; return <option key={ov} value={ov}>{ol}</option>; })}</select>
                   : <input className="field" type={f.type || (f.num ? 'number' : 'text')} placeholder={f.ph} value={String(v)} onChange={onField(f)} style={{ fontFamily: f.mono || f.num ? 'var(--mono)' : "'Geist',system-ui,sans-serif" }} />}
               </label>); })}
           </div>
           {gr.title === 'Registration' && clash.map(t => <span key={t} role="status" style={{ fontSize: 13, color: 'var(--warn)', lineHeight: 1.45 }}>{t}</span>)}
           {gr.note && <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{gr.note}</span>}
-          {(gr.title === 'Registration' ? ['rego', 'rwc'] : gr.title === 'Insurance' ? ['insurance'] : []).map(k => docs.find(d => d.kind === k)).filter(<T,>(d: T | undefined): d is T => !!d).map(d => <button key={d.id} type="button" className="plain" onClick={() => nav.preview(d)} title={`Open ${d.name}`} style={{ alignSelf: 'flex-start', maxWidth: '100%', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{DOCS.find(x => x[0] === d.kind)![1]}: {d.name}</button>)}
-          {(gr.title === 'Registration' || gr.title === 'Insurance') && !docs.some(d => (gr.title === 'Insurance' ? ['insurance'] : ['rego', 'rwc']).includes(d.kind)) && <span style={{ fontSize: 12, color: 'var(--mut)' }}>No paperwork yet. Upload it under Documents below, or email it in with {gr.title === 'Insurance' ? '#insurance' : '#rego'} in the subject.</span>}
+          {(gr.title === 'Registration' ? ['rego', 'rwc'] : gr.title === 'Insurance' ? ['insurance'] : []).map(k => docs.find(d => d.kind === k)).filter(<T,>(d: T | undefined): d is T => !!d).map(d => <button key={d.id} type="button" className="plain" onClick={() => nav.preview(d)} title={tl('Open {name}', { name: d.name })} style={{ alignSelf: 'flex-start', maxWidth: '100%', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{DOCS.find(x => x[0] === d.kind)![1]}: {d.name}</button>)}
+          {(gr.title === 'Registration' || gr.title === 'Insurance') && !docs.some(d => (gr.title === 'Insurance' ? ['insurance'] : ['rego', 'rwc']).includes(d.kind)) && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('No paperwork yet. Upload it under Documents below, or email it in with {x} in the subject.', { x: gr.title === 'Insurance' ? '#insurance' : '#rego' })}</span>}
         </div>
   ); };
 
@@ -131,77 +132,77 @@ export function Details({ calc, car, nav, store, me }: Tab) {
     <div style={{ columns: '3 340px', columnGap: 12 }}>
       {groups.slice(0, 2).map(group)}
       <div style={card}>
-        <span className="card-t">Photo</span>
+        <span className="card-t">{tl('Photo')}</span>
         <div style={{ height: 200, borderRadius: 14, overflow: 'hidden', background: 'var(--card2)' }}>
-          {car.photo ? <div role="img" aria-label="Car photo" style={{ width: '100%', height: '100%', backgroundImage: `url("${car.photo}")`, backgroundSize: 'cover', backgroundPosition: `${shownFrame.x}% ${shownFrame.y}%`, transform: `scale(${shownFrame.zoom})`, transformOrigin: `${shownFrame.x}% ${shownFrame.y}%` }} />
-            : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--mut)' }}>No photo yet</div>}
+          {car.photo ? <div role="img" aria-label={tl('Car photo')} style={{ width: '100%', height: '100%', backgroundImage: `url("${car.photo}")`, backgroundSize: 'cover', backgroundPosition: `${shownFrame.x}% ${shownFrame.y}%`, transform: `scale(${shownFrame.zoom})`, transformOrigin: `${shownFrame.x}% ${shownFrame.y}%` }} />
+            : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--mut)' }}>{tl('No photo yet')}</div>}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label className="btn-p" style={{ cursor: 'pointer' }}><Icon n="upload" s={15} />{car.photo ? 'Replace photo' : 'Upload photo'}
-            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={pick(async f => { setPhotoMsg('Processing…'); try { const ref = await upload(f, 1200); setCar({ photo: ref.src, photoFrame: undefined }); setFrame(null); setPhotoMsg(''); } catch (e) { setPhotoMsg((e as Error).message); } })} /></label>
-          {car.photo && !frame && <button className="btn" onClick={() => setFrame({ ...shownFrame })}>Reposition / crop</button>}
-          {car.photo && <button className="btn" onClick={() => nav.ask({ title: 'Remove the car photo?', body: 'The photo will be removed from this car.', label: 'Remove photo', fn: () => { setCar({ photo: '', photoFrame: undefined }); setFrame(null); } })}>Remove</button>}
+          <label className="btn-p" style={{ cursor: 'pointer' }}><Icon n="upload" s={15} />{car.photo ? tl('Replace photo') : tl('Upload photo')}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={pick(async f => { setPhotoMsg(tl('Processing…')); try { const ref = await upload(f, 1200); setCar({ photo: ref.src, photoFrame: undefined }); setFrame(null); setPhotoMsg(''); } catch (e) { setPhotoMsg((e as Error).message); } })} /></label>
+          {car.photo && !frame && <button className="btn" onClick={() => setFrame({ ...shownFrame })}>{tl('Reposition / crop')}</button>}
+          {car.photo && <button className="btn" onClick={() => nav.ask({ title: tl('Remove the car photo?'), body: tl('The photo will be removed from this car.'), label: tl('Remove photo'), fn: () => { setCar({ photo: '', photoFrame: undefined }); setFrame(null); } })}>{tl('Remove')}</button>}
           <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{photoMsg}</span>
         </div>
         {frame && <div style={{ display: 'grid', gap: 10 }}>
-          {(['x', 'y', 'zoom'] as const).map(k => <label key={k} style={{ display: 'grid', gap: 4, fontSize: 12 }}>{k === 'x' ? 'Horizontal position' : k === 'y' ? 'Vertical position' : 'Zoom'}
+          {(['x', 'y', 'zoom'] as const).map(k => <label key={k} style={{ display: 'grid', gap: 4, fontSize: 12 }}>{k === 'x' ? tl('Horizontal position') : k === 'y' ? tl('Vertical position') : tl('Zoom')}
             <input type="range" min={k === 'zoom' ? 1 : 0} max={k === 'zoom' ? 3 : 100} step={k === 'zoom' ? 0.05 : 1} value={frame[k]} onChange={e => setFrame({ ...frame, [k]: Number(e.target.value) })} />
           </label>)}
-          <div style={{ display: 'flex', gap: 8 }}><button className="btn-p" onClick={() => { setCar({ photoFrame: frame }); setFrame(null); }}>Save crop</button><button className="btn" onClick={() => setFrame(null)}>Cancel</button><button className="btn" onClick={() => setFrame({ x: 50, y: 50, zoom: 1 })}>Reset</button></div>
+          <div style={{ display: 'flex', gap: 8 }}><button className="btn-p" onClick={() => { setCar({ photoFrame: frame }); setFrame(null); }}>{tl('Save crop')}</button><button className="btn" onClick={() => setFrame(null)}>{tl('Cancel')}</button><button className="btn" onClick={() => setFrame({ x: 50, y: 50, zoom: 1 })}>{tl('Reset')}</button></div>
         </div>}
       </div>
 
       <div style={card}>
-        <div className="card-h" style={{ gap: 12 }}><span className="card-t">Workshop manual</span><span className="mono mut" style={{ fontSize: 11 }}>{mans.length ? `${mans.length} file${mans.length > 1 ? 's' : ''}` : ''}</span></div>
-        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>Upload the factory or Haynes manual as a PDF. When you ask AI about a task, it looks up the relevant pages here first and cites them.</span>
+        <div className="card-h" style={{ gap: 12 }}><span className="card-t">{tl('Workshop manual')}</span><span className="mono mut" style={{ fontSize: 11 }}>{mans.length ? tl('{length} file{x}', { length: mans.length, x: mans.length > 1 ? 's' : '' }) : ''}</span></div>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('Upload the factory or Haynes manual as a PDF. When you ask AI about a task, it looks up the relevant pages here first and cites them.')}</span>
         {mans.map(m => (
           <div key={m.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 12px', borderRadius: 12, background: 'var(--card2)' }}>
             <span className="mono" style={{ flex: 'none', fontSize: 10, fontWeight: 700, padding: '3px 6px', borderRadius: 4, background: 'var(--accs)', color: 'var(--acc)' }}>{(m.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)}</span>
-            <div style={{ flex: 1, minWidth: 0 }}><input aria-label={`Name for ${m.name}`} title={`${manualName(m)} — click to rename`} placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            <div style={{ flex: 1, minWidth: 0 }}><input aria-label={tl('Name for {name}', { name: m.name })} title={tl('{manualName} — click to rename', { manualName: manualName(m) })} placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
               onBlur={e => { const t = e.target.value.trim(); if (t !== (m.title || '')) store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).map(y => (y.id === m.id ? { ...y, title: t || undefined } : y)) } : x)) })); }}
               style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', `${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
-            <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>Open</a>
-            <button className="plain icon-btn ghost-del" title="Remove manual" aria-label={`Remove ${manualName(m)}`} onClick={() => nav.ask({ title: 'Remove this manual?', body: `“${manualName(m)}” will be removed. AI help stops using it.`, label: 'Remove manual', fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
+            <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>{tl('Open')}</a>
+            <button className="plain icon-btn ghost-del" title={tl('Remove manual')} aria-label={tl('Remove {manualName}', { manualName: manualName(m) })} onClick={() => nav.ask({ title: tl('Remove this manual?'), body: tl('“{manualName}” will be removed. AI help stops using it.', { manualName: manualName(m) }), label: tl('Remove manual'), fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
           </div>
         ))}
-        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManual(e.dataTransfer.files[0]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? 'Add another manual' : 'Upload workshop manual (PDF)'}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; void addManual(fl); }} style={{ display: 'none' }} /></label>
+        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManual(e.dataTransfer.files[0]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? tl('Add another manual') : tl('Upload workshop manual (PDF)')}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; void addManual(fl); }} style={{ display: 'none' }} /></label>
         <form onSubmit={e => { e.preventDefault(); void fromLink(); }} style={{ display: 'flex', gap: 8 }}>
-          <input className="field" type="url" aria-label="Link to a manual" title="A download link to a PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud" placeholder="Or paste a link to the PDF (Drive, Dropbox, OneDrive…)" value={link} onChange={e => setLink(e.target.value)} style={{ flex: 1, minWidth: 0, fontSize: 13 }} />
-          <button className="btn" type="submit" disabled={!link.trim()} style={{ flex: 'none' }}>Import</button>
+          <input className="field" type="url" aria-label={tl('Link to a manual')} title={tl('A download link to a PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud')} placeholder={tl('Or paste a link to the PDF (Drive, Dropbox, OneDrive…)')} value={link} onChange={e => setLink(e.target.value)} style={{ flex: 1, minWidth: 0, fontSize: 13 }} />
+          <button className="btn" type="submit" disabled={!link.trim()} style={{ flex: 'none' }}>{tl('Import')}</button>
         </form>
         {manMsg && <span role={manMsg.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: manMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{manMsg.t}</span>}
       </div>
       <div style={card}>
-        <div className="card-h" style={{ gap: 12 }}><span className="card-t">Documents</span><span className="mono mut" style={{ fontSize: 11 }}>{docs.length ? docs.length + ' of 4' : ''}</span></div>
+        <div className="card-h" style={{ gap: 12 }}><span className="card-t">{tl('Documents')}</span><span className="mono mut" style={{ fontSize: 11 }}>{docs.length ? tl('{length} of 4', { length: docs.length }) : ''}</span></div>
         {DOCS.map(([k, label, hint]) => { const d = docs.find(x => x.kind === k); return (
           <div key={k} className="row" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0' }}>
             <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div>
-              {d ? <button type="button" className="plain" onClick={() => nav.preview(d)} title={`Open ${d.name}`} style={{ display: 'block', maxWidth: '100%', textAlign: 'left', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name} · {[fmtSize(d.size), fdate(d.at.slice(0, 10))].filter(Boolean).join(' · ')}</button>
+              {d ? <button type="button" className="plain" onClick={() => nav.preview(d)} title={tl('Open {name}', { name: d.name })} style={{ display: 'block', maxWidth: '100%', textAlign: 'left', fontSize: 12, color: 'var(--acc)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name} · {[fmtSize(d.size), fdate(d.at.slice(0, 10))].filter(Boolean).join(' · ')}</button>
                 : <div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div>}</div>
-            <label className="btn" style={{ height: 30, padding: '0 12px', fontSize: 12, flex: 'none', cursor: 'pointer' }}>{d ? 'Replace' : 'Upload'}<input type="file" accept="image/*,.pdf" style={{ display: 'none' }} onChange={uploadDoc(k, label)} aria-label={`Upload ${label.toLowerCase()}`} /></label>
-            {d && <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: `Remove the ${label.toLowerCase()}?`, body: 'The file will be removed from this car.', label: 'Remove', fn: () => setCar({ docs: docs.filter(x => x.kind !== k) }) })} style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>Remove</button>}
+            <label className="btn" style={{ height: 30, padding: '0 12px', fontSize: 12, flex: 'none', cursor: 'pointer' }}>{d ? tl('Replace') : tl('Upload')}<input type="file" accept="image/*,.pdf" style={{ display: 'none' }} onChange={uploadDoc(k, label)} aria-label={tl('Upload {toLowerCase}', { toLowerCase: label.toLowerCase() })} /></label>
+            {d && <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: tl('Remove the {toLowerCase}?', { toLowerCase: label.toLowerCase() }), body: tl('The file will be removed from this car.'), label: tl('Remove'), fn: () => setCar({ docs: docs.filter(x => x.kind !== k) }) })} style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>{tl('Remove')}</button>}
           </div>); })}
         {docMsg && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{docMsg}</span>}
       </div>
 
       {groups.slice(2).map(group)}
     </div>
-    <span style={{ fontSize: 12, color: 'var(--mut)' }}>Changes save as you type.</span>
+    <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Changes save as you type.')}</span>
     <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-      <div><div className="card-t">Service book and schedule</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Photograph the service book's stamped pages to add them to the history, bring in a CSV exported from another app, or import the maker's service schedule as reminders. You check everything before it's added.</div></div>
+      <div><div className="card-t">{tl('Service book and schedule')}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Photograph the service book\'s stamped pages to add them to the history, bring in a CSV exported from another app, or import the maker\'s service schedule as reminders. You check everything before it\'s added.')}</div></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn" onClick={() => setBook(true)}><Icon n="camera" s={15} />Import from service book</button>
-        <button className="btn" onClick={() => setCsv(true)}><Icon n="file" s={15} />Import from a file</button>
-        <button className="btn" onClick={() => setSched(true)}><Icon n="file" s={15} />Import service schedule</button>
+        <button className="btn" onClick={() => setBook(true)}><Icon n="camera" s={15} />{tl('Import from service book')}</button>
+        <button className="btn" onClick={() => setCsv(true)}><Icon n="file" s={15} />{tl('Import from a file')}</button>
+        <button className="btn" onClick={() => setSched(true)}><Icon n="file" s={15} />{tl('Import service schedule')}</button>
       </div>
     </div>
     <div style={{ background: 'var(--card)', border: '1px solid rgba(242,104,95,.25)', borderRadius: 20, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-      <div><div className="card-t">Sold it, or remove it</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>Mark as sold to archive the car and keep its history. Delete removes everything — export a backup first.</div></div>
+      <div><div className="card-t">{tl('Sold it, or remove it')}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Mark as sold to archive the car and keep its history. Delete removes everything — export a backup first.')}</div></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn" onClick={() => setPw(true)}>Export paperwork</button>
-        <button className="btn" onClick={backup}>Export backup</button>
-        <button className="btn" onClick={car.sold ? unsell : () => nav.open({ kind: 'sell', vid, form: { date: today(), price: '', to: '' } })} style={{ borderColor: 'var(--acc)' }}>{car.sold ? 'Undo sale' : 'Mark as sold'}</button>
-        <button className="plain" onClick={removeCar} style={{ height: 36, padding: '0 14px', borderRadius: 999, background: 'rgba(242,104,95,.14)', color: 'var(--down)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>Remove car</button>
+        <button className="btn" onClick={() => setPw(true)}>{tl('Export paperwork')}</button>
+        <button className="btn" onClick={backup}>{tl('Export backup')}</button>
+        <button className="btn" onClick={car.sold ? unsell : () => nav.open({ kind: 'sell', vid, form: { date: today(), price: '', to: '' } })} style={{ borderColor: 'var(--acc)' }}>{car.sold ? tl('Undo sale') : tl('Mark as sold')}</button>
+        <button className="plain" onClick={removeCar} style={{ height: 36, padding: '0 14px', borderRadius: 999, background: 'rgba(242,104,95,.14)', color: 'var(--down)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>{tl('Remove car')}</button>
       </div>
     </div>
     {book && <BookImport calc={calc} car={car} store={store} me={me} nav={nav} onClose={() => setBook(false)} />}

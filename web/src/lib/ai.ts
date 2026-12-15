@@ -1,6 +1,7 @@
 // AI help on tasks: what gets sent, and the canned questions. The server holds the key and talks to the provider.
 import type { CardForm } from './actions.ts';
 import { type AiCfg, type Calc, COLNAME, type Garage, manualName, SPEC_DEF, type SpecRow, stepText } from './model.ts';
+import { locale } from './i18n.ts';
 
 export const AI_PROV: Record<AiCfg['provider'], { label: string; key?: boolean; base?: boolean; model: string; basePh?: string; hint: string }> = {
   anthropic: { label: 'Anthropic API', key: true, model: 'claude-opus-5-5', hint: 'Your own key from console.anthropic.com.' },
@@ -31,7 +32,7 @@ export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   const st = calc.stats(v);
   L.push(`Car: ${v.year} ${v.make} ${v.model}${v.chassisCode ? ' (' + v.chassisCode + ')' : ''}`);
   if (cfg.shareSpecs) ([['Engine', v.engine], ['Transmission', v.transmission], ['Fuel', v.fuelType]] as const).forEach(([k, x]) => x && L.push(`${k}: ${x}`));
-  L.push(`Odometer: ${st.odo.toLocaleString('en-AU')} ${u}`, `Use: ${v.usage || 'weekend'}`);
+  L.push(`Odometer: ${st.odo.toLocaleString(locale())} ${u}`, `Use: ${v.usage || 'weekend'}`);
   // The owner's "this was wrong" notes on earlier answers, so the same mistake isn't made again.
   if (v.aiFixes?.length) { L.push('Owner corrections to earlier AI answers (trust these):'); v.aiFixes.forEach(x => L.push(`- ${x.text}`)); }
   if (!f) return L.join('\n'); // asked from the Manual tab: the car alone
@@ -68,7 +69,7 @@ export function aiData(calc: Calc, vid: string, k: Exclude<AiFetch, 'manual'>): 
   if (k === 'specs') return specLines(v).join('\n');
   if (k === 'notes') return (g.notes[vid] || '').trim();
   if (k === 'workshop') return workshopLines(g);
-  return histRecs(calc, vid).slice(0, 40).map(r => `- ${r.date} · ${r.type} · ${r.title}${r.odo ? ' @ ' + Number(r.odo).toLocaleString('en-AU') + ' ' + u : ''}${r.notes ? ' · ' + r.notes.replace(/\s+/g, ' ').slice(0, 200) : ''}`).join('\n');
+  return histRecs(calc, vid).slice(0, 40).map(r => `- ${r.date} · ${r.type} · ${r.title}${r.odo ? ' @ ' + Number(r.odo).toLocaleString(locale()) + ' ' + u : ''}${r.notes ? ' · ' + r.notes.replace(/\s+/g, ' ').slice(0, 200) : ''}`).join('\n');
 }
 /** The fetches in a reply that asks for data instead of answering: its "FETCH: …" lines, as long as there's little else (small models add a line of chat). Empty for an answer. */
 export function parseFetch(text: string): { k: AiFetch; q: string }[] {
