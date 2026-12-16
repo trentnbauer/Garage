@@ -84,7 +84,7 @@ There's one look: an accent border (or `inset 0 0 0 1px var(--acc)`) with an `--
 
 The most-used thing comes first. Order changes never add, remove or hide functionality.
 
-- Home: the cars come first, and the Due list always sits below them at every width. It is never above the cars.
+- Home: the cars come first. On desktop only the one-line Last job strip sits above them; on a phone the last job is in the bottom bar beside the + button, and Paperwork, Shopping list and Add a car are 44px circles in the header. The Due list always sits below the cars at every width, never above them.
 - Car on a phone: the + button, then the group tabs, then the sub-tabs.
 - Fuel log on a phone: Add fill-up and the stats come before the chart.
 - Admin: People & roles first (and the default), then Sign-in.

@@ -2,6 +2,7 @@ import { FilePreview } from './ui/FilePreview.tsx';
 import { type CSSProperties, useEffect, useState } from 'react';
 import { accentTheme, Calc, type FileRef, has2fa, type Sec } from './lib/model.ts';
 import { cardForm } from './lib/actions.ts';
+import { rememberOpened } from './lib/lastjob.ts';
 import { tasks } from './lib/mentions.ts';
 import { DEMO, usePersisted, useStore } from './lib/store.ts';
 import { fromPath, toPath } from './lib/route.ts';
@@ -66,6 +67,9 @@ export function App() {
     if (location.pathname !== path) window.history.replaceState(window.history.state, '', path);
   }, [dlg, ui]);
   const { g, me } = store;
+  // Home's Last job strip leads back to the job opened last.
+  const jobId = dlg?.kind === 'card' ? dlg.form.id : undefined;
+  useEffect(() => { if (me && jobId) rememberOpened(me, jobId); }, [me, jobId]);
   // Language: the person's choice, else their browser's. A change reloads, so text set up when the page loaded follows it.
   const mine = g?.users.find(u => u.id === me);
   useEffect(() => {
