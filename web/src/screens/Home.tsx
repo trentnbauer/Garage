@@ -9,7 +9,7 @@ import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { ago, Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, odoForm, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
-import { Icon } from '../ui/icons.tsx';
+import { Icon, type IconName } from '../ui/icons.tsx';
 import { LogSheet, PlusFab } from './Car.tsx';
 import { tl } from '../lib/i18n.ts';
 
@@ -32,31 +32,35 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
   const fv = fuelCar(calc);
-  const shopBtn = <button className="btn" title={tl('Shopping list')} onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" /><span className="act-t">{tl('Shopping list')}</span><span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
+  const act = (icon: IconName, label: string, n: number, go: () => void, title = label) => narrow
+    ? <button className="plain hov" onClick={go} title={title} aria-label={n ? `${label}, ${n}` : label} style={{ position: 'relative', flex: 'none', width: 44, height: 44, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Icon n={icon} s={18} />{n > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 10, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }}>{n}</span>}
+    </button>
+    : <button className="btn" onClick={go} title={title} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n={icon} /><span className="act-t">{label}</span>{n > 0 && <span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{n}</span>}</button>;
+  const shopBtn = act('cart', tl('Shopping list'), needed, () => nav.open({ kind: 'shop' }));
   const inN = (g.inbox || []).length;
-  const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title={tl('Emailed paperwork waiting to be filed to a task')} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" /><span className="act-t">{tl('Paperwork')}</span><span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
+  const inboxBtn = inN > 0 && act('mail', tl('Paperwork'), inN, () => nav.open({ kind: 'inbox' }), tl('Emailed paperwork waiting to be filed to a task'));
   const pill = { position: 'absolute', top: 10, right: 10, zIndex: 2, fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap', maxWidth: 'calc(100% - 20px)', overflow: 'hidden', textOverflow: 'ellipsis', color: '#140f05', boxShadow: '0 2px 8px rgba(0,0,0,.35)' } as const;
-  const addBtn = me.role !== 'viewer' && <button className="btn" title={tl('Add a car')} onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="plus" /><span className="act-t">{tl('Add a car')}</span></button>;
+  const addBtn = me.role !== 'viewer' && act('plus', tl('Add a car'), 0, () => nav.open({ kind: 'vehicle', form: vehicleForm() }));
+  const fab = !!fv && me.role !== 'viewer';
 
   return (
     <div className="frame" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)}>
-      {fv && me.role !== 'viewer' && <QuickLog calc={calc} nav={nav} vid={fv} narrow={narrow} />}
+      {fab && <QuickLog calc={calc} nav={nav} vid={fv} narrow={narrow} />}
       <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 112px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
-        <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, padding: `${narrow ? 20 : 40}px 0 16px`, marginBottom: -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
-          <div>
+        <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: narrow ? 'center' : 'flex-start', justifyContent: 'space-between', gap: narrow ? 8 : 16, padding: `${narrow ? 16 : 40}px 0 16px`, marginBottom: narrow ? -32 : -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
+          {narrow ? <div className="title" style={{ fontSize: 26, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tl('Garage')}</div> : <div>
             <div className="kicker">{(hr < 12 ? tl('Good morning') : hr < 18 ? tl('Good afternoon') : tl('Good evening')) + ', ' + me.name}</div>
             <div className="title" style={{ marginTop: 6 }}>{tl('Which car today?')}</div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flex: narrow ? 'none' : '0 1 auto', minWidth: 0, alignItems: 'center' }}>
-            {!narrow && <Actions>{inboxBtn}{shopBtn}{addBtn}</Actions>}
+          </div>}
+          <div style={{ display: 'flex', gap: narrow ? 6 : 8, flex: narrow ? 'none' : '0 1 auto', minWidth: 0, alignItems: 'center' }}>
+            {narrow ? <>{inboxBtn}{shopBtn}{addBtn}</> : <Actions>{inboxBtn}{shopBtn}{addBtn}</Actions>}
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu big bare={narrow} me={me} update={g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
         </div>
 
-        {narrow && <Actions>{inboxBtn}{shopBtn}{addBtn}</Actions>}
-
-        <LastJob calc={calc} me={me} nav={nav} narrow={narrow} />
+        <LastJob calc={calc} me={me} nav={nav} narrow={narrow} fab={fab} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {
@@ -144,23 +148,36 @@ function Actions({ children }: { children: ReactNode }) {
 }
 
 /** One tap back into the job this person opened or changed last. */
-function LastJob({ calc, me, nav, narrow }: { calc: Calc; me: User; nav: Nav; narrow: boolean }) {
+function LastJob({ calc, me, nav, narrow, fab }: { calc: Calc; me: User; nav: Nav; narrow: boolean; fab: boolean }) {
   const x = lastJob(calc.g, me.id, lastOpened(me.id));
   if (!x) return null;
-  const v = calc.g.vehicles.find(c => c.id === x.vid)!, color = COLS.find(c => c[0] === x.col)![2], when = ago(x.at);
+  const v = calc.g.vehicles.find(c => c.id === x.vid)!, color = COLS.find(c => c[0] === x.col)![2], when = ago(x.at), car = v.nickname || v.model, opened = x.did === 'opened';
   const clip = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+  const go = () => nav.open({ kind: 'card', vid: x.vid, form: cardForm(x.task, x.col, x.i) });
+  const pic = (w: number, h: number, r: number | string) => <span aria-hidden="true" style={{ flex: 'none', width: w, height: h, borderRadius: r, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', background: v.photo ? `center / cover url("${v.photo}")` : 'var(--card2)' }}>{!v.photo && <Icon n="car" s={20} />}</span>;
+  // Phone: a bar at the bottom, beside the + button (56px wide, 18px from the corner).
+  if (narrow) return (
+    <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 35, background: 'var(--bg)', borderTop: '1px solid var(--line2)', padding: `12px ${fab ? 84 : 16}px calc(18px + env(safe-area-inset-bottom)) 16px` }}>
+      <button className="plain last-job" onClick={go} aria-label={tl('Last job: {title}', { title: x.task.title })} style={{ width: '100%', height: 56, padding: '0 18px 0 8px', display: 'flex', alignItems: 'center', gap: 12, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999 }}>
+        {pic(40, 40, '50%')}
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ fontSize: 14, fontWeight: 600, ...clip }}>{x.task.title}</span>
+          <span style={{ fontSize: 12, color: 'var(--mut)', ...clip }}>{opened ? tl('{car} · opened {when}', { car, when }) : tl('{car} · updated {when}', { car, when })}</span>
+        </span>
+        <Icon n="arrow" style={{ flex: 'none' }} />
+      </button>
+    </div>
+  );
   return (
-    <button className="plain last-job" onClick={() => nav.open({ kind: 'card', vid: x.vid, form: cardForm(x.task, x.col, x.i) })} style={{ width: '100%', minHeight: 72, padding: narrow ? '10px 14px 10px 10px' : '10px 20px 10px 10px', display: 'flex', alignItems: 'center', gap: narrow ? 12 : 16, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 20 }}>
-      <span aria-hidden="true" style={{ flex: 'none', width: narrow ? 64 : 72, height: 52, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', background: v.photo ? `center / cover url("${v.photo}")` : 'var(--card2)' }}>{!v.photo && <Icon n="car" s={20} />}</span>
-      <span style={{ flex: narrow ? 1 : '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{x.did === 'opened' ? tl('Last job · opened {when}', { when }) : tl('Last job · updated {when}', { when })}</span>
-        <span style={{ fontSize: 15, fontWeight: 600, ...clip }}>{x.task.title}<span style={{ fontWeight: 400, color: 'var(--mut)' }}> · {v.nickname || v.model}</span></span>
+    <button className="plain last-job" onClick={go} style={{ width: '100%', minHeight: 72, padding: '10px 20px 10px 10px', display: 'flex', alignItems: 'center', gap: 16, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 20 }}>
+      {pic(72, 52, 10)}
+      <span style={{ flex: '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{opened ? tl('Last job · opened {when}', { when }) : tl('Last job · updated {when}', { when })}</span>
+        <span style={{ fontSize: 15, fontWeight: 600, ...clip }}>{x.task.title}<span style={{ fontWeight: 400, color: 'var(--mut)' }}> · {car}</span></span>
       </span>
-      {!narrow && <>
-        <span className="pill" style={{ flex: 'none', background: tint(color, '22'), color }}>{COLNAME[x.col]}</span>
-        <span style={{ flex: '1 1 0', minWidth: 0, fontSize: 13, color: 'var(--mut)', ...clip }}>{x.task.note}</span>
-      </>}
-      <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 500 }}>{!narrow && tl('Open job')}<Icon n="arrow" s={narrow ? 18 : 15} /></span>
+      <span className="pill" style={{ flex: 'none', background: tint(color, '22'), color }}>{COLNAME[x.col]}</span>
+      <span style={{ flex: '1 1 0', minWidth: 0, fontSize: 13, color: 'var(--mut)', ...clip }}>{x.task.note}</span>
+      <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 500 }}>{tl('Open job')}<Icon n="arrow" s={15} /></span>
     </button>
   );
 }
