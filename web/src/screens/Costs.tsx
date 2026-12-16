@@ -4,6 +4,7 @@ import { EconCard } from '../ui/EconCard.tsx';
 import type { Nav } from '../App.tsx';
 import { tl } from '../lib/i18n.ts';
 
+const SOLD_COLS = 'minmax(0,1fr) 80px 80px 80px 80px';
 const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const CATS: [string, string[]][] = [['Maintenance', ['Service', 'Inspection']], ['Repairs', ['Repair']], ['Mods', ['Upgrade']], ['Insurance', ['Insurance']], ['Rego', ['Registration']], ['Fuel', ['Fuel']], ['Other', ['Other']]];
 
@@ -12,15 +13,18 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   const T = calc.TODAY, u = calc.u, cur = calc.cur;
   const st = calc.stats(car), cost = (r: { cost?: unknown }) => +(r.cost as number || 0);
   // Entries marked "not my cost" only appear in the total at the bottom.
-  const mine = st.recs.filter(r => !r.notMine), every = st.recs.reduce((a, r) => a + cost(r), 0), others = st.recs.filter(r => r.notMine && cost(r) > 0);
+  // A sold part's loss (or the sale, when its cost is already in a service entry) counts on the day it was sold.
+  const soldBy = (pre: string) => st.sold.filter(x => x.date.startsWith(pre)).reduce((a, x) => a + x.spend, 0);
+  const mine = st.recs.filter(r => !r.notMine), every = st.recs.reduce((a, r) => a + cost(r), 0) + soldBy(''), others = st.recs.filter(r => r.notMine && cost(r) > 0);
   // Only years since the car was bought: older entries are the previous owners' history.
   const from = (car.purchaseDate || '').slice(0, 4);
-  const years = [...new Set(mine.map(r => r.date.slice(0, 4)))].filter(y => y && (!from || y >= from)).sort().reverse();
+  const years = [...new Set([...mine, ...st.sold].map(r => r.date.slice(0, 4)))].filter(y => y && (!from || y >= from)).sort().reverse();
   const [older, setOlder] = useState(false);
   const [year, setYear] = useState<string>(() => years.includes(T.slice(0, 4)) ? T.slice(0, 4) : years[0] || 'all');
   const all = year === 'all' || !years.includes(year);
   const recs = all ? mine : mine.filter(r => r.date.startsWith(year));
-  const spent = recs.reduce((a, r) => a + cost(r), 0), fuel = recs.filter(r => r.type === 'Fuel').reduce((a, r) => a + cost(r), 0);
+  const sold = all ? st.sold : st.sold.filter(x => x.date.startsWith(year));
+  const spent = recs.reduce((a, r) => a + cost(r), 0) + soldBy(all ? '' : year), fuel = recs.filter(r => r.type === 'Fuel').reduce((a, r) => a + cost(r), 0);
 
   // Cost of ownership, as Overview had it
   const pp = +(car.purchasePrice || 0), val = car.estValue === '' || car.estValue == null ? null : +car.estValue;
@@ -45,8 +49,8 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   ];
 
   const bars = all
-    ? [...years].reverse().map(y => ({ key: y, label: y, total: mine.filter(r => r.date.startsWith(y)).reduce((a, r) => a + cost(r), 0) }))
-    : MON.map((m, i) => { const key = `${year}-${String(i + 1).padStart(2, '0')}`; return { key, label: m, total: recs.filter(r => r.date.startsWith(key)).reduce((a, r) => a + cost(r), 0) }; });
+    ? [...years].reverse().map(y => ({ key: y, label: y, total: mine.filter(r => r.date.startsWith(y)).reduce((a, r) => a + cost(r), 0) + soldBy(y) }))
+    : MON.map((m, i) => { const key = `${year}-${String(i + 1).padStart(2, '0')}`; return { key, label: m, total: recs.filter(r => r.date.startsWith(key)).reduce((a, r) => a + cost(r), 0) + soldBy(key) }; });
   const max = Math.max(1, ...bars.map(b => b.total));
   const kfmt = (n: number) => (!n ? '' : n >= 1000 ? cur + (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : cur + Math.round(n));
   const latest = all ? bars.length - 1 : year === T.slice(0, 4) ? +T.slice(5, 7) - 1 : 11;
@@ -157,6 +161,21 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
           {!biggest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('Nothing spent{x}.', { x: all ? '' : tl(' in {year}', { year }) })}</span>}
         </div>
       </div>
+
+      {sold.length > 0 && <div className="card" style={{ gap: 4 }}>
+        <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">{tl('Sold parts{x}', { x: all ? '' : ` · ${year}` })}</span><button className="link" onClick={() => nav.go({ sec: 'parts' })}>{tl('Parts')}</button></div>
+        <div className="label" style={{ display: 'grid', gridTemplateColumns: SOLD_COLS, gap: 10, padding: '4px 0' }}><span>{tl('Part')}</span><span style={{ textAlign: 'right' }}>{tl('Paid')}</span><span style={{ textAlign: 'right' }}>{tl('Sold for')}</span><span style={{ textAlign: 'right' }}>{tl('Profit')}</span><span style={{ textAlign: 'right' }}>{tl('Loss')}</span></div>
+        {[...sold.map(x => ({ k: x.p.id, name: x.p.name || tl('Untitled part'), sub: fdate(x.date), paid: x.paid, got: x.got, net: x.net })),
+          ...(sold.length > 1 ? [{ k: 'tot', name: tl('Total'), sub: '', paid: sold.reduce((a, x) => a + x.paid, 0), got: sold.reduce((a, x) => a + x.got, 0), net: NaN }] : [])].map(r => {
+          const pr = r.k === 'tot' ? sold.reduce((a, x) => a + Math.max(0, x.net), 0) : Math.max(0, r.net), ls = r.k === 'tot' ? sold.reduce((a, x) => a + Math.max(0, -x.net), 0) : Math.max(0, -r.net);
+          return <div key={r.k} className="row" style={{ display: 'grid', gridTemplateColumns: SOLD_COLS, gap: 10, padding: '7px 0', fontSize: 13, alignItems: 'baseline', fontWeight: r.k === 'tot' ? 600 : 400 }}>
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}{r.sub && <span className="mut" style={{ fontSize: 11, marginLeft: 8 }}>{r.sub}</span>}</span>
+            <span className="mono" style={{ textAlign: 'right' }}>{calc.money(r.paid, true)}</span><span className="mono" style={{ textAlign: 'right' }}>{calc.money(r.got, true)}</span>
+            <span className="mono" style={{ textAlign: 'right', color: pr ? 'var(--up)' : 'var(--mut)' }}>{pr ? calc.money(pr, true) : '—'}</span><span className="mono" style={{ textAlign: 'right', color: ls ? 'var(--down)' : 'var(--mut)' }}>{ls ? calc.money(ls, true) : '—'}</span>
+          </div>;
+        })}
+        <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: 4 }}>{tl('Losses are added to the costs above, and profits taken off.')}</span>
+      </div>}
 
       <div className="card" style={{ gap: 4 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}><span className="card-t">{tl('Total recorded')} <span className="mut" style={{ fontSize: 12, fontWeight: 400 }}>{tl('all time')}</span></span><span className="mono" style={{ fontWeight: 700, fontSize: 22 }}>{calc.money(every)}</span></div>

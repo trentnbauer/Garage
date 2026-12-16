@@ -67,6 +67,7 @@ export interface Fault { symptoms: string; conditions: string[]; since?: string;
 export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; notMine?: boolean; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
+  effort?: 'Low' | 'Medium' | 'High'; // how hard the job is; unset means unknown
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
   lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
   num?: number; links?: TaskLink[]; // num: the task's #number; links: kept on one side, shown on both
@@ -90,7 +91,7 @@ export type Board = Record<Col, Task[]>;
 
 export interface Part { // unit: '' or absent = counted; cost is per unit
   id: string; vid: string; cardId: string | null; recId?: string | null; name: string; partNo: string; vendor: string;
-  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed'; url: string; files?: FileRef[]; at?: string; by?: string; src?: string; fromShelf?: string; // fromShelf: the spare it was taken from
+  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed' | 'Sold'; url: string; sold?: { price: number; date: string }; files?: FileRef[]; at?: string; by?: string; src?: string; fromShelf?: string; // fromShelf: the spare it was taken from; sold: what it went for, all of the qty
   kind?: 'part' | CostKind; // labour and shipping are costs on a job, not parts; absent: worked out from the name (see costKind)
 }
 export type CostKind = 'labour' | 'shipping';
@@ -211,9 +212,17 @@ export const costKind = (p: Pick<Part, 'name' | 'kind'>): CostKind | null => {
   return /^labou?r\b/i.test(n) ? 'labour' : /^(shipping|freight|postage)\b|\b(shipping|freight|postage)( (cost|fee|charge)s?)?$/i.test(n) ? 'shipping' : null;
 };
 export const isCost = (p: Pick<Part, 'name' | 'kind'>) => costKind(p) !== null;
-export const PSTAT: Part['status'][] = ['Needed', 'Ordered', 'In stock', 'Installed'];
+export const PSTAT: Part['status'][] = ['Needed', 'Ordered', 'In stock', 'Installed', 'Sold'];
+/** The statuses a click steps through; Sold needs a price, so it's picked in Edit part. */
+export const PCYCLE = PSTAT.slice(0, 4);
+/** A sold part: what it cost, what it went for, the profit (or loss, below 0), and how much it changes the car's costs.
+ * A part already in a service entry has its cost counted there, so only the sale comes off; otherwise the loss is added. */
+export function partSale(p: Part) {
+  const paid = Math.round(+(p.cost || 0) * (p.qty || 1) * 100) / 100, got = +(p.sold?.price || 0), net = Math.round((got - paid) * 100) / 100;
+  return { paid, got, net, spend: p.recId ? -got : -net, date: p.sold?.date || '' };
+}
 export const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
-export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e' };
+export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e', Sold: '#8d9099' };
 /** The grade of the last fill-up, else the car's fuel type. */
 export const lastGrade = (g: Garage, vid: string) => g.records.filter(r => r.vid === vid && r.type === 'Fuel' && r.title && r.title !== 'Fill-up').sort((a, b) => b.date.localeCompare(a.date))[0]?.title || g.vehicles.find(v => v.id === vid)?.fuelType || FUELS[0];
 
@@ -364,7 +373,8 @@ export class Calc {
 
   stats(v: Vehicle) {
     const recs = this.g.records.filter(r => r.vid === v.id);
-    const total = recs.reduce((a, r) => a + counted(r), 0);
+    const sold = this.g.parts.filter(p => p.vid === v.id && p.status === 'Sold' && p.sold).map(p => ({ p, ...partSale(p) }));
+    const total = Math.round((recs.reduce((a, r) => a + counted(r), 0) + sold.reduce((a, x) => a + x.spend, 0)) * 100) / 100;
     const odo = Math.max(+v.odometer || 0, ...recs.map(r => +r.odo || 0));
     const fuel = recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo);
     const es = econSeries(fuel);
@@ -372,7 +382,7 @@ export class Calc {
     const open = OPEN.reduce((a, k) => a + (b[k] || []).length, 0);
     // Economy only once three full tanks are logged: no estimate before that.
     const fulls = fullTanks(fuel);
-    return { recs, total, odo, econ: fulls >= ECON_FULLS ? es.avg : null, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
+    return { recs, sold, total, odo, econ: fulls >= ECON_FULLS ? es.avg : null, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
   }
 
   /** km per day from the last year of readings, falling back to a guess from how the car is used. */

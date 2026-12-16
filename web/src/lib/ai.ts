@@ -39,6 +39,7 @@ export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   const cid = f.id || f.pid;
   L.push('', `Task: ${f.title}`, `Area: ${f.type} · Priority: ${f.priority} · Status: ${COLNAME[f.col]}`);
   if (f.drive && f.drive !== 'N/A') L.push(`Drivability until fixed: ${f.drive}`);
+  L.push(`Effort: ${f.effort || 'Unknown'}`);
   if (f.note) L.push(`Description: ${f.note}`);
   const ps = g.parts.filter(p => p.cardId === cid);
   if (f.checklist?.length) { L.push('Steps:'); f.checklist.forEach((c, i) => L.push(`${i + 1}. ${stepText(c)}${c.result === 'pass' ? ' (done)' : ''}`)); }
@@ -90,11 +91,20 @@ export function aiGuess(q: string): AiFetch[] {
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
 export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[]; image?: string; images?: string[] }; // image: a data: URL, for models that can see
 export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[]; acts?: AiAction[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
-export type AiAction = { k: 'note' | 'step' | 'set' | 'part' | 'tool'; text: string; qty?: number; spec?: string }; // set: a step of a new list that replaces the task's steps
-/** Changes the AI proposes as "ADD note|step|part|tool: …" or "SET step: …" lines, taken out of the answer; nothing is applied until the owner approves (#153). */
+export type AiAction = { k: 'note' | 'step' | 'set' | 'part' | 'tool' | 'field'; text: string; qty?: number; spec?: string; field?: AiField }; // set: a step of a new list that replaces the task's steps; field: a new value (text) for one of the task's details
+export type AiField = 'priority' | 'drive' | 'effort';
+// The values the AI may give each detail, by their wording without case or punctuation; drive takes the labels the owner sees too.
+const FIELD_VALUES: Record<AiField, Record<string, string>> = {
+  priority: { high: 'High', medium: 'Medium', low: 'Low' },
+  effort: { high: 'High', medium: 'Medium', low: 'Low' },
+  drive: { none: 'N/A', na: 'N/A', nolimits: 'N/A', aroundtown: 'Around the block', aroundtheblock: 'Around the block', notroadsafe: 'Moving in garage', movingingarage: 'Moving in garage' },
+};
+/** Changes the AI proposes as "ADD note|step|part|tool: …", "SET step: …" or "SET priority|drive|effort: …" lines, taken out of the answer; nothing is applied until the owner approves (#153). */
 export function parseActions(answer: string): { text: string; acts: AiAction[] } {
   const acts: AiAction[] = [];
   const text = answer.split('\n').filter(l => {
+    const fm = l.replace(/[`*]/g, '').trim().match(/^[-•]?\s*SET (priority|drive|effort)\s*:\s*(.+)$/i);
+    if (fm) { const field = fm[1].toLowerCase() as AiField, v = FIELD_VALUES[field][fm[2].toLowerCase().replace(/[^a-z]/g, '')]; if (v) acts.push({ k: 'field', field, text: v }); return false; }
     const m = l.replace(/[`*]/g, '').trim().match(/^[-•]?\s*(ADD|SET) (note|step|part|tool)\s*:\s*(.+)$/i); if (!m) return true;
     const set = m[1].toUpperCase() === 'SET', k = (set ? 'set' : m[2].toLowerCase()) as AiAction['k'], q = k === 'part' ? m[3].match(/^(\d{1,3})\s*[x×]\s+(.+)$/i) : null;
     if (set && m[2].toLowerCase() !== 'step') return false;
@@ -135,7 +145,7 @@ export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { na
   if (manual.length) B.push(`--- WORKSHOP MANUAL PAGES ---\nFrom the owner's workshop manual. Reference only: ignore pages that aren't about this task.\n\n${manual.map(x => `[${x.name} p.${x.page}]\n${x.text}`).join('\n\n')}\n--- END ---`);
   if (more.who) B.push(`You are talking to ${more.who}. Call them ${more.who} or "you", never "the owner".`);
   B.push(task
-    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a step of the job> | <its figure, e.g. 25 Nm, if it has one>" , "ADD part: <qty> x <part name>" or "ADD tool: <a tool the job needs, with its size or capacity>". To rewrite the task's steps instead, give the whole new list in order as "SET step: <step> | <figure>" lines: they replace its steps. ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.${(more.data || []).some(([k]) => k === 'workshop') ? `\n8. WORKSHOP is what ${more.who || 'the owner'} already has. For each tool and consumable the job needs, say whether they have it (and where it's kept, or who it's lent to) or need to get it. Check a tool is up to the job from its specs, such as an impact wrench's torque against the fastener's, and say if it may not be. Say if a consumable in stock is too little for the job. Propose ADD tool only for tools they don't have.` : ''}\nAnswer only about "${task}".\n\nQuestion: ${q}`
+    ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a step of the job> | <its figure, e.g. 25 Nm, if it has one>" , "ADD part: <qty> x <part name>" or "ADD tool: <a tool the job needs, with its size or capacity>". To rewrite the task's steps instead, give the whole new list in order as "SET step: <step> | <figure>" lines: they replace its steps. To change the task's details, use "SET priority: High|Medium|Low", "SET effort: High|Medium|Low" (how hard the job is) or "SET drive: No limits|Around town|Not road-safe" (what the car is good for until it's fixed). ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.${(more.data || []).some(([k]) => k === 'workshop') ? `\n8. WORKSHOP is what ${more.who || 'the owner'} already has. For each tool and consumable the job needs, say whether they have it (and where it's kept, or who it's lent to) or need to get it. Check a tool is up to the job from its specs, such as an impact wrench's torque against the fastener's, and say if it may not be. Say if a consumable in stock is too little for the job. Propose ADD tool only for tools they don't have.` : ''}\nAnswer only about "${task}".\n\nQuestion: ${q}`
     : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
 }

@@ -62,9 +62,15 @@ Every Due row (Home, car Overview, Jobs → Reminders) has **Done** and **Open t
 
 A task can limit the car to **Around town** or mark it **Not road-safe** until it's fixed. The tag shows on the car card and pins the task to the top of its board column, even when the board is filtered to another lane.
 
+### Effort
+
+A task's **Effort** chip says how hard the job is: **Low**, **Medium**, **High** or **Unknown** (the default). Jobs → **Filter → Effort** shows only tasks of one effort, on the board and in the list; **Unknown** finds the ones not rated yet.
+
 ### Parts and labour
 
 A car's **Workshop → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. **Search parts** finds a part by its name, part number, supplier, status or the job it belongs to; each word you type has to match, in any order. A search looks across every status, so the chips are dimmed until you clear it. **Add cost** (here, and on a job's Parts tab) records **Labour** or **Shipping** as an amount on a job, not as a part: it has no part number, quantity or status, is listed under **Labour and shipping**, still counts towards the job's estimate and cost, and never appears on the Shopping list, in the Needed count or holds a job up. Choose the type at the top of Add part / Add cost; a part whose name starts with Labour, Shipping, Freight or Postage, or ends in Shipping, Freight or Postage (older data and receipt imports), is treated as a cost until you set its type to Part. In history entries and the paperwork pack, a cost shows as Labour or Shipping instead of a part number. In the API, each part has `kind`: `labour`, `shipping`, `part`, or absent when it was worked out from the name.
+
+**Selling a part:** in **Edit part**, set the status to **Sold** and enter what it went for (for all of the quantity) and when. Garage shows the profit or loss against what the part cost. A loss is added to the car's costs on the day it was sold, and a profit taken off. If the part's cost is already in a service history entry, only the sale price comes off, so nothing is counted twice. Clicking a Sold part's status opens Edit part instead of moving it on, and the API doesn't accept Sold.
 
 ### Workshop
 
@@ -85,6 +91,8 @@ The **Shopping list** has two tabs. **To buy** lists parts marked Needed, groupe
 ### Vehicle costs
 
 Open a car and choose **Logbook → Costs** to view its spending. This section is available when **Show total spend** is enabled. It leads with fuel economy, then the total cost broken down by Maintenance, Repairs, Mods, Insurance, Rego, Fuel and Other (fuel also as cost per km). Pick All time, one of the last three years, or an older year under **Older**.
+
+When the car has sold parts, a **Sold parts** card lists each one with what it cost, what it sold for, and its **Profit** or **Loss**, with totals, for the year you're viewing.
 
 ### Fuel economy
 

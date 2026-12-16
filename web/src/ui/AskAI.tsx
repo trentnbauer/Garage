@@ -3,7 +3,7 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
 import { toolFor } from '../lib/workshop.ts';
 import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, aiMenu, aiMessages, type AiMsg, parseActions, isSmall, parseFetch, unchecked } from '../lib/ai.ts';
-import { type Calc, type Manual, manualName, type Tool, uid } from '../lib/model.ts';
+import { type Calc, DRIVE, type Drive, type Manual, manualName, type Tool, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
 import { dataUrl, shrink } from '../lib/files.ts';
@@ -205,7 +205,8 @@ function Wrong({ store, vid, me, q }: { store: Store; vid: string; me?: string; 
   );
 }
 
-const ACT_LABEL: Record<AiAction['k'], string> = { note: tl('Diagnosis note'), step: tl('Add step'), set: tl('New steps'), part: tl('Part (Needed)'), tool: tl('Tool (Wishlist)') };
+const FIELD_LABEL = { priority: tl('Priority'), effort: tl('Effort'), drive: tl('Driving') };
+const ACT_LABEL: Record<AiAction['k'], string> = { field: tl('Change'), note: tl('Diagnosis note'), step: tl('Add step'), set: tl('New steps'), part: tl('Part (Needed)'), tool: tl('Tool (Wishlist)') };
 /** What the AI proposes to add to the task. Nothing changes until the owner ticks and applies (#153). */
 function Proposals({ acts, onApply, tools }: { acts: AiAction[]; onApply: (acts: AiAction[]) => void; tools?: Tool[] }) {
   // A tool you already have, or have on the wishlist, starts unticked and says so.
@@ -222,7 +223,7 @@ function Proposals({ acts, onApply, tools }: { acts: AiAction[]; onApply: (acts:
       <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('AI suggests changes to this task')}{acts.some(a => a.k === 'set') ? tl(' (New steps replace its steps)') : ''}{tl('. Nothing changes until you choose:')}</span>
       {acts.map((a, i) => <label key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
         <input type="checkbox" checked={on[i]} onChange={e => setOn(on.map((x, j) => (j === i ? e.target.checked : x)))} style={{ marginTop: 3 }} />
-        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{a.text}{a.spec && <span className="mono" style={{ marginLeft: 8, color: 'var(--acc)' }}>{a.spec}</span>}{known[i] && <span className="mut" style={{ fontSize: 12 }}> · {known[i]}</span>}</span>
+        <span><span className="mono mut" style={{ fontSize: 11, marginRight: 8 }}>{ACT_LABEL[a.k]}</span>{a.field && `${FIELD_LABEL[a.field]} → ${a.field === 'drive' ? (a.text === 'N/A' ? tl('No driving limits') : DRIVE[a.text as Drive].label) : tl(a.text)}`}{a.qty && a.qty > 1 ? `${a.qty} × ` : ''}{!a.field && a.text}{a.spec && <span className="mono" style={{ marginLeft: 8, color: 'var(--acc)' }}>{a.spec}</span>}{known[i] && <span className="mut" style={{ fontSize: 12 }}> · {known[i]}</span>}</span>
       </label>)}
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn-p" disabled={!n} onClick={apply} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>{tl('Apply {n}', { n })}</button>

@@ -9,8 +9,8 @@ import { logForm, skipCard, snoozeCard } from '../lib/actions.ts';
 import type { Tab } from './Car.tsx';
 import { tl } from '../lib/i18n.ts';
 
-type Filter = { q: string; prio: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
-const F0: Filter = { q: '', prio: [], types: [], who: [], limits: false, parts: 'any', target: false };
+type Filter = { q: string; prio: string[]; effort: string[]; types: string[]; who: string[]; limits: boolean; parts: 'any' | 'needed' | 'ready'; target: boolean };
+const F0: Filter = { q: '', prio: [], effort: [], types: [], who: [], limits: false, parts: 'any', target: false };
 const tog = (l: string[], x: string) => (l.includes(x) ? l.filter(y => y !== x) : [...l, x]);
 const chip = (on: boolean, color?: string) => ({ height: 30, padding: '0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, border: `1px solid ${on ? color || 'var(--acc)' : 'var(--line2)'}`, background: on ? (color ? tint(color, '22') : 'var(--accs)') : 'transparent', color: on ? color || 'var(--fg)' : 'var(--mut)' });
 const av = (u: { name: string; color: string }, s: number) => <span style={{ width: s, height: s, flex: 'none', borderRadius: '50%', background: u.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: s < 24 ? 10 : 11, fontWeight: 700 }}>{u.name[0].toUpperCase()}</span>;
@@ -48,7 +48,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   // Tasks already sitting in On hold with every part in stock (from before this moved them automatically) go back to the Backlog.
   const stuck = board.parts.filter(ready).map(c => c.id).join();
   useEffect(() => { if (stuck) store.update(g2 => stuck.split(',').reduce((acc, id) => moveCard(acc, car.id, id, 'backlog', 0, null, T), g2)); }, [stuck]); // eslint-disable-line react-hooks/exhaustive-deps
-  const match = (c: Task) => (!fl.q || (tnum(c) + ' ' + c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
+  const match = (c: Task) => (!fl.q || (tnum(c) + ' ' + c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.effort.length || fl.effort.includes(c.effort || 'Unknown')) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => !isCost(p) && (p.status === 'Needed' || p.status === 'Ordered')))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));
   // Open columns show High first; the stable sort keeps the dragged order within each priority.
@@ -77,6 +77,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const pills: [string, ReactNode, () => void, string?][] = [
     ...fl.types.map(t => [t, tl('Type: {t}', { t: tl(t) }), () => setF({ types: tog(fl.types, t) }), typeCol(t)] as [string, ReactNode, () => void, string]),
     ...fl.prio.map(x => ['p' + x, <><span style={{ width: 6, height: 6, borderRadius: '50%', background: PRIO[x] }} />{tl('Priority: {x}', { x: tl(x) })}</>, () => setF({ prio: tog(fl.prio, x) })] as [string, ReactNode, () => void]),
+    ...fl.effort.map(x => ['e' + x, tl('Effort: {x}', { x: tl(x) }), () => setF({ effort: tog(fl.effort, x) })] as [string, ReactNode, () => void]),
     ...fl.who.map(id => ['w' + id, tl('Assigned: {x}', { x: (id === me.id ? tl('Me') : id ? people.find(u => u.id === id)?.name || tl('Someone') : tl('Nobody')) }), () => setF({ who: tog(fl.who, id) })] as [string, ReactNode, () => void]),
     ...(fl.limits ? [['lim', tl('Limits driving'), () => setF({ limits: false }), '#e8b04b'] as [string, ReactNode, () => void, string]] : []),
     ...(fl.parts !== 'any' ? [['parts', tl('Parts: {x}', { x: (fl.parts === 'ready' ? tl('Ready') : tl('Needed')) }), () => setF({ parts: 'any' })] as [string, ReactNode, () => void]] : []),
@@ -129,6 +130,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{AREAS.map(t => <button key={t} type="button" className="plain" aria-pressed={fl.types.includes(t)} onClick={() => setF({ types: tog(fl.types, t) })} style={{ ...chip(fl.types.includes(t), typeCol(t)), height: 28, padding: '0 10px' }}>{tl(t)}</button>)}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">{tl('Priority')}</span>
               <div className="seg-full"><Seg value={fl.prio.length === 1 ? fl.prio[0] : 'Any'} opts={[['Any', tl('Any')], ['High', tl('High')], ['Medium', tl('Medium')], ['Low', tl('Low')]]} onPick={x => setF({ prio: x === 'Any' ? [] : [x] })} /></div></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">{tl('Effort')}</span>
+              <div className="seg-full"><Seg value={fl.effort.length === 1 ? fl.effort[0] : 'Any'} opts={[['Any', tl('Any')], ['Low', tl('Low')], ['Medium', tl('Medium')], ['High', tl('High')], ['Unknown', tl('Unknown')]]} onPick={x => setF({ effort: x === 'Any' ? [] : [x] })} /></div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}><span className="label">{tl('Assigned to')}</span>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {[...people.filter(u => u.id === me.id), ...people.filter(u => u.id !== me.id)].map(u => <button key={u.id} type="button" className="plain" aria-pressed={fl.who.includes(u.id)} onClick={() => setF({ who: tog(fl.who, u.id) })} style={{ ...chip(fl.who.includes(u.id)), height: 28, padding: '0 10px 0 4px' }}>{av(u, 20)}{u.id === me.id ? tl('Me') : u.name}</button>)}
