@@ -5,7 +5,7 @@ import type { Garage, TunCfg } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { card, Head, lab, Locked, mono } from './AdminMail.tsx';
 import { Toggle } from './Settings.tsx';
-import { tl, locale } from '../lib/i18n.ts';
+import { tl, tlog, locale } from '../lib/i18n.ts';
 
 const SL = { stopped: tl('Stopped'), starting: tl('Connecting…'), connected: tl('Connected'), error: tl('Problem') }, SC = { stopped: '#8d9099', starting: '#e8b04b', connected: '#3fcf8e', error: '#f2685f' };
 export const tunStatus = (g: Garage): [string, string] => { const s = g.tunnel?.status || 'stopped'; return [SL[s], SC[s]]; };
@@ -89,7 +89,7 @@ export function TunnelTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav
           <label style={lab}><span className="label">{tl('API token')}</span><input className="field" type="password" autoComplete="off" placeholder={T.hasToken ? tl('Saved. Type to replace') : tl('Paste the API token')} value={d.token} onChange={e => setD({ ...d, token: e.target.value })} style={mono} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Kept on this server only, never shown again, and left out of backups.')}</span></label>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-          <div style={{ flex: 1, minWidth: 220 }}><div style={{ fontSize: 14 }}>{T.error ? tl('Cloudflare is not set up') : T.appliedAt ? tl('Cloudflare is set up') : tl('Not set up yet')}</div><div style={{ fontSize: 12, color: T.error ? 'var(--down)' : 'var(--mut)' }}>{T.error || (T.appliedAt ? tl('Matches the addresses below · {toLocaleString}', { toLocaleString: new Date(T.appliedAt).toLocaleString(locale()) }) : tl('Save the account ID and token and Garage sets it up.'))}</div></div>
+          <div style={{ flex: 1, minWidth: 220 }}><div style={{ fontSize: 14 }}>{T.error ? tl('Cloudflare is not set up') : T.appliedAt ? tl('Cloudflare is set up') : tl('Not set up yet')}</div><div style={{ fontSize: 12, color: T.error ? 'var(--down)' : 'var(--mut)' }}>{(T.error && tlog(T.error)) || (T.appliedAt ? tl('Matches the addresses below · {toLocaleString}', { toLocaleString: new Date(T.appliedAt).toLocaleString(locale()) }) : tl('Save the account ID and token and Garage sets it up.'))}</div></div>
           {T.hasToken && <button type="button" className="plain ghost-del" style={{ fontSize: 13, color: 'var(--mut)' }} onClick={() => nav.ask({ title: tl('Remove the API token?'), body: tl('Garage stops the tunnel and can no longer change its routes or DNS. The tunnel and its records stay in Cloudflare.'), label: tl('Remove token'), fn: () => { put({ token: null }, tl('API token removed.')); } })}>{tl('Remove the token')}</button>}
           <button type="button" className="plain" onClick={save} style={solid(canSave, 36)}>{busy ? tl('Saving…') : tl('Save')}</button>
         </div>

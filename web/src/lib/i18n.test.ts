@@ -12,12 +12,14 @@ const here = dirname(fileURLToPath(import.meta.url)), src = join(here, '..'), se
 const files = (dir: string, re: RegExp): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(d => (d.isDirectory() ? (d.name === 'node_modules' ? [] : files(join(dir, d.name), re)) : re.test(d.name) && !/\.test\./.test(d.name) ? [join(dir, d.name)] : []));
 const unquote = (q: string, body: string) => new Function(`return ${q}${body}${q}`)() as string; // our own source's string literals
 
-/** Every text the code passes to tl() as a literal, plus stored values it translates where they're shown. */
+/** Every text the code passes to tl() or tx() as a literal, the server's { error: '…' } answers, plus stored values it translates where they're shown. */
 function keys(): string[] {
   const out = new Set<string>([...RTYPES, ...RTYPES.map(x => x.toLowerCase()), ...PSTAT, ...PSTAT.map(x => x.toLowerCase()), ...Object.keys(PRIO), ...AREAS, ...FUELS, ...Object.keys(COSTNAME)]);
   for (const f of [...files(src, /\.(ts|tsx)$/), ...files(server, /\.js$/)]) {
     for (const m of readFileSync(f, 'utf8').matchAll(/\bt[lx]\(\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/g)) out.add(m[1] != null ? unquote("'", m[1]) : unquote('"', m[2]));
   }
+  // the server's send() translates every { error: '…' } it answers with
+  for (const f of files(server, /\.js$/)) for (const m of readFileSync(f, 'utf8').matchAll(/\berror: *'((?:[^'\\\n]|\\.)*)'/g)) out.add(unquote("'", m[1]));
   return [...out].sort();
 }
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');

@@ -1,6 +1,7 @@
 // Passkeys (WebAuthn): register them in Settings, sign in with one alone, or use one as the second step after a PIN.
 // Verification is @simplewebauthn/server; this keeps the challenges and where the keys are stored.
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
+import { tx } from '../web/src/lib/i18n.ts';
 
 /** The site a passkey belongs to: this server as the browser reached it (through a tunnel, the App URL). */
 export function site(req) {
@@ -16,7 +17,7 @@ export function createPasskeys({ keys, setKeys, allKeys, verify = { verifyRegist
   const take = (response, kind) => {
     let c = ''; try { c = JSON.parse(Buffer.from(response.response.clientDataJSON, 'base64url').toString('utf8')).challenge; } catch { /* checked below */ }
     const x = challenges.get(c); challenges.delete(c);
-    if (!x || x.kind !== kind || Date.now() - x.at > 300_000) throw new Error('That took too long. Try again.');
+    if (!x || x.kind !== kind || Date.now() - x.at > 300_000) throw new Error(tx('That took too long. Try again.'));
     return { challenge: c, ...x };
   };
 
@@ -33,10 +34,10 @@ export function createPasskeys({ keys, setKeys, allKeys, verify = { verifyRegist
       return o;
     },
     async register(user, response, name, req) {
-      const c = take(response, 'reg'); if (c.uid !== user.id) throw new Error('That passkey setup was for someone else.');
+      const c = take(response, 'reg'); if (c.uid !== user.id) throw new Error(tx('That passkey setup was for someone else.'));
       const { origin, rpID } = site(req);
       const v = await verify.verifyRegistrationResponse({ response, expectedChallenge: c.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false });
-      if (!v.verified) throw new Error('The passkey couldn’t be checked. Try again.');
+      if (!v.verified) throw new Error(tx('The passkey couldn’t be checked. Try again.'));
       const cr = v.registrationInfo.credential;
       const key = { id: cr.id, publicKey: Buffer.from(cr.publicKey).toString('base64url'), counter: cr.counter, transports: response.response.transports || [], name: String(name || 'Passkey').slice(0, 60), at: new Date().toISOString() };
       setKeys(user.id, [...keys(user.id).filter(k => k.id !== key.id), key]);
@@ -52,11 +53,11 @@ export function createPasskeys({ keys, setKeys, allKeys, verify = { verifyRegist
     async login(response, req) {
       const c = take(response, 'auth');
       const hit = allKeys().find(([, k]) => k.id === response.id);
-      if (!hit || (c.uid && hit[0] !== c.uid)) throw new Error('That passkey isn’t registered here.');
+      if (!hit || (c.uid && hit[0] !== c.uid)) throw new Error(tx('That passkey isn’t registered here.'));
       const [uid, k] = hit, { origin, rpID } = site(req);
       const v = await verify.verifyAuthenticationResponse({ response, expectedChallenge: c.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false,
         credential: { id: k.id, publicKey: Buffer.from(k.publicKey, 'base64url'), counter: k.counter, transports: k.transports } });
-      if (!v.verified) throw new Error('The passkey couldn’t be checked. Try again.');
+      if (!v.verified) throw new Error(tx('The passkey couldn’t be checked. Try again.'));
       setKeys(uid, keys(uid).map(x => (x.id === k.id ? { ...x, counter: v.authenticationInfo.newCounter, used: new Date().toISOString() } : x)));
       return uid;
     },
