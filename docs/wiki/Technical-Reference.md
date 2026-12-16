@@ -64,7 +64,7 @@ Every Due row (Home, car Overview, Jobs → Reminders) has **Done** and **Open t
 
 ### Driving limits
 
-A task can limit the car to **Around town** or mark it **Not road-safe** until it's fixed. The tag shows on the car card and pins the task to the top of its board column, even when the board is filtered to another lane.
+A task can limit the car to **Around town** or mark it **Not road-safe** until it's fixed. The tag shows on the car card and pins the task to the top of its board column, even when the board is filtered to another lane. The car card's **Overdue** or **Due** pill opens the job card for that service, making one if there isn't one yet.
 
 ### Effort
 

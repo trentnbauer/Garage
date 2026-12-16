@@ -97,6 +97,7 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; } /
 .last-job:hover { background: var(--card2) !important; }
 .car-img { height: 190px; border-radius: 14px; overflow: hidden; position: relative; background: var(--card2); cursor: pointer; }
 .car-img:hover { filter: brightness(1.12); }
+.car-pill:hover { filter: brightness(1.12); text-decoration: underline; }
 .bar:hover { filter: brightness(1.25); }
 
 .btn-danger { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; background: var(--down); color: var(--dangerfg); font-weight: 600; font-size: 13px; }
