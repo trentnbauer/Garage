@@ -563,7 +563,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     }
 
     // View-only people can read everything but change no garage data; their own profile, PIN and sign-in settings stay theirs.
-    const own = ['/api/logout', '/api/challenge', '/api/me', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify'].includes(path) || /^\/api\/(login|passkey\/login|passkeys|oauth\/link)(\/|$)/.test(path);
+    const own = ['/api/logout', '/api/challenge', '/api/me', '/api/opened', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify'].includes(path) || /^\/api\/(login|passkey\/login|passkeys|oauth\/link)(\/|$)/.test(path);
     if (!['GET', 'HEAD'].includes(req.method) && !own && userOf(req)?.role === 'viewer') return send(res, 403, { error: 'You have view-only access, so changes aren’t saved.' });
 
     // Turnstile: a held IP sends its token here; passing clears its strikes.
@@ -761,7 +761,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (path === '/api/logout' && req.method === 'POST') { const t = token(req); if (t) db.dropSession(t); return send(res, 200, {}, { 'set-cookie': `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` }); }
 
     // ---- your own account ----
-    if (['/api/me', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify', '/api/passkeys', '/api/passkeys/options'].includes(path) || path.startsWith('/api/passkeys/')) {
+    if (['/api/me', '/api/opened', '/api/pin', '/api/totp', '/api/totp/start', '/api/totp/verify', '/api/passkeys', '/api/passkeys/options'].includes(path) || path.startsWith('/api/passkeys/')) {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
       const b = req.method === 'DELETE' ? {} : await body(req), users = db.read('users', []), a = auth();
@@ -790,6 +790,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (typeof b.lang === 'string') { if (b.lang && !LANGS[b.lang]) return send(res, 400, { error: 'Garage isn’t in that language yet.' }); patch.lang = b.lang; } // '' follows their browser
         if (typeof b.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/.test(b.locale)) patch.locale = b.locale;
         setMe(patch); return send(res, 200, {});
+      }
+      // The jobs this person opened last, newest first, for Home's recent jobs on all their devices. Kept apart from the garage so an open doesn't make everyone reload it.
+      if (path === '/api/opened') {
+        const k = 'opened:' + me.id;
+        if (req.method === 'GET') return send(res, 200, { opened: db.read(k, []) });
+        if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed.' });
+        if (typeof b.id !== 'string' || !/^[\w-]{1,64}$/.test(b.id)) return send(res, 400, { error: 'Bad job.' });
+        db.write({ [k]: [{ id: b.id, at: new Date().toISOString() }, ...db.read(k, []).filter(o => o.id !== b.id)].slice(0, 20) });
+        return send(res, 200, {});
       }
       if (path === '/api/pin' && oauthMode(a)) return send(res, 403, { error: 'PINs are unavailable while OAuth2 sign-in is enabled.' });
       if (path === '/api/pin' && req.method === 'POST') { if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits.' }); savePin(me.id, b.pin); revokeTickets(me.id); db.dropSessions(me.id, token(req)); log(me.id, tx('changed their PIN')); return send(res, 200, {}); }

@@ -4,12 +4,15 @@ import type { Garage } from './model.ts';
 
 export interface Opened { id: string; at: string }
 const key = (me: string) => 'garage-last-job:' + me;
-// shortcut: opens are remembered per device; changes are saved in the garage and follow the person. Save opens on the server if that matters.
+// Opens are kept on the device and on the server (/api/opened), so they follow the person; the device copy shows at once.
 export const lastOpened = (me: string): Opened[] => {
   try { const v = JSON.parse(localStorage.getItem(key(me)) || '[]'); return Array.isArray(v) ? v : [v]; } catch { return []; } // a lone object: saved before the list
 };
-// Keeps 20, not 5: some will be finished or deleted by the time Home lists them.
-export const rememberOpened = (me: string, id: string) => { try { localStorage.setItem(key(me), JSON.stringify([{ id, at: new Date().toISOString() }, ...lastOpened(me).filter(o => o.id !== id)].slice(0, 20))); } catch { /* storage unavailable */ } };
+/** Both lists as one, newest first, each job once. Keeps 20, not 5: some will be finished or deleted by the time Home lists them. */
+export const mergeOpened = (a: Opened[], b: Opened[]) =>
+  [...a, ...b].sort((x, y) => (x.at < y.at ? 1 : -1)).filter((o, i, all) => all.findIndex(p => p.id === o.id) === i).slice(0, 20);
+export const saveOpened = (me: string, list: Opened[]) => { try { localStorage.setItem(key(me), JSON.stringify(list)); } catch { /* storage unavailable */ } };
+export const rememberOpened = (me: string, id: string) => saveOpened(me, mergeOpened([{ id, at: new Date().toISOString() }], lastOpened(me)));
 
 type Recent = ReturnType<typeof tasks>[number] & { at: string; did: 'opened' | 'updated' };
 /** The unfinished jobs this person opened or changed last, newest first, on cars they still have. */

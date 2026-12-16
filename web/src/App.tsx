@@ -69,7 +69,7 @@ export function App() {
   const { g, me } = store;
   // Home's Last job strip leads back to the job opened last.
   const jobId = dlg?.kind === 'card' ? dlg.form.id : undefined;
-  useEffect(() => { if (me && jobId) rememberOpened(me, jobId); }, [me, jobId]);
+  useEffect(() => { if (!me || !jobId) return; rememberOpened(me, jobId); if (!DEMO) void fetch('/api/opened', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: jobId }), credentials: 'same-origin' }).catch(() => {}); }, [me, jobId]);
   // Language: the person's choice, else their browser's. A change reloads, so text set up when the page loaded follows it.
   const mine = g?.users.find(u => u.id === me);
   useEffect(() => {

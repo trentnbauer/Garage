@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recentJobs } from './lastjob.ts';
+import { mergeOpened, recentJobs } from './lastjob.ts';
 
 const lastJob = (g: Garage, me: string, opened: { id: string; at: string } | null) => recentJobs(g, me, opened ? [opened] : [], 1)[0] ?? null;
 import { type Activity, emptyBoard, type Garage, type Task } from './model.ts';
@@ -35,4 +35,9 @@ test('recent jobs are newest first, one entry per job, capped', () => {
   const opened = [{ id: 'old', at: '2026-12-06' }, { id: 'mine', at: '2026-12-03' }];
   assert.deepEqual(recentJobs(g(), 'u1', opened).map(x => x.task.id), ['old', 'mine', 'other']);
   assert.deepEqual(recentJobs(g(), 'u1', opened, 2).map(x => x.task.id), ['old', 'mine']);
+});
+
+test('opens from this device and the server merge newest first, each job once', () => {
+  const here = [{ id: 'a', at: '2026-12-05' }, { id: 'b', at: '2026-12-01' }], there = [{ id: 'b', at: '2026-12-07' }, { id: 'c', at: '2026-12-02' }];
+  assert.deepEqual(mergeOpened(here, there), [{ id: 'b', at: '2026-12-07' }, { id: 'a', at: '2026-12-05' }, { id: 'c', at: '2026-12-02' }]);
 });
