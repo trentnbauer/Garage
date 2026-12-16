@@ -94,6 +94,7 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; } /
 
 .car-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
 .car-card:hover { border-color: var(--line2); }
+.last-job:hover { background: var(--card2) !important; }
 .car-img { height: 190px; border-radius: 14px; overflow: hidden; position: relative; background: var(--card2); cursor: pointer; }
 .car-img:hover { filter: brightness(1.12); }
 .bar:hover { filter: brightness(1.25); }

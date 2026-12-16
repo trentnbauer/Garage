@@ -13,7 +13,7 @@ const TABS: [string, string, NKey[]][] = [['all', tl('All'), []], ['mentions', t
 const ICON: Partial<Record<NKey, [IconName, string]>> = { overdue: ['bell', '#f2685f'], soon: ['bell', '#e8b04b'], blocker: ['alert', '#e8b04b'], parts: ['box', '#5b84ff'], done: ['check', '#3fcf8e'], update: ['sparkle', '#8fa9ff'] };
 const load = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
-const ago = (iso: string) => {
+export const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   return m < 60 ? Math.max(1, m) + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : m < 2880 ? 'yesterday' : Math.round(m / 1440) + 'd ago';
 };

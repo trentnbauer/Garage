@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { lowStock } from '../lib/workshop.ts';
 import type { Nav } from '../App.tsx';
-import { type Calc, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, type User, type Vehicle } from '../lib/model.ts';
+import { cardForm } from '../lib/actions.ts';
+import { lastJob, lastOpened } from '../lib/lastjob.ts';
+import { type Calc, COLNAME, COLS, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, tint, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
-import { Bell } from '../ui/Notifications.tsx';
+import { ago, Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, odoForm, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -52,6 +54,8 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
         </div>
 
         {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{inboxBtn}{shopBtn}</div>}
+
+        <LastJob calc={calc} me={me} nav={nav} narrow={narrow} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {
@@ -130,6 +134,28 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
 
       </div>
     </div>
+  );
+}
+
+/** One tap back into the job this person opened or changed last. */
+function LastJob({ calc, me, nav, narrow }: { calc: Calc; me: User; nav: Nav; narrow: boolean }) {
+  const x = lastJob(calc.g, me.id, lastOpened(me.id));
+  if (!x) return null;
+  const v = calc.g.vehicles.find(c => c.id === x.vid)!, color = COLS.find(c => c[0] === x.col)![2], when = ago(x.at);
+  const clip = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+  return (
+    <button className="plain last-job" onClick={() => nav.open({ kind: 'card', vid: x.vid, form: cardForm(x.task, x.col, x.i) })} style={{ width: '100%', minHeight: 72, padding: narrow ? '10px 14px 10px 10px' : '10px 20px 10px 10px', display: 'flex', alignItems: 'center', gap: narrow ? 12 : 16, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 20 }}>
+      <span aria-hidden="true" style={{ flex: 'none', width: narrow ? 64 : 72, height: 52, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', background: v.photo ? `center / cover url("${v.photo}")` : 'var(--card2)' }}>{!v.photo && <Icon n="car" s={20} />}</span>
+      <span style={{ flex: narrow ? 1 : '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{x.did === 'opened' ? tl('Last job · opened {when}', { when }) : tl('Last job · updated {when}', { when })}</span>
+        <span style={{ fontSize: 15, fontWeight: 600, ...clip }}>{x.task.title}<span style={{ fontWeight: 400, color: 'var(--mut)' }}> · {v.nickname || v.model}</span></span>
+      </span>
+      {!narrow && <>
+        <span className="pill" style={{ flex: 'none', background: tint(color, '22'), color }}>{COLNAME[x.col]}</span>
+        <span style={{ flex: '1 1 0', minWidth: 0, fontSize: 13, color: 'var(--mut)', ...clip }}>{x.task.note}</span>
+      </>}
+      <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 500 }}>{!narrow && tl('Open job')}<Icon n="arrow" s={narrow ? 18 : 15} /></span>
+    </button>
   );
 }
 
