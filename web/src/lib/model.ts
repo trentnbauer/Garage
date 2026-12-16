@@ -67,6 +67,7 @@ export interface Fault { symptoms: string; conditions: string[]; since?: string;
 export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; notMine?: boolean; note: string;
   drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
+  effort?: 'Low' | 'Medium' | 'High'; // how hard the job is; unset means unknown
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
   lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
   num?: number; links?: TaskLink[]; // num: the task's #number; links: kept on one side, shown on both

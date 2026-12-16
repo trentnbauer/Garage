@@ -132,3 +132,9 @@ test('the AI can read the workshop, and a tools question always gets it', () => 
   assert.match(rules([['workshop', w]]), /8\. WORKSHOP is what the owner already has.*Propose ADD tool only for tools they don't have/);
   assert.doesNotMatch(rules([]), /WORKSHOP is what/);
 });
+
+test('parseActions reads SET lines for the task\'s priority, effort and driving limit', () => {
+  const r = parseActions('Worse than it looks.\nSET priority: high\n- SET effort: **Medium**\nSET drive: Not road-safe\nSET drive: Around the block\nSET effort: impossible');
+  assert.equal(r.text, 'Worse than it looks.');
+  assert.deepEqual(r.acts, [{ k: 'field', field: 'priority', text: 'High' }, { k: 'field', field: 'effort', text: 'Medium' }, { k: 'field', field: 'drive', text: 'Moving in garage' }, { k: 'field', field: 'drive', text: 'Around the block' }]);
+});

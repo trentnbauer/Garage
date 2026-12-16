@@ -144,12 +144,12 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
 export type CardForm = {
   notMine?: boolean;
   id?: string; pid?: string; title: string; type: string; priority: Task['priority']; col: Col; origCol?: Col; origIdx?: number;
-  labour: string; drive: Task['drive']; note: string; assignee: string; due: string; activity: Activity[];
+  labour: string; drive: Task['drive']; effort?: Task['effort']; note: string; assignee: string; due: string; activity: Activity[];
   createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault']; lane?: Lane; checklist?: CheckItem[];
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
   id: c.id, title: c.title, notMine: c.notMine, type: areaOf(c.type), priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
-  createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
+  createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', effort: c.effort, note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
   activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '', lane: laneOf(c), checklist: c.checklist?.map(x => ({ ...x })),
 });
 export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'General', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
@@ -159,12 +159,12 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   const b = structuredClone(g.boards[vid]);
   const orig = f.id ? findCard(g, vid, f.id)?.c : null;
   const id = f.id || f.pid || uid(), est = Math.round((partsTotal(g, id) + (+f.labour || 0)) * 100) / 100;
-  const fields: [keyof Task, string, unknown][] = [['title', 'title', f.title], ['type', 'type', f.type], ['priority', 'priority', f.priority], ['est', 'estimate', est], ['drive', 'driving limit', f.drive], ['note', 'description', f.note], ['assignee', 'assignee', f.assignee], ['due', 'target date', f.due]];
+  const fields: [keyof Task, string, unknown][] = [['title', 'title', f.title], ['type', 'type', f.type], ['priority', 'priority', f.priority], ['est', 'estimate', est], ['drive', 'driving limit', f.drive], ['effort', 'effort', f.effort], ['note', 'description', f.note], ['assignee', 'assignee', f.assignee], ['due', 'target date', f.due]];
   const changed = orig ? fields.filter(([k, , v]) => String(orig[k] ?? (k === 'drive' ? 'N/A' : '')) !== String(v ?? '')).map(x => x[1]) : [];
   let activity = [...f.activity];
   if (!f.id) activity = [ev(tx('Task created in {x}', { x: COL_EN[f.col] }), by), ...activity];
   else { if (changed.length) activity.push(ev(tx('Edited {join}', { join: changed.join(', ') }), by)); if (f.origCol !== f.col) activity.push(ev(tx('Moved from {x} to {x2}', { x: COL_EN[f.origCol!], x2: COL_EN[f.col] }), by)); }
-  let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, notMine: f.notMine || undefined, note: f.note || '', drive: f.drive || 'N/A', assignee: f.assignee || '', due: f.due || '',
+  let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, notMine: f.notMine || undefined, note: f.note || '', drive: f.drive || 'N/A', effort: f.effort || undefined, assignee: f.assignee || '', due: f.due || '',
     photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
   card.lane = f.lane || laneOf(orig || card); // lane is stored now that type no longer implies it
   if (f.checklist) card.checklist = f.checklist;
