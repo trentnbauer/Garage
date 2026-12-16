@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { lowStock } from '../lib/workshop.ts';
 import type { Nav } from '../App.tsx';
 import { cardForm } from '../lib/actions.ts';
-import { lastJob, lastOpened } from '../lib/lastjob.ts';
+import { lastOpened, recentJobs } from '../lib/lastjob.ts';
 import { type Calc, COLNAME, COLS, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, tint, type User, type Vehicle } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
@@ -147,38 +147,68 @@ function Actions({ children }: { children: ReactNode }) {
   return <div ref={ref} className="acts">{children}</div>;
 }
 
-/** One tap back into the job this person opened or changed last. */
+/** One tap back into the job this person opened or changed last; its arrow lists the few before it (5 on a phone, 3 on desktop). */
 function LastJob({ calc, me, nav, narrow, fab }: { calc: Calc; me: User; nav: Nav; narrow: boolean; fab: boolean }) {
-  const x = lastJob(calc.g, me.id, lastOpened(me.id));
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  const list = recentJobs(calc.g, me.id, lastOpened(me.id), narrow ? 5 : 3), x = list[0];
   if (!x) return null;
-  const v = calc.g.vehicles.find(c => c.id === x.vid)!, color = COLS.find(c => c[0] === x.col)![2], when = ago(x.at), car = v.nickname || v.model, opened = x.did === 'opened';
+  const carOf = (j: typeof x) => calc.g.vehicles.find(c => c.id === j.vid)!;
+  const v = carOf(x), color = COLS.find(c => c[0] === x.col)![2], when = ago(x.at), car = v.nickname || v.model, opened = x.did === 'opened';
   const clip = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
-  const go = () => nav.open({ kind: 'card', vid: x.vid, form: cardForm(x.task, x.col, x.i) });
-  const pic = (w: number, h: number, r: number | string) => <span aria-hidden="true" style={{ flex: 'none', width: w, height: h, borderRadius: r, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', background: v.photo ? `center / cover url("${v.photo}")` : 'var(--card2)' }}>{!v.photo && <Icon n="car" s={20} />}</span>;
+  const go = (j: typeof x) => { setOpen(false); nav.open({ kind: 'card', vid: j.vid, form: cardForm(j.task, j.col, j.i) }); };
+  const pic = (c: Vehicle, w: number, h: number, r: number | string) => <span aria-hidden="true" style={{ flex: 'none', width: w, height: h, borderRadius: r, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', background: c.photo ? `center / cover url("${c.photo}")` : 'var(--card2)' }}>{!c.photo && <Icon n="car" s={20} />}</span>;
+  const sub = (j: typeof x) => { const car = carOf(j).nickname || carOf(j).model, when = ago(j.at); return j.did === 'opened' ? tl('{car} · opened {when}', { car, when }) : tl('{car} · updated {when}', { car, when }); };
+  // The chevron points to where the list opens: up from the phone's bottom bar, down from desktop's strip.
+  const toggle = list.length > 1 && <button type="button" className="plain" onClick={() => setOpen(!open)} aria-label={tl('Recent jobs')} aria-haspopup="menu" aria-expanded={open} style={{ flex: 'none', width: 40, height: 40, borderRadius: '50%', background: 'var(--card2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg)' }}><Icon n="chevron" s={18} style={{ transform: narrow !== open ? 'rotate(180deg)' : 'none' }} /></button>;
+  const menu = open && <>
+    <div className="scrim" onClick={() => setOpen(false)} style={narrow ? { zIndex: 34, background: 'rgba(0,0,0,.5)' } : undefined} />
+    <div className="menu" role="menu" aria-label={tl('Recent jobs')} style={narrow ? { position: 'fixed', left: 16, right: 16, bottom: 'calc(96px + env(safe-area-inset-bottom))', zIndex: 36 } : { top: 'calc(100% + 8px)', left: 0, width: 520, maxWidth: '100%' }}>
+      <span style={{ fontSize: 12, color: 'var(--mut)', padding: '8px 10px 6px' }}>{tl('Recent jobs')}</span>
+      {list.map((j, k) => { const c = COLS.find(cc => cc[0] === j.col)![2]; return (
+        <button key={j.task.id} className="menu-i" role="menuitem" onClick={() => go(j)} style={{ gap: 12, padding: '8px 10px', background: k === 0 ? 'var(--card2)' : undefined }}>
+          {pic(carOf(j), 40, 40, '50%')}
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontSize: 14, fontWeight: 600, ...clip }}>{j.task.title}</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)', ...clip }}>{sub(j)}</span>
+          </span>
+          <span className="pill" style={{ flex: 'none', background: tint(c, '22'), color: c }}>{COLNAME[j.col]}</span>
+        </button>
+      ); })}
+    </div>
+  </>;
   // Phone: a bar at the bottom, beside the + button (56px wide, 18px from the corner).
   if (narrow) return (
     <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 35, background: 'var(--bg)', borderTop: '1px solid var(--line2)', padding: `12px ${fab ? 84 : 16}px calc(18px + env(safe-area-inset-bottom)) 16px` }}>
-      <button className="plain last-job" onClick={go} aria-label={tl('Last job: {title}', { title: x.task.title })} style={{ width: '100%', height: 56, padding: '0 18px 0 8px', display: 'flex', alignItems: 'center', gap: 12, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999 }}>
-        {pic(40, 40, '50%')}
-        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, ...clip }}>{x.task.title}</span>
-          <span style={{ fontSize: 12, color: 'var(--mut)', ...clip }}>{opened ? tl('{car} · opened {when}', { car, when }) : tl('{car} · updated {when}', { car, when })}</span>
-        </span>
-        <Icon n="arrow" style={{ flex: 'none' }} />
-      </button>
+      {menu}
+      <div className="last-job" style={{ position: 'relative', zIndex: 35, width: '100%', height: 56, paddingLeft: 8, display: 'flex', alignItems: 'center', gap: 8, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999 }}>
+        {toggle}
+        <button className="plain" onClick={() => go(x)} aria-label={tl('Last job: {title}', { title: x.task.title })} style={{ flex: 1, minWidth: 0, height: '100%', padding: '0 18px 0 0', display: 'flex', alignItems: 'center', gap: 12, borderRadius: 999 }}>
+          {pic(v, 40, 40, '50%')}
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
+            <span style={{ fontSize: 14, fontWeight: 600, ...clip }}>{x.task.title}</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)', ...clip }}>{sub(x)}</span>
+          </span>
+          <Icon n="arrow" style={{ flex: 'none' }} />
+        </button>
+      </div>
     </div>
   );
   return (
-    <button className="plain last-job" onClick={go} style={{ width: '100%', minHeight: 72, padding: '10px 20px 10px 10px', display: 'flex', alignItems: 'center', gap: 16, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 20 }}>
-      {pic(72, 52, 10)}
-      <span style={{ flex: '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{opened ? tl('Last job · opened {when}', { when }) : tl('Last job · updated {when}', { when })}</span>
-        <span style={{ fontSize: 15, fontWeight: 600, ...clip }}>{x.task.title}<span style={{ fontWeight: 400, color: 'var(--mut)' }}> · {car}</span></span>
-      </span>
-      <span className="pill" style={{ flex: 'none', background: tint(color, '22'), color }}>{COLNAME[x.col]}</span>
-      <span style={{ flex: '1 1 0', minWidth: 0, fontSize: 13, color: 'var(--mut)', ...clip }}>{x.task.note}</span>
-      <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 500 }}>{tl('Open job')}<Icon n="arrow" s={15} /></span>
-    </button>
+    <div className="last-job" style={{ position: 'relative', width: '100%', minHeight: 72, paddingLeft: 10, display: 'flex', alignItems: 'center', gap: 12, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 20 }}>
+      {toggle}
+      <button className="plain" onClick={() => go(x)} style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', padding: '10px 20px 10px 0', display: 'flex', alignItems: 'center', gap: 16, borderRadius: 20 }}>
+        {pic(v, 72, 52, 10)}
+        <span style={{ flex: '0 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3, textAlign: 'left' }}>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{opened ? tl('Last job · opened {when}', { when }) : tl('Last job · updated {when}', { when })}</span>
+          <span style={{ fontSize: 15, fontWeight: 600, ...clip }}>{x.task.title}<span style={{ fontWeight: 400, color: 'var(--mut)' }}> · {car}</span></span>
+        </span>
+        <span className="pill" style={{ flex: 'none', background: tint(color, '22'), color }}>{COLNAME[x.col]}</span>
+        <span style={{ flex: '1 1 0', minWidth: 0, fontSize: 13, color: 'var(--mut)', textAlign: 'left', ...clip }}>{x.task.note}</span>
+        <span style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 500 }}>{tl('Open job')}<Icon n="arrow" s={15} /></span>
+      </button>
+      {menu}
+    </div>
   );
 }
 
