@@ -2,9 +2,10 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import { randomBytes } from 'node:crypto';
+import { tx } from '../web/src/lib/i18n.ts';
 
 const clean = s => String(s || '').replace(/[\r\n]+/g, ' ').trim(); // no header injection
-const addr = s => { const a = clean(s); if (!/^[^\s@<>]+@[^\s@<>]+$/.test(a)) throw new Error(`“${a}” isn’t an email address.`); return a; };
+const addr = s => { const a = clean(s); if (!/^[^\s@<>]+@[^\s@<>]+$/.test(a)) throw new Error(tx('“{address}” isn’t an email address.', { address: a })); return a; };
 const b64 = s => Buffer.from(s, 'utf8').toString('base64');
 const word = s => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`); // non-ASCII names and subjects
 
@@ -14,17 +15,17 @@ const word = s => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`); // n
  */
 export function sendMail(cfg, msg, { timeout = 20000, rejectUnauthorized = true } = {}) {
   const host = clean(cfg.host), port = +cfg.port || (cfg.security === 'ssl' ? 465 : 587);
-  if (!host) return Promise.reject(new Error('Set the SMTP host first.'));
+  if (!host) return Promise.reject(new Error(tx('Set the SMTP host first.')));
   let from, to;
   try { from = addr(msg.from); to = msg.to.map(addr); } catch (e) { return Promise.reject(e); }
-  if (!to.length) return Promise.reject(new Error('Add someone to send to.'));
+  if (!to.length) return Promise.reject(new Error(tx('Add someone to send to.')));
 
   return new Promise((resolve, reject) => {
     let sock = cfg.security === 'ssl' ? tls.connect({ host, port, servername: host, rejectUnauthorized }) : net.connect({ host, port });
     let buf = '', waiter = null, done = false;
     const replies = [];
     const fail = e => { if (done) return; done = true; sock.destroy(); reject(e instanceof Error ? e : new Error(String(e))); };
-    const timer = setTimeout(() => fail(new Error(`The mail server at ${host}:${port} didn’t answer in time.`)), timeout);
+    const timer = setTimeout(() => fail(new Error(tx('The mail server at {host}:{port} didn’t answer in time.', { host, port }))), timeout);
     // A reply is zero or more "NNN-text" lines then one "NNN text" line.
     const onData = d => {
       buf += d.toString('utf8');
@@ -32,20 +33,20 @@ export function sendMail(cfg, msg, { timeout = 20000, rejectUnauthorized = true 
       while ((m = buf.match(/^(?:\d{3}-[^\r\n]*\r\n)*\d{3}(?: [^\r\n]*)?\r\n/))) { replies.push(m[0]); buf = buf.slice(m[0].length); }
       if (waiter && replies.length) { const w = waiter; waiter = null; w(replies.shift()); }
     };
-    const listen = s => { s.on('data', onData); s.on('error', e => fail(new Error(`Couldn’t talk to ${host}:${port} (${e.code || e.message}).`))); };
+    const listen = s => { s.on('data', onData); s.on('error', e => fail(new Error(tx('Couldn’t talk to {host}:{port} ({details}).', { host, port, details: e.code || e.message })))); };
     listen(sock);
     const read = () => new Promise(r => (replies.length ? r(replies.shift()) : (waiter = r)));
     const cmd = async (line, ok) => {
       if (line != null) sock.write(line + '\r\n');
       const reply = await read(), code = +reply.slice(0, 3);
-      if (!ok.includes(code)) throw new Error(`The mail server said: ${reply.trim().split('\r\n').pop()}`);
+      if (!ok.includes(code)) throw new Error(tx('The mail server said: {details}', { details: reply.trim().split('\r\n').pop() }));
       return reply;
     };
     (async () => {
       await cmd(null, [220]);
       let ehlo = await cmd('EHLO garage.local', [250]);
       if (cfg.security === 'starttls') {
-        if (!/STARTTLS/i.test(ehlo)) throw new Error(`${host} doesn’t offer STARTTLS. Try SSL / TLS or another port.`);
+        if (!/STARTTLS/i.test(ehlo)) throw new Error(tx('{host} doesn’t offer STARTTLS. Try SSL / TLS or another port.', { host }));
         await cmd('STARTTLS', [220]);
         sock.removeAllListeners('data'); sock.removeAllListeners('error');
         sock = tls.connect({ socket: sock, servername: host, rejectUnauthorized });

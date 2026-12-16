@@ -1,6 +1,7 @@
 // A read-only reader for LiteDB 5 data files (file version 8), enough to pull every document out of
 // LubeLogger's cartracker.db. Layout from LiteDB's BasePage/HeaderPage/DataPage/DataBlock and BufferReader.
 import { existsSync, readFileSync } from 'node:fs';
+import { tx } from '../web/src/lib/i18n.ts';
 
 const PAGE = 8192, MAGIC = '** This is a LiteDB file **', DATA = 4, NONE = 0xffffffff;
 
@@ -26,7 +27,7 @@ export function bson(buf, pos = 0) {
         v = Number(lo | (mid << 32n) | (hi << 64n)) / 10 ** ((fl >> 16) & 0xff) * (fl >>> 31 ? -1 : 1); p += 16; break;
       }
       case 0xff: case 0x7f: v = null; break;
-      default: throw new Error(`Unsupported BSON type 0x${t.toString(16)} in the LubeLogger database.`);
+      default: throw new Error(tx('Unsupported BSON type 0x{type} in the LubeLogger database.', { type: t.toString(16) }));
     }
     out[key] = v;
   }
@@ -41,8 +42,8 @@ const pageInfo = (b, o) => ({ id: b.readUInt32LE(o), type: b[o + 4], tx: b.readU
  */
 export function readLiteDb(file) {
   const data = readFileSync(file);
-  if (data.length < PAGE || data.toString('latin1', 32, 32 + MAGIC.length) !== MAGIC) throw new Error('That isn’t a LiteDB database (cartracker.db). Check the path.');
-  if (data[59] !== 8) throw new Error(`This LiteDB file is version ${data[59]}; Garage reads version 8 (LiteDB 5). Update LubeLogger, or use the API instead.`);
+  if (data.length < PAGE || data.toString('latin1', 32, 32 + MAGIC.length) !== MAGIC) throw new Error(tx('That isn’t a LiteDB database (cartracker.db). Check the path.'));
+  if (data[59] !== 8) throw new Error(tx('This LiteDB file is version {version}; Garage reads version 8 (LiteDB 5). Update LubeLogger, or use the API instead.', { version: data[59] }));
   const pages = new Map(); // pageID → [buffer, offset]
   for (let o = 0; o + PAGE <= data.length; o += PAGE) pages.set(o / PAGE, [data, o]);
   const logFile = file.replace(/\.db$/i, '') + '-log.db';

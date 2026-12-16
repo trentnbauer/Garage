@@ -1,6 +1,7 @@
 // Cloudflare tunnel: Garage makes the tunnel, its route, the DNS record and the Access application through
 // the Cloudflare API, then runs cloudflared with the tunnel's token.
 import { spawn } from 'node:child_process';
+import { tx } from '../web/src/lib/i18n.ts';
 
 const API = 'https://api.cloudflare.com/client/v4';
 export const NAME = 'Garage', MARK = 'Managed by Garage';
@@ -13,7 +14,7 @@ export function cf(token, doFetch = fetch) {
     try {
       r = await doFetch(API + path, { method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
       j = await r.json();
-    } catch { throw new Error('Couldn’t reach the Cloudflare API. Check this server’s internet connection.'); }
+    } catch { throw new Error(tx('Couldn’t reach the Cloudflare API. Check this server’s internet connection.')); }
     if (!j?.success) {
       const m = j?.errors?.[0]?.message || `HTTP ${r.status}`;
       throw new Error(r.status === 401 || r.status === 403 ? `Cloudflare refused the API token (${m}). Check the account ID and the token’s permissions.` : `Cloudflare said: ${m}`);
@@ -37,7 +38,7 @@ async function zoneFor(api, host) {
     const z = (await api('GET', `/zones?name=${encodeURIComponent(labels.slice(i).join('.'))}`))[0];
     if (z) return z;
   }
-  throw new Error(`No domain for ${host} on this Cloudflare account. Add the domain to Cloudflare, or check the token’s zone access.`);
+  throw new Error(tx('No domain for {host} on this Cloudflare account. Add the domain to Cloudflare, or check the token’s zone access.', { host }));
 }
 
 /** Make or update everything for cfg. Returns the tunnel id, the token cloudflared runs with, what changed, and what signing in through Access needs. */
@@ -60,7 +61,7 @@ export async function applyTunnel({ accountId, appUrl, prevUrl, allow, service }
     const z = await zoneFor(api, host), content = `${t.id}.cfargotunnel.com`;
     const recs = await api('GET', `/zones/${z.id}/dns_records?name=${encodeURIComponent(host)}`);
     const ours = recs.find(r => r.type === 'CNAME' && (r.comment === MARK || /\.cfargotunnel\.com$/.test(r.content)));
-    if (!ours && recs.length) throw new Error(`${host} already has a DNS record Garage didn’t make. Remove it in Cloudflare, or pick another App URL.`);
+    if (!ours && recs.length) throw new Error(tx('{host} already has a DNS record Garage didn’t make. Remove it in Cloudflare, or pick another App URL.', { host }));
     const rec = { type: 'CNAME', name: host, content, proxied: true, comment: MARK };
     await api(ours ? 'PUT' : 'POST', `/zones/${z.id}/dns_records${ours ? '/' + ours.id : ''}`, rec);
     log.push(`DNS: proxied CNAME ${host} -> ${content}`);
@@ -119,7 +120,7 @@ export function runner(bin = process.env.CLOUDFLARED || 'cloudflared', { restart
     });
     me.on('exit', code => {
       if (proc !== me) return; proc = null;
-      Object.assign(st, { status: 'error', error: `cloudflared stopped (exit code ${code}). Trying again shortly. See the tunnel log.` });
+      Object.assign(st, { status: 'error', error: tx('cloudflared stopped (exit code {code}). Trying again shortly. See the tunnel log.', { code }) });
       const tok = want; want = null;
       timer = setTimeout(() => { if (st.status === 'error' && tok) start(tok); }, restartMs);
     });

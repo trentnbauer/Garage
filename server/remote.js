@@ -4,6 +4,7 @@ import { request as httpGet } from 'node:http';
 import { request as httpsGet } from 'node:https';
 import { isIP } from 'node:net';
 import { privateAddress, safeLookup } from './linktitle.js';
+import { tx } from '../web/src/lib/i18n.ts';
 
 /** A share page's address turned into the address of the file itself. */
 export function directLink(raw) {
@@ -23,22 +24,22 @@ export function directLink(raw) {
 
 /** Opens an address and follows up to `hops` redirects, each one checked; resolves to the response, or rejects with a message for the user. */
 export function openUrl(url, { allowPrivate = false, hops = 5, timeout = 30000, headers = {} } = {}) {
-  let u; try { u = new URL(url); } catch { return Promise.reject(new Error('That isn’t a web address.')); }
-  if (!/^https?:$/.test(u.protocol)) return Promise.reject(new Error('Use an http or https address.'));
+  let u; try { u = new URL(url); } catch { return Promise.reject(new Error(tx('That isn’t a web address.'))); }
+  if (!/^https?:$/.test(u.protocol)) return Promise.reject(new Error(tx('Use an http or https address.')));
   const literal = u.hostname.replace(/^\[|\]$/g, '');
-  if (isIP(literal) && !allowPrivate && privateAddress(literal)) return Promise.reject(new Error('Garage only fetches share links from public addresses.'));
+  if (isIP(literal) && !allowPrivate && privateAddress(literal)) return Promise.reject(new Error(tx('Garage only fetches share links from public addresses.')));
   return new Promise((ok, fail) => {
     const req = (u.protocol === 'https:' ? httpsGet : httpGet)(u, { lookup: safeLookup(allowPrivate), timeout, headers: { 'user-agent': 'Garage', ...headers } }, res => {
       const loc = res.headers.location;
       if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
         res.resume();
-        if (hops <= 0) return fail(new Error('That address redirects somewhere else.'));
+        if (hops <= 0) return fail(new Error(tx('That address redirects somewhere else.')));
         const next = new URL(loc, u), same = next.origin === u.origin; // headers only go to the address they were given for
         return openUrl(next.href, { allowPrivate, hops: hops - 1, timeout, headers: same ? headers : {} }).then(ok, fail);
       }
       ok(res);
     });
-    req.on('timeout', () => req.destroy(new Error('The server took too long to answer.')));
+    req.on('timeout', () => req.destroy(new Error(tx('The server took too long to answer.'))));
     req.on('error', e => fail(new Error(/private address/.test(e.message) ? 'Garage only fetches share links from public addresses.' : e.message || 'Couldn’t reach that address.')));
     req.end();
   });

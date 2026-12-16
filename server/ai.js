@@ -1,5 +1,5 @@
 // AI help: a question or a chat in, plain text out. The provider and key are set in Admin settings → AI help.
-import { lang, LANGS } from '../web/src/lib/i18n.ts';
+import { lang, LANGS, tx } from '../web/src/lib/i18n.ts';
 import Anthropic from '@anthropic-ai/sdk';
 
 export const PROVIDERS = {
@@ -34,8 +34,8 @@ async function* lines(body) {
  */
 export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const pv = PROVIDERS[cfg.provider];
-  if (!pv) throw new Error('Pick an AI provider in Admin settings → AI help.');
-  if (pv.key && !key) throw new Error(`Add an API key for ${pv.label} in Admin settings → AI help.`);
+  if (!pv) throw new Error(tx('Pick an AI provider in Admin settings → AI help.'));
+  if (pv.key && !key) throw new Error(tx('Add an API key for {name} in Admin settings → AI help.', { name: pv.label }));
   const model = (cfg.model || pv.model).trim(), msgs0 = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
   // Images go with the current user turn, in each provider's own format.
   const images = (opts.images || (opts.image ? [opts.image] : [])).map(url => {
@@ -58,15 +58,15 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
       if (onText) { const st = api.stream({ ...params, ...extra }); st.on('text', onText); res = await st.finalMessage(); }
       else res = await api.create({ ...params, ...extra });
     } catch (e) {
-      if (e instanceof Anthropic.AuthenticationError) throw new Error('Anthropic rejected the API key. Check it in Admin settings → AI help.');
-      if (e instanceof Anthropic.NotFoundError) throw new Error(`Anthropic doesn’t know the model “${model}”.`);
-      if (e instanceof Anthropic.RateLimitError) throw new Error('Anthropic is rate-limiting requests. Try again in a minute.');
-      if (e instanceof Anthropic.APIConnectionError) throw new Error('Couldn’t reach Anthropic. Check this server’s internet connection.');
-      if (e instanceof Anthropic.APIError) throw new Error(`Anthropic returned an error (${e.status ?? 'unknown'}): ${e.message}`);
+      if (e instanceof Anthropic.AuthenticationError) throw new Error(tx('Anthropic rejected the API key. Check it in Admin settings → AI help.'));
+      if (e instanceof Anthropic.NotFoundError) throw new Error(tx('Anthropic doesn’t know the model “{model}”.', { model }));
+      if (e instanceof Anthropic.RateLimitError) throw new Error(tx('Anthropic is rate-limiting requests. Try again in a minute.'));
+      if (e instanceof Anthropic.APIConnectionError) throw new Error(tx('Couldn’t reach Anthropic. Check this server’s internet connection.'));
+      if (e instanceof Anthropic.APIError) throw new Error(tx('Anthropic returned an error ({status}): {details}', { status: e.status ?? 'unknown', details: e.message }));
       throw e;
     }
     opts.onUsage?.({ in: res.usage?.input_tokens || 0, out: res.usage?.output_tokens || 0 });
-    if (res.stop_reason === 'refusal') throw new Error('The AI declined to answer that. Try asking it a different way.');
+    if (res.stop_reason === 'refusal') throw new Error(tx('The AI declined to answer that. Try asking it a different way.'));
     const calls = res.content.filter(b => b.type === 'tool_use').map(b => ({ args: b.input }));
     return calls.length ? asFetch(calls) : res.content.filter(b => b.type === 'text').map(b => b.text).join('').trim();
   }
@@ -84,8 +84,8 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
     r = await post(false);
     // Not every model takes tools or JSON mode: ask once more without them, and the FETCH lines in the prompt stand in.
     if (!r.ok && r.status >= 400 && r.status < 500 && (tool || opts.json)) r = await post(true);
-  } catch { throw new Error(`Couldn’t reach ${pv.label} at ${base}. Check the address.`); }
-  if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(`${pv.label} returned an error (${r.status}): ${j?.error?.message || j?.error || 'no details'}`); }
+  } catch { throw new Error(tx('Couldn’t reach {name} at {address}. Check the address.', { name: pv.label, address: base })); }
+  if (!r.ok) { const j = await r.json().catch(() => null); throw new Error(tx('{name} returned an error ({status}): {details}', { name: pv.label, status: r.status, details: j?.error?.message || j?.error || 'no details' })); }
   let text = '';
   const calls = [], use = { in: 0, out: 0 };
   const tally = j => { if (ollama) { use.in += j.prompt_eval_count || 0; use.out += j.eval_count || 0; } else if (j.usage) { use.in += j.usage.prompt_tokens || 0; use.out += j.usage.completion_tokens || 0; } };
@@ -95,7 +95,7 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
       const d = ollama ? l : l.replace(/^data:\s*/, '');
       if (!d || d === '[DONE]' || l.startsWith(':')) continue;
       let j; try { j = JSON.parse(d); } catch { continue; }
-      if (j.error) throw new Error(`${pv.label} returned an error: ${j.error.message || j.error}`);
+      if (j.error) throw new Error(tx('{name} returned an error: {details}', { name: pv.label, details: j.error.message || j.error }));
       tally(j);
       const m = ollama ? j.message : j.choices?.[0]?.delta;
       if (m?.content) { text += m.content; onText(m.content); }

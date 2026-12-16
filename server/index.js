@@ -74,7 +74,7 @@ import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withPro
 import { NROWS } from '../web/src/lib/notify.ts';
 import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEditForm, remForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, track } from '../web/src/lib/actions.ts';
 import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
-import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl, tx } from '../web/src/lib/i18n.ts';
+import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl, tlog, tx } from '../web/src/lib/i18n.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 // Each request, email and notification runs in its reader's language; this keeps it across awaits.
@@ -111,7 +111,7 @@ export function checkPin(pin, stored) {
   const a = scryptSync(String(pin), Buffer.from(salt, 'hex'), 32), b = Buffer.from(hash, 'hex');
   return a.length === b.length && timingSafeEqual(a, b);
 }
-const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error('Bad address.'), { code: 400 }); } };
+const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error(tx('Bad address.')), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
 export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, vinFetch = fetch, accessFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
@@ -267,12 +267,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const version = () => db.read('version', 0);
 
   // Error messages go out in the reader's language (see the request handler); the English text is the key.
-  const send = (res, code, body, headers = {}) => { if (typeof body?.error === 'string') body = { ...body, error: tl(body.error) }; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
+  // error: saved English or thrown tx() text, put in the reader's language
+  const send = (res, code, body, headers = {}) => { if (typeof body?.error === 'string') body = { ...body, error: tlog(body.error) }; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
   const body = req => new Promise((ok, fail) => {
-    if (req.headers['content-length'] !== '0' && (req.headers['content-length'] || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(req.headers['content-type'] || '')) { req.resume(); return fail(Object.assign(new Error('Send JSON.'), { code: 415 })); }
+    if (req.headers['content-length'] !== '0' && (req.headers['content-length'] || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(req.headers['content-type'] || '')) { req.resume(); return fail(Object.assign(new Error(tx('Send JSON.')), { code: 415 })); }
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > MAX_BODY) { fail(Object.assign(new Error('Too large'), { code: 413 })); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { fail(Object.assign(new Error('Bad JSON'), { code: 400 })); } });
+    req.on('data', c => { size += c.length; if (size > MAX_BODY) { fail(Object.assign(new Error(tx('Too large')), { code: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { ok(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { fail(Object.assign(new Error(tx('Bad JSON')), { code: 400 })); } });
     req.on('error', fail);
   });
   // Streamed to disk, so a big manual isn't held in memory. Over the limit, the rest is read and dropped rather than
@@ -282,7 +283,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const drop = e => { out.destroy(); unlink(dest).catch(() => {}); fail(e); };
     out.on('error', drop); req.on('error', drop);
     req.on('data', c => { size += c.length; if (size > limit) over = true; if (!over && !out.write(c)) { req.pause(); out.once('drain', () => req.resume()); } });
-    req.on('end', () => out.end(() => (over ? drop(Object.assign(new Error(`Files can be up to ${limit / 1048576} MB. This one is ${Math.ceil(size / 1048576)} MB.`), { code: 413 })) : ok(size))));
+    req.on('end', () => out.end(() => (over ? drop(Object.assign(new Error(tx('Files can be up to {max} MB. This one is {size} MB.', { max: limit / 1048576, size: Math.ceil(size / 1048576) })), { code: 413 })) : ok(size))));
   });
   const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === name)?.[1] || '';
   const token = req => cookie(req, COOKIE);
