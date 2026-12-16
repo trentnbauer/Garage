@@ -98,6 +98,13 @@ test('sign-in, saving and PIN rules', async t => {
   assert.deepEqual([meNow.email, meNow.notify], ['me@x.com', { app: { mention: false }, email: {}, digest: 'daily', quiet: ['22:00', ''] }]);
   assert.equal((await call('POST', '/api/me', { partUnits: ['L', 'L', 5, '', 'way-too-long-unit'] }, login.cookie)).status, 200);
   assert.deepEqual((await call('GET', '/api/state', null, login.cookie)).json.garage.users[0].partUnits, ['L']);
+  // Opened jobs follow the person, newest first, one entry per job, and don't change the garage's version.
+  const v0 = (await call('GET', '/api/state', null, login.cookie)).json.version;
+  for (const id of ['a', 'b', 'a']) assert.equal((await call('POST', '/api/opened', { id }, login.cookie)).status, 200);
+  assert.equal((await call('POST', '/api/opened', { id: '../x' }, login.cookie)).status, 400);
+  assert.deepEqual((await call('GET', '/api/opened', null, login.cookie)).json.opened.map(o => o.id), ['a', 'b']);
+  assert.equal((await call('GET', '/api/state', null, login.cookie)).json.version, v0);
+  assert.equal((await call('GET', '/api/opened')).status, 401);
   // The quick tour is remembered per person; only a true/false is kept.
   assert.equal((await call('POST', '/api/me', { seenTour: 'yes' }, login.cookie)).status, 200);
   assert.equal((await call('GET', '/api/state', null, login.cookie)).json.garage.users[0].seenTour, undefined);

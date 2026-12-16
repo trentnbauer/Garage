@@ -372,6 +372,7 @@
  "Backups are unavailable.": "Backups are unavailable.",
  "Bad JSON": "Bad JSON",
  "Bad address.": "Bad address.",
+ "Bad job.": "Bad job.",
  "Barcode": "Barcode",
  "Barcode number": "Barcode number",
  "Barcode {code} isn’t in your workshop yet.": "Barcode {code} isn’t in your workshop yet.",

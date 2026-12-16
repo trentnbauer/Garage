@@ -2,9 +2,9 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { lowStock } from '../lib/workshop.ts';
 import type { Nav } from '../App.tsx';
 import { cardForm } from '../lib/actions.ts';
-import { lastOpened, recentJobs } from '../lib/lastjob.ts';
+import { lastOpened, mergeOpened, recentJobs, saveOpened } from '../lib/lastjob.ts';
 import { type Calc, COLNAME, COLS, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, tint, type User, type Vehicle } from '../lib/model.ts';
-import type { Store } from '../lib/store.ts';
+import { DEMO, type Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { ago, Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, odoForm, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
@@ -149,8 +149,21 @@ function Actions({ children }: { children: ReactNode }) {
 
 /** One tap back into the job this person opened or changed last; its arrow lists the few before it (5 on a phone, 3 on desktop). */
 function LastJob({ calc, me, nav, narrow, fab }: { calc: Calc; me: User; nav: Nav; narrow: boolean; fab: boolean }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  const [open, setOpen] = useState(false), [, synced] = useState(0);
+  const toggleRef = useRef<HTMLButtonElement>(null), menuRef = useRef<HTMLDivElement>(null);
+  // Jobs opened on this person's other devices.
+  useEffect(() => {
+    if (DEMO) return;
+    void fetch('/api/opened', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(j => { if (Array.isArray(j?.opened)) { saveOpened(me.id, mergeOpened(lastOpened(me.id), j.opened)); synced(n => n + 1); } }).catch(() => {});
+  }, [me.id]);
+  const close = () => { setOpen(false); toggleRef.current?.focus(); };
+  useEffect(() => { if (!open) return; menuRef.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus(); const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
+  // Arrows, Home and End move between the jobs; Tab leaves the menu and closes it.
+  const keys = (e: React.KeyboardEvent) => {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role=menuitem]') || [])], at = items.indexOf(document.activeElement as HTMLElement), n = items.length;
+    const to = { ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (to != null) { e.preventDefault(); items[to]?.focus(); } else if (e.key === 'Tab') setOpen(false);
+  };
   const list = recentJobs(calc.g, me.id, lastOpened(me.id), narrow ? 5 : 3), x = list[0];
   if (!x) return null;
   const carOf = (j: typeof x) => calc.g.vehicles.find(c => c.id === j.vid)!;
@@ -160,10 +173,10 @@ function LastJob({ calc, me, nav, narrow, fab }: { calc: Calc; me: User; nav: Na
   const pic = (c: Vehicle, w: number, h: number, r: number | string) => <span aria-hidden="true" style={{ flex: 'none', width: w, height: h, borderRadius: r, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)', background: c.photo ? `center / cover url("${c.photo}")` : 'var(--card2)' }}>{!c.photo && <Icon n="car" s={20} />}</span>;
   const sub = (j: typeof x) => { const car = carOf(j).nickname || carOf(j).model, when = ago(j.at); return j.did === 'opened' ? tl('{car} · opened {when}', { car, when }) : tl('{car} · updated {when}', { car, when }); };
   // The chevron points to where the list opens: up from the phone's bottom bar, down from desktop's strip.
-  const toggle = list.length > 1 && <button type="button" className="plain" onClick={() => setOpen(!open)} aria-label={tl('Recent jobs')} aria-haspopup="menu" aria-expanded={open} style={{ flex: 'none', width: 40, height: 40, borderRadius: '50%', background: 'var(--card2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg)' }}><Icon n="chevron" s={18} style={{ transform: narrow !== open ? 'rotate(180deg)' : 'none' }} /></button>;
+  const toggle = list.length > 1 && <button ref={toggleRef} type="button" className="plain" onClick={() => setOpen(!open)} aria-label={tl('Recent jobs')} aria-haspopup="menu" aria-expanded={open} style={{ flex: 'none', width: 40, height: 40, borderRadius: '50%', background: 'var(--card2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg)' }}><Icon n="chevron" s={18} style={{ transform: narrow !== open ? 'rotate(180deg)' : 'none' }} /></button>;
   const menu = open && <>
-    <div className="scrim" onClick={() => setOpen(false)} style={narrow ? { zIndex: 34, background: 'rgba(0,0,0,.5)' } : undefined} />
-    <div className="menu" role="menu" aria-label={tl('Recent jobs')} style={narrow ? { position: 'fixed', left: 16, right: 16, bottom: 'calc(96px + env(safe-area-inset-bottom))', zIndex: 36 } : { top: 'calc(100% + 8px)', left: 0, width: 520, maxWidth: '100%' }}>
+    <div className="scrim" onClick={close} style={narrow ? { zIndex: 34, background: 'rgba(0,0,0,.5)' } : undefined} />
+    <div ref={menuRef} className="menu" role="menu" aria-label={tl('Recent jobs')} onKeyDown={keys} style={narrow ? { position: 'fixed', left: 16, right: 16, bottom: 'calc(96px + env(safe-area-inset-bottom))', zIndex: 36 } : { top: 'calc(100% + 8px)', left: 0, width: 520, maxWidth: '100%' }}>
       <span style={{ fontSize: 12, color: 'var(--mut)', padding: '8px 10px 6px' }}>{tl('Recent jobs')}</span>
       {list.map((j, k) => { const c = COLS.find(cc => cc[0] === j.col)![2]; return (
         <button key={j.task.id} className="menu-i" role="menuitem" onClick={() => go(j)} style={{ gap: 12, padding: '8px 10px', background: k === 0 ? 'var(--card2)' : undefined }}>
