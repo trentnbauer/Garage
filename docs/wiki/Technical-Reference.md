@@ -48,7 +48,7 @@ Each person picks a language in **Settings → App → Language**. **Automatic**
 
 ### Last job
 
-The strip above the cars on Home (on a phone, the bar at the bottom) opens the job you last opened or changed, whichever is newer. It shows unfinished jobs on cars you still have, and is hidden until there is one. Each person sees their own. Changes (notes, parts, moves) count on every device you use; just opening a job counts only on the device you opened it on.
+The strip above the cars on Home (on a phone, the bar at the bottom) opens the job you last opened or changed, whichever is newer. It shows unfinished jobs on cars you still have, and is hidden until there is one. The arrow at its left end lists your recent jobs the same way, newest first: the last 3 on a computer, the last 5 on a phone. It shows only when there's more than one. Each person sees their own. Changes (notes, parts, moves) count on every device you use; just opening a job counts only on the device you opened it on.
 
 ### Logging from anywhere
 

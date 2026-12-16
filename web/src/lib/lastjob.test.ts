@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastJob } from './lastjob.ts';
+import { recentJobs } from './lastjob.ts';
+
+const lastJob = (g: Garage, me: string, opened: { id: string; at: string } | null) => recentJobs(g, me, opened ? [opened] : [], 1)[0] ?? null;
 import { type Activity, emptyBoard, type Garage, type Task } from './model.ts';
 
 const act = (at: string, by: string) => ({ id: at, at, by, kind: 'event', text: '' }) as Activity;
@@ -27,4 +29,10 @@ test('finished, deleted and sold-car jobs are passed over', () => {
   assert.equal(lastJob(g(), 'u1', { id: 'finished', at: '2026-12-11' })!.task.id, 'mine');
   assert.equal(lastJob(g(), 'u1', { id: 'gone', at: '2026-12-11' })!.task.id, 'mine');
   assert.equal(lastJob(g({ vehicles: [{ id: 'v1', sold: { date: '2026-12-01' } }, { id: 'v2' }] as Garage['vehicles'] }), 'u1', null)!.task.id, 'other');
+});
+
+test('recent jobs are newest first, one entry per job, capped', () => {
+  const opened = [{ id: 'old', at: '2026-12-06' }, { id: 'mine', at: '2026-12-03' }];
+  assert.deepEqual(recentJobs(g(), 'u1', opened).map(x => x.task.id), ['old', 'mine', 'other']);
+  assert.deepEqual(recentJobs(g(), 'u1', opened, 2).map(x => x.task.id), ['old', 'mine']);
 });
