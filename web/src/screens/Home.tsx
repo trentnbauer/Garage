@@ -5,7 +5,7 @@ import { type Calc, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, typ
 import type { Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { Bell } from '../ui/Notifications.tsx';
-import { fuelCar, fuelRecord, odoForm, vehicleForm } from '../ui/Dialogs.tsx';
+import { fuelCar, fuelRecord, odoForm, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { LogSheet, PlusFab } from './Car.tsx';
@@ -33,6 +33,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />{tl('Shopping list')}<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
   const inN = (g.inbox || []).length;
   const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title={tl('Emailed paperwork waiting to be filed to a task')} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" />{tl('Paperwork')}<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
+  const pill = { position: 'absolute', top: 10, right: 10, zIndex: 2, fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap', maxWidth: 'calc(100% - 20px)', overflow: 'hidden', textOverflow: 'ellipsis', color: '#140f05', boxShadow: '0 2px 8px rgba(0,0,0,.35)' } as const;
   const addCar = () => nav.open({ kind: 'vehicle', form: vehicleForm() });
 
   return (
@@ -59,9 +60,11 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             return (
               <div key={v.id} className="car-card">
                 <div className="car-img" onClick={() => open(v)} title={tl('Open car')}>
-                  <span style={{ position: 'absolute', top: 10, right: 10, zIndex: 2, fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap', maxWidth: 'calc(100% - 20px)', overflow: 'hidden', textOverflow: 'ellipsis', background: urgent ? n.i.color : '#3fcf8e', color: '#140f05', boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>
-                    {urgent ? `${n.i.rank === 0 ? tl('Overdue') : tl('Due')} · ${n.r.title}` : tl('All clear')}
-                  </span>
+                  {urgent
+                    ? <button className="plain car-pill" title={tl('Open the job card')} onClick={e => { e.stopPropagation(); openSchedule(g, nav, v.id, n.r, store.update); }} style={{ ...pill, background: n.i.color }}>
+                        {`${n.i.rank === 0 ? tl('Overdue') : tl('Due')} · ${n.r.title}`}
+                      </button>
+                    : <span style={{ ...pill, background: '#3fcf8e' }}>{tl('All clear')}</span>}
                   {lim && (
                     <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', background: DRIVE[lim.drive!].color, color: '#140f05', fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '.02em' }}>
                       <Icon n="alert" w={2.4} style={{ flex: 'none' }} /><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{driveText(lim.drive)}</span>
