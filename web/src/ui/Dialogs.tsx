@@ -9,7 +9,7 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PRIO, PSTAT, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PCYCLE, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -40,7 +40,7 @@ export type Dlg =
   | { kind: 'sell'; vid: string; form: { date: string; price: string; to: string } }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'inbox' };
-export type PartForm = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string };
+export type PartForm = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string; soldPrice: string; soldDate: string };
 
 export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {}): RecForm => {
   const v = calc.g.vehicles.find(x => x.id === vid)!;
@@ -1116,7 +1116,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     setPm(null);
   };
   const cycle = (id: string, cur: PM['status'], name: string) => {
-    const nx = PSTAT[(PSTAT.indexOf(cur) + 1) % PSTAT.length];
+    if (cur === 'Sold') return; // un-selling is done in Edit part, with its price
+    const nx = PCYCLE[(PCYCLE.indexOf(cur) + 1) % PCYCLE.length];
     const r = setPartStatus(g, id, nx, me.id);
     store.update(() => r.g);
     if (!f.id) { addEvent(tx('Marked “{name}” as {status}', { name, status: nx.toLowerCase() })); return; }
@@ -1474,7 +1475,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <L label={tl('Price ({cur})', { cur: calc.cur })}><input className="field" type="number" step="0.01" style={mono} value={pm.cost} onChange={e => setPm({ ...pm, cost: e.target.value })} /></L>
             <L label={tl('Qty')}><input className="field" type="number" min="0" step="any" style={mono} value={pm.qty} onChange={e => setPm({ ...pm, qty: e.target.value })} /></L>
             <L label={tl('Unit')}><UnitSel value={pm.unit} onChange={v => setPm({ ...pm, unit: v })} me={me} u={calc.u} /></L>
-            <L label={tl('Status')}><select className="field" style={sel} value={pm.status} onChange={e => setPm({ ...pm, status: e.target.value as PM['status'] })}>{PSTAT.map(x => <option key={x} value={x}>{tl(x)}</option>)}</select></L>
+            <L label={tl('Status')}><select className="field" style={sel} value={pm.status} onChange={e => setPm({ ...pm, status: e.target.value as PM['status'] })}>{(pm.status === 'Sold' ? PSTAT : PCYCLE).map(x => <option key={x} value={x}>{tl(x)}</option>)}</select></L>
           </Grid>}
           <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pm.kind === 'part' ? tl('The price × qty is added to the task estimate. With a unit, the price is per unit.') : tl('Added to the task estimate and cost. It isn’t a part, so it never goes on the shopping list or holds the job up.')}</span>
           <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{pm.id ? (pm.kind !== 'part' ? tl('Save cost') : tl('Save part')) : pm.kind !== 'part' ? tl('Add cost') : tl('Add part')}</button><Cancel onClick={() => setPm(null)} /></div>
@@ -1782,16 +1783,18 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
   const [more, setMore] = useState(() => !!(f.vendor || f.url));
   // One suggestion per vendor, whatever its capitals.
   const vendors = [...new Map(calc.g.parts.map(p => (p.vendor || '').trim()).filter(x => x && x !== 'From the shelf').map(x => [x.toLowerCase(), x])).values()].sort((a, b) => a.localeCompare(b));
+  const selling = !isCostF && f.status === 'Sold', ok = !!f.name.trim() && (!selling || (f.soldPrice !== '' && +f.soldPrice >= 0));
+  const sale = selling && f.soldPrice !== '' ? partSale({ cost: +f.cost || 0, qty: toQty(f.qty), sold: { price: +f.soldPrice, date: '' } } as Part) : null;
   const save = () => {
-    if (!f.name.trim()) return;
-    const cost = f.kind !== 'part', name = f.name.trim();
+    if (!ok) return;
+    const cost = f.kind !== 'part', name = f.name.trim(), sold = !cost && f.status === 'Sold';
     // A cost has no part number, quantity or status; it is just an amount on a job.
-    const data = { name, partNo: cost ? '' : f.partNo, vendor: f.vendor, qty: cost ? 1 : toQty(f.qty), unit: cost ? undefined : f.unit || undefined, cost: +f.cost || 0, status: cost ? 'Installed' as const : f.status, cardId: f.cardId || null, url: f.url.trim(), kind: kindToSave(f.kind, name) };
+    const data = { name, partNo: cost ? '' : f.partNo, vendor: f.vendor, qty: cost ? 1 : toQty(f.qty), unit: cost ? undefined : f.unit || undefined, cost: +f.cost || 0, status: cost ? 'Installed' as const : f.status, cardId: f.cardId || null, url: f.url.trim(), kind: kindToSave(f.kind, name), sold: sold ? { price: Math.round(+f.soldPrice * 100) / 100, date: f.soldDate || today() } : undefined };
     store.update(g2 => track(f.id ? { ...g2, parts: g2.parts.map(p => (p.id === f.id ? { ...p, ...data } : p)) } : { ...g2, parts: [...g2.parts, { id: uid(), vid: d.vid, ...data, by: me.id, at: new Date().toISOString() }] }, me.id, d.vid, cost ? (f.id ? tx('edited {kind} cost "{name}"', { kind: f.kind, name: data.name }) : tx('added {kind} cost "{name}"', { kind: f.kind, name: data.name })) : f.id ? tx('edited part "{name}"', { name: data.name }) : tx('added part "{name}"', { name: data.name })));
     done();
   };
   return (
-    <Shell title={f.id ? (isCostF ? tl('Edit cost') : tl('Edit part')) : isCostF ? tl('Add cost') : tl('Add part')} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.name.trim()} cta={f.id ? (isCostF ? tl('Save cost') : tl('Save part')) : isCostF ? tl('Add cost') : tl('Add part')} footer={<Cancel onClick={close} />}>
+    <Shell title={f.id ? (isCostF ? tl('Edit cost') : tl('Edit part')) : isCostF ? tl('Add cost') : tl('Add part')} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={ok} cta={f.id ? (isCostF ? tl('Save cost') : tl('Save part')) : isCostF ? tl('Add cost') : tl('Add part')} footer={<Cancel onClick={close} />}>
       <Grid>
         <KindPick value={f.kind} onChange={k => up({ kind: k })} />
         <L label={tl('Name')}><input className="field" required placeholder={isCostF ? (f.kind === 'shipping' ? tl('e.g. Freight from the supplier') : tl('e.g. Workshop labour')) : tl('e.g. Front brake pads')} value={f.name} onChange={e => up({ name: e.target.value })} /></L>
@@ -1802,6 +1805,11 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
         <div role="radiogroup" aria-label={tl('Status')} style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Status')}</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {PSTAT.map(x => { const on = f.status === x; return <button key={x} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ status: x })} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{tl(x)}</button>; })}
         </div></div>
+        {selling && <>
+          <L label={tl('Sold for ({cur}, all of them)', { cur: calc.cur })}><input className="field" type="number" min="0" step="0.01" required autoFocus style={mono} value={f.soldPrice} onChange={e => up({ soldPrice: e.target.value })} /></L>
+          <L label={tl('Sold on')}><input className="field" type="date" value={f.soldDate || today()} onChange={e => up({ soldDate: e.target.value })} /></L>
+          {sale && <span style={{ gridColumn: '1/-1', fontSize: 13, color: sale.net < 0 ? 'var(--down)' : 'var(--up)' }}>{sale.net < 0 ? tl('A loss of {money} on the {money2} it cost. It’s added to the car’s costs.', { money: calc.money(-sale.net, true), money2: calc.money(sale.paid, true) }) : tl('A profit of {money} on the {money2} it cost.', { money: calc.money(sale.net, true), money2: calc.money(sale.paid, true) })}</span>}
+        </>}
         </>}
         {!more && <span style={{ gridColumn: '1/-1' }}><MoreLink onClick={() => setMore(true)}>{isCostF ? tl('Supplier, link, task') : tl('Vendor, link, task')}</MoreLink></span>}
         {more && <>

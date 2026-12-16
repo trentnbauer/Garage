@@ -199,3 +199,14 @@ test('accentTheme keeps a custom accent dark enough to read on the light theme',
   assert.ok((1.05 / (lum(pale.acc) + 0.05)) >= 4.5, 'accent reads as text on a white card');
   assert.equal(accentTheme(undefined, true).acc, '#1b1b1b');
 });
+
+test('a sold part adds its loss to the car costs, or takes the sale off when its cost is already in history', () => {
+  const base = { vid: mx5.id, cardId: null, name: 'Seats', partNo: '', vendor: '', url: '', status: 'Sold' as const };
+  const g2: Garage = { ...g, parts: [...g.parts,
+    { ...base, id: 's1', qty: 2, cost: 150, sold: { price: 200, date: '2026-11-01' } }, // never logged: 100 loss
+    { ...base, id: 's2', qty: 1, cost: 50, recId: 'r1', sold: { price: 80, date: '2026-11-02' } }, // logged: sale comes off
+    { ...base, id: 's3', qty: 1, cost: 10 }] }; // no price: ignored
+  const st = new Calc(g2, T).stats(mx5);
+  assert.deepEqual(st.sold.map(x => [x.p.id, x.paid, x.got, x.net, x.spend]), [['s1', 300, 200, -100, 100], ['s2', 50, 80, 30, -80]]);
+  assert.equal(st.total, Math.round((2984.9 + 100 - 80) * 100) / 100);
+});

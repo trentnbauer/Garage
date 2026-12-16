@@ -131,7 +131,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   const ids = f.usedParts || [];
   let parts: Part[] = g.parts.map(p => (ids.includes(p.id) ? { ...p, recId: rec.id, status: 'Installed' as const } : p));
   (f.newParts || []).forEach(n => parts.push({ id: uid(), vid, cardId: f.fromCard || null, recId: rec.id, name: n.name, partNo: '', vendor: '', qty: 1, cost: +n.cost || 0, status: 'Installed', url: '', by: by || undefined, at: now() }));
-  if (doneCard) parts = parts.map(p => (p.cardId === doneCard ? { ...p, status: 'Installed' as const, recId: p.recId || rec.id } : p));
+  if (doneCard) parts = parts.map(p => (p.cardId === doneCard ? { ...p, status: p.status === 'Sold' ? 'Sold' as const : 'Installed' as const, recId: p.recId || rec.id } : p)); // a sold part's cost still went into the job
 
   let out: Garage = { ...g, records: [rec, ...g.records], parts, vehicles, boards, reminders };
   ids.forEach(id => { const p = g.parts.find(x => x.id === id); if (p?.cardId && p.status !== 'Installed') out = cardEvent(out, vid, p.cardId, `Marked “${p.name || 'a part'}” as installed`, by); });
