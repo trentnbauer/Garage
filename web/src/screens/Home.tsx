@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lowStock } from '../lib/workshop.ts';
 import type { Nav } from '../App.tsx';
 import { cardForm } from '../lib/actions.ts';
@@ -32,11 +32,11 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
   const fv = fuelCar(calc);
-  const shopBtn = <button className="btn" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" />{tl('Shopping list')}<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
+  const shopBtn = <button className="btn" title={tl('Shopping list')} onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="cart" /><span className="act-t">{tl('Shopping list')}</span><span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{needed}</span></button>;
   const inN = (g.inbox || []).length;
-  const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title={tl('Emailed paperwork waiting to be filed to a task')} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" />{tl('Paperwork')}<span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
+  const inboxBtn = inN > 0 && <button className="btn" onClick={() => nav.open({ kind: 'inbox' })} title={tl('Emailed paperwork waiting to be filed to a task')} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="mail" /><span className="act-t">{tl('Paperwork')}</span><span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{inN}</span></button>;
   const pill = { position: 'absolute', top: 10, right: 10, zIndex: 2, fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 999, whiteSpace: 'nowrap', maxWidth: 'calc(100% - 20px)', overflow: 'hidden', textOverflow: 'ellipsis', color: '#140f05', boxShadow: '0 2px 8px rgba(0,0,0,.35)' } as const;
-  const addCar = () => nav.open({ kind: 'vehicle', form: vehicleForm() });
+  const addBtn = me.role !== 'viewer' && <button className="btn" title={tl('Add a car')} onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n="plus" /><span className="act-t">{tl('Add a car')}</span></button>;
 
   return (
     <div className="frame" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)}>
@@ -47,14 +47,14 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             <div className="kicker">{(hr < 12 ? tl('Good morning') : hr < 18 ? tl('Good afternoon') : tl('Good evening')) + ', ' + me.name}</div>
             <div className="title" style={{ marginTop: 6 }}>{tl('Which car today?')}</div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flex: 'none', alignItems: 'center' }}>
-            {!narrow && inboxBtn}{!narrow && shopBtn}
+          <div style={{ display: 'flex', gap: 8, flex: narrow ? 'none' : '0 1 auto', minWidth: 0, alignItems: 'center' }}>
+            {!narrow && <Actions>{inboxBtn}{shopBtn}{addBtn}</Actions>}
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu big bare={narrow} me={me} update={g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>
         </div>
 
-        {narrow && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{inboxBtn}{shopBtn}</div>}
+        {narrow && <Actions>{inboxBtn}{shopBtn}{addBtn}</Actions>}
 
         <LastJob calc={calc} me={me} nav={nav} narrow={narrow} />
 
@@ -97,12 +97,6 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
               </div>
             );
           })}
-          {me.role === 'viewer' ? null : narrow ? <button className="plain dashed-add" onClick={addCar} style={{ height: 64, borderRadius: 18, border: '1px dashed var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--mut)', fontSize: 15 }}><Icon n="plus" s={18} />{tl('Add a car')}</button>
-            : <button className="plain dashed-add" onClick={addCar} style={{ minHeight: 280, borderRadius: 20, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20, textAlign: 'center' }}>
-              <span style={{ width: 46, height: 46, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} /></span>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>{tl('Add a car')}</span>
-              <span style={{ fontSize: 13, color: 'var(--mut)', maxWidth: 220 }}>{tl('Another daily, project or weekend car')}</span>
-            </button>}
         </div>
 
         {due.length > 0 && (
@@ -138,6 +132,15 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
       </div>
     </div>
   );
+}
+
+/** Home's top buttons on one line, as icons and counts only while their labels don't fit. Measured, since labels differ by language. */
+function Actions({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const fit = () => { const el = ref.current; if (!el) return; el.classList.remove('icons'); el.classList.toggle('icons', el.scrollWidth > el.clientWidth); };
+  useLayoutEffect(fit);
+  useEffect(() => { window.addEventListener('resize', fit); void document.fonts?.ready.then(fit); return () => window.removeEventListener('resize', fit); }, []);
+  return <div ref={ref} className="acts">{children}</div>;
 }
 
 /** One tap back into the job this person opened or changed last. */

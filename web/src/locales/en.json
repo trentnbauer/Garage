@@ -289,7 +289,6 @@
  "An “Insurance renewal” reminder follows the renewal date and rolls forward a year when you mark it done.": "An “Insurance renewal” reminder follows the renewal date and rolls forward a year when you mark it done.",
  "And keeps them right when an address changes. It needs your account ID and an API token.": "And keeps them right when an address changes. It needs your account ID and an API token.",
  "Annual premium": "Annual premium",
- "Another daily, project or weekend car": "Another daily, project or weekend car",
  "Another entry has the same type, date and odometer. Delete one if it was logged twice.": "Another entry has the same type, date and odometer. Delete one if it was logged twice.",
  "Anthropic doesn’t know the model “{model}”.": "Anthropic doesn’t know the model “{model}”.",
  "Anthropic is rate-limiting requests. Try again in a minute.": "Anthropic is rate-limiting requests. Try again in a minute.",
