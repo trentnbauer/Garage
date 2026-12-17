@@ -537,6 +537,18 @@ test('a private calendar feed: made, read without signing in, replaced and turne
   assert.equal((await read(next)).status, 404);
 });
 
+test('a sign-in is said in plain words in the container log', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-say-')), db = openDb(dir), lines = [], orig = console.log;
+  console.log = (...a) => { lines.push(a.join(' ')); };
+  const app = createApp(db, dir, { env: { CROWDSEC_TRUSTED_PROXIES: '127.0.0.1' }, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { console.log = orig; app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`, json = { 'content-type': 'application/json' };
+  const { me } = await (await fetch(base + '/api/setup', { method: 'POST', headers: json, body: JSON.stringify({ name: 'Admin', pin: '1234' }) })).json();
+  await fetch(base + '/api/login', { method: 'POST', headers: { ...json, 'x-forwarded-for': '192.0.2.13' }, body: JSON.stringify({ userId: me, pin: '1234' }) });
+  assert.ok(lines.includes('Garage: Admin signed in (PIN) from 192.0.2.13'), lines.join('\n'));
+});
+
 test('view-only people can read and manage their own sign-in but change no garage data', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-viewer-')), db = openDb(dir);
   const app = createApp(db, dir, { env: {}, mail: false });

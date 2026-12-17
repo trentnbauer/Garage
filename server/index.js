@@ -334,6 +334,14 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const entry = { id: randomBytes(12).toString('hex'), at: new Date().toISOString(), by: null, vid: null, ...details };
     try { db.write({ securityLog: [entry, ...db.read('securityLog', [])].slice(0, 500) }); }
     catch (error) { console.error('Garage could not record security activity:', error.message); }
+    sayOnce(entry);
+  };
+  // The same event as a plain line in the container log. A banned address that keeps knocking is said once a minute, not on every request.
+  const said = new Map();
+  const sayOnce = e => {
+    const who = e.by ? db.read('users', []).find(x => x.id === e.by)?.name || e.by : '', key = `${e.ip}|${e.text}`, now = Date.now();
+    if (e.source === 'CrowdSec' && !e.by) { if (now - (said.get(key) || 0) < 60_000) return; said.set(key, now); if (said.size > 1000) said.clear(); }
+    console.log(`Garage: ${e.source ? e.source + ': ' : ''}${who ? who + ' ' : ''}${e.text}${e.method ? ` (${e.method})` : ''}${e.ip ? ` from ${e.ip}` : ''}`);
   };
   const startSession = (id, req, method, mfa = false) => { // mfa: signed in with a second factor
     const old = token(req); if (old && db.session(old) === id) db.dropSession(old); // confirming a second factor replaces this browser's session
@@ -1510,6 +1518,17 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
   const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, tunnel: tunnel.state().status !== 'stopped', key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', '') || autoMachine()?.password || '', turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
+  // Says when CrowdSec is first reached, and again whenever that changes: connected, unreachable, or not set up.
+  if (mail) {
+    let last = null;
+    const watch = async () => {
+      const c = csCfg(), now = fail2banDir ? 'Fail2Ban is the security stack (CrowdSec is not used)' : !c.enabled ? 'CrowdSec is off' : !c.lapiUrl || !db.read('secret:crowdsecKey', '') ? 'CrowdSec is not set up (no LAPI URL or bouncer key)'
+        : await security.check().then(err => err ? `CrowdSec is unreachable: ${err}` : `connected to CrowdSec at ${c.lapiUrl}${machineReady() ? ' (bans on: machine login found)' : ' (no machine login: Garage cannot ban IPs yet)'}`);
+      if (now !== last) console.log('Garage: ' + now);
+      last = now;
+    };
+    setTimeout(() => watch().catch(() => {}), 3_000).unref(); setInterval(() => watch().catch(() => {}), 60_000).unref();
+  }
   // The reader's language: theirs if signed in, else what their browser asks for.
   const langFor = req => { const u = userOf(req); if (u) return langOf(u); const al = String(req.headers['accept-language'] || '').split(',').map(x => x.split(';')[0].trim()).filter(Boolean).slice(0, 10); const l = resolveLang(undefined, al); return [l, localeFor(l, al)]; };
   return createServer((req, res) => { const [l, l2] = langFor(req); return inLang(l, l2, () => handle(req, res)); });
