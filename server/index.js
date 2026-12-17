@@ -2,7 +2,7 @@ import { fileRange } from './file-range.js';
 import { fetchTitle } from './linktitle.js';
 import { directLink, fileName, openUrl, passPdf } from './remote.js';
 import { excalidrawScene, taskWhiteboardKey } from './whiteboards.js';
-import { crowdsec, proxyList } from './crowdsec.js';
+import { crowdsec, proxyList, shareConfig } from './crowdsec.js';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 import { fail2ban } from './fail2ban.js';
 import { createReleases } from './releases.js';
@@ -51,7 +51,7 @@ import { createReleases } from './releases.js';
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -159,6 +159,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '', turnstileSite: '' };
   // GARAGE_CROWDSEC_LOG_DIR: a directory shared with the CrowdSec container, which reads auth.log from it.
   const csLog = env.GARAGE_CROWDSEC_LOG_DIR ? join(env.GARAGE_CROWDSEC_LOG_DIR, 'auth.log') : '';
+  if (env.GARAGE_CROWDSEC_LOG_DIR) shareConfig([join(here, '..', 'crowdsec-config'), join(here, '..', 'docker', 'crowdsec')].find(existsSync) || '', join(env.GARAGE_CROWDSEC_LOG_DIR, 'config'));
   const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}), logFile: csLog });
   // Signing in without Enter tells the sign-in screen each PIN's length, so it's only allowed while CrowdSec blocks IPs after failed sign-ins.
   const fail2banDir = env.GARAGE_FAIL2BAN_DIR;
