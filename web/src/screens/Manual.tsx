@@ -1,6 +1,8 @@
 // Workshop manual: search every page of the car's manuals and your bookmarks, read the PDF page by page with matches highlighted.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildToc, type Line, pagesOf, pdfOf, queryTerms, readPages, searchBooks } from '../lib/manual.ts';
+import { jobSay, runJob } from '../lib/background.ts';
+import { useJobs } from '../ui/Jobs.tsx';
 import { manualName } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import { AskAI } from '../ui/AskAI.tsx';
@@ -55,7 +57,7 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
     }).catch(() => { if (live) setToc([]); });
     return () => { live = false; };
   }, [m, isPdf]);
-  const [building, setBuilding] = useState('');
+  const jobs = useJobs();
   // Draw the page to fit the viewer (zoom 1 = fit), then highlight the search terms on it.
   useEffect(() => {
     if (!m || !isPdf || !cv.current || !box.current) return;
@@ -89,15 +91,15 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
   const go = (n: number) => setPage(Math.min(Math.max(1, n), m.pages));
   // A manual uploaded before contents were built: read it again, with its lines, and keep what's found (an empty list means none).
   const buildContents = async () => {
-    const mid = m.id;
-    setBuilding(tl('Downloading the manual…'));
-    try {
+    const mid = m.id, key = 'toc:' + mid;
+    void runJob(key, { sec: 'manual', vid: car.id }, tl('Downloading the manual…'), async () => { try {
       const blob = await (await fetch(m.src, { credentials: 'same-origin' })).blob(), lines: Line[] = [];
-      const found = buildToc(await readPages(new File([blob], m.name, { type: 'application/pdf' }), t => setBuilding(t), true, lines), lines);
+      const found = buildToc(await readPages(new File([blob], m.name, { type: 'application/pdf' }), t => jobSay(key, true, t), true, lines), lines);
       store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, manuals: (v.manuals || []).map(x => (x.id === mid ? { ...x, toc: found } : x)) } : v)) }));
-      setBuilding('');
-    } catch (e) { setBuilding(''); setErr(tl('Couldn’t build contents: {message}', { message: (e as Error).message })); }
+      jobSay(key, true, found.length ? tl('Contents built for {name}.', { name: manualName(m) }) : tl('No contents page or headings found in {name}.', { name: manualName(m) }));
+    } catch (e) { throw new Error(tl('Couldn’t build contents: {message}', { message: (e as Error).message })); } });
   };
+  const job = jobs.get('toc:' + m.id);
   const open = (mid: string, n: number) => { if (mid === m.id) return go(n); jump.current = n; setId(mid); };
   // Your own bookmarks: one per page, kept with the manual.
   const marks = [...(m.marks || [])].sort((a, b) => a.page - b.page), marked = marks.some(k => k.page === page);
@@ -140,8 +142,8 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
             </button>
           ))}
           {!terms.length && isPdf && toc && !toc.length && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '6px 8px' }}>
-            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>{building || (m.toc ? tl('Garage couldn’t find a contents page or headings in this manual. Search above to find pages, or bookmark them.') : tl('This PDF has no table of contents. Garage can build one from its printed contents page or its headings.'))}</span>
-            {!m.toc && !building && <button type="button" className="btn" onClick={() => void buildContents()} style={{ height: 32, padding: '0 12px', fontSize: 12 }}>{tl('Build contents')}</button>}
+            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>{(job && (job.busy || !job.ok) && job.t) || (m.toc ? tl('Garage couldn’t find a contents page or headings in this manual. Search above to find pages, or bookmark them.') : tl('This PDF has no table of contents. Garage can build one from its printed contents page or its headings.'))}</span>
+            {!m.toc && !job?.busy && <button type="button" className="btn" onClick={() => void buildContents()} style={{ height: 32, padding: '0 12px', fontSize: 12 }}>{tl('Build contents')}</button>}
           </div>}
           {results.slice(0, 200).map(r => (
             <button key={r.mid + r.page} type="button" className="plain hov" onClick={() => open(r.mid, r.page)} style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 10, background: r.mid === m.id && r.page === page ? 'var(--accs)' : undefined }}>
