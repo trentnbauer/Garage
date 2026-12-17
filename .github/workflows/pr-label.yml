@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  issues: read # labels are read through the issues API
 
 jobs:
   label:
@@ -17,8 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The labels as they are now, not as the event saw them: runs can finish out of order, and the
+        # last one to finish is the one that counts, so a run from before the label was added must still pass.
         run: |
+          LABELS="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '[.[].name] | join(",")')"
           if version="$(printf 'v0.0.0\n' | .github/scripts/next-version.sh "$LABELS")"; then
             echo "Release label found (labels: $LABELS)."
           else

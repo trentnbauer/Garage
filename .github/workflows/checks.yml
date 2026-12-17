@@ -1,6 +1,7 @@
 name: Checks
 
 # On every pull request: the tests and type check, and a comparison of the demo's screen text with main's.
+# A pull request that only changes docs skips them: a skipped job still counts as passed for the branch rules.
 on:
   pull_request:
 
@@ -12,7 +13,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # Docs are docs/ and any Markdown file; nothing in the app reads them.
+        run: |
+          files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" # a failure here fails the job, so the checks run
+          code="$(printf '%s\n' "$files" | grep -vcE '^docs/|\.md$' || true)"
+          echo "Files other than docs: $code"
+          echo "code=$([ "$code" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   tests:
+    needs: changes
+    # Runs unless the PR is docs only. If the changes job itself fails, its output is empty and this still runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -39,12 +61,16 @@ jobs:
 
   crowdsec:
     # A real CrowdSec engine, fed the way the bundled stack feeds it: it must read Garage's log, ban repeated failures and accept Garage's machine login.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: docker/crowdsec/test.sh
 
   screens:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -61,13 +87,16 @@ jobs:
           cache-dependency-path: |
             head/web/package-lock.json
             base/web/package-lock.json
-      - name: Build both demos
+      - name: Build both demos and install a browser
+        # All three at once: one after another they took about 80 seconds.
+        # Playwright isn't one of Garage's packages, so it's installed for this job only, in its own folder
+        # so it can't race head's npm ci; NODE_PATH lets the script find it.
         run: |
-          for d in base head; do (cd "$d/web" && npm ci && npx vite build --config vite.demo.config.ts); done
-      - name: Install a browser
-        # Playwright isn't one of Garage's packages, so it's installed for this job only.
-        run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
-        working-directory: head/web
+          for d in base head; do (cd "$d/web" && npm ci && npx vite build --config vite.demo.config.ts) & done
+          (mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium) &
+          for j in $(jobs -p); do wait "$j"; done
       - name: Compare screen text with main
         run: node scripts/screen-diff.cjs ../../base/web/dist-demo dist-demo "$GITHUB_STEP_SUMMARY"
         working-directory: head/web
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
