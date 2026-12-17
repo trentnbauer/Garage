@@ -1,6 +1,6 @@
 name: Checks
 
-# On every pull request: the tests and type check, and a comparison of the demo's screen text with main's.
+# On every pull request: the tests and type check, and a crash check that opens every screen of the demo.
 # A pull request that only changes docs skips them: a skipped job still counts as passed for the branch rules.
 on:
   pull_request:
@@ -69,34 +69,25 @@ jobs:
       - run: docker/crowdsec/test.sh
 
   screens:
+    # Opens every screen of the demo in a browser and fails if a page throws.
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: head
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            head/web/package-lock.json
-            base/web/package-lock.json
-      - name: Build both demos and install a browser
-        # All three at once: one after another they took about 80 seconds.
-        # Playwright isn't one of Garage's packages, so it's installed for this job only, in its own folder
-        # so it can't race head's npm ci; NODE_PATH lets the script find it.
+          cache-dependency-path: web/package-lock.json
+      - name: Build the demo and install a browser
+        # Playwright isn't one of Garage's packages, so it's installed for this job only, in its own folder so it can't race npm ci; NODE_PATH lets the script find it.
         run: |
-          for d in base head; do (cd "$d/web" && npm ci && npx vite build --config vite.demo.config.ts) & done
+          (cd web && npm ci && npx vite build --config vite.demo.config.ts) &
           (mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium) &
           for j in $(jobs -p); do wait "$j"; done
-      - name: Compare screen text with main
-        run: node scripts/screen-diff.cjs ../../base/web/dist-demo dist-demo "$GITHUB_STEP_SUMMARY"
-        working-directory: head/web
+      - name: Open every screen
+        run: node scripts/screen-errors.cjs dist-demo "$GITHUB_STEP_SUMMARY"
+        working-directory: web
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
