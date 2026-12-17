@@ -101,7 +101,7 @@ export function runner(bin = process.env.CLOUDFLARED || 'cloudflared', { restart
     clearTimeout(timer);
     if (proc && want === token) return;
     if (proc) { const p = proc; proc = null; p.kill('SIGTERM'); }
-    want = token; Object.assign(st, { status: 'starting', since: null, error: null });
+    want = token; Object.assign(st, { status: 'starting', since: null, error: null }); console.log('Garage: Cloudflare tunnel starting');
     const me = proc = spawn(bin, ['tunnel', '--no-autoupdate', 'run'], { env: { ...process.env, TUNNEL_TOKEN: token }, stdio: ['ignore', 'pipe', 'pipe'] });
     let buf = '';
     const onData = d => {
@@ -109,18 +109,19 @@ export function runner(bin = process.env.CLOUDFLARED || 'cloudflared', { restart
       for (const l of lines) {
         const line = l.replace(/^\S+Z\s+/, '').trim(); if (!line) continue; // cloudflared prefixes its own timestamp
         add(line);
-        if (proc === me && /Registered tunnel connection/.test(line) && st.status !== 'connected') Object.assign(st, { status: 'connected', since: new Date().toISOString(), error: null });
+        if (proc === me && /Registered tunnel connection/.test(line) && st.status !== 'connected') { Object.assign(st, { status: 'connected', since: new Date().toISOString(), error: null }); console.log('Garage: Cloudflare tunnel connected'); }
       }
     };
     me.stdout.on('data', onData); me.stderr.on('data', onData);
     me.on('error', e => {
       if (proc !== me) return; proc = null; want = null;
       Object.assign(st, { status: 'error', error: e.code === 'ENOENT' ? 'cloudflared isn’t installed on this server. The Docker image includes it; elsewhere, install it or set CLOUDFLARED to its path.' : e.message });
-      add('ERR ' + st.error);
+      add('ERR ' + st.error); console.log('Garage: Cloudflare tunnel failed to start: ' + st.error);
     });
     me.on('exit', code => {
       if (proc !== me) return; proc = null;
       Object.assign(st, { status: 'error', error: tx('cloudflared stopped (exit code {code}). Trying again shortly. See the tunnel log.', { code }) });
+      console.log(`Garage: Cloudflare tunnel crashed (exit code ${code}), restarting in ${Math.round(restartMs / 1000)} seconds`);
       const tok = want; want = null;
       timer = setTimeout(() => { if (st.status === 'error' && tok) start(tok); }, restartMs);
     });

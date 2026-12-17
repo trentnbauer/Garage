@@ -445,6 +445,10 @@ To run the screen check locally, build both demos, then run `node scripts/screen
 
 Every pull request needs exactly one label: `release: fix`, `release: minor`, `release: major` or `release: none`. When it merges into `main`, that label sets the next version (see `.github/scripts/next-version.sh`). A tag and GitHub release are created, and the Docker image is published to `ghcr.io/trentnbauer/garage`. `release: none` publishes nothing.
 
+## The container log
+
+`docker logs` shows one plain line per event, each starting `Garage:`: the address it listens on, `connected to CrowdSec at …` (or that it is unreachable, off or not set up, said again only when that changes, checked once a minute), `Cloudflare tunnel starting`, `connected` and `crashed (exit code …), restarting`, sign-ins (`Sam signed in (PIN) from 203.0.113.9`), and CrowdSec blocks and captcha decisions (`CrowdSec: matched an active ban from …`, said at most once a minute per address). They are the same events as Admin → Security activity. Failed sign-ins and floods also print the JSON lines CrowdSec's parser reads, when **Log failed sign-ins** is on.
+
 ## Reminders and the digest
 
 A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
