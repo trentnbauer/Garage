@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { isIP } from 'node:net';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 
@@ -75,9 +77,24 @@ export function crowdsec(cfg, request = fetch) {
     if (!c.lapiUrl || !c.key) return 'Add the LAPI URL and bouncer key first.';
     try { await ask(c, '127.0.0.1'); return ''; } catch (e) { return e.name === 'TimeoutError' ? 'CrowdSec didn’t answer within a second.' : e.message.startsWith('CrowdSec') ? e.message : `Couldn’t reach CrowdSec: ${e.cause?.code || e.message}`; }
   }
+  // The same JSON line goes to stdout and, when a log file is set, to that file for CrowdSec to read from a shared volume.
+  let lastLogError = 0;
+  const toFile = (file, line) => {
+    try {
+      if (statSync(file, { throwIfNoEntry: false })?.size >= 4 * 1024 * 1024) renameSync(file, file + '.1');
+      appendFileSync(file, line + '\n', { mode: 0o644 });
+    } catch (e) { if (Date.now() - lastLogError > 60_000) { lastLogError = Date.now(); console.warn('Garage CrowdSec log:', e.message); } }
+  };
   function event(ip, type) {
-    if (cfg().logAuth && isIP(ip)) console.log(JSON.stringify({ type, source_ip: ip, timestamp: new Date().toISOString() }));
+    const c = cfg();
+    if (!c.logAuth || !isIP(ip)) return;
+    const line = JSON.stringify({ type, source_ip: ip, timestamp: new Date().toISOString() });
+    console.log(line);
+    if (c.logFile) toFile(c.logFile, line);
   }
+  // Make the file at start, so there is something for CrowdSec to watch before the first event.
+  const first = cfg().logFile;
+  if (first) try { mkdirSync(dirname(first), { recursive: true }); appendFileSync(first, '', { mode: 0o644 }); } catch (e) { console.warn('Garage CrowdSec log:', e.message); }
   const call = async (path, o) => {
     try { return await request(new URL(path, cfg().lapiUrl), { redirect: 'error', signal: AbortSignal.timeout(5000), ...o }); }
     catch (e) { throw Error(e.name === 'TimeoutError' ? 'CrowdSec didn’t answer in time.' : `Couldn’t reach CrowdSec: ${e.cause?.code || e.message}`); }

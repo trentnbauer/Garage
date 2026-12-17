@@ -157,7 +157,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const tunCfg = () => ({ ...TUN0, ...db.read('tunnel', {}) });
   // CrowdSec (#49): on whenever a LAPI URL and bouncer key are saved, unless switched off in Admin.
   const CS0 = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, machineId: '', turnstileSite: '' };
-  const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}) });
+  // GARAGE_CROWDSEC_LOG_DIR: a directory shared with the CrowdSec container, which reads auth.log from it.
+  const csLog = env.GARAGE_CROWDSEC_LOG_DIR ? join(env.GARAGE_CROWDSEC_LOG_DIR, 'auth.log') : '';
+  const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}), logFile: csLog });
   // Signing in without Enter tells the sign-in screen each PIN's length, so it's only allowed while CrowdSec blocks IPs after failed sign-ins.
   const fail2banDir = env.GARAGE_FAIL2BAN_DIR;
   const localBans = fail2ban(fail2banDir);

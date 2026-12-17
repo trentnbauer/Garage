@@ -1,0 +1,6 @@
+# Garage writes its auth events to a file in a volume shared with this container. The directory glob lets CrowdSec pick the file up even if it starts first.
+source: file
+filenames:
+  - /var/log/garage/*.log
+labels:
+  type: garage
