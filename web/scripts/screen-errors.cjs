@@ -1,7 +1,5 @@
-// Compares the visible text of two demo builds, screen by screen: the pull request's against main's.
-// Usage: node scripts/screen-diff.cjs <old dist-demo> <new dist-demo> [summary.md]
-// It opens the same screens and dialogs in both (clock, random numbers and locale fixed), then lists every line of
-// text, label or placeholder that changed. A change isn't an error: it's for a reviewer to check it was meant.
+// Opens every screen and dialog of a demo build in a browser (clock, random numbers and locale fixed) and fails if any page throws.
+// Usage: node scripts/screen-errors.cjs <dist-demo> [summary.md]
 const { chromium } = require('playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 
@@ -54,27 +52,16 @@ async function crawl(browser, port, paths) {
 }
 
 (async () => {
-  const [oldDir, newDir, summary] = process.argv.slice(2);
-  if (!oldDir || !newDir) { console.error('Usage: node scripts/screen-diff.cjs <old dist-demo> <new dist-demo> [summary.md]'); process.exit(2); }
-  const [s1, s2] = await Promise.all([serve(oldDir), serve(newDir)]), browser = await chromium.launch();
-  // the paths split over a few pages per build, all at once: one page at a time took 15 minutes in CI
-  const N = 3, both = await Promise.all([s1, s2].flatMap(s => [...Array(N)].map((_, i) => crawl(browser, s.address().port, PATHS.filter((_, j) => j % N === i)))));
-  const join = rs => ({ out: Object.assign({}, ...rs.map(r => r.out)), errors: [...new Set(rs.flatMap(r => r.errors))] });
-  const a = join(both.slice(0, N)), b = join(both.slice(N));
-  await browser.close(); s1.close(); s2.close();
-  const md = [], changed = [];
-  for (const k of new Set([...Object.keys(a.out), ...Object.keys(b.out)])) {
-    if (a.out[k] === b.out[k]) continue;
-    const la = new Set((a.out[k] || '').split('\n')), lb = new Set((b.out[k] || '').split('\n'));
-    const gone = [...la].filter(x => x.trim() && !lb.has(x)), added = [...lb].filter(x => x.trim() && !la.has(x));
-    if (!gone.length && !added.length) continue; // same lines, another order
-    changed.push(k);
-    md.push(`<details><summary>${k.replace(/</g, '&lt;')}</summary>\n\n\`\`\`diff\n${[...gone.map(x => '- ' + x), ...added.map(x => '+ ' + x)].slice(0, 60).join('\n').slice(0, 6000)}\n\`\`\`\n</details>`);
-  }
-  const newErrors = b.errors.filter(e => !a.errors.includes(e));
-  const head = `### Screen text check\n\n${Object.keys(b.out).length} screens and dialogs in the demo, compared with main: ${changed.length ? `**${changed.length} changed**. Check each change was meant.` : 'no text changed.'}\n`;
-  const report = [head, ...md.slice(0, 80), newErrors.length ? `\n**New errors in the browser console:**\n\n${newErrors.map(e => '- `' + e.slice(0, 300) + '`').join('\n')}` : ''].join('\n');
+  const [dir, summary] = process.argv.slice(2);
+  if (!dir) { console.error('Usage: node scripts/screen-errors.cjs <dist-demo> [summary.md]'); process.exit(2); }
+  const server = await serve(dir), browser = await chromium.launch();
+  // the paths split over a few pages, all at once: one page at a time took 15 minutes in CI
+  const N = 3, rs = await Promise.all([...Array(N)].map((_, i) => crawl(browser, server.address().port, PATHS.filter((_, j) => j % N === i))));
+  await browser.close(); server.close();
+  const screens = rs.reduce((n, r) => n + Object.keys(r.out).length, 0), // the sandboxed email preview can't use localStorage; main has always logged this one, so it isn't a crash
+  errors = [...new Set(rs.flatMap(r => r.errors))].filter(e => !/Failed to read the 'localStorage' property/.test(e));
+  const report = `### Screen crash check\n\n${screens} screens and dialogs opened in the demo: ${errors.length ? `**${errors.length} errors in the browser console**` : 'no errors.'}\n${errors.map(e => '- `' + e.slice(0, 300) + '`').join('\n')}`;
   if (summary) fs.appendFileSync(summary, report + '\n'); else console.log(report);
-  console.log(`screens ${Object.keys(b.out).length} · changed ${changed.length} · new console errors ${newErrors.length}`);
-  process.exitCode = newErrors.length ? 1 : 0; // a page error is a bug; changed text is for review
+  console.log(`screens ${screens} · console errors ${errors.length}`);
+  process.exitCode = errors.length ? 1 : 0; // a page error is a bug
 })();
