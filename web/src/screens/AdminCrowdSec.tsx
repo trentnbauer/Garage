@@ -15,13 +15,13 @@ type SaveSecurity = (patch: Partial<CsCfg> & { key?: string | null; machinePass?
 
 export function SecurityTab(props: SecurityProps) {
   const active = props.g.crowdsec?.fail2ban ? 'fail2ban' : 'crowdsec';
-  const [provider, setProvider] = useState<'crowdsec' | 'fail2ban'>(active);
+  const [provider, setProvider] = useState<'crowdsec' | 'fail2ban' | 'turnstile'>(active);
   return <>
     <div style={card}>
       <div className="card-t">{tl('Security')}</div>
-      <Seg value={provider} opts={[['crowdsec', tl('CrowdSec')], ['fail2ban', tl('Fail2Ban')]]} onPick={setProvider} />
+      <Seg value={provider} opts={[['crowdsec', tl('CrowdSec')], ['fail2ban', tl('Fail2Ban')], ['turnstile', tl('Turnstile')]]} onPick={setProvider} />
     </div>
-    {provider === 'fail2ban' ? <Fail2BanTab {...props} /> : <CrowdSecTab {...props} />}
+    {provider === 'fail2ban' ? <Fail2BanTab {...props} /> : provider === 'turnstile' ? <TurnstileTab {...props} /> : <CrowdSecTab {...props} />}
   </>;
 }
 
@@ -48,6 +48,24 @@ function CaptchaSettings({ g, c, nav, put, fail2ban = false }: SecurityPropsForF
 
 type SecurityPropsForFields = { g: Garage; c: CsCfg; nav: Nav; put: SaveSecurity; fail2ban?: boolean };
 
+/** The captcha both CrowdSec and Fail2Ban send an IP to before a ban, set up once here. */
+function TurnstileTab({ store, g, nav }: SecurityProps) {
+  const c = { ...CS0, ...g.crowdsec };
+  const [error, setError] = useState('');
+  const put: SaveSecurity = async patch => {
+    const result = await store.api('PUT', '/api/admin/crowdsec', patch);
+    setError(result.ok ? '' : result.json.error || tl('Couldn’t save.'));
+    return result.ok;
+  };
+  return (
+    <div style={card}>
+      <Head title={tl('Turnstile')} st={c.turnstileSite && c.hasTurnstileSecret ? ['On', '#3fcf8e'] : ['Off', '#8d9099']} hint={tl('A Cloudflare captcha shown before an IP is blocked. It works with CrowdSec and with Fail2Ban.')} />
+      <CaptchaSettings g={g} c={c} nav={nav} put={put} fail2ban={!!c.fail2ban} />
+      {error && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{error}</span>}
+    </div>
+  );
+}
+
 function Fail2BanTab({ store, g, nav }: SecurityProps) {
   const c = { ...CS0, ...g.crowdsec };
   const [error, setError] = useState('');
@@ -67,7 +85,6 @@ function Fail2BanTab({ store, g, nav }: SecurityProps) {
         <div><div style={{ fontSize: 14 }}>{tl('Requests per IP, each minute')}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Garage applies this limit independently of Fail2Ban.')}</div></div>
         <Seg value={String(c.rateLimit)} opts={[['0', tl('Off')], ['300', '300'], ['600', '600'], ['1200', '1200']]} onPick={v => put({ rateLimit: +v })} />
       </div>
-      <CaptchaSettings g={g} c={c} nav={nav} put={put} fail2ban />
       {error && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{error}</span>}
     </div>
   );
@@ -141,7 +158,6 @@ export function CrowdSecTab({ store, g, nav }: SecurityProps) {
         <Seg value={String(c.rateLimit)} opts={[['0', tl('Off')], ['300', '300'], ['600', '600'], ['1200', '1200']]} onPick={v => put({ rateLimit: +v })} />
       </div>
       <Line label={tl('Block scanners')} hint={tl('Bots probing for .env, .git, wp-admin or .php files: 3 in an hour and CrowdSec blocks the IP for a day{x}', { x: c.machineId && c.hasMachinePass ? '' : tl(' (needs the machine login)') })} on={c.banScanners} flip={() => put({ banScanners: !c.banScanners })} />
-      <CaptchaSettings g={g} c={c} nav={nav} put={put} />
       <Line label={tl('Log failed sign-ins')} hint={tl('JSON lines for CrowdSec\'s garage parser, in a file the engine reads and on stdout: only the IP, the event and the time')} on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
       <LogFeed c={c} />
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
