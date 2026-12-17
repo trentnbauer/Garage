@@ -36,6 +36,7 @@ import { createReleases } from './releases.js';
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   GET  /api/vin/:vin → { year?, make?, model?, engine?, transmission?, fuelSystem? }   (anyone signed in; asks NHTSA's vPIC)
+//   GET  /api/recalls?make&model&year → { recalls: [{ id, title, date, summary, consequence, remedy }] }   (anyone signed in; asks NHTSA, US campaigns only)
 //   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
 //   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/v1/cars/:id/manuals?q= (search), /manuals/:mid/pages/:n; GET /api/files/:id
 //   POST /api/v1/cars/:id/{odometer,fuel,tasks,records,tread}, POST /api/v1/cars/:id/tasks/:taskId/notes, POST /api/v1/cars/:id/reminders/:id/done
@@ -68,7 +69,7 @@ import { createMailer } from './mailer.js';
 import { createPusher, deliver, PUSH_DEFAULT, PUSH_KEYS, PUSH_TYPES, pushLang } from './push.js';
 import { createAccessCheck } from './cfaccess.js';
 import { inviteHtml, testHtml } from './emails.js';
-import { fromVpic, vinOk } from '../web/src/lib/vin.ts';
+import { fromNhtsa, fromVpic, recallModels, vinOk } from '../web/src/lib/vin.ts';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
@@ -1343,6 +1344,21 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const info = fromVpic((await r.json())?.Results?.[0] || {});
         return info.make || info.model ? send(res, 200, info) : send(res, 404, { error: 'The VIN lookup didn’t recognise that VIN.' });
       } catch { return send(res, 502, { error: 'Couldn’t reach the VIN lookup. Try again later.' }); }
+    }
+    if (path === '/api/recalls' && req.method === 'GET') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const q = new URL(req.url, 'http://x').searchParams, make = (q.get('make') || '').trim(), model = (q.get('model') || '').trim(), year = q.get('year') || '';
+      if (!make || !model || make.length > 40 || model.length > 60 || !/^(19|20)\d\d$/.test(year)) return send(res, 400, { error: 'Recalls need the car’s make, model and year.' });
+      try {
+        for (const m of recallModels(model)) { // NHTSA's model names differ from ours: the first name with results wins
+          const r = await vinFetch(`https://api.nhtsa.gov/recalls/recallsByVehicle?${new URLSearchParams({ make, model: m, modelYear: year })}`, { signal: AbortSignal.timeout(15_000) });
+          if (r.status === 400) continue; // NHTSA's answer for a model name it doesn't know
+          if (!r.ok) throw new Error(String(r.status));
+          const found = ((await r.json())?.results || []).map(fromNhtsa).filter(Boolean);
+          if (found.length) return send(res, 200, { recalls: found });
+        }
+        return send(res, 200, { recalls: [] });
+      } catch { return send(res, 502, { error: 'Couldn’t reach the recall lookup. Try again later.' }); }
     }
     if (path === '/api/releases' && req.method === 'GET') { if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' }); return send(res, 200, await releases(process.env.GARAGE_VERSION || 'dev')); }
 

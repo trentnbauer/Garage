@@ -50,6 +50,20 @@ Each person picks a language in **Settings → App → Language**. **Automatic**
 
 The strip above the cars on Home (on a phone, the bar at the bottom) opens the job you last opened or changed, whichever is newer. It shows unfinished jobs on cars you still have, and is hidden until there is one. The arrow at its left end lists your recent jobs the same way, newest first: the last 3 on a computer, the last 5 on a phone. It shows only when there's more than one. Each person sees their own. Opening a job and changing it (notes, parts, moves) both count on every device you sign in on. In the recent-jobs list, the arrow keys, Home and End move between jobs, and Esc closes it.
 
+### Search
+
+**Search** on Home and every car page, or **Ctrl+K** (**⌘K** on a Mac) anywhere, finds anything in the garage: cars (by name, model, plate or VIN), jobs (titles, notes, steps and updates), logbook entries, parts, spares, consumables, tools (including their specs) and car notes, across every car. Every word you type must match. Results are grouped by kind, five of each, with matches in a title first; type more to narrow them. The arrow keys move, **Enter** opens and **Esc** closes. A part on a job opens the job; spares, consumables and tools open their Workshop tab.
+
+### Working offline
+
+Garage keeps working with no signal, in a shed or an underground carpark. Changes are kept on the device and an **Offline** pill beside the bell counts them. Once the server answers again (Garage checks when the device says it's back, and every 20 seconds), they're sent and merged with anything others changed meanwhile, and **Back online** says how many were saved. The app also opens with no signal, showing the garage as this device last saw it. Closing it while offline keeps the changes: they're sent the next time it opens with signal. Photos, files, AI help and lookups still need the server.
+
+The copy is kept in the browser's storage for the person signed in. Signing out removes it, so a shared computer keeps nothing. Account and admin settings can't be changed offline.
+
+### Safety recalls
+
+A car's **Overview** has a **Safety recalls** card. **Check for recalls** asks the US NHTSA for recalls on the car's make, model and year; it needs all three in Car details. NHTSA names some models differently (it lists the MX-5 as *Miata*), so Garage tries the whole model name and then each word of it. The list is of **US-market campaigns only**: a car sold elsewhere may not be affected, so check with the maker. It also includes recalls of aftermarket parts sold for that car. Each recall can be **added as a task** (high priority, in Repairs, with the summary, risk, fix and NHTSA link in its note) or **dismissed**. **Check again** keeps those choices and marks recalls that are new since the last check.
+
 ### Logging from anywhere
 
 The **+** at the bottom right of Home opens Fill-up, New task and Update odometer. From Home each one asks which car first when you have more than one. Inside a car, New task and Update odometer use that car; Fill-up from the car's **Log** button still asks, with that car already picked, because Garage often opens on the car you last looked at rather than the one you're filling. A task's assignee is the circle at the top right of the task: it opens a list with **Assign to me** first, everyone else below and a search box to find a person. **Add a car** is the button beside **Shopping list** at the top of Home (icons on a phone, or when the names don't fit), and asks for identity, registration (plate, rego expiry, insurance renewal) and the last oil, air filter and brake fluid changes. A last-service date starts that reminder from it; **Not sure** starts it from today.

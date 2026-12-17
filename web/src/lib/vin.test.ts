@@ -20,3 +20,17 @@ test('vPIC’s answer becomes Garage’s fields', () => {
   assert.deepEqual(fromVpic({ Make: 'FORD', Model: 'Transit', FuelTypePrimary: 'Diesel', TransmissionStyle: 'Automatic', TransmissionSpeeds: '6' }), { make: 'Ford', model: 'Transit', transmission: '6-speed Automatic', fuelSystem: 'Diesel' });
   assert.deepEqual(fromVpic({ ModelYear: '', Make: '', Model: '' }), {});
 });
+
+test('recalls: NHTSA rows become tidy recalls, and a re-check keeps what was decided', async () => {
+  const { fromNhtsa, mergeRecalls, recallModels } = await import('./vin.ts');
+  assert.deepEqual(recallModels('MX-5 Miata'), ['MX-5 Miata', 'MX-5', 'Miata']);
+  assert.deepEqual(recallModels('325i'), ['325i']);
+  const a = fromNhtsa({ NHTSACampaignNumber: '19V182000', Component: 'AIR BAGS:FRONTAL:DRIVER SIDE:INFLATOR MODULE', ReportReceivedDate: '06/03/2019', Summary: 'S' })!;
+  assert.deepEqual([a.id, a.title, a.date], ['19V182000', 'Air bags · inflator module', '2019-03-06']);
+  assert.equal(fromNhtsa({ Component: 'X' }), null);
+  assert.equal(fromNhtsa({ NHTSACampaignNumber: '1', Summary: 'A LINE IS LOOSE. DEALERS WILL FIX IT.' })!.summary, 'A line is loose. Dealers will fix it.');
+  const b = { ...a, id: '20V001000', date: '2020-01-01' };
+  assert.deepEqual(mergeRecalls(undefined, [a]).map(r => r.fresh), [undefined], 'the first check marks nothing new');
+  const again = mergeRecalls([{ ...a, dismissed: true, task: 't1' }], [a, b]);
+  assert.deepEqual(again.map(r => [r.id, r.fresh, r.dismissed, r.task]), [['20V001000', true, undefined, undefined], ['19V182000', undefined, true, 't1']]);
+});

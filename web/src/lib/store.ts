@@ -8,6 +8,7 @@ import { numberTasks, raiseDue } from './actions.ts';
 import { merge } from './merge.ts';
 import type { AiReq } from './ai.ts';
 import { tl } from './i18n.ts';
+import { forget, keep, readKept } from './offline.ts';
 
 export const DEMO = !!import.meta.env.VITE_DEMO;
 
@@ -26,6 +27,8 @@ export type Store = {
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
   ai: (req: string | AiReq, onText?: (t: string) => void) => Promise<{ text?: string; error?: string }>;
   logout: () => void;
+  /** No answer from the server: edits are kept on this device (pending counts them) and sent when it's back. */
+  offline: boolean; pending: number;
   /** The Turnstile site key while the server holds this IP for a captcha, else ''. */
   challenge: string;
   /** Sends a Turnstile token. '' once it passed, else the reason. */
@@ -52,18 +55,38 @@ const fill = (g: Garage): Garage => ({ ...g, settings: { ...SETTINGS0, ...(g.set
 export function useStore(): Store {
   const [s, setS] = useState<Loaded | null>(null);
   const [error, setError] = useState(''), [challenge, setChallenge] = useState('');
+  const [offline, setOffline] = useState(false), [pendingN, setPendingN] = useState(0);
+  const pending = useRef(0), restored = useRef(false);
   useEffect(() => { held = setChallenge; }, []);
   // base: the server's copy this tab last saw; mine: this tab's copy. Saves and loads run one at a time, in order.
   const version = useRef(0), timer = useRef<number>(), base = useRef<Garage | null>(null), mine = useRef<Garage | null>(null), dirty = useRef(false), meRef = useRef<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const serial = useCallback(<T,>(f: () => Promise<T>) => { const p = queue.current.then(f, f); queue.current = p.catch(() => {}); return p; }, []);
+  // This device's copy, for opening and editing with no signal.
+  const persist = () => { if (!DEMO && meRef.current && base.current && mine.current) void keep({ me: meRef.current, version: version.current, base: base.current, mine: dirty.current ? mine.current : base.current, pending: pending.current }); };
   const [chan] = useState(() => (typeof BroadcastChannel === 'undefined' || DEMO ? null : new BroadcastChannel('garage')));
 
   const fetchState = useCallback(async (ifChanged = false) => {
     if (DEMO) { const garage = raiseDue(withDemo(seed())); setS({ garage, me: garage.users[0].id }); return; } // the demo opens already signed in; Sign out still shows the picker
     const r = await call('GET', '/api/state').catch(() => null);
-    if (!r?.ok) { if (!ifChanged) setError(tl('Can’t reach the Garage server.')); return; }
-    if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) return;
+    if (!r) { // no answer at all: work from this device's copy
+      setOffline(true);
+      if (ifChanged || mine.current) return;
+      const k = await readKept();
+      if (!k) { setError(tl('Can’t reach the Garage server.')); return; }
+      restored.current = true; version.current = k.version; base.current = k.base; mine.current = k.mine; meRef.current = k.me; dirty.current = k.pending > 0; pending.current = k.pending; setPendingN(k.pending);
+      setS({ garage: k.mine, me: k.me });
+      return;
+    }
+    if (!r.ok) { if (!ifChanged) setError(tl('Can’t reach the Garage server.')); return; }
+    setOffline(false);
+    // Edits left on this device last time (closed while offline) are merged in like any unsaved edit.
+    if (!restored.current && r.json.me) {
+      restored.current = true;
+      const k = await readKept();
+      if (k?.pending && k.me === r.json.me) { base.current = k.base; mine.current = k.mine; dirty.current = true; pending.current = k.pending; setPendingN(k.pending); }
+    }
+    if (ifChanged && r.json.version === version.current && r.json.me === meRef.current) { if (dirty.current) { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 0); } return; } // nothing new on the server: just send what's waiting
     setChallenge(typeof r.json.challenge === 'string' ? r.json.challenge : '');
     if (typeof r.json.appVersion === 'string') runningVersion = r.json.appVersion;
     const fresh = fill(r.json.garage);
@@ -72,6 +95,7 @@ export function useStore(): Store {
     version.current = r.json.version; base.current = fresh; mine.current = garage; meRef.current = r.json.me;
     setS({ garage, me: r.json.me });
     chan?.postMessage({ version: version.current, me: meRef.current });
+    if (r.json.me) persist(); else if (!dirty.current) void forget();
     if (dirty.current) { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 400); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- save is hoisted and stable
   const load = useCallback(() => serial(() => fetchState()), [serial, fetchState]);
@@ -85,10 +109,13 @@ export function useStore(): Store {
 
   async function save() {
     const g = mine.current; if (!g || !dirty.current || DEMO) return;
+    persist(); // before sending, so an edit made with no signal survives closing the app
     dirty.current = false;
+    const sent = pending.current;
     const r = await call('PUT', '/api/state', { version: version.current, garage: g }).catch(() => null);
-    if (r?.ok) { version.current = r.json.version; base.current = g; setError(''); chan?.postMessage({ version: version.current, me: meRef.current }); return; }
+    if (r?.ok) { version.current = r.json.version; base.current = g; pending.current = Math.max(0, pending.current - sent); setPendingN(pending.current); setError(''); setOffline(false); persist(); chan?.postMessage({ version: version.current, me: meRef.current }); return; }
     dirty.current = true; // kept, and tried again with the next change
+    if (!r) { setOffline(true); return; } // sent again when the server answers
     if (r?.status === 409) await fetchState(); // another tab or person saved first: merge onto theirs and save again
     else setError(r?.json.error || tl('Couldn’t save. Your last change may be lost.'));
   }
@@ -110,7 +137,16 @@ export function useStore(): Store {
       window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 400);
       return { ...cur, garage };
     });
+    pending.current++; setPendingN(pending.current);
   }, [serial]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While offline, ask again when the device says it's back, and every 20 seconds in case it can't tell.
+  useEffect(() => {
+    if (!offline) return;
+    const retry = () => serial(() => fetchState(true));
+    window.addEventListener('online', retry); const t = window.setInterval(retry, 20_000);
+    return () => { window.removeEventListener('online', retry); window.clearInterval(t); };
+  }, [offline, serial, fetchState]);
 
   const login = useCallback(async (userId: string, cred: { pin?: string; newPin?: string; code?: string; setupCode?: string }) => {
     if (DEMO) { setS(cur => cur && { ...cur, me: userId }); return {}; }
@@ -196,7 +232,7 @@ export function useStore(): Store {
 
   const logout = useCallback(() => {
     setS(cur => cur && { ...cur, me: null });
-    if (!DEMO) call('POST', '/api/logout').then(load, () => {}); // the reload tells the other tabs too
+    if (!DEMO) call('POST', '/api/logout').then(() => { void forget(); return load(); }, () => {}); // the reload tells the other tabs too; the device copy goes, so a shared computer keeps nothing
   }, [load]);
 
   const solve = useCallback(async (token: string) => {
@@ -205,7 +241,7 @@ export function useStore(): Store {
     setChallenge(''); await load(); return '';
   }, [load]);
 
-  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout, challenge, solve };
+  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout, offline, pending: pendingN, challenge, solve };
 }
 
 /** Per-device UI state (which screen is open). Optional: a blocked or empty storage just starts at home. */

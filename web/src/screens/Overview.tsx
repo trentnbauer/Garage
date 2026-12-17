@@ -6,6 +6,7 @@ import { type Calc, COLS, ownedFor, days, fdate, type User, type Vehicle, emptyB
 import type { Store } from '../lib/store.ts';
 import { DueRows } from '../ui/DueRows.tsx';
 import { EconCard } from '../ui/EconCard.tsx';
+import { RecallCard } from '../ui/Recalls.tsx';
 import { tl, locale } from '../lib/i18n.ts';
 
 export function Overview({ calc, car, nav, narrow, store, me }: { calc: Calc; car: Vehicle; nav: Nav; narrow?: boolean; store: Store; me: User }) {
@@ -77,6 +78,7 @@ export function Overview({ calc, car, nav, narrow, store, me }: { calc: Calc; ca
             </button>
           ))}
         </div>
+        <RecallCard calc={calc} car={car} nav={nav} store={store} me={me} />
 
       </div>
       {more ? <>

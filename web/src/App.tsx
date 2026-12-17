@@ -1,5 +1,5 @@
 import { FilePreview } from './ui/FilePreview.tsx';
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { accentTheme, Calc, type FileRef, has2fa, type Sec } from './lib/model.ts';
 import { cardForm } from './lib/actions.ts';
 import { rememberOpened } from './lib/lastjob.ts';
@@ -18,11 +18,12 @@ import { Mechanics } from './screens/Mechanics.tsx';
 import { type Ask, Confirm } from './ui/Dialog.tsx';
 import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
+import { Search } from './ui/Search.tsx';
 import { lang, resolveLang, setLang, tl } from './lib/i18n.ts';
 
 export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule' | 'file'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
 export type Theme = 'dark' | 'light' | 'system';
-export type Nav = { ui: Ui; theme: Theme; setTheme: (t: Theme) => void; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void; preview: (f: FileRef) => void };
+export type Nav = { ui: Ui; theme: Theme; setTheme: (t: Theme) => void; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean) => void; preview: (f: FileRef) => void; search: () => void; sync: { offline: boolean; pending: number } };
 
 export function App() {
   const store = useStore();
@@ -42,7 +43,17 @@ export function App() {
   const light = themePref.mode === 'light' || (themePref.mode === 'system' && sysLight);
   useEffect(() => { document.documentElement.dataset.theme = light ? 'light' : 'dark'; }, [light]);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 760);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(''), [finding, setFinding] = useState(false);
+  // Ctrl+K / ⌘K: search everything, from anywhere.
+  useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setFinding(true); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
+  // Back from offline: say what was sent once the edits kept on this device are saved.
+  const wasOff = useRef<number | null>(null);
+  useEffect(() => {
+    if (store.offline) { wasOff.current = Math.max(wasOff.current ?? 0, store.pending); return; }
+    if (wasOff.current == null || store.pending) return;
+    const n = wasOff.current; wasOff.current = null;
+    setToast(n === 0 ? tl('Back online') : n === 1 ? tl('Back online · 1 change saved') : tl('Back online · {n} changes saved', { n }));
+  }, [store.offline, store.pending]);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [dlg, setDlg] = useState<Dlg | null>(null), [photo, setPhoto] = useState(''), [isVid, setIsVid] = useState(false), [file, setFile] = useState<FileRef | null>(null);
   // A file dropped outside a drop zone would otherwise replace the app or open in a new tab.
@@ -89,7 +100,7 @@ export function App() {
 
   const meU = g.users.find(u => u.id === me && !u.removed);
   const nav: Nav = { ui, theme: themePref.mode, setTheme: mode => setThemePref({ mode }), go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast(tl('That part of Garage isn’t built yet.')), say: setToast, ask: setAsk, open: setDlg, view: (src, video) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); },
-    preview: f => { if (!file) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setFile(f); } };
+    preview: f => { if (!file) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setFile(f); }, search: () => setFinding(true), sync: { offline: store.offline, pending: store.pending } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && !g.sessionMfa && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
@@ -115,6 +126,7 @@ export function App() {
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
       {meU && !DEMO && !ui.welcome && !tour && <Releases admin={meU.role === 'admin'} />}
       {store.challenge && !DEMO && <Challenge store={store} />}
+      {finding && meU && !nag && <Search calc={calc} nav={nav} narrow={narrow} close={() => setFinding(false)} />}
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {file && <FilePreview file={file} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setFile(null); }} />}
       {photo && <Lightbox src={photo} video={isVid} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}

@@ -18,6 +18,7 @@ import { Specs } from './Specs.tsx';
 import { TyresTab } from './Tyres.tsx';
 import { Parts } from './Parts.tsx';
 import { Workshop } from './Workshop.tsx';
+import { OfflinePill, SearchBtn } from '../ui/Search.tsx';
 import { Photos } from './Photos.tsx';
 import { Manual } from './Manual.tsx';
 import { Costs } from './Costs.tsx';
@@ -107,6 +108,8 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
                 <div className="mono" style={{ fontSize: 11, letterSpacing: '.04em', color: 'var(--mut)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{car.vin ? tl('VIN {vin}', { vin: car.vin }) : kicker}</div>
                 {carMenu && <CarMenu calc={calc} car={car} nav={nav} close={() => setCarMenu(false)} />}
               </div>
+              <OfflinePill nav={nav} narrow />
+              <SearchBtn nav={nav} />
               <Bell calc={calc} me={me} nav={nav} narrow />
               <AccountMenu bare me={me} update={calc.g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
@@ -144,6 +147,8 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             </div>
             <span aria-hidden="true" style={{ width: 1, height: 28, background: 'var(--line2)' }} />
             </>}
+            <OfflinePill nav={nav} narrow={narrow} />
+            <SearchBtn nav={nav} />
             <Bell calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu bare me={me} update={calc.g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
             </div>
