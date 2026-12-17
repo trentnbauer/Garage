@@ -82,7 +82,7 @@ test('each email has a themed HTML part: escaped, linked to the app when its add
   await s.m.tick(at(T, 9));
   const d = s.sent.find(x => /what’s due today/.test(x.subject)).html;
   assert.match(d, /^<!DOCTYPE html>/); assert.match(d, /Daily digest · /); assert.match(d, /What’s due today/);
-  assert.match(d, /href="https:\/\/garage\.example\.com\/car\/[^"]+\/reminders"/); assert.match(d, /garage-icon-180\.png/);
+  assert.match(d, /href="https:\/\/garage\.example\.com\/car\/[^"]+\/reminders"/); assert.match(d, /src="cid:garage-icon"/);
   assert.doesNotMatch(d, /class=|<script/);
   s.set(addOverdue); s.set(g => ({ ...g, reminders: g.reminders.map(r => r.id === 'rX' ? { ...r, title: 'Brake <fluid> & "lines"' } : r) }));
   await s.m.tick(at(T, 10));
@@ -92,9 +92,9 @@ test('each email has a themed HTML part: escaped, linked to the app when its add
   const u = { id: 'u1', name: 'You <b>' };
   await s.m.signedIn(u, 'Firefox'); await s.m.signedIn(u, 'Evil <img src=x>');
   assert.match(s.sent.at(-1).html, /New sign-in for You &lt;b&gt;/); assert.match(s.sent.at(-1).html, /Evil &lt;img src=x&gt;/);
-  // No app address: no links, buttons or icon, but the same content.
+  // No app address: no links or buttons, but the same content.
   const o = setup(); await o.m.tick(at(T, 9));
-  assert.doesNotMatch(o.sent[0].html, /<a |<img/); assert.match(o.sent[0].html, /What’s due today/);
+  assert.doesNotMatch(o.sent[0].html, /<a /); assert.match(o.sent[0].html, /What’s due today/);
   const r = setup({}, [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com', notify: { digest: 'off' } }]);
   await r.m.tick(at('2026-12-01', 9)); assert.match(r.sent[0].html, /Monthly report[^]*November 2026/);
 });

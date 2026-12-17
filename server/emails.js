@@ -2,7 +2,8 @@
 import { tl } from '../web/src/lib/i18n.ts';
 // The HTML part of each email Garage sends, in the app's dark theme. Email-safe: nested presentation tables, inline
 // styles only. The plain-text part (built in mailer.js) is always sent beside it. base: the app's address
-// (Admin settings › Cloudflare tunnel › App URL); without it, links, buttons and the icon are left out.
+// (Admin settings › Cloudflare tunnel › App URL); without it, links and buttons are left out. The icon is attached to
+// the email itself (cid:, see smtp.js), since the app's own address is usually behind Cloudflare Access.
 const C = { bg: '#0b0b0b', card: '#151515', inset: '#1d1d1d', line: '#232323', fg: '#f2f2f2', body: '#d0d0d0', mut: '#8f8f8f', acc: '#ececec', up: '#3fcf8e', warn: '#e8b04b', down: '#f2685f' };
 const SANS = "'Geist',Helvetica,Arial,sans-serif", SERIF = "'Newsreader',Georgia,serif", MONO = "'JetBrains Mono',monospace";
 const T = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
@@ -20,7 +21,7 @@ const settings = base => link(base && `${base}/settings`, tl('Change in Settings
 
 /** The shared frame: header, card (kicker, title, body), footer. kc: kicker colour. gap: space under the title. */
 export function shell({ base, subject, kicker, kc = C.mut, title, body, footer = '', gap = 24 }) {
-  const icon = base ? `<td style="padding-right:10px"><img src="${esc(base)}/garage-icon-180.png" width="28" height="28" alt="" style="display:block;border-radius:7px"></td>` : '';
+  const icon = `<td style="padding-right:10px"><img src="cid:garage-icon" width="28" height="28" alt="" style="display:block;border-radius:7px"></td>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;600;700&amp;family=Newsreader:wght@600&amp;display=swap" rel="stylesheet"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:${C.bg}">

@@ -2,11 +2,15 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { tx } from '../web/src/lib/i18n.ts';
 
 const clean = s => String(s || '').replace(/[\r\n]+/g, ' ').trim(); // no header injection
 const addr = s => { const a = clean(s); if (!/^[^\s@<>]+@[^\s@<>]+$/.test(a)) throw new Error(tx('“{address}” isn’t an email address.', { address: a })); return a; };
 const b64 = s => Buffer.from(s, 'utf8').toString('base64');
+// The icon emails show as cid:garage-icon: the built app's copy, or the source one in development. null if neither.
+let icon;
+const iconPng = () => (icon !== undefined ? icon : (icon = ['dist', 'public'].map(d => { try { return readFileSync(new URL(`../web/${d}/garage-icon-180.png`, import.meta.url)); } catch { return null; } }).find(Boolean) || null));
 const word = s => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`); // non-ASCII names and subjects
 
 /**
@@ -61,8 +65,15 @@ export function sendMail(cfg, msg, { timeout = 20000, rejectUnauthorized = true 
       // Plain text, and its HTML twin if given; the HTML is base64 so no line is too long and none starts with a dot.
       const text = String(msg.text || '').replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..'); // dot-stuffing
       const bnd = 'garage-' + randomBytes(8).toString('hex'), plain = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit'];
-      const body = !msg.html ? text : [`--${bnd}`, ...plain, '', text, `--${bnd}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '',
-        b64(String(msg.html)).replace(/.{76}/g, '$&\r\n'), `--${bnd}--`].join('\r\n');
+      const lines = s => s.replace(/.{76}/g, '$&\r\n');
+      let html = ['Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', lines(b64(String(msg.html || '')))];
+      const png = /cid:garage-icon/.test(msg.html || '') && iconPng();
+      if (png) { // the HTML and its icon travel together as multipart/related
+        const rel = bnd + '-r';
+        html = [`Content-Type: multipart/related; boundary="${rel}"`, '', `--${rel}`, ...html, `--${rel}`, 'Content-Type: image/png', 'Content-Transfer-Encoding: base64',
+          'Content-ID: <garage-icon>', 'Content-Disposition: inline; filename="garage.png"', '', lines(png.toString('base64')), `--${rel}--`];
+      }
+      const body = !msg.html ? text : [`--${bnd}`, ...plain, '', text, `--${bnd}`, ...html, `--${bnd}--`].join('\r\n');
       const head = [`From: ${word(clean(msg.fromName || 'Garage'))} <${from}>`, `To: ${to.join(', ')}`, ...(msg.replyTo ? [`Reply-To: ${addr(msg.replyTo)}`] : []),
         `Subject: ${word(clean(msg.subject))}`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${randomBytes(12).toString('hex')}@garage.local>`,
         'MIME-Version: 1.0', ...(msg.html ? [`Content-Type: multipart/alternative; boundary="${bnd}"`] : plain)];
