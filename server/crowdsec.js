@@ -11,7 +11,7 @@ export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.
 /** Puts the CrowdSec files that ship with Garage (log source, parser, scenario) where the CrowdSec container can read them. */
 export function shareConfig(from, to) {
   if (!existsSync(from)) return;
-  try { mkdirSync(to, { recursive: true }); for (const f of readdirSync(from).filter(x => /\.(yaml|sh)$/.test(x))) copyFileSync(join(from, f), join(to, f)); }
+  try { mkdirSync(to, { recursive: true }); for (const f of readdirSync(from).filter(x => /\.yaml$|^start\.sh$/.test(x))) copyFileSync(join(from, f), join(to, f)); }
   catch (e) { console.warn('Garage CrowdSec config:', e.message); }
 }
 
