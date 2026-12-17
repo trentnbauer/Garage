@@ -7,7 +7,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import { PartStatus } from './PartStatus.tsx';
@@ -1150,6 +1150,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     store.update(g2 => addToTask(g2, vid, cid, v[0] === 'p' ? { part: v.slice(2) } : { spare: v.slice(2) }, me.id));
     addEvent(tx('Added part “{name}” to the parts list', { name: hit.label }));
   };
+  const loose = f.col === 'done' ? [] : g.parts.filter(p => listPicks.some(x => x.value === 'p:' + p.id) && looksLike(p, f.title + ' ' + f.note));
+  const [unticked, setUnticked] = useState<string[]>([]);
   const repair = laneOf({ type: f.type, lane: f.lane } as Task) === 'repairs';
   const T = calc.TODAY, short = (d: string) => sdate(d);
   const veh = g.vehicles.find(x => x.id === vid)!, odoNow = calc.stats(veh).odo;
@@ -1377,6 +1379,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>{tl('or drop a receipt')}</span>
               </div>
             </div>
+            {loose.length > 0 && <div role="group" aria-label={tl('These look like they belong here')} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span className="label">{tl('These look like they belong here')}</span>
+              {loose.map(p => <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 36, fontSize: 14, cursor: 'pointer', textTransform: 'none', letterSpacing: 0 }}>
+                <input type="checkbox" checked={!unticked.includes(p.id)} onChange={() => setUnticked(unticked.includes(p.id) ? unticked.filter(x => x !== p.id) : [...unticked, p.id])} />
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}</span><span className="mut" style={{ fontSize: 12, flex: 'none' }}>{tl(p.status)}</span>
+              </label>)}
+              {loose.some(p => !unticked.includes(p.id)) && <button type="button" className="btn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => { const add = loose.filter(p => !unticked.includes(p.id)); store.update(g2 => add.reduce((a, p) => addToTask(a, vid, cid, { part: p.id }, me.id), g2)); add.forEach(p => addEvent(tx('Added part “{name}” to the parts list', { name: p.name }))); }}>{tl('Add to this job')}</button>}
+            </div>}
             {listPicks.length > 0 && <Lookup label={tl('Add from parts list')} placeholder={tl('Add from parts list or spares…')} empty={tl('No matching parts')} onChange={addFromList} items={listPicks} />}
             <NotMine on={f.notMine} set={v => up({ notMine: v })} />
           </div>

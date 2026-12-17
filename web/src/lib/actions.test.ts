@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, bulkEdit, looksLike, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { merge } from './merge.ts';
 import { areaOf, Calc, emptyBoard, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
@@ -370,4 +370,22 @@ test('a part added from outside the task counts in the task cost', () => {
   const out = numberTasks({ ...g, parts: [...g.parts, { id: 'kit', vid: v.id, cardId: 'ct', name: 'kit', partNo: '', vendor: '', qty: 2, cost: 75, status: 'In stock', url: '' }] });
   assert.equal(out.boards[v.id].backlog.find(t => t.id === 'ct')!.est, 160);
   assert.equal(numberTasks(out), out);
+});
+
+test('bulk edit changes only the ticked open tasks, and can clear effort', () => {
+  const v = g0.vehicles[0];
+  let g = saveCard(g0, v.id, { ...newCardForm('backlog'), pid: 'b1', title: 'One', effort: 'High' }, 'u1', T);
+  g = saveCard(g, v.id, { ...newCardForm('next'), pid: 'b2', title: 'Two', effort: 'High' }, 'u1', T);
+  const out = bulkEdit(g, v.id, ['b2'], { lane: 'mods', effort: '' });
+  const two = out.boards[v.id].next.find(t => t.id === 'b2')!;
+  assert.equal(two.lane, 'mods'); assert.equal(two.effort, undefined);
+  assert.deepEqual(out.boards[v.id].backlog, g.boards[v.id].backlog);
+});
+
+test('a loose part is suggested for a task that names it', () => {
+  const text = 'Front end suspension. Fit the Trupro lower ball joints and tie rod ends, part BJ-5521.';
+  assert.ok(looksLike({ name: 'Lower ball joint', partNo: '' }, text));
+  assert.ok(looksLike({ name: 'Something else', partNo: 'bj5521' }, text));
+  assert.ok(!looksLike({ name: 'Brake pads', partNo: '' }, text));
+  assert.ok(!looksLike({ name: 'Front wiper blade', partNo: '12' }, text));
 });

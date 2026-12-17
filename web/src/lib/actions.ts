@@ -550,6 +550,23 @@ export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = to
 }
 
 /** Puts a part from the car's parts list, or one of a spare from the shelf, on a task. */
+export type BulkPatch = { lane?: Lane; type?: string; priority?: Task['priority']; effort?: Task['effort'] | '' };
+/** The same change to several open tasks. An effort of '' puts it back to unknown. */
+export function bulkEdit(g: Garage, vid: string, ids: string[], p: BulkPatch): Garage {
+  const b = g.boards[vid]; if (!b || !ids.length) return g;
+  const patch = { ...p, ...('effort' in p ? { effort: p.effort || undefined } : {}) } as Partial<Task>;
+  return { ...g, boards: { ...g.boards, [vid]: { ...b, ...Object.fromEntries(OPEN.map(k => [k, (b[k] || []).map(t => (ids.includes(t.id) ? { ...t, ...patch } : t))])) } } };
+}
+
+const words = (s: string) => [...new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2).map(w => w.replace(/s$/, '')))];
+/** Whether a loose part looks like it's for a task: its part number is written there, or most of its name (two words or more) is. */
+export function looksLike(p: Pick<Part, 'name' | 'partNo'>, text: string): boolean {
+  const flat = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), no = flat(p.partNo || '');
+  if (no.length >= 5 && /\d/.test(no) && flat(text).includes(no)) return true;
+  const name = words(p.name || ''), has = new Set(words(text)), hits = name.filter(w => has.has(w)).length;
+  return hits >= 2 && hits / name.length >= 0.6;
+}
+
 export function addToTask(g: Garage, vid: string, cardId: string, pick: { part: string } | { spare: string }, by: string | null): Garage {
   if ('part' in pick) return { ...g, parts: g.parts.map(p => (p.id === pick.part ? { ...p, cardId } : p)) };
   const s = (g.shelf || []).find(x => x.id === pick.spare && x.qty >= 1);

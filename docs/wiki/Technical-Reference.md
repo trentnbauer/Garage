@@ -88,7 +88,9 @@ A task's **Effort** chip says how hard the job is: **Low**, **Medium**, **High**
 
 A car's **Workshop → Parts** opens on Needed and Ordered parts; tap the status chips to show others (several at once) or **All**. **Search parts** finds a part by its name, part number, supplier, status or the job it belongs to; each word you type has to match, in any order. A search looks across every status, so the chips are dimmed until you clear it. **Add cost** (here, and on a job's Parts tab) records **Labour** or **Shipping** as an amount on a job, not as a part: it has no part number, quantity or status, is listed under **Labour and shipping**, still counts towards the job's estimate and cost, and never appears on the Shopping list, in the Needed count or holds a job up. Choose the type at the top of Add part / Add cost; a part whose name starts with Labour, Shipping, Freight or Postage, or ends in Shipping, Freight or Postage (older data and receipt imports), is treated as a cost until you set its type to Part. In history entries and the paperwork pack, a cost shows as Labour or Shipping instead of a part number. In the API, each part has `kind`: `labour`, `shipping`, `part`, or absent when it was worked out from the name.
 
-**Parts on a job:** in a task's Parts list, **Add from parts list or spares** puts a part from the car's parts list (one that isn't on a job yet) on the task, or takes one of a spare off the shelf as In stock.
+**Parts on a job:** in a task's Parts list, **Add from parts list or spares** puts a part from the car's parts list (one that isn't on a job yet) on the task, or takes one of a spare off the shelf as In stock. Loose parts whose part number, or most of whose name, is in the job's title or description are offered under **These look like they belong here**: untick any that don't and choose **Add to this job**.
+
+**Editing several jobs:** in the To-do **List** view on a desktop, **Edit several** lets you tick open jobs (the ones showing with your search and filters) and set their lane, type, priority or effort in one go.
 
 **Finishing a job:** when a task goes to Done with parts that aren't Installed, Not used or Sold, Log service asks what happened to each one, and waits until they're all answered. **Installed** goes in the service entry. **Not used** stays on the task and its cost, but not in the entry or its cost. **Never bought** (offered for Needed parts) removes the part. Labour and shipping aren't asked about. A task finished through the API isn't asked.
 
@@ -250,7 +252,7 @@ You can also type a task's number, such as `#12`, and it becomes a link to that 
 
 ### Workshop manuals
 
-Upload a manual as a PDF in **Car details → Workshop manual**, or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page, with scanned pages read by OCR in your browser.
+Upload one or more manuals as PDFs in **Car details → Workshop manual** (pick or drop several at once; they are read one after another), or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page, with scanned pages read by OCR in your browser.
 
 The **Manual** tab searches every manual on the car at once:
 

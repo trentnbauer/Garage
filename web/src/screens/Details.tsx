@@ -24,8 +24,13 @@ export function Details({ calc, car, nav, store, me }: Tab) {
   const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
   const mans = car.manuals || [];
-  const addManual = async (fl?: File) => {
-    if (!fl) return;
+  // One at a time: each is read in the browser, and a big manual is heavy. Returns why it failed, if it did.
+  const addManuals = async (fs: File[]) => {
+    const bad: string[] = [];
+    for (const fl of fs) { const e = await addManual(fl); if (e) bad.push(`${fl.name}: ${e}`); }
+    if (fs.length > 1) setManMsg(bad.length ? { ok: false, t: bad.join(' · ') } : { ok: true, t: tl('Added {n} manuals.', { n: fs.length }) });
+  };
+  const addManual = async (fl: File): Promise<string | void> => {
     setManMsg({ ok: true, t: `Reading ${fl.name}…` });
     try {
       const lines: Line[] = [], pages = await readPages(fl, t => setManMsg({ ok: true, t }), true, lines), toc = buildToc(pages, lines);
@@ -43,7 +48,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
         if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, tx('filled {n} specs from the manual with AI', { n })) : g2; });
         setManMsg({ ok: true, t: n ? tl('Added {name}, and AI filled {n} spec{x} from it. Check them on the Specs tab.{skip}', { name: fl.name, n, x: n === 1 ? '' : 's', skip: skip(r0.skipped) }) : tl('Added {name} · {length} pages. AI found no new specs in it.{skip}', { name: fl.name, length: pages.length, skip: skip(r0.skipped) }) });
       } catch (e) { setManMsg({ ok: true, t: tl('Added {name} · {length} pages. Couldn’t read specs from it: {message}', { name: fl.name, length: pages.length, message: (e as Error).message }) }); }
-    } catch (err) { setManMsg({ ok: false, t: (err as Error).message || tl('Couldn’t read that file.') }); }
+    } catch (err) { const t = (err as Error).message || tl('Couldn’t read that file.'); setManMsg({ ok: false, t }); return t; }
   };
   // A manual from a download or public share link: the server fetches the PDF, then it's read and uploaded like a picked file.
   const [link, setLink] = useState('');
@@ -181,7 +186,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
             <button className="plain icon-btn ghost-del" title={tl('Remove manual')} aria-label={tl('Remove {manualName}', { manualName: manualName(m) })} onClick={() => nav.ask({ title: tl('Remove this manual?'), body: tl('“{manualName}” will be removed. AI help stops using it.', { manualName: manualName(m) }), label: tl('Remove manual'), fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
           </div>
         ))}
-        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManual(e.dataTransfer.files[0]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? tl('Add another manual') : tl('Upload workshop manual (PDF)')}<input type="file" accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; void addManual(fl); }} style={{ display: 'none' }} /></label>
+        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManuals([...e.dataTransfer.files]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? tl('Add more manuals') : tl('Upload workshop manuals (PDF)')}<input type="file" multiple accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; void addManuals(fs); }} style={{ display: 'none' }} /></label>
         <form onSubmit={e => { e.preventDefault(); void fromLink(); }} style={{ display: 'flex', gap: 8 }}>
           <input className="field" type="url" aria-label={tl('Link to a manual')} title={tl('A download link to a PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud')} placeholder={tl('Or paste a link to the PDF (Drive, Dropbox, OneDrive…)')} value={link} onChange={e => setLink(e.target.value)} style={{ flex: 1, minWidth: 0, fontSize: 13 }} />
           <button className="btn" type="submit" disabled={!link.trim()} style={{ flex: 'none' }}>{tl('Import')}</button>
