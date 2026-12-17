@@ -95,7 +95,7 @@ function LogFeed({ c }: { c: CsCfg }) {
         : f.log.lastEvent ? row(true, tl('Garage last logged a failed sign-in for CrowdSec on {x}.', { x: when(f.log.lastEvent) }))
         : row(true, tl('No failed sign-in has been logged yet. CrowdSec’s “no data” warning is normal until one happens.'))}
       {row(!f.engine, f.engine || tl('The engine answers Garage’s bouncer.'))}
-      {!f.machine ? row(false, tl('No machine login: Garage can’t ban IPs or see the alerts the engine raises.'))
+      {!f.machine ? row(false, tl('No machine login: Garage can’t ban IPs or see the alerts the engine raises. With the bundled stack, run the crowdsec service from ghcr.io/trentnbauer/garage-crowdsec (see the wiki’s CrowdSec page); that is the last change it needs.'))
         : f.lastBan ? row(true, tl('The engine last banned {ip} from Garage’s log on {x}.', { ip: f.lastBan.ip, x: when(f.lastBan.at) }))
         : f.banError ? row(false, f.banError)
         : row(true, tl('The engine hasn’t banned anyone from Garage’s log yet.'))}

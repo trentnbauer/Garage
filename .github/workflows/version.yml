@@ -85,3 +85,20 @@ jobs:
           build-args: VERSION=${{ needs.tag.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: docker/metadata-action@v6
+        id: csmeta
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/garage-crowdsec
+          tags: |
+            type=semver,pattern={{version}},value=v${{ needs.tag.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.tag.outputs.version }}
+            type=semver,pattern={{major}},value=v${{ needs.tag.outputs.version }}
+          flavor: latest=auto
+      - name: CrowdSec with Garage's setup built in
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/crowdsec
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.csmeta.outputs.tags }}
+          labels: ${{ steps.csmeta.outputs.labels }}

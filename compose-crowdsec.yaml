@@ -21,10 +21,9 @@ services:
         required: false
 
   crowdsec:
-    image: crowdsecurity/crowdsec:v1.8.2
+    # Garage's own build of CrowdSec: it installs Garage's files and makes Garage a machine login, so nothing else is needed here.
+    image: ghcr.io/trentnbauer/garage-crowdsec:${GARAGE_IMAGE_TAG:-0}
     restart: unless-stopped
-    # Garage puts its CrowdSec files in the shared volume at start. start.sh installs them, makes Garage a machine login, then starts CrowdSec.
-    entrypoint: ["/bin/bash", "/var/log/garage/config/start.sh"]
     # Garage creates the log file when it starts. CrowdSec only reads a file that exists when it starts, so it waits for Garage.
     depends_on:
       app:
@@ -32,7 +31,7 @@ services:
     volumes:
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
-      # Garage's auth log, and the files that tell CrowdSec how to read it (Garage puts them in config/ at start).
+      # Garage's auth log, and the machine login this image makes for Garage.
       - crowdsec-logs:/var/log/garage
     healthcheck:
       test: ["CMD", "cscli", "lapi", "status"]
