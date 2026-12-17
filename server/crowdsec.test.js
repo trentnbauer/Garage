@@ -168,6 +168,19 @@ test('auth events are also written to the log file CrowdSec reads, created at st
 test('the bundled CrowdSec files are copied for the engine, and a missing source is no error', () => {
   const to = join(mkdtempSync(join(tmpdir(), 'cs-')), 'config');
   shareConfig(new URL('../docker/crowdsec', import.meta.url).pathname, to);
-  assert.deepEqual(readdirSync(to).sort(), ['acquis-garage.yaml', 'garage-bf.yaml', 'garage-parser.yaml']);
+  assert.deepEqual(readdirSync(to).sort(), ['acquis-garage.yaml', 'garage-bf.yaml', 'garage-parser.yaml', 'start.sh']);
   shareConfig('/does/not/exist', join(to, 'x'));
+});
+
+test('the newest alert from a scenario is read with the machine login', async () => {
+  const calls = [];
+  const request = async (u, o) => {
+    calls.push(u.pathname + u.search);
+    if (u.pathname === '/v1/watchers/login') return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) };
+    return { ok: true, json: async () => (u.searchParams.get('scenario') === 'garage/auth-bf' ? [{ created_at: '2026-12-18T09:48:38+11:00', source: { value: '203.0.113.9' } }] : []) };
+  };
+  const cs = crowdsec(() => ({ lapiUrl: 'http://cs:8080', machineId: 'garage', machinePass: 'pw' }), request);
+  assert.deepEqual(await cs.lastAlert('garage/auth-bf'), { at: '2026-12-18T09:48:38+11:00', ip: '203.0.113.9' });
+  assert.equal(await cs.lastAlert('other'), null);
+  assert.ok(calls.some(x => x.startsWith('/v1/alerts?') && x.includes('include_capi=false')));
 });

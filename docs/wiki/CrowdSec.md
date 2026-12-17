@@ -9,7 +9,7 @@ Set it up in **Admin settings → Security → CrowdSec**: the LAPI URL, the bou
 - CROWDSEC_LOG_AUTH=true
 - CROWDSEC_TRUSTED_PROXIES: comma-separated exact proxy IPs, only if using your own reverse proxy. Garage's built-in Cloudflare tunnel needs nothing: Garage takes the visitor's address from `CF-Connecting-IP` for connections from this machine while the tunnel runs
 - `CROWDSEC_FAILURE_ACTION` accepts `pass` (default), `ban` or `captcha`. **Captcha all** requires clients to pass Turnstile during an outage. A successful check is remembered for 24 hours. If either Turnstile key is missing, Garage blocks access during the outage.
-- CROWDSEC_MACHINE_ID and CROWDSEC_MACHINE_PASSWORD: optional, from cscli machines add garage-admin --password <pw>; lets Admin › CrowdSec block and unblock IPs (the bouncer key alone can only list them)
+- CROWDSEC_MACHINE_ID and CROWDSEC_MACHINE_PASSWORD: the machine login Garage uses to ban and unblock IPs (the bouncer key alone can only list them). With `compose-crowdsec.yaml` you set nothing: the stack makes the login on first start and keeps it in the shared `crowdsec-logs` volume, which Garage reads. Set these (or fill them in under Admin › CrowdSec) only to use your own login, from `cscli machines add garage-admin --password <pw>`. Without a machine login nothing bans: not failed sign-ins, floods or scanners, and “Sign in without Enter” can't be turned on, because it shows PIN lengths and relies on those bans
 - CROWDSEC_BAN_AFTER=10: with the machine login set, Garage bans an IP for 24 hours itself after this many failed sign-ins (wrong PINs, codes, setup codes, passkeys or API keys) with no 15-minute break; 0 turns it off. Trusted proxies and 127.0.0.1/::1 are never banned, so list your reverse proxy (or 127.0.0.1 behind the Cloudflare tunnel) as a trusted proxy or every visitor shares one address that can't be banned.
 - CROWDSEC_RATE_LIMIT=600: requests per IP per minute (0 turns it off). Past it the IP gets 429 for the rest of the minute, with or without CrowdSec; past 3× it, Garage bans the IP for 4 hours through the machine login.
 - CROWDSEC_BAN_SCANNERS=true: requests for other apps' files (.env, .git, wp-admin, *.php…) get a 404, and 3 in an hour ban the IP for a day.
@@ -26,3 +26,9 @@ Test with a disposable IP and cscli decisions add --ip IP --duration 2m. Confirm
 The bouncer uses live decisions with a one-second cache and a one-second timeout. Only ban decisions are enforced. Logging and blocking can be enabled independently.
 
 The Turnstile fields are disabled individually when their corresponding environment variables are set. Edit the environment and restart Garage to change those values.
+
+## Is CrowdSec getting data?
+
+Admin › Security › CrowdSec shows three checks: when Garage last logged a failed sign-in for CrowdSec, whether the engine answers Garage's bouncer, and the last ban the engine raised from Garage's log (the engine's `garage/auth-bf` alerts, read with the machine login). CrowdSec's own “no data” warning is normal until the first failed sign-in. Garage can't see how many lines the engine has read: for that run `cscli metrics show acquisition` in the CrowdSec container.
+
+The repository's `docker/crowdsec/test.sh` starts a real engine the way the compose file does and checks that it reads the log, bans repeated failures and accepts Garage's machine login. It runs on every pull request.

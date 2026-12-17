@@ -11,7 +11,7 @@ export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.
 /** Puts the CrowdSec files that ship with Garage (log source, parser, scenario) where the CrowdSec container can read them. */
 export function shareConfig(from, to) {
   if (!existsSync(from)) return;
-  try { mkdirSync(to, { recursive: true }); for (const f of readdirSync(from).filter(x => x.endsWith('.yaml'))) copyFileSync(join(from, f), join(to, f)); }
+  try { mkdirSync(to, { recursive: true }); for (const f of readdirSync(from).filter(x => /\.(yaml|sh)$/.test(x))) copyFileSync(join(from, f), join(to, f)); }
   catch (e) { console.warn('Garage CrowdSec config:', e.message); }
 }
 
@@ -100,6 +100,13 @@ export function crowdsec(cfg, request = fetch) {
     if (c.logFile) toFile(c.logFile, line);
   }
   // Make the file at start, so there is something for CrowdSec to watch before the first event.
+  /** For Admin → Log feed: the engine answering the bouncer, and the newest ban its scenario raised from Garage's log (needs the machine login). */
+  async function lastAlert(scenario) {
+    const r = await call('/v1/alerts?' + new URLSearchParams({ scenario, limit: '1', include_capi: 'false' }), { headers: { Authorization: 'Bearer ' + await token() } });
+    if (!r.ok) throw fail(r, 'machine login');
+    const a = ((await r.json()) || [])[0];
+    return a ? { at: a.created_at, ip: a.source?.value || '' } : null;
+  }
   const first = cfg().logFile;
   if (first) try { mkdirSync(dirname(first), { recursive: true }); appendFileSync(first, '', { mode: 0o644 }); } catch (e) { console.warn('Garage CrowdSec log:', e.message); }
   const call = async (path, o) => {
@@ -222,5 +229,5 @@ export function crowdsec(cfg, request = fetch) {
     if (!r.ok) throw fail(r, 'machine login');
     cache.clear();
   }
-  return { ipOf, placeOf, banned, event, strike, limited, challenged, stuck, solve, check, list, add, remove };
+  return { ipOf, placeOf, banned, event, strike, limited, challenged, stuck, solve, check, list, add, remove, lastAlert };
 }

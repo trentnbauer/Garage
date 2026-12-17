@@ -5,7 +5,7 @@ import type { CsCfg, Garage } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { card, Field, Head, lab, Line, Locked, mono, Secret } from './AdminMail.tsx';
 import { Seg } from './Settings.tsx';
-import { tl } from '../lib/i18n.ts';
+import { locale, tl } from '../lib/i18n.ts';
 
 export const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, turnstileSite: '', hasTurnstileSecret: false, hasKey: false, machineId: '', hasMachinePass: false };
 export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, ...g.crowdsec }; return c.fail2ban || !c.enabled || (!c.lapiUrl && !c.hasKey) ? ['Off', '#8d9099'] : c.lapiUrl && c.hasKey ? ['On', '#3fcf8e'] : [tl('Needs setup'), '#e8b04b']; };
@@ -73,6 +73,36 @@ function Fail2BanTab({ store, g, nav }: SecurityProps) {
   );
 }
 
+type Feed = { log: { enabled: boolean; exists: boolean; lastEvent: string | null } | null; engine: string; machine: boolean; lastBan: { at: string; ip: string } | null; banError: string };
+/** What Garage can see of the loop that bans: its own log, the engine answering, and the last ban the engine raised from that log. */
+function LogFeed({ c }: { c: CsCfg }) {
+  const [f, setF] = useState<Feed | null>(null), [err, setErr] = useState('');
+  useEffect(() => {
+    let on = true;
+    fetch('/api/admin/crowdsec/status', { credentials: 'same-origin' }).then(r => r.json().then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => { if (on) { setErr(ok ? '' : j.error || tl('Couldn’t check.')); if (ok) setF(j); } }).catch(() => { if (on) setErr(tl('Couldn’t check.')); });
+    return () => { on = false; };
+  }, [c.lapiUrl, c.hasKey, c.machineId, c.hasMachinePass, c.logAuth]);
+  const when = (x: string) => new Date(x).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+  const row = (ok: boolean, text: string) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, lineHeight: 1.45, color: ok ? 'var(--mut)' : 'var(--warn)' }}><span aria-hidden style={{ flex: 'none', width: 6, height: 6, borderRadius: '50%', background: ok ? 'var(--up)' : 'var(--warn)', transform: 'translateY(-1px)' }} /><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{text}</span></div>;
+  if (err) return <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>;
+  if (!f) return null;
+  return (
+    <div role="status" aria-label={tl('Is CrowdSec getting data?')} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+      <div style={{ fontSize: 14 }}>{tl('Is CrowdSec getting data?')}</div>
+      {!f.log ? row(false, tl('Garage isn’t writing a log file for CrowdSec, so the engine has nothing to read. The bundled CrowdSec stack sets this up (GARAGE_CROWDSEC_LOG_DIR); with your own engine, read Garage’s output as described in the wiki.'))
+        : !f.log.enabled ? row(false, tl('Logging is off. Turn on “Log failed sign-ins” so CrowdSec can see them.'))
+        : f.log.lastEvent ? row(true, tl('Garage last logged a failed sign-in for CrowdSec on {x}.', { x: when(f.log.lastEvent) }))
+        : row(true, tl('No failed sign-in has been logged yet. CrowdSec’s “no data” warning is normal until one happens.'))}
+      {row(!f.engine, f.engine || tl('The engine answers Garage’s bouncer.'))}
+      {!f.machine ? row(false, tl('No machine login: Garage can’t ban IPs or see the alerts the engine raises.'))
+        : f.lastBan ? row(true, tl('The engine last banned {ip} from Garage’s log on {x}.', { ip: f.lastBan.ip, x: when(f.lastBan.at) }))
+        : f.banError ? row(false, f.banError)
+        : row(true, tl('The engine hasn’t banned anyone from Garage’s log yet.'))}
+    </div>
+  );
+}
+
 export function CrowdSecTab({ store, g, nav }: SecurityProps) {
   const c = { ...CS0, ...g.crowdsec };
   const outageHint = {
@@ -112,7 +142,8 @@ export function CrowdSecTab({ store, g, nav }: SecurityProps) {
       </div>
       <Line label={tl('Block scanners')} hint={tl('Bots probing for .env, .git, wp-admin or .php files: 3 in an hour and CrowdSec blocks the IP for a day{x}', { x: c.machineId && c.hasMachinePass ? '' : tl(' (needs the machine login)') })} on={c.banScanners} flip={() => put({ banScanners: !c.banScanners })} />
       <CaptchaSettings g={g} c={c} nav={nav} put={put} />
-      <Line label={tl('Log failed sign-ins')} hint={tl('JSON lines on stdout for CrowdSec\'s garage parser: only the IP, the event and the time')} on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
+      <Line label={tl('Log failed sign-ins')} hint={tl('JSON lines for CrowdSec\'s garage parser, in a file the engine reads and on stdout: only the IP, the event and the time')} on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
+      <LogFeed c={c} />
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <button type="button" className="plain hov" onClick={test} style={{ boxSizing: 'content-box', height: 36, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center' }}>{busy ? tl('Testing…') : tl('Test connection')}</button>
         {res && <span role={res.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: res.ok ? 'var(--up)' : 'var(--down)' }}>{res.text}</span>}
@@ -162,7 +193,7 @@ function Blocklist({ store, c, nav, put }: { store: Store; c: CsCfg; nav: Nav; p
           <button type="submit" className="btn-p">{busy ? tl('Blocking…') : tl('Block')}</button>
         </form>)}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
-        <label style={lab}><span className="label">{tl('Machine ID')}</span><Field value={c.machineId} placeholder="garage" style={mono} onSave={v => put({ machineId: v.trim() })} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Needed to block and unblock. The bouncer key can only read.')}</span></label>
+        <label style={lab}><span className="label">{tl('Machine ID')}</span><Field value={c.machineId} placeholder="garage" style={mono} onSave={v => put({ machineId: v.trim() })} /><span style={{ fontSize: 12, color: 'var(--mut)' }}>{c.machineAuto ? tl('Made by the Garage stack and kept in its shared volume. Fill these in only to use your own.') : tl('Needed to block and unblock. The bouncer key can only read.')}</span></label>
         <Secret label={tl('Machine password')} saved={c.hasMachinePass} ph={tl('cscli machines add garage --password …')} keep={tl('Kept on this server only, never shown again.')} onSave={v => put({ machinePass: v.trim() })}
           onRemove={() => nav.ask({ title: tl('Remove the machine password?'), body: tl('You can still see the blocklist, but not change it.'), label: tl('Remove'), fn: () => { put({ machinePass: null }); } })} />
       </div>
