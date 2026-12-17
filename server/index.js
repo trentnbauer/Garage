@@ -69,7 +69,7 @@ import { createMailer } from './mailer.js';
 import { createPusher, deliver, PUSH_DEFAULT, PUSH_KEYS, PUSH_TYPES, pushLang } from './push.js';
 import { createAccessCheck } from './cfaccess.js';
 import { inviteHtml, testHtml } from './emails.js';
-import { fromNhtsa, fromVpic, recallModels, vinOk } from '../web/src/lib/vin.ts';
+import { fromNhtsa, fromVpic, recallModels } from '../web/src/lib/vin.ts';
 import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
@@ -1340,7 +1340,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (vm && req.method === 'GET') {
       if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
       const vin = decodeURIComponent(vm[1]).trim().toUpperCase();
-      if (!vinOk(vin)) return send(res, 400, { error: 'A VIN has 17 letters and digits. Older chassis numbers can’t be looked up.' });
+      // Inline check (same as vinOk) so CodeQL sees the URL can only get 17 safe characters.
+      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return send(res, 400, { error: 'A VIN has 17 letters and digits. Older chassis numbers can’t be looked up.' });
       try {
         const r = await vinFetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${vin}?format=json`, { signal: AbortSignal.timeout(15_000) });
         if (!r.ok) throw new Error(String(r.status));
