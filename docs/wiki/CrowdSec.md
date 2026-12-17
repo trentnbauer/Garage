@@ -17,7 +17,9 @@ Set it up in **Admin settings → Security → CrowdSec**: the LAPI URL, the bou
 
 Restart Garage after changing environment variables. Restrict direct access to Garage when using a proxy, and configure the proxy to overwrite or safely append X-Forwarded-For. Never trust arbitrary proxy addresses. Keep the bouncer key secret. Use TLS or a trusted private network for LAPI.
 
-Acquire Garage's Docker stdout in CrowdSec with label type: garage. Install the accompanying parser and scenario, then reload CrowdSec. Failed authentication events are JSON and contain only the source IP, type and timestamp. The scenario triggers after repeated failures; CrowdSec profiles determine the resulting decision.
+With `compose-crowdsec.yaml`, CrowdSec reads Garage's failed sign-ins with no setup: Garage writes each event as a JSON line to `auth.log` in a volume shared with the engine (`GARAGE_CROWDSEC_LOG_DIR`, with `CROWDSEC_LOG_AUTH` on), and the engine loads the log source, parser and scenario from `docker/crowdsec/`. Five failed sign-ins from one address within a minute raise a `garage/auth-bf` alert, and the default profile bans the address for 4 hours; Garage then answers it with 403. Garage starts first, because CrowdSec only reads a log file that already exists. If you ever recreate the shared volume or start CrowdSec on its own, restart CrowdSec so it picks the file up.
+
+Check it with `cscli metrics show acquisition`: a row for `file:/var/log/garage/auth.log` should show lines read once someone fails a sign-in. If the table is empty, CrowdSec has nothing to read and its console will say the engine hasn't received data. If you run your own CrowdSec, copy the three files in `docker/crowdsec/` into its `acquis.d`, `parsers/s01-parse` and `scenarios` folders, and share the log directory the same way.
 
 Test with a disposable IP and cscli decisions add --ip IP --duration 2m. Confirm Garage returns 403, then remove the decision. Test failed sign-ins and inspect cscli metrics, alerts and decisions. Avoid banning your own management address.
 

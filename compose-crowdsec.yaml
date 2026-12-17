@@ -9,11 +9,13 @@ services:
       TZ: ${TZ:-UTC}
       CROWDSEC_LAPI_URL: http://crowdsec:8080
       CROWDSEC_LOG_AUTH: "true"
+      GARAGE_CROWDSEC_LOG_DIR: /crowdsec-logs
     ports:
       - "${GARAGE_BIND_ADDRESS:-0.0.0.0}:${GARAGE_HOST_PORT:-4000}:3000"
     volumes:
       - garage-data:/data
       - garage-backups:/backups
+      - crowdsec-logs:/crowdsec-logs
     env_file:
       - path: ./stack.env
         required: false
@@ -21,9 +23,18 @@ services:
   crowdsec:
     image: crowdsecurity/crowdsec:v1.8.2
     restart: unless-stopped
+    # Garage creates the log file when it starts. CrowdSec only reads a file that exists when it starts, so it waits for Garage.
+    depends_on:
+      app:
+        condition: service_healthy
     volumes:
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
+      # What Garage logs, and how CrowdSec reads it: five failed sign-ins from one IP in a minute raise a ban.
+      - crowdsec-logs:/var/log/garage:ro
+      - ./docker/crowdsec/acquis-garage.yaml:/etc/crowdsec/acquis.d/garage.yaml:ro
+      - ./docker/crowdsec/garage-parser.yaml:/etc/crowdsec/parsers/s01-parse/garage-auth.yaml:ro
+      - ./docker/crowdsec/garage-bf.yaml:/etc/crowdsec/scenarios/garage-bf.yaml:ro
     healthcheck:
       test: ["CMD", "cscli", "lapi", "status"]
       interval: 30s
@@ -42,3 +53,4 @@ volumes:
   garage-backups:
   crowdsec-config:
   crowdsec-data:
+  crowdsec-logs:

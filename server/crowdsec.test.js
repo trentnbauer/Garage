@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { crowdsec, proxyList } from './crowdsec.js';
 
 test('bouncer follows the saved settings live: off, ban, trusted proxies, failure action and the test check', async () => {
@@ -149,4 +152,15 @@ test('the visitor’s location comes from Cloudflare’s headers, only through t
   assert.equal(cs.placeOf(from('127.0.0.1', { 'cf-ipcity': '<b>Evil</b>\n' })), 'bEvilb');
   c = { proxies: '', tunnel: false };
   assert.equal(cs.placeOf(from('127.0.0.1', full)), '');
+});
+
+test('auth events are also written to the log file CrowdSec reads, created at start, and only when logging is on', () => {
+  const logFile = join(mkdtempSync(join(tmpdir(), 'cs-')), 'logs', 'auth.log');
+  let c = { logAuth: true, logFile };
+  const cs = crowdsec(() => c, async () => ({}));
+  assert.ok(existsSync(logFile)); // there before any event
+  const out = console.log; console.log = () => {};
+  try { cs.event('6.6.6.6', 'garage_auth_failed'); cs.event('not an ip', 'garage_auth_failed'); c = { ...c, logAuth: false }; cs.event('7.7.7.7', 'garage_auth_failed'); } finally { console.log = out; }
+  const lines = readFileSync(logFile, 'utf8').trim().split('\n').map(x => JSON.parse(x));
+  assert.deepEqual(lines.map(x => [x.type, x.source_ip]), [['garage_auth_failed', '6.6.6.6']]);
 });
