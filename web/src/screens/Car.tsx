@@ -177,7 +177,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
             : sec === 'spares' || sec === 'consumables' || sec === 'tools' ? <Workshop {...tab} sec={sec} />
             : sec === 'photos' ? <Photos {...tab} />
             : sec === 'manual' ? <Manual {...tab} />
-            : <div className="card" style={{ alignItems: 'flex-start', gap: 6 }}><span className="card-t">{tl(SECS[sec])}</span><span className="mut" style={{ fontSize: 13 }}>{tl('This section isn’t built yet. It’s coming in the next updates.')}</span></div>}
+            : null}
         </div>
       </div>
     </>
