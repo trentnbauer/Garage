@@ -5,7 +5,8 @@ import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
 import { Seg, Toggle } from './Settings.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { logForm, skipCard, snoozeCard } from '../lib/actions.ts';
+import { bulkEdit, logForm, skipCard, snoozeCard } from '../lib/actions.ts';
+import { BulkEdit } from '../ui/BulkEdit.tsx';
 import type { Tab } from './Car.tsx';
 import { tl } from '../lib/i18n.ts';
 
@@ -33,6 +34,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const [views, setViews] = usePersisted<Record<string, { view?: 'board' | 'list'; tab?: Lane | 'all' }>>('garage-todo-view', {});
   const vw = views[car.id] || {}, setVw = (p: typeof vw) => setViews(all => ({ ...all, [car.id]: { ...all[car.id], ...p } }));
   const lanes = LANES.map(l => l[0]).filter(l => !car.lanes?.[l]?.hidden), tab = vw.tab && (vw.tab === 'all' || lanes.includes(vw.tab)) ? vw.tab : 'all', list = vw.view === 'list';
+  const [bulk, setBulk] = useState(false);
   const [editLanes, setEditLanes] = useState(false), [viewMenu, setViewMenu] = useState(false);
 
   // Done keeps the three most recent cards plus anything finished within hideDoneDays.
@@ -100,6 +102,8 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
       <button type="button" className="plain" aria-expanded={panel} onClick={() => setPanel(!panel)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${pills.length || panel ? 'var(--acc)' : 'var(--line2)'}`, background: pills.length || panel ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)', ...(narrow ? { width: 36, padding: 0, justifyContent: 'center' } : {}) }} aria-label={tl('Filter')}>
         <Icon n="filter" s={14} />{!narrow && tl('Filter')}{pills.length > 0 && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{pills.length}</span>}
       </button>
+      {!narrow && list && <button type="button" className="plain" onClick={() => setBulk(true)} style={{ height: 36, padding: '0 14px', borderRadius: 999, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500, color: 'var(--fg)' }}><Icon n="pencil" s={14} />{tl('Edit several')}</button>}
+      {bulk && <BulkEdit jobs={OPEN.flatMap(k => vis(k))} lanes={lanes.map(l => [l, laneName(car, l)])} onClose={() => setBulk(false)} onApply={(ids, p) => store.update(g2 => bulkEdit(g2, car.id, ids, p))} />}
       {pills.map(([k, label, rm, col]) => (
         <span key={k} style={{ height: 30, padding: '0 6px 0 12px', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, background: col ? tint(col, '22') : 'var(--accs)', color: col || 'var(--fg)' }}>
           {label}<button type="button" className="plain" onClick={rm} aria-label={tl('Remove filter')} style={{ width: 20, height: 20, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: col ? undefined : 'var(--mut)' }}><Icon n="x" s={12} w={2.4} /></button>
