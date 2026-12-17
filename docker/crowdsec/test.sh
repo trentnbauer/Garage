@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Builds Garage's CrowdSec image and starts a real engine from it the way compose-crowdsec.yaml does, feeds it failed sign-ins in the format Garage writes, and checks that
+# Starts a real CrowdSec engine the way compose-crowdsec.yaml does, feeds it failed sign-ins in the format Garage writes, and checks that
 # (1) it reads and parses them, (2) its scenario raises a ban, and (3) the machine login made for Garage works.
 # Needs Docker and network access to pull the image. Usage: docker/crowdsec/test.sh [crowdsec image]
 set -euo pipefail
-base="${1:-crowdsecurity/crowdsec:v1.8.3}"
+image="${1:-crowdsecurity/crowdsec:v1.8.3}"
 here="$(cd "$(dirname "$0")" && pwd)"
 dir="$(mktemp -d)"; name="garage-cs-test-$RANDOM"
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; docker rmi "$name-img" >/dev/null 2>&1 || true; docker volume rm "$name-conf" "$name-data" >/dev/null 2>&1 || true; rm -rf "$dir"; }
+cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm "$name-conf" "$name-data" >/dev/null 2>&1 || true; rm -rf "$dir"; }
 trap cleanup EXIT
-fail() { echo "FAIL: $*" >&2; cs cscli metrics show acquisition >&2 || true; cs cscli alerts list >&2 || true; docker logs "$name" 2>&1 | grep -v "v1/" | tail -15 >&2 || true; exit 1; }
+fail() { echo "FAIL: $*" >&2; docker logs "$name" 2>&1 | tail -30 >&2 || true; exit 1; }
 cs() { docker exec "$name" "$@"; }
 
-# The image compose-crowdsec.yaml runs, built from this folder; the shared volume holds only the log Garage writes and the login CrowdSec makes.
-docker build -q -t "$name-img" --build-arg "CROWDSEC=$base" "$here" >/dev/null
-: > "$dir/auth.log"; chmod a+rwx "$dir"; chmod a+rw "$dir/auth.log"
+# What Garage puts in the shared volume at start: the three files, start.sh, and an empty auth.log.
+mkdir -p "$dir/config"; cp "$here"/*.yaml "$here/start.sh" "$dir/config/"; : > "$dir/auth.log"; chmod -R a+rwX "$dir"
 docker run -d --name "$name" -p 127.0.0.1::8080 -e DISABLE_ONLINE_API=true -e CUSTOM_HOSTNAME=Garage \
-  -v "$name-conf:/etc/crowdsec" -v "$name-data:/var/lib/crowdsec/data" -v "$dir:/var/log/garage" "$name-img" >/dev/null
+  -v "$name-conf:/etc/crowdsec" -v "$name-data:/var/lib/crowdsec/data" -v "$dir:/var/log/garage" \
+  --entrypoint /bin/bash "$image" /var/log/garage/config/start.sh >/dev/null
 for _ in $(seq 60); do cs cscli lapi status >/dev/null 2>&1 && break; sleep 2; done
 cs cscli lapi status >/dev/null 2>&1 || fail "the engine did not start"
 
