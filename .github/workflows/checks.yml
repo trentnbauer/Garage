@@ -59,6 +59,13 @@ jobs:
         run: npm test
         working-directory: server
 
+  crowdsec:
+    # A real CrowdSec engine, fed the way the bundled stack feeds it: it must read Garage's log, ban repeated failures and accept Garage's machine login.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker/crowdsec/test.sh
+
   screens:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}

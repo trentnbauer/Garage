@@ -51,10 +51,10 @@ import { createReleases } from './releases.js';
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
-import { createWriteStream, existsSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPendingRestore, backupManager } from './backups.js';
 import { openDb, SESSION_SECONDS } from './db.js';
@@ -160,11 +160,23 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // GARAGE_CROWDSEC_LOG_DIR: a directory shared with the CrowdSec container, which reads auth.log from it.
   const csLog = env.GARAGE_CROWDSEC_LOG_DIR ? join(env.GARAGE_CROWDSEC_LOG_DIR, 'auth.log') : '';
   if (env.GARAGE_CROWDSEC_LOG_DIR) shareConfig([join(here, '..', 'crowdsec-config'), join(here, '..', 'docker', 'crowdsec')].find(existsSync) || '', join(env.GARAGE_CROWDSEC_LOG_DIR, 'config'));
-  const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}), logFile: csLog });
+  // The bundled CrowdSec stack makes Garage a machine login and leaves it in the shared volume. Anything saved in Admin or the environment wins.
+  const machineFile = csLog && join(dirname(csLog), 'machine.json');
+  let machineSeen = { at: 0, v: null };
+  const autoMachine = () => {
+    if (!machineFile || db.read('crowdsec', {}).machineId || db.read('secret:crowdsecMachinePass', '')) return null;
+    if (Date.now() - machineSeen.at < 5000) return machineSeen.v;
+    machineSeen = { at: Date.now(), v: null };
+    try { const j = JSON.parse(readFileSync(machineFile, 'utf8')); if (j.id && j.password) machineSeen.v = { id: String(j.id), password: String(j.password) }; } catch { /* not made yet */ }
+    return machineSeen.v;
+  };
+  const csCfg = () => ({ ...CS0, ...db.read('crowdsec', {}), logFile: csLog, ...(autoMachine() ? { machineId: autoMachine().id } : {}) });
+  const machineReady = () => !!(csCfg().machineId && (db.read('secret:crowdsecMachinePass', '') || autoMachine()));
   // Signing in without Enter tells the sign-in screen each PIN's length, so it's only allowed while CrowdSec blocks IPs after failed sign-ins.
   const fail2banDir = env.GARAGE_FAIL2BAN_DIR;
   const localBans = fail2ban(fail2banDir);
-  const csGuards = () => { const c = csCfg(); return !!(!fail2banDir && c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter); };
+  // A ban has to be possible: PIN length is only shown while repeated failures get an IP blocked, which needs the machine login.
+  const csGuards = () => { const c = csCfg(); return !!(!fail2banDir && c.enabled && c.lapiUrl && db.read('secret:crowdsecKey', '') && c.banAfter && machineReady()); };
   // OAuth2 is on (a button beside profiles and PINs) or enforced (the only way in). Saved settings from before "on" existed are enforced.
   const oauthOn = a => !!(a.signins && a.google && live(a).length);
   const oauthMode = a => oauthOn(a) && a.oEnforce !== false;
@@ -254,7 +266,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     g.mailIn = { ...inCfg(), hasPass: !!db.read('secret:imapPass', ''), ...db.read('mailInRun', {}) };
     g.push = pushView();
     g.tunnel = tunView();
-    g.crowdsec = { ...csCfg(), fail2ban: !!fail2banDir, hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!db.read('secret:crowdsecMachinePass', ''), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
+    g.crowdsec = { ...csCfg(), fail2ban: !!fail2banDir, hasKey: !!db.read('secret:crowdsecKey', ''), hasMachinePass: !!(db.read('secret:crowdsecMachinePass', '') || autoMachine()), machineAuto: !!autoMachine(), hasTurnstileSecret: !!db.read('secret:turnstileSecret', '') };
     g.envLocked = lockedVars(env);
     if (latest) g.update = latest;
     return g;
@@ -908,7 +920,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.signins === false) nx.google = false;
         if (typeof b.tfaTotp === 'boolean') nx.tfaTotp = b.tfaTotp;
         if (typeof b.tfaPasskey === 'boolean') nx.tfaPasskey = b.tfaPasskey;
-        if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !pinAutoMode(nx)) return send(res, 400, { error: 'Turn off Sign-ins enabled to sign in without Enter.' }); if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first.' }); nx.pinAuto = b.pinAuto; }
+        if (typeof b.pinAuto === 'boolean') { if (b.pinAuto && !pinAutoMode(nx)) return send(res, 400, { error: 'Turn off Sign-ins enabled to sign in without Enter.' }); if (b.pinAuto && !csGuards()) return send(res, 400, { error: 'Set up CrowdSec with blocks after failed sign-ins first, including its machine login.' }); nx.pinAuto = b.pinAuto; }
         if (!nx.tfaTotp && !nx.tfaPasskey) nx.tfaRequire = 'off';
         if (['off', 'admins', 'all', 'settings'].includes(b.tfaRequire)) {
           if (b.tfaRequire !== 'off' && !nx.tfaTotp && !nx.tfaPasskey) return send(res, 400, { error: 'Turn on authenticator apps or passkeys first.' });
@@ -1100,6 +1112,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if ('turnstileSecret' in b) log(me.id, b.turnstileSecret ? tx('saved the Turnstile secret key') : tx('removed the Turnstile secret key'));
         if ('machinePass' in b) log(me.id, b.machinePass ? tx('saved the CrowdSec machine password') : tx('removed the CrowdSec machine password'));
         return send(res, 200, {});
+      }
+      if (path === '/api/admin/crowdsec/status' && req.method === 'GET') {
+        // What Garage can see of the loop: its own log, the engine answering, and the last ban the engine raised from that log.
+        const st = csLog && statSync(csLog, { throwIfNoEntry: false });
+        const out = { log: csLog ? { enabled: csCfg().logAuth, exists: !!st, lastEvent: st && st.size ? st.mtime.toISOString() : null } : null, engine: await security.check(), machine: machineReady(), lastBan: null, banError: '' };
+        if (out.machine && !out.engine) { try { out.lastBan = await security.lastAlert('garage/auth-bf'); } catch (e) { out.banError = e.message; } }
+        return send(res, 200, out);
       }
       if (path === '/api/admin/crowdsec/test' && req.method === 'POST') { const err = await security.check(); return err ? send(res, 400, { error: err }) : send(res, 200, {}); }
       if (path === '/api/admin/crowdsec/decisions' && req.method === 'GET') { try { return send(res, 200, await security.list()); } catch (e) { return send(res, 400, { error: e.message }); } }
@@ -1473,7 +1492,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     tunSetup(prevUrl).then(err => { if (err) console.error('Cloudflare tunnel setup failed:', err); tunSync(); });
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
-  const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, tunnel: tunnel.state().status !== 'stopped', key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', ''), turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
+  const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, tunnel: tunnel.state().status !== 'stopped', key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', '') || autoMachine()?.password || '', turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
   // The reader's language: theirs if signed in, else what their browser asks for.
   const langFor = req => { const u = userOf(req); if (u) return langOf(u); const al = String(req.headers['accept-language'] || '').split(',').map(x => x.split(';')[0].trim()).filter(Boolean).slice(0, 10); const l = resolveLang(undefined, al); return [l, localeFor(l, al)]; };
   return createServer((req, res) => { const [l, l2] = langFor(req); return inLang(l, l2, () => handle(req, res)); });

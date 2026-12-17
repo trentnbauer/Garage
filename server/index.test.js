@@ -75,7 +75,9 @@ test('sign-in, saving and PIN rules', async t => {
   const csSt = (await call('GET', '/api/state', null, login.cookie)).json;
   assert.deepEqual([csSt.garage.crowdsec.proxies, csSt.garage.crowdsec.failure, csSt.garage.crowdsec.hasKey, JSON.stringify(csSt).includes('bouncer-secret-1')], ['10.0.0.2, 10.0.0.3', 'ban', true, false]);
   assert.equal((await call('POST', '/api/admin/crowdsec/test', {}, login.cookie)).status, 200);
-  // Signing in without Enter: the sign-in list carries PIN lengths only while it's on and CrowdSec guards sign-ins.
+  // Signing in without Enter: the sign-in list carries PIN lengths only while it's on and CrowdSec guards sign-ins, which needs the machine login to ban.
+  assert.equal((await call('PUT', '/api/admin/auth', { pinAuto: true }, login.cookie)).status, 400);
+  assert.equal((await call('PUT', '/api/admin/crowdsec', { machineId: 'garage', machinePass: 'machine-secret-1' }, login.cookie)).status, 200);
   assert.equal((await call('PUT', '/api/admin/auth', { pinAuto: true }, login.cookie)).status, 200);
   assert.equal((await call('GET', '/api/state')).json.garage.users.find(x => x.id === 'u1').pinLen, 4);
   const localAuth = db.read('auth', {});
