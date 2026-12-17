@@ -436,7 +436,7 @@ Every pull request runs the **Checks** workflow:
 - **tests**: the type check and both test suites.
 - **screens**: builds the demo from the pull request and from `main`, opens the same screens and dialogs in both, and lists every changed line of text, label or placeholder in the run's summary. Changed text isn't a failure: check that each change was meant. New errors in the browser console fail the job.
 
-A pull request that changes only docs (anything in `docs/` or any `.md` file) skips both. Skipped checks count as passed, so it can still merge.
+A pull request that changes only docs (anything in `docs/` or any `.md` file) skips these checks, and the CrowdSec check too. Skipped checks count as passed, so it can still merge.
 
 To run the screen check locally, build both demos, then run `node scripts/screen-diff.cjs <main's dist-demo> <your dist-demo>` in `web/`. It needs Playwright and Chromium (`npm install --no-save playwright && npx playwright install chromium`).
 
