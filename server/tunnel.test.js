@@ -69,7 +69,7 @@ test('setup refuses to overwrite a DNS record it did not make, and explains a ba
 
 test('runner: connected on the first registered connection, stops cleanly, explains a missing binary', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cfd-')), bin = join(dir, 'cloudflared');
-  writeFileSync(bin, '#!/bin/sh\n[ "$TUNNEL_TOKEN" = RUN ] || exit 3\necho "2026-11-27T10:00:00Z INF Registered tunnel connection connIndex=0" >&2\nsleep 30\n'); chmodSync(bin, 0o755);
+  writeFileSync(bin, '#!/bin/sh\n[ "$TUNNEL_TOKEN" = RUN ] || exit 3\necho "2026-11-27T10:00:00Z INF Registered tunnel connection connIndex=0" >&2\nexec sleep 30\n'); chmodSync(bin, 0o755);
   const r = runner(bin);
   r.start('RUN');
   for (let i = 0; i < 50 && r.state().status !== 'connected'; i++) await new Promise(ok => setTimeout(ok, 20));

@@ -54,13 +54,16 @@ jobs:
           cache-dependency-path: |
             head/web/package-lock.json
             base/web/package-lock.json
-      - name: Build both demos
+      - name: Build both demos and install a browser
+        # All three at once: one after another they took about 80 seconds.
+        # Playwright isn't one of Garage's packages, so it's installed for this job only, in its own folder
+        # so it can't race head's npm ci; NODE_PATH lets the script find it.
         run: |
-          for d in base head; do (cd "$d/web" && npm ci && npx vite build --config vite.demo.config.ts); done
-      - name: Install a browser
-        # Playwright isn't one of Garage's packages, so it's installed for this job only.
-        run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
-        working-directory: head/web
+          for d in base head; do (cd "$d/web" && npm ci && npx vite build --config vite.demo.config.ts) & done
+          (mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium) &
+          for j in $(jobs -p); do wait "$j"; done
       - name: Compare screen text with main
         run: node scripts/screen-diff.cjs ../../base/web/dist-demo dist-demo "$GITHUB_STEP_SUMMARY"
         working-directory: head/web
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
