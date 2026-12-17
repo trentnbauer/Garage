@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts CrowdSec for Garage: installs Garage's log source, parser and scenario, gives Garage a machine login, then runs CrowdSec as normal.
-# Built into the garage-crowdsec image (docker/crowdsec/Dockerfile), which compose-crowdsec.yaml runs.
-d=$(dirname "$0")
+# Garage copies this folder into the shared volume at start (see compose-crowdsec.yaml).
+d=/var/log/garage/config
 mkdir -p /etc/crowdsec/acquis.d /etc/crowdsec/parsers/s01-parse /etc/crowdsec/scenarios
 cp "$d/acquis-garage.yaml" /etc/crowdsec/acquis.d/garage.yaml
 cp "$d/garage-parser.yaml" /etc/crowdsec/parsers/s01-parse/garage-auth.yaml
