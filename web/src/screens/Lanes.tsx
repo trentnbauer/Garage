@@ -50,7 +50,7 @@ const Bar = ({ c }: { c: Task }) => c.checklist?.length ? <span style={{ display
   <span className="mono mut" style={{ fontSize: 11 }}>{c.checklist.filter(i => i.result).length}/{c.checklist.length}</span></span> : null;
 const PartsTag = ({ ps }: { ps: Part[] }) => {
   if (!ps.length) return null;
-  const rd = ps.filter(p => p.status === 'In stock' || p.status === 'Installed').length;
+  const rd = ps.filter(p => ['In stock', 'Installed', 'Not used'].includes(p.status)).length;
   return rd === ps.length ? <span className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--up)', fontSize: 11 }}><Icon n="box" s={11} />{tl('Ready')}</span>
     : <span className="mono mut" title={tl('{rd} of {length} parts in hand', { rd, length: ps.length })} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11 }}><Icon n="box" s={11} />{rd}/{ps.length}</span>;
 };

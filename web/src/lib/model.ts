@@ -93,7 +93,7 @@ export type Board = Record<Col, Task[]>;
 
 export interface Part { // unit: '' or absent = counted; cost is per unit
   id: string; vid: string; cardId: string | null; recId?: string | null; name: string; partNo: string; vendor: string;
-  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed' | 'Sold'; url: string; sold?: { price: number; date: string }; files?: FileRef[]; at?: string; by?: string; src?: string; fromShelf?: string; // fromShelf: the spare it was taken from; sold: what it went for, all of the qty
+  qty: number; unit?: string; cost: number | ''; status: 'Needed' | 'Ordered' | 'In stock' | 'Installed' | 'Not used' | 'Sold'; url: string; sold?: { price: number; date: string }; files?: FileRef[]; at?: string; by?: string; src?: string; fromShelf?: string; // fromShelf: the spare it was taken from; sold: what it went for, all of the qty
   kind?: 'part' | CostKind; // labour and shipping are costs on a job, not parts; absent: worked out from the name (see costKind)
 }
 export type CostKind = 'labour' | 'shipping';
@@ -214,7 +214,7 @@ export const costKind = (p: Pick<Part, 'name' | 'kind'>): CostKind | null => {
   return /^labou?r\b/i.test(n) ? 'labour' : /^(shipping|freight|postage)\b|\b(shipping|freight|postage)( (cost|fee|charge)s?)?$/i.test(n) ? 'shipping' : null;
 };
 export const isCost = (p: Pick<Part, 'name' | 'kind'>) => costKind(p) !== null;
-export const PSTAT: Part['status'][] = ['Needed', 'Ordered', 'In stock', 'Installed', 'Sold'];
+export const PSTAT: Part['status'][] = ['Needed', 'Ordered', 'In stock', 'Installed', 'Not used', 'Sold'];
 /** The statuses a click steps through; Sold needs a price, so it's picked in Edit part. */
 export const PCYCLE = PSTAT.slice(0, 4);
 /** A sold part: what it cost, what it went for, the profit (or loss, below 0), and how much it changes the car's costs.
@@ -223,8 +223,12 @@ export function partSale(p: Part) {
   const paid = Math.round(+(p.cost || 0) * (p.qty || 1) * 100) / 100, got = +(p.sold?.price || 0), net = Math.round((got - paid) * 100) / 100;
   return { paid, got, net, spend: p.recId ? -got : -net, date: p.sold?.date || '' };
 }
+/** What a job's bought-but-not-used parts cost: part of the job's cost, never of its service entry. */
+export const unusedTotal = (parts: Part[], cardId: string) => Math.round(parts.filter(p => p.cardId === cardId && !p.recId && p.status === 'Not used').reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0) * 100) / 100;
+/** What a task's own service entry costs: its estimate less anything bought and not used. */
+export const jobRecCost = (parts: Part[], c: Pick<Task, 'id' | 'est'>) => Math.max(0, Math.round(((+c.est || 0) - unusedTotal(parts, c.id)) * 100) / 100);
 export const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
-export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e', Sold: '#8d9099' };
+export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e', 'Not used': '#b48cff', Sold: '#8d9099' };
 /** The grade of the last fill-up, else the car's fuel type. */
 export const lastGrade = (g: Garage, vid: string) => g.records.filter(r => r.vid === vid && r.type === 'Fuel' && r.title && r.title !== 'Fill-up').sort((a, b) => b.date.localeCompare(a.date))[0]?.title || g.vehicles.find(v => v.id === vid)?.fuelType || FUELS[0];
 
@@ -376,7 +380,10 @@ export class Calc {
   stats(v: Vehicle) {
     const recs = this.g.records.filter(r => r.vid === v.id);
     const sold = this.g.parts.filter(p => p.vid === v.id && p.status === 'Sold' && p.sold).map(p => ({ p, ...partSale(p) }));
-    const total = Math.round((recs.reduce((a, r) => a + counted(r), 0) + sold.reduce((a, x) => a + x.spend, 0)) * 100) / 100;
+    const notMine = new Set(Object.values(this.g.boards[v.id] || {}).flat().filter(t => t.notMine).map(t => t.id));
+    // Bought and not used: in no service entry, so it counts by itself, on the day the part was added.
+    const unused = this.g.parts.filter(p => p.vid === v.id && p.status === 'Not used' && !p.recId && !(p.cardId && notMine.has(p.cardId))).map(p => ({ p, spend: +(p.cost || 0) * (p.qty || 1), date: (p.at || this.TODAY).slice(0, 10) }));
+    const total = Math.round((recs.reduce((a, r) => a + counted(r), 0) + [...sold, ...unused].reduce((a, x) => a + x.spend, 0)) * 100) / 100;
     const odo = Math.max(+v.odometer || 0, ...recs.map(r => +r.odo || 0));
     const fuel = recs.filter(r => r.type === 'Fuel' && r.gallons).sort((a, b) => +a.odo - +b.odo);
     const es = econSeries(fuel);
@@ -384,7 +391,7 @@ export class Calc {
     const open = OPEN.reduce((a, k) => a + (b[k] || []).length, 0);
     // Economy only once three full tanks are logged: no estimate before that.
     const fulls = fullTanks(fuel);
-    return { recs, sold, total, odo, econ: fulls >= ECON_FULLS ? es.avg : null, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
+    return { recs, sold, unused, total, odo, econ: fulls >= ECON_FULLS ? es.avg : null, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
   }
 
   /** km per day from the last year of readings, falling back to a guess from how the car is used. */
@@ -516,7 +523,7 @@ export function moveCard(g: Garage, vid: string, id: string, toCol: Col, idx: nu
   if (toCol === 'done' && f !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: +card.est || 0, notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee! : by };
+      const rec: Rec = { id: uid(), vid, cardId: card.id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: jobRecCost(parts, card), notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee! : by };
       records = [rec, ...records];
       card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };

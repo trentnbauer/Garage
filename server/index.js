@@ -404,7 +404,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const qty = has('qty') ? Number(b.qty) : p.qty, pc = has('cost') ? num(b.cost, 1e7) : p.cost;
           if (!(qty > 0 && qty < 1e5)) return bad('Send qty as a number above 0.');
           if (Number.isNaN(pc)) return bad('Send cost as a number (per unit), or null to clear it.');
-          if (has('status') && !['Needed', 'Ordered', 'In stock', 'Installed'].includes(b.status)) return bad('Send status as Needed, Ordered, In stock or Installed.');
+          if (has('status') && !['Needed', 'Ordered', 'In stock', 'Installed', 'Not used'].includes(b.status)) return bad('Send status as Needed, Ordered, In stock, Installed or Not used.');
           if (has('name') && !text(b.name, 120)) return bad('Send name: the part’s name.');
           const np = { ...p, qty, cost: pc, name: has('name') ? text(b.name, 120) : p.name, partNo: has('partNo') ? text(b.partNo, 60) : p.partNo, vendor: has('vendor') ? text(b.vendor, 120) : p.vendor };
           let g2 = { ...g, parts: g.parts.map(x => (x === p ? np : x)) };

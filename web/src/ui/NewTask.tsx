@@ -1,7 +1,7 @@
 // New task as short steps: done or to do, kind, which maintenance, then the few fields that path needs. Desktop is a centred dialog, phone a bottom sheet (see Stepped).
 import { type ReactNode, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
+import { partsToSettle, applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
 import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, type Part, PCOL, PCYCLE, type Task, TEMPLATES, tint, type User, OPEN, uid, fdate } from '../lib/model.ts';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
@@ -91,7 +91,10 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
       // Logging through History moves the card to Done and rolls a linked reminder forward. The entry costs what its parts cost.
       const t = g2.boards[vid][col].find(c => c.id === id)!;
       const lf = logForm(g2, vid, t, odoNow, T);
-      const r = saveRecord(g2, vid, { ...lf, title: w.title.trim(), cost: partSum ? String(Math.round(partSum * 100) / 100) : '', checks: lf.checks?.map(x => ({ ...x, done: true, state: x.state === 'fail' ? x.state : undefined })), result: undefined, date: w.doneDate || T, odo: w.odo || String(odoNow) }, me.id, T);
+      const form = { ...lf, title: w.title.trim(), cost: partSum ? String(Math.round(partSum * 100) / 100) : '', checks: lf.checks?.map(x => ({ ...x, done: true, state: x.state === 'fail' ? x.state : undefined })), result: undefined, date: w.doneDate || T, odo: w.odo || String(odoNow) };
+      // Parts that aren't installed yet: finish in Log service, which asks what happened to them.
+      if (partsToSettle(g2, vid, form).length) { store.update(() => g2); nav.open({ kind: 'record', vid, form }); return; }
+      const r = saveRecord(g2, vid, form, me.id, T);
       if ('g' in r) g2 = r.g;
     }
     store.update(() => g2);
