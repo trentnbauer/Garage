@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crowdsec, proxyList } from './crowdsec.js';
+import { crowdsec, proxyList, shareConfig } from './crowdsec.js';
 
 test('bouncer follows the saved settings live: off, ban, trusted proxies, failure action and the test check', async () => {
   let c = { enabled: true, lapiUrl: 'http://cs:8080', key: 'k', proxies: '', failure: 'pass', logAuth: false }, down = false;
@@ -163,4 +163,11 @@ test('auth events are also written to the log file CrowdSec reads, created at st
   try { cs.event('6.6.6.6', 'garage_auth_failed'); cs.event('not an ip', 'garage_auth_failed'); c = { ...c, logAuth: false }; cs.event('7.7.7.7', 'garage_auth_failed'); } finally { console.log = out; }
   const lines = readFileSync(logFile, 'utf8').trim().split('\n').map(x => JSON.parse(x));
   assert.deepEqual(lines.map(x => [x.type, x.source_ip]), [['garage_auth_failed', '6.6.6.6']]);
+});
+
+test('the bundled CrowdSec files are copied for the engine, and a missing source is no error', () => {
+  const to = join(mkdtempSync(join(tmpdir(), 'cs-')), 'config');
+  shareConfig(new URL('../docker/crowdsec', import.meta.url).pathname, to);
+  assert.deepEqual(readdirSync(to).sort(), ['acquis-garage.yaml', 'garage-bf.yaml', 'garage-parser.yaml']);
+  shareConfig('/does/not/exist', join(to, 'x'));
 });

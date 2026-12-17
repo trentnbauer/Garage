@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { isIP } from 'node:net';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 
@@ -7,6 +7,13 @@ const normal = ip => ip?.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.s
 const LOOPBACK = /^127\.|^::1$/;
 /** Exact proxy IPs from a comma or space separated list; anything that isn't an IP is dropped. */
 export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.trim())).filter(x => isIP(x));
+
+/** Puts the CrowdSec files that ship with Garage (log source, parser, scenario) where the CrowdSec container can read them. */
+export function shareConfig(from, to) {
+  if (!existsSync(from)) return;
+  try { mkdirSync(to, { recursive: true }); for (const f of readdirSync(from).filter(x => x.endsWith('.yaml'))) copyFileSync(join(from, f), join(to, f)); }
+  catch (e) { console.warn('Garage CrowdSec config:', e.message); }
+}
 
 /**
  * CrowdSec bouncer and auth-event logger. cfg() is read on every request, so Admin changes apply at once:

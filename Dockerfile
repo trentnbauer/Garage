@@ -25,6 +25,8 @@ COPY web/src/lib/model.ts web/src/lib/i18n.ts web/src/lib/notify.ts web/src/lib/
 # cloudflared for the Cloudflare tunnel (Admin settings). It's a static binary; the image picks the right architecture.
 # Pinned so a cloudflared release can't change the image under us; bump it deliberately.
 COPY --from=cloudflare/cloudflared:2026.12.0 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+# The CrowdSec log source, parser and scenario. Garage copies them into the shared volume at start, and the CrowdSec container installs them from there.
+COPY docker/crowdsec/ ./crowdsec-config/
 # /crowdsec-logs: where Garage writes auth events for a CrowdSec container to read (GARAGE_CROWDSEC_LOG_DIR, compose-crowdsec.yaml).
 RUN mkdir -p /data /backups /crowdsec-logs && chown node:node /data /backups /crowdsec-logs && chmod 0700 /backups
 USER node
