@@ -509,6 +509,32 @@ test('admin sign-in history stores the trusted client IP, device and PIN method'
   assert.equal(bans[0].text, 'matched an active ban');
 });
 
+test('a private calendar feed: made, read without signing in, replaced and turned off', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-cal-')), db = openDb(dir);
+  const app = createApp(db, dir, { env: {}, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`, json = { 'content-type': 'application/json' };
+  const { me } = await (await fetch(base + '/api/setup', { method: 'POST', headers: json, body: JSON.stringify({ name: 'Admin', pin: '1234' }) })).json();
+  const cookie = (await fetch(base + '/api/login', { method: 'POST', headers: json, body: JSON.stringify({ userId: me, pin: '1234' }) })).headers.get('set-cookie').split(';')[0];
+  const feed = (method, c = cookie) => fetch(base + '/api/calendar-feed', { method, headers: c ? { cookie: c } : {} });
+  assert.equal((await feed('POST', '')).status, 401);
+  assert.equal((await (await feed('GET')).json()).token, null);
+  const { token } = await (await feed('POST')).json();
+  const read = tk => fetch(`${base}/p/cal/${tk}.ics`);
+  const ok = await read(token);
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('content-type'), /^text\/calendar/);
+  assert.match(await ok.text(), /^BEGIN:VCALENDAR\r\n/);
+  assert.equal((await read('x'.repeat(32))).status, 404);
+  const { token: next } = await (await feed('POST')).json();
+  assert.notEqual(next, token);
+  assert.equal((await read(token)).status, 404);
+  assert.equal((await read(next)).status, 200);
+  assert.equal((await feed('DELETE')).status, 200);
+  assert.equal((await read(next)).status, 404);
+});
+
 test('view-only people can read and manage their own sign-in but change no garage data', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-viewer-')), db = openDb(dir);
   const app = createApp(db, dir, { env: {}, mail: false });

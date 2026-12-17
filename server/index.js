@@ -74,7 +74,7 @@ import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
 import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEditForm, remForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, track } from '../web/src/lib/actions.ts';
-import { Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
+import { buildIcs, Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
 import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl, tlog, tx } from '../web/src/lib/i18n.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -1229,6 +1229,16 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       } catch (e) { return res.headersSent ? res.destroy() : send(res, 400, { error: e.message || 'Couldn’t fetch that file.' }); }
     }
     // Shared paperwork packs: a snapshot of the handover pack at a link anyone can open, until it's revoked.
+    // A private calendar feed per person: an unguessable link a calendar app subscribes to (served under /p/ so Cloudflare Access lets it through).
+    if (path === '/api/calendar-feed') {
+      const me = userOf(req);
+      if (!me) return send(res, 401, { error: 'Sign in first.' });
+      const rest = db.read('calfeeds', []).filter(x => x.by !== me.id);
+      if (req.method === 'GET') return send(res, 200, { token: db.read('calfeeds', []).find(x => x.by === me.id)?.token || null });
+      if (req.method === 'DELETE') { db.write({ calfeeds: rest }); return send(res, 200, {}); }
+      if (req.method === 'POST') { const token = randomBytes(24).toString('base64url'); db.write({ calfeeds: [...rest, { token, by: me.id }] }); return send(res, 200, { token }); }
+      return send(res, 405, { error: 'Method not allowed.' });
+    }
     if (path === '/api/shares' || path.startsWith('/api/shares/')) {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
@@ -1371,6 +1381,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
   async function file(req, res, path) {
+    const cm = path.match(/^\/p\/cal\/([\w-]{32})\.ics$/);
+    if (cm) {
+      const feed = db.read('calfeeds', []).find(x => x.token === cm[1]);
+      if (!feed || !db.read('users', []).some(u => u.id === feed.by && !u.removed)) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('This calendar link has been turned off, or never existed.'); }
+      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
+      return res.end(req.method === 'HEAD' ? undefined : buildIcs(new Calc(state())));
+    }
     const pm = path.match(/^\/p\/([\w-]{32})$/);
     if (pm) {
       const sh = db.read('shares', []).find(x => x.token === pm[1]), car = sh && state().vehicles?.some(v => v.id === sh.vid);
