@@ -8,6 +8,8 @@ import { BookImport } from '../ui/BookImport.tsx';
 import { FileImport } from '../ui/FileImport.tsx';
 import { ScheduleImport } from '../ui/ScheduleImport.tsx';
 import { askSpecs, buildToc, type Line, mergeSpecs, readPages, skip } from '../lib/manual.ts';
+import { clearJob, jobSay, runJob } from '../lib/background.ts';
+import { useJobs } from '../ui/Jobs.tsx';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
 import { type VinInfo, vinOk } from '../lib/vin.ts';
@@ -19,7 +21,10 @@ const card = { breakInside: 'avoid' as const, marginBottom: 12, background: 'var
 
 export function Details({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, u = calc.u, vid = car.id;
-  const [photoMsg, setPhotoMsg] = useState(''), [docMsg, setDocMsg] = useState(''), [pw, setPw] = useState(false), [manMsg, setManMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [photoMsg, setPhotoMsg] = useState(''), [docMsg, setDocMsg] = useState(''), [pw, setPw] = useState(false);
+  // Kept outside the page, so a manual keeps reading and uploading while you're elsewhere.
+  const key = 'manual:' + vid, manMsg = useJobs().get(key), setManMsg = (m: { ok: boolean; t: string }) => jobSay(key, m.ok, m.t);
+  const job = (t: string, fn: () => Promise<unknown>) => void runJob(key, { sec: 'details', vid }, t, fn);
   const [book, setBook] = useState(false), [sched, setSched] = useState(false), [csv, setCsv] = useState(false);
   const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
@@ -183,11 +188,11 @@ export function Details({ calc, car, nav, store, me }: Tab) {
               onBlur={e => { const t = e.target.value.trim(); if (t !== (m.title || '')) store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).map(y => (y.id === m.id ? { ...y, title: t || undefined } : y)) } : x)) })); }}
               style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', `${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
             <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>{tl('Open')}</a>
-            <button className="plain icon-btn ghost-del" title={tl('Remove manual')} aria-label={tl('Remove {manualName}', { manualName: manualName(m) })} onClick={() => nav.ask({ title: tl('Remove this manual?'), body: tl('“{manualName}” will be removed. AI help stops using it.', { manualName: manualName(m) }), label: tl('Remove manual'), fn: () => { setManMsg(null); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
+            <button className="plain icon-btn ghost-del" title={tl('Remove manual')} aria-label={tl('Remove {manualName}', { manualName: manualName(m) })} onClick={() => nav.ask({ title: tl('Remove this manual?'), body: tl('“{manualName}” will be removed. AI help stops using it.', { manualName: manualName(m) }), label: tl('Remove manual'), fn: () => { clearJob(key); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
           </div>
         ))}
-        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void addManuals([...e.dataTransfer.files]); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? tl('Add more manuals') : tl('Upload workshop manuals (PDF)')}<input type="file" multiple accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; void addManuals(fs); }} style={{ display: 'none' }} /></label>
-        <form onSubmit={e => { e.preventDefault(); void fromLink(); }} style={{ display: 'flex', gap: 8 }}>
+        <label className="dashed" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const fs = [...e.dataTransfer.files]; if (fs.length) job(tl('Waiting to read…'), () => addManuals(fs)); }} style={{ cursor: 'pointer', boxSizing: 'border-box', height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13 }}><Icon n="upload" />{mans.length ? tl('Add more manuals') : tl('Upload workshop manuals (PDF)')}<input type="file" multiple accept="application/pdf,.pdf,.txt,.md" onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) job(tl('Waiting to read…'), () => addManuals(fs)); }} style={{ display: 'none' }} /></label>
+        <form onSubmit={e => { e.preventDefault(); job(tl('Downloading…'), fromLink); }} style={{ display: 'flex', gap: 8 }}>
           <input className="field" type="url" aria-label={tl('Link to a manual')} title={tl('A download link to a PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud')} placeholder={tl('Or paste a link to the PDF (Drive, Dropbox, OneDrive…)')} value={link} onChange={e => setLink(e.target.value)} style={{ flex: 1, minWidth: 0, fontSize: 13 }} />
           <button className="btn" type="submit" disabled={!link.trim()} style={{ flex: 'none' }}>{tl('Import')}</button>
         </form>

@@ -252,7 +252,7 @@ You can also type a task's number, such as `#12`, and it becomes a link to that 
 
 ### Workshop manuals
 
-Upload one or more manuals as PDFs in **Car details → Workshop manual** (pick or drop several at once; they are read one after another), or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page, with scanned pages read by OCR in your browser.
+Upload one or more manuals as PDFs in **Car details → Workshop manual** (pick or drop several at once; they are read one after another, and you can use the rest of Garage meanwhile as long as the tab stays open), or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page, with scanned pages read by OCR in your browser.
 
 The **Manual** tab searches every manual on the car at once:
 

@@ -1,5 +1,6 @@
 import { FilePreview } from './ui/FilePreview.tsx';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { JobPills } from './ui/Jobs.tsx';
 import { accentTheme, Calc, type FileRef, has2fa, type Sec } from './lib/model.ts';
 import { cardForm } from './lib/actions.ts';
 import { rememberOpened } from './lib/lastjob.ts';
@@ -127,6 +128,7 @@ export function App() {
       {meU && !DEMO && !ui.welcome && !tour && <Releases admin={meU.role === 'admin'} />}
       {store.challenge && !DEMO && <Challenge store={store} />}
       {finding && meU && !nag && <Search calc={calc} nav={nav} narrow={narrow} close={() => setFinding(false)} />}
+      <JobPills sec={ui.view === 'car' ? ui.sec : undefined} vid={ui.activeId} />
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {file && <FilePreview file={file} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setFile(null); }} />}
       {photo && <Lightbox src={photo} video={isVid} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
