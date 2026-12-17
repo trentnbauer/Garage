@@ -22,7 +22,9 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font-family: 'Geist', system-ui, sans-serif; font-size: 14px; }
+/* A long name or part number wraps instead of stretching the page sideways. */
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: 'Geist', system-ui, sans-serif; font-size: 14px; overflow-wrap: anywhere; }
+select { max-width: 100%; }
 button, input, select, textarea { font-family: inherit; }
 a { color: var(--acc); } a:hover { opacity: .8; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
