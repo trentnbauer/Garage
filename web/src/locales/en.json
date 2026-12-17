@@ -1423,7 +1423,7 @@
  "No items with a price were found on this receipt.": "No items with a price were found on this receipt.",
  "No limits": "No limits",
  "No link": "No link",
- "No machine login: Garage can’t ban IPs or see the alerts the engine raises. With the bundled stack, set the crowdsec service’s entrypoint to [\"/bin/bash\", \"/var/log/garage/config/start.sh\"], mount crowdsec-logs without :ro, and redeploy. That is the last change it needs.": "No machine login: Garage can’t ban IPs or see the alerts the engine raises. With the bundled stack, set the crowdsec service’s entrypoint to [\"/bin/bash\", \"/var/log/garage/config/start.sh\"], mount crowdsec-logs without :ro, and redeploy. That is the last change it needs.",
+ "No machine login: Garage can’t ban IPs or see the alerts the engine raises. With the bundled stack, run the crowdsec service from ghcr.io/trentnbauer/garage-crowdsec (see the wiki’s CrowdSec page); that is the last change it needs.": "No machine login: Garage can’t ban IPs or see the alerts the engine raises. With the bundled stack, run the crowdsec service from ghcr.io/trentnbauer/garage-crowdsec (see the wiki’s CrowdSec page); that is the last change it needs.",
  "No manual with that id on this car.": "No manual with that id on this car.",
  "No matches": "No matches",
  "No matching parts": "No matching parts",

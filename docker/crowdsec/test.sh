@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Starts a real CrowdSec engine the way compose-crowdsec.yaml does, feeds it failed sign-ins in the format Garage writes, and checks that
+# Builds Garage's CrowdSec image and starts a real engine from it the way compose-crowdsec.yaml does, feeds it failed sign-ins in the format Garage writes, and checks that
 # (1) it reads and parses them, (2) its scenario raises a ban, and (3) the machine login made for Garage works.
 # Needs Docker and network access to pull the image. Usage: docker/crowdsec/test.sh [crowdsec image]
 set -euo pipefail
-image="${1:-crowdsecurity/crowdsec:v1.8.3}"
+base="${1:-crowdsecurity/crowdsec:v1.8.3}"
 here="$(cd "$(dirname "$0")" && pwd)"
 dir="$(mktemp -d)"; name="garage-cs-test-$RANDOM"
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; docker volume rm "$name-conf" "$name-data" >/dev/null 2>&1 || true; rm -rf "$dir"; }
+cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; docker rmi "$name-img" >/dev/null 2>&1 || true; docker volume rm "$name-conf" "$name-data" >/dev/null 2>&1 || true; rm -rf "$dir"; }
 trap cleanup EXIT
-fail() { echo "FAIL: $*" >&2; docker logs "$name" 2>&1 | tail -30 >&2 || true; exit 1; }
+fail() { echo "FAIL: $*" >&2; cs cscli metrics show acquisition >&2 || true; cs cscli alerts list >&2 || true; docker logs "$name" 2>&1 | grep -v "v1/" | tail -15 >&2 || true; exit 1; }
 cs() { docker exec "$name" "$@"; }
 
-# What Garage puts in the shared volume at start: the three files, start.sh, and an empty auth.log.
-mkdir -p "$dir/config"; cp "$here"/*.yaml "$here/start.sh" "$dir/config/"; : > "$dir/auth.log"; chmod -R a+rwX "$dir"
+# The image compose-crowdsec.yaml runs, built from this folder; the shared volume holds only the log Garage writes and the login CrowdSec makes.
+docker build -q -t "$name-img" --build-arg "CROWDSEC=$base" "$here" >/dev/null
+: > "$dir/auth.log"; chmod a+rwx "$dir"; chmod a+rw "$dir/auth.log"
 docker run -d --name "$name" -p 127.0.0.1::8080 -e DISABLE_ONLINE_API=true -e CUSTOM_HOSTNAME=Garage \
-  -v "$name-conf:/etc/crowdsec" -v "$name-data:/var/lib/crowdsec/data" -v "$dir:/var/log/garage" \
-  --entrypoint /bin/bash "$image" /var/log/garage/config/start.sh >/dev/null
+  -v "$name-conf:/etc/crowdsec" -v "$name-data:/var/lib/crowdsec/data" -v "$dir:/var/log/garage" "$name-img" >/dev/null
 for _ in $(seq 60); do cs cscli lapi status >/dev/null 2>&1 && break; sleep 2; done
 cs cscli lapi status >/dev/null 2>&1 || fail "the engine did not start"
 
@@ -27,12 +27,15 @@ port="$(docker port "$name" 8080/tcp | head -1 | sed 's/.*://')"
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/v1/watchers/login" -H 'content-type: application/json' -d "{\"machine_id\":\"garage\",\"password\":\"$pw\"}" || true)"
 [ "$code" = 200 ] || fail "the engine refused Garage's machine login (HTTP $code)"
 
-# Six failed sign-ins from one address, and one from another.
+# Six failed sign-ins from one address, sent again until the engine has opened the file (it only reads lines added after that).
 now() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
-for _ in 1 2 3 4 5 6; do echo "{\"type\":\"garage_auth_failed\",\"source_ip\":\"203.0.113.9\",\"timestamp\":\"$(now)\"}" >> "$dir/auth.log"; done
-echo "{\"type\":\"garage_auth_failed\",\"source_ip\":\"198.51.100.4\",\"timestamp\":\"$(now)\"}" >> "$dir/auth.log"
-for _ in $(seq 30); do cs cscli decisions list 2>/dev/null | grep -q 203.0.113.9 && break; sleep 2; done
+for _ in $(seq 15); do
+  for _ in 1 2 3 4 5 6; do echo "{\"type\":\"garage_auth_failed\",\"source_ip\":\"203.0.113.9\",\"timestamp\":\"$(now)\"}" >> "$dir/auth.log"; done
+  sleep 3; cs cscli decisions list 2>/dev/null | grep -q 203.0.113.9 && break
+done
 cs cscli decisions list 2>/dev/null | grep -q 203.0.113.9 || fail "six failed sign-ins did not raise a ban"
+# One failure from another address is not enough.
+echo "{\"type\":\"garage_auth_failed\",\"source_ip\":\"198.51.100.4\",\"timestamp\":\"$(now)\"}" >> "$dir/auth.log"; sleep 5
 cs cscli decisions list 2>/dev/null | grep -q 198.51.100.4 && fail "a single failed sign-in was banned"
 cs cscli metrics show acquisition 2>/dev/null | grep -q "file:/var/log/garage/auth.log" || fail "the engine is not reading Garage's log"
 echo "ok: the engine reads Garage's log, bans repeated failures, and accepts Garage's machine login"

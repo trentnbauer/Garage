@@ -35,4 +35,4 @@ The repository's `docker/crowdsec/test.sh` starts a real engine the way the comp
 
 ## Upgrading a stack made before the machine login
 
-Change the `crowdsec` service once: set `entrypoint: ["/bin/bash", "/var/log/garage/config/start.sh"]` (replacing any inline entrypoint), mount `crowdsec-logs:/var/log/garage` without `:ro`, and redeploy. Garage copies `start.sh` into the volume on every start, so later changes to how CrowdSec is set up arrive with Garage's image and need no further compose edits. Admin › CrowdSec shows this hint while the machine login is missing.
+`compose-crowdsec.yaml` runs the `crowdsec` service from `ghcr.io/trentnbauer/garage-crowdsec:${GARAGE_IMAGE_TAG:-0}`: CrowdSec with Garage's log source, parser and scenario built in, which also makes Garage's machine login. Nothing else in the file is CrowdSec setup, so later changes arrive with the image and need no compose edits. If your file was made earlier, change the service to that image, delete its `entrypoint:` line and mount `crowdsec-logs:/var/log/garage` without `:ro`, once. Admin › CrowdSec shows this hint while the machine login is missing.
