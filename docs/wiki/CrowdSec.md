@@ -32,3 +32,7 @@ The Turnstile fields are disabled individually when their corresponding environm
 Admin › Security › CrowdSec shows three checks: when Garage last logged a failed sign-in for CrowdSec, whether the engine answers Garage's bouncer, and the last ban the engine raised from Garage's log (the engine's `garage/auth-bf` alerts, read with the machine login). CrowdSec's own “no data” warning is normal until the first failed sign-in. Garage can't see how many lines the engine has read: for that run `cscli metrics show acquisition` in the CrowdSec container.
 
 The repository's `docker/crowdsec/test.sh` starts a real engine the way the compose file does and checks that it reads the log, bans repeated failures and accepts Garage's machine login. It runs on every pull request.
+
+## Upgrading a stack made before the machine login
+
+Change the `crowdsec` service once: set `entrypoint: ["/bin/bash", "/var/log/garage/config/start.sh"]` (replacing any inline entrypoint), mount `crowdsec-logs:/var/log/garage` without `:ro`, and redeploy. Garage copies `start.sh` into the volume on every start, so later changes to how CrowdSec is set up arrive with Garage's image and need no further compose edits. Admin › CrowdSec shows this hint while the machine login is missing.
