@@ -184,3 +184,12 @@ test('the newest alert from a scenario is read with the machine login', async ()
   assert.equal(await cs.lastAlert('other'), null);
   assert.ok(calls.some(x => x.startsWith('/v1/alerts?') && x.includes('include_capi=false')));
 });
+
+test('every request to CrowdSec says who it is, with a version, which CrowdSec needs to accept a machine login', async () => {
+  const seen = [];
+  const request = async (u, o) => { seen.push(new Headers(o.headers).get('user-agent')); return { ok: true, json: async () => ({ token: 'jwt', expire: new Date(Date.now() + 3600_000).toISOString() }) }; };
+  const cs = crowdsec(() => ({ lapiUrl: 'http://cs:8080', machineId: 'garage', machinePass: 'pw', key: 'k', enabled: true }), request);
+  await cs.lastAlert('garage/auth-bf').catch(() => {});
+  await cs.check();
+  assert.ok(seen.length >= 2 && seen.every(x => /^garage\/\d+\.\d+\.\d+$/.test(x)), String(seen));
+});

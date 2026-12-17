@@ -5,6 +5,8 @@ import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 
 const normal = ip => ip?.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
 const LOOPBACK = /^127\.|^::1$/;
+// CrowdSec reads the client's name and version from User-Agent and refuses a machine login without both ("node" alone gets 401).
+const UA = 'garage/' + (/^v?(\d+\.\d+\.\d+)/.exec(process.env.GARAGE_VERSION || '')?.[1] || '0.0.0');
 /** Exact proxy IPs from a comma or space separated list; anything that isn't an IP is dropped. */
 export const proxyList = s => String(s || '').split(/[\s,]+/).map(x => normal(x.trim())).filter(x => isIP(x));
 
@@ -54,7 +56,7 @@ export function crowdsec(cfg, request = fetch) {
   const ask = async (c, ip) => {
     const u = new URL('/v1/decisions', c.lapiUrl);
     u.searchParams.set('ip', ip);
-    const r = await request(u, { headers: { 'X-Api-Key': c.key }, redirect: 'error', signal: AbortSignal.timeout(1000) });
+    const r = await request(u, { headers: { 'X-Api-Key': c.key, 'User-Agent': UA }, redirect: 'error', signal: AbortSignal.timeout(1000) });
     if (r.status === 403 || r.status === 401) throw Error('CrowdSec refused the bouncer key. Check it with cscli bouncers list.');
     if (!r.ok) throw Error(`CrowdSec answered ${r.status}.`);
     const j = await r.json(), d = Array.isArray(j) ? j : [];
@@ -110,7 +112,7 @@ export function crowdsec(cfg, request = fetch) {
   const first = cfg().logFile;
   if (first) try { mkdirSync(dirname(first), { recursive: true }); appendFileSync(first, '', { mode: 0o644 }); } catch (e) { console.warn('Garage CrowdSec log:', e.message); }
   const call = async (path, o) => {
-    try { return await request(new URL(path, cfg().lapiUrl), { redirect: 'error', signal: AbortSignal.timeout(5000), ...o }); }
+    try { return await request(new URL(path, cfg().lapiUrl), { redirect: 'error', signal: AbortSignal.timeout(5000), ...o, headers: { 'User-Agent': UA, ...o?.headers } }); }
     catch (e) { throw Error(e.name === 'TimeoutError' ? 'CrowdSec didn’t answer in time.' : `Couldn’t reach CrowdSec: ${e.cause?.code || e.message}`); }
   };
   const fail = (r, who) => Error(r.status === 401 || r.status === 403 ? `CrowdSec refused the ${who}.` : `CrowdSec answered ${r.status}.`);
