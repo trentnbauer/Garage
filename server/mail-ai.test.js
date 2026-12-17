@@ -57,6 +57,15 @@ test('sends an HTML alternative beside the text when given one', async () => {
   assert.match(end, /^--/);
 });
 
+test('attaches the icon inline when the HTML shows it', async () => {
+  const { srv, got, port } = await fakeSmtp();
+  await sendMail({ host: '127.0.0.1', port, security: 'none' }, { from: 'garage@x.com', to: ['a@x.com'], subject: 'Hi', text: 'plain', html: '<img src="cid:garage-icon">' });
+  srv.close();
+  assert.match(got.data, /Content-Type: multipart\/related; boundary=/);
+  const png = got.data.split('Content-ID: <garage-icon>')[1].split(/\r?\n\r?\n/)[1].split('--')[0].replace(/\s/g, '');
+  assert.equal(Buffer.from(png, 'base64').subarray(1, 4).toString(), 'PNG');
+});
+
 test('reports the server’s refusal and bad addresses', async () => {
   const { srv, port } = await fakeSmtp('AUTH');
   await assert.rejects(sendMail({ host: '127.0.0.1', port, security: 'none', user: 'u', pass: 'p' }, { from: 'g@x.com', to: ['a@x.com'], subject: 's', text: 't' }), /Bad credentials/);
