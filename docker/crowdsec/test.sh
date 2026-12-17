@@ -22,7 +22,7 @@ cs cscli lapi status >/dev/null 2>&1 || fail "the engine did not start"
 # The machine login Garage will use: made by start.sh, readable in machine.json, and accepted by the engine.
 for _ in $(seq 30); do cs cscli machines list 2>/dev/null | grep -q "garage " && break; sleep 2; done
 cs cscli machines list 2>/dev/null | grep -q "garage " || fail "no machine login was registered for Garage"
-pw="$(sed -n 's/.*"password":"\([^"]*\)".*/\1/p' "$dir/machine.json")"; [ -n "$pw" ] || fail "machine.json has no password"
+pw="$(cs cat /var/log/garage/machine.json | sed -n 's/.*"password":"\([^"]*\)".*/\1/p')"; [ -n "$pw" ] || fail "machine.json has no password"
 port="$(docker port "$name" 8080/tcp | head -1 | sed 's/.*://')"
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/v1/watchers/login" -H 'content-type: application/json' -d "{\"machine_id\":\"garage\",\"password\":\"$pw\"}" || true)"
 [ "$code" = 200 ] || fail "the engine refused Garage's machine login (HTTP $code)"
