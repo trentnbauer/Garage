@@ -393,6 +393,13 @@ export function raiseDue(g: Garage, TODAY = today()): Garage {
     };
     const b1 = { ...b0, backlog: b0.backlog.filter(t => !stale(t)), next: (b0.next || []).filter(t => !stale(t)) };
     [...b0.backlog, ...(b0.next || [])].forEach(t => { if (stale(t)) gone.add(t.id); });
+    // Two devices can each raise the same due job before they sync: keep one. A copy someone has touched always stays.
+    const untouched = (t: Task) => !!t.scheduleId && !t.createdBy && (t.activity || []).every(a => !a.by);
+    const open = OPEN.flatMap(k => b1[k] || []), kept = new Set(open.filter(t => t.scheduleId && !untouched(t)).map(t => t.scheduleId));
+    for (const t of [...b1.backlog, ...b1.next].filter(untouched).sort((x, y) => (x.createdAt || '').localeCompare(y.createdAt || '') || x.id.localeCompare(y.id))) {
+      if (kept.has(t.scheduleId)) gone.add(t.id); else kept.add(t.scheduleId);
+    }
+    b1.backlog = b1.backlog.filter(t => !gone.has(t.id)); b1.next = b1.next.filter(t => !gone.has(t.id));
     const have = new Set(OPEN.flatMap(k => b1[k] || []).map(x => x.scheduleId).filter(Boolean));
     const add = (g.reminders || []).filter(r => r.vid === v.id && !r.done && !have.has(r.id) && due(r)).map(r => { const c = schedCard(r, null); parts.push(...schedParts(r, c.id)); return c; });
     if (!add.length && b1.backlog.length === b0.backlog.length && b1.next.length === (b0.next || []).length) continue;
@@ -410,9 +417,21 @@ export function raiseDue(g: Garage, TODAY = today()): Garage {
   return numberTasks({ ...g, boards, shelf: took.shelf, parts: parts.length || gone.size ? [...kept, ...took.parts] : g.parts });
 }
 
+/** An open task with parts costs what they cost, plus labour, however the parts were added. */
+function costTasks(g: Garage): Garage {
+  const own = new Set((g.parts || []).map(p => p.cardId));
+  let boards = g.boards;
+  for (const [vid, b] of Object.entries(g.boards || {})) for (const k of OPEN) {
+    const l = b[k] || [], nl = l.map(t => { if (!own.has(t.id)) return t; const est = Math.round((partsTotal(g, t.id) + (+(t.labour || 0))) * 100) / 100; return est === t.est ? t : { ...t, est }; });
+    if (nl.some((t, i) => t !== l[i])) boards = { ...boards, [vid]: { ...boards[vid], [k]: nl } };
+  }
+  return boards === g.boards ? g : { ...g, boards };
+}
+
 /** Every task gets a number once, from the garage's counter: #1, #2… Tasks from before numbers get theirs oldest first.
  * shortcut: two people adding a task at the same moment can both take the next number; the one created later is renumbered when the saves merge. */
 export function numberTasks(g: Garage): Garage {
+  g = costTasks(g);
   const all = Object.values(g.boards || {}).flatMap(b => Object.values(b).flat()) as Task[];
   const seen = new Set<number>(), fix = new Map<string, number>();
   let next = Math.max(+(g.settings?.taskSeq || 0) || 0, ...all.map(t => (Number.isInteger(t.num) ? t.num! : 0)));

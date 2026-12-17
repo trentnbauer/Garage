@@ -94,7 +94,7 @@ A car's **Workshop → Parts** opens on Needed and Ordered parts; tap the status
 
 **Bought, not used:** a part with the status **Not used** counts in the car's costs by itself, on the date the part was added, and is listed under **Bought, not used** in Costs. To set or clear it by hand, use Edit part. Selling it later counts the loss against what it cost instead.
 
-**Selling a part:** in **Edit part**, set the status to **Sold** and enter what it went for (for all of the quantity) and when. Garage shows the profit or loss against what the part cost. A loss is added to the car's costs on the day it was sold, and a profit taken off. If the part's cost is already in a service history entry, only the sale price comes off, so nothing is counted twice. Clicking a Sold part's status opens Edit part instead of moving it on, and the API doesn't accept Sold.
+**Selling a part:** in **Edit part**, set the status to **Sold** and enter what it went for (for all of the quantity) and when. Garage shows the profit or loss against what the part cost. A loss is added to the car's costs on the day it was sold, and a profit taken off. If the part's cost is already in a service history entry, only the sale price comes off, so nothing is counted twice. Other statuses are picked from a menu on the part's status pill; a Sold part's pill opens Edit part, and the API doesn't accept Sold.
 
 ### Workshop
 

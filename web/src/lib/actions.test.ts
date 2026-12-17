@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
-import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
+import { merge } from './merge.ts';
+import { areaOf, Calc, emptyBoard, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
 
 const T = '2026-11-27';
 const g0 = seed('u1', T);
@@ -349,4 +350,24 @@ test('a task takes a part from the parts list, or one of a spare from the shelf'
   assert.equal(g2.shelf[0].qty, 1);
   assert.deepEqual([g2.parts[1].name, g2.parts[1].cardId, g2.parts[1].status], ['Fuse', 'c', 'In stock']);
   assert.equal(addToTask(g1, 'v1', 'c', { spare: 'nope' }, 'u1'), g1);
+});
+
+test('the same due job raised on two devices is one job after they sync', () => {
+  const g = { ...g0, vehicles: [{ ...g0.vehicles[0], id: 'v' }], records: [], parts: [], shelf: [], boards: { v: emptyBoard() },
+    reminders: [{ id: 'r', vid: 'v', title: 'Air filter', dueDate: '2026-11-01', dueOdo: '' as const, repeatDays: '' as const, repeatDist: '' as const, isCheck: false, checklist: [], notes: '', done: false, parts: [{ name: 'Filter', partNo: '', qty: 1, cost: 20 }] } as unknown as Reminder] };
+  const synced = raiseDue(merge(g, raiseDue(g, T), raiseDue(g, T)), T);
+  assert.equal(synced.boards.v.backlog.length, 1);
+  assert.deepEqual(synced.parts.map(p => p.cardId), [synced.boards.v.backlog[0].id]);
+  // A copy someone has written on is the one that stays.
+  const two = merge(g, raiseDue(g, T), raiseDue(g, T)), last = two.boards.v.backlog[1];
+  last.activity = [...last.activity!, { id: 'n', at: T, kind: 'note', text: 'mine', by: 'u1' }];
+  assert.deepEqual(raiseDue(two, T).boards.v.backlog.map(t => t.id), [last.id]);
+});
+
+test('a part added from outside the task counts in the task cost', () => {
+  const v = g0.vehicles[0];
+  const g = saveCard(g0, v.id, { ...newCardForm('backlog'), pid: 'ct', title: 'Brakes', labour: '10' }, 'u1', T);
+  const out = numberTasks({ ...g, parts: [...g.parts, { id: 'kit', vid: v.id, cardId: 'ct', name: 'kit', partNo: '', vendor: '', qty: 2, cost: 75, status: 'In stock', url: '' }] });
+  assert.equal(out.boards[v.id].backlog.find(t => t.id === 'ct')!.est, 160);
+  assert.equal(numberTasks(out), out);
 });

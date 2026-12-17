@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { partsToSettle, applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
 import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, type Part, PCOL, PCYCLE, type Task, TEMPLATES, tint, type User, OPEN, uid, fdate } from '../lib/model.ts';
+import { PartStatus } from './PartStatus.tsx';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
@@ -192,7 +193,7 @@ export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }:
               <input className="field" aria-label={tl('Part name')} placeholder={tl('Part name')} value={p.name} onChange={e => set({ name: e.target.value })} style={{ flex: 1, height: 36, background: 'var(--card)' }} />
               <input className="field mono" aria-label={tl('Quantity')} type="number" min={1} value={p.qty} onChange={e => set({ qty: e.target.value })} style={{ width: 52, height: 36, background: 'var(--card)', padding: '0 8px' }} />
               <input className="field mono" aria-label={tl('Price')} type="number" step="0.01" min={0} placeholder="$0" value={p.cost} onChange={e => set({ cost: e.target.value })} style={{ width: 80, height: 36, background: 'var(--card)', padding: '0 8px', textAlign: 'right' }} />
-              <button type="button" className="plain" title={tl('Click to change status')} onClick={() => set({ status: PCYCLE[(PCYCLE.indexOf(p.status) + 1) % PCYCLE.length] })} style={{ height: 28, padding: '0 10px', borderRadius: 999, fontSize: 12, whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{tl(p.status)}</button>
+              <PartStatus value={p.status} opts={PCYCLE} onPick={status => set({ status })} />
               <button type="button" className="plain ghost-del" aria-label={tl('Remove part')} onClick={() => setNps(a => a.filter(y => y.id !== p.id))} style={{ width: 26, height: 26, color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
             </div>); })}
         </div>}
