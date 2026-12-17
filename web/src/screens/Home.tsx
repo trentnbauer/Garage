@@ -9,6 +9,7 @@ import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { ago, Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, odoForm, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
+import { OfflinePill } from '../ui/Search.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { LogSheet, PlusFab } from './Car.tsx';
 import { tl } from '../lib/i18n.ts';
@@ -37,6 +38,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
       <Icon n={icon} s={18} />{n > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 10, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }}>{n}</span>}
     </button>
     : <button className="btn" onClick={go} title={title} style={{ padding: '0 16px', fontWeight: 600, gap: 8 }}><Icon n={icon} /><span className="act-t">{label}</span>{n > 0 && <span className="mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)' }}>{n}</span>}</button>;
+  const searchBtn = act('search', tl('Search'), 0, nav.search, tl('Search everything (Ctrl+K)'));
   const shopBtn = act('cart', tl('Shopping list'), needed, () => nav.open({ kind: 'shop' }));
   const inN = (g.inbox || []).length;
   const inboxBtn = inN > 0 && act('mail', tl('Paperwork'), inN, () => nav.open({ kind: 'inbox' }), tl('Emailed paperwork waiting to be filed to a task'));
@@ -54,7 +56,8 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
             <div className="title" style={{ marginTop: 6 }}>{tl('Which car today?')}</div>
           </div>}
           <div style={{ display: 'flex', gap: narrow ? 6 : 8, flex: narrow ? 'none' : '0 1 auto', minWidth: 0, alignItems: 'center' }}>
-            {narrow ? <>{inboxBtn}{shopBtn}{addBtn}</> : <Actions>{inboxBtn}{shopBtn}{addBtn}</Actions>}
+            <OfflinePill nav={nav} narrow={narrow} />
+            {narrow ? <>{searchBtn}{inboxBtn}{shopBtn}{addBtn}</> : <Actions>{searchBtn}{inboxBtn}{shopBtn}{addBtn}</Actions>}
             <Bell big calc={calc} me={me} nav={nav} narrow={narrow} />
             <AccountMenu big bare={narrow} me={me} update={g.update?.name} onSignOut={store.logout} go={view => nav.go({ view })} />
           </div>

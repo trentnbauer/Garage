@@ -1,6 +1,7 @@
 // Garage data model (see DATA_MODEL.md in the design handoff) and the pure logic around it.
 import type { Tyres } from './tyres.ts';
 import { tl, locale, tx } from './i18n.ts';
+import type { Recall } from './vin.ts';
 
 export type Units = 'km' | 'mi';
 export type Col = 'backlog' | 'next' | 'parts' | 'progress' | 'done'; // 'parts' is shown as On hold
@@ -23,6 +24,7 @@ export interface Vehicle {
   coverType?: string; agreedValue?: number | ''; premium?: number | ''; boughtFrom?: string;
   photo?: string; photoFrame?: { x: number; y: number; zoom: number }; docs?: (FileRef & { kind: 'rego' | 'rwc' | 'insurance' | 'purchase' })[]; specs?: Specs; manuals?: Manual[]; gallery?: { id: string; src: string; at: string }[];
   sold?: { date: string; price: number | null; to: string } | null; odoLog?: OdoReading[];
+  recalls?: { at: string; items: Recall[] }; // the last US recall check (NHTSA), run by hand from Overview
   src?: string; srcKeys?: string[]; noteKeys?: string[];
   lanes?: Partial<Record<Lane, { name?: string; hidden?: boolean }>>; // To-do lanes renamed or hidden for this car
   aiFixes?: { id: string; text: string; at: string; by?: string }[]; // "This was wrong" notes on AI answers, sent with later questions about this car

@@ -62,7 +62,7 @@ export function Notes({ calc, car, store }: Tab) {
           {[tl('Torque specs'), tl('Fluids & capacities'), tl('Wiring'), tl('Known quirks')].map(l => <button key={l} type="button" className="btn ghost" onClick={() => addSec(l)} title={tl('Add a section')} style={{ height: 30, padding: '0 10px', fontSize: 12, gap: 4 }}><span>+</span><span>{l}</span></button>)}
         </div>}
         <span role="status" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--mut)' }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', background: state === 'saving' ? 'var(--warn)' : 'var(--up)' }} />{state === 'saving' ? tl('Saving…') : state === 'saved' ? tl('Saved') : tl('Saved automatically')}
+          <span style={{ width: 7, height: 7, borderRadius: '50%', background: state === 'saving' || store.offline ? 'var(--warn)' : 'var(--up)' }} />{state === 'saving' ? tl('Saving…') : store.offline ? tl('Saved on this device') : state === 'saved' ? tl('Saved') : tl('Saved automatically')}
         </span>
       </div>
       {mode === 'edit' ? <>

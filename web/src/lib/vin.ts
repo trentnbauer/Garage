@@ -23,3 +23,32 @@ export function fromVpic(r: Record<string, string | undefined>): VinInfo {
   if (/diesel/i.test(fuel)) out.fuelSystem = 'Diesel'; else if (/^electric/i.test(fuel)) out.fuelSystem = 'Electric';
   return out;
 }
+
+// Safety recalls: NHTSA's recall list for a make, model and year (api.nhtsa.gov). US-market campaigns only, which may not
+// apply to a car sold elsewhere. Shared by the server, which asks NHTSA, and the demo, which asks from the browser.
+
+export interface Recall { id: string; title: string; date: string; summary: string; consequence: string; remedy: string; task?: string; dismissed?: boolean; fresh?: boolean }
+
+/** NHTSA names models its own way ("MIATA", not "MX-5 Miata"): try the whole name, then each word of it. */
+export const recallModels = (model: string) => [...new Set([model.trim(), ...model.split(/[\s/]+/).filter(w => w.length > 2 && !/^\d+$/.test(w))])].filter(Boolean).slice(0, 4);
+
+const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+// Older campaigns are written in capitals: read them as sentences.
+const calm = (s: string) => (s && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[.!?]\s+)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()) : s);
+/** One recall from NHTSA's answer; its date comes as dd/mm/yyyy. */
+export function fromNhtsa(r: Record<string, unknown>): Recall | null {
+  const id = String(r.NHTSACampaignNumber || '').trim(); if (!id) return null;
+  const parts = String(r.Component || '').split(':').map(s => s.trim()).filter(Boolean);
+  const title = parts.length ? sentence(parts[0]) + (parts.length > 1 ? ' · ' + parts[parts.length - 1].toLowerCase() : '') : 'Recall';
+  const d = String(r.ReportReceivedDate || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return { id, title, date: d ? `${d[3]}-${d[2]}-${d[1]}` : '', summary: calm(String(r.Summary || '')), consequence: calm(String(r.Consequence || '')), remedy: calm(String(r.Remedy || '')) };
+}
+
+/** A fresh check over the last one: dismissed and added-as-task recalls stay so; ones new since a previous check are marked fresh. */
+export function mergeRecalls(old: Recall[] | undefined, found: Recall[]): Recall[] {
+  return found.map(r => { const o = old?.find(x => x.id === r.id); return o ? { ...r, task: o.task, dismissed: o.dismissed } : { ...r, ...(old ? { fresh: true } : {}) }; })
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+/** Where to read a campaign in full. */
+export const recallUrl = (id: string) => `https://www.nhtsa.gov/recalls?nhtsaId=${encodeURIComponent(id)}`;

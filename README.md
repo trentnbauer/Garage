@@ -27,6 +27,8 @@
 - **Notifications and integrations:** Connect it to what you already use: push alerts to Discord, ntfy or Home Assistant, reminders in your calendar, and an API for odometer readings, fill-ups and OBD-II fault codes.
 - **Security:** Built-in Cloudflare tunnel, CrowdSec or Fail2Ban support, passkeys and two-factor sign-in, single sign-on, and roles for everyone.
 - **Your data:** Self-host it with backups, plus optional AI help for repairs and receipts.
+- **Search and offline:** Find any job, logbook entry, part, tool or note across every car with Ctrl+K, and keep logging with no signal: changes are sent when you're back online.
+- **Safety recalls:** Check a car against the US NHTSA recall list and turn a recall into a task.
 - **Sellers Pack:** Export the cars history into a sellers pack, which lists all work done on the car, including photos.
 
 ## Screenshots
