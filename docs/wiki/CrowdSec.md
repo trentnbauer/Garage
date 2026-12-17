@@ -25,7 +25,7 @@ Test with a disposable IP and cscli decisions add --ip IP --duration 2m. Confirm
 
 The bouncer uses live decisions with a one-second cache and a one-second timeout. Only ban decisions are enforced. Logging and blocking can be enabled independently.
 
-The Turnstile fields are disabled individually when their corresponding environment variables are set. Edit the environment and restart Garage to change those values.
+Turnstile has its own tab under Admin › Security, next to CrowdSec and Fail2Ban, because one captcha serves both. Its fields are disabled individually when their corresponding environment variables are set. Edit the environment and restart Garage to change those values.
 
 ## Is CrowdSec getting data?
 
