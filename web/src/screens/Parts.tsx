@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cardForm, setPartStatus } from '../lib/actions.ts';
-import { type Col, COLNAME, costKind, COSTNAME, fdate, fmtQty, isCost, type Part, PCOL, PCYCLE, PSTAT, tint, emptyBoard } from '../lib/model.ts';
+import { type Col, COLNAME, costKind, COSTNAME, fdate, fmtQty, isCost, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
+import { PartStatus } from '../ui/PartStatus.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { PartForm } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
@@ -55,7 +56,9 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
         const w = p.cardId ? where[p.cardId] : undefined, rr = !w && p.recId ? g.records.find(x => x.id === p.recId) : undefined;
         const url = /^https?:\/\//i.test(p.url) ? p.url : '';
         const edit = () => nav.open({ kind: 'part', vid: car.id, form: partForm(p) });
-        const status = <button className="plain" onClick={() => (p.status === 'Sold' || p.status === 'Not used' ? edit() : store.update(g2 => setPartStatus(g2, p.id, PCYCLE[(PCYCLE.indexOf(p.status) + 1) % PCYCLE.length], me.id).g))} title={p.status === 'Sold' || p.status === 'Not used' ? tl('Edit part') : tl('Click to change status')} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{tl(p.status)}</button>;
+        const status = p.status === 'Sold'
+          ? <button className="plain" onClick={edit} title={tl('Edit part')} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{tl(p.status)}</button>
+          : <PartStatus value={p.status} onPick={s => store.update(g2 => setPartStatus(g2, p.id, s, me.id).g)} />;
         const del = !narrow && <button className="plain ghost-del" onClick={() => nav.ask({ title: tl('Delete this part?'), body: tl('{x} will be removed from the parts list.', { x: p.name || tl('This part') }), label: tl('Delete part'), fn: () => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) })) })} title={tl('Delete')} aria-label={tl('Delete part')} style={{ width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>;
         // Phone: one tappable row, price and status on the right.
         if (narrow) return (

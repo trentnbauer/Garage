@@ -9,7 +9,8 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PCYCLE, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { PartStatus } from './PartStatus.tsx';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -1130,9 +1131,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     addEvent(pm.id ? (cost ? tx('Edited {kind} cost “{name}”', { kind: pm.kind, name: data.name }) : tx('Edited part “{name}”', { name: data.name })) : cost ? tx('Added {kind} cost “{name}”', { kind: pm.kind, name: data.name }) : tx('Added part “{name}” to the parts list', { name: data.name }));
     setPm(null);
   };
-  const cycle = (id: string, cur: PM['status'], name: string) => {
-    if (cur === 'Sold' || cur === 'Not used') return; // changed in Edit part, so a stray click can't move money
-    const nx = PCYCLE[(PCYCLE.indexOf(cur) + 1) % PCYCLE.length];
+  const setStatus = (id: string, nx: PM['status'], name: string) => {
     const r = setPartStatus(g, id, nx, me.id);
     store.update(() => r.g);
     if (!f.id) { addEvent(tx('Marked “{name}” as {status}', { name, status: nx.toLowerCase() })); return; }
@@ -1364,7 +1363,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                   </button>
                   {/^https?:\/\//i.test(url) && <a href={url} target="_blank" rel="noopener noreferrer" title={tl('Open link')} aria-label={tl('Open link')} style={{ width: 28, height: 28, flex: 'none', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--acc)' }}><Icon n="arrow" s={14} /></a>}
                   <span className="mono" style={{ fontSize: 14, fontWeight: 600, flex: 'none' }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span>
-                  {!costKind(p) && <button type="button" className="plain" onClick={() => cycle(p.id, p.status, p.name)} title={tl('Click to change status')} style={{ height: 28, minWidth: 84, padding: '0 12px', flex: 'none', borderRadius: 999, fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap', background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{tl(p.status)}</button>}
+                  {!costKind(p) && (p.status === 'Sold' ? <span style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>{tl('Sold')}</span> : <PartStatus value={p.status} onPick={s => setStatus(p.id, s, p.name)} />)}
                   <button type="button" className="plain ghost-del" onClick={() => nav.ask({ title: tl('Remove this part?'), body: tl('{x} will be removed from the task and the parts list.', { x: p.name || tl('This part') }), label: tl('Remove part'), fn: () => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) })) })} title={tl('Remove')} aria-label={tl('Remove part')} style={{ width: 26, height: 26, flex: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
                 </div>); })}
               {oldLabour && <div style={row(ps.length)}>

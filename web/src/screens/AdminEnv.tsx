@@ -11,9 +11,10 @@ export function EnvTab({ g, store }: { g: Garage; store: Store }) {
   const [secrets, setSecrets] = useState(false), [env, setEnv] = useState<{ text: string; count: number } | null>(null);
   const [err, setErr] = useState(''), [copied, setCopied] = useState(false), [stepUp, setStepUp] = useState(''), [tries, setTries] = useState(0);
   useEffect(() => {
-    let on = true; setErr(''); setStepUp('');
+    // stepUp stays up until a fetch succeeds: StepUp's own request reloads g, so clearing it here remounts it forever.
+    let on = true; setErr('');
     fetch('/api/admin/env' + (secrets ? '?secrets=1' : ''), { credentials: 'same-origin' }).then(r => r.json().then(j => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => { if (!on) return; if (ok) setEnv(j); else if (j.stepUp) { setEnv(null); setStepUp(j.error); } else setErr(j.error || tl('Couldn’t build the file.')); })
+      .then(({ ok, j }) => { if (!on) return; if (ok) { setStepUp(''); setEnv(j); } else if (j.stepUp) { setEnv(null); setStepUp(j.error); } else setErr(j.error || tl('Couldn’t build the file.')); })
       .catch(() => on && setErr(tl('Can’t reach the Garage server.')));
     return () => { on = false; };
   }, [secrets, g, tries]); // g: rebuild after any saved change
