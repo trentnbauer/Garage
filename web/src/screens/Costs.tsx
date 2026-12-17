@@ -14,16 +14,17 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   const st = calc.stats(car), cost = (r: { cost?: unknown }) => +(r.cost as number || 0);
   // Entries marked "not my cost" only appear in the total at the bottom.
   // A sold part's loss (or the sale, when its cost is already in a service entry) counts on the day it was sold.
-  const soldBy = (pre: string) => st.sold.filter(x => x.date.startsWith(pre)).reduce((a, x) => a + x.spend, 0);
+  const soldBy = (pre: string) => [...st.sold, ...st.unused].filter(x => x.date.startsWith(pre)).reduce((a, x) => a + x.spend, 0);
   const mine = st.recs.filter(r => !r.notMine), every = st.recs.reduce((a, r) => a + cost(r), 0) + soldBy(''), others = st.recs.filter(r => r.notMine && cost(r) > 0);
   // Only years since the car was bought: older entries are the previous owners' history.
   const from = (car.purchaseDate || '').slice(0, 4);
-  const years = [...new Set([...mine, ...st.sold].map(r => r.date.slice(0, 4)))].filter(y => y && (!from || y >= from)).sort().reverse();
+  const years = [...new Set([...mine, ...st.sold, ...st.unused].map(r => r.date.slice(0, 4)))].filter(y => y && (!from || y >= from)).sort().reverse();
   const [older, setOlder] = useState(false);
   const [year, setYear] = useState<string>(() => years.includes(T.slice(0, 4)) ? T.slice(0, 4) : years[0] || 'all');
   const all = year === 'all' || !years.includes(year);
   const recs = all ? mine : mine.filter(r => r.date.startsWith(year));
   const sold = all ? st.sold : st.sold.filter(x => x.date.startsWith(year));
+  const unused = all ? st.unused : st.unused.filter(x => x.date.startsWith(year));
   const spent = recs.reduce((a, r) => a + cost(r), 0) + soldBy(all ? '' : year), fuel = recs.filter(r => r.type === 'Fuel').reduce((a, r) => a + cost(r), 0);
 
   // Cost of ownership, as Overview had it
@@ -161,6 +162,15 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
           {!biggest.length && <span style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('Nothing spent{x}.', { x: all ? '' : tl(' in {year}', { year }) })}</span>}
         </div>
       </div>
+
+      {unused.length > 0 && <div className="card" style={{ gap: 4 }}>
+        <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">{tl('Bought, not used{x}', { x: all ? '' : ` · ${year}` })}</span><button className="link" onClick={() => nav.go({ sec: 'parts' })}>{tl('Parts')}</button></div>
+        {unused.map(x => <div key={x.p.id} className="row" style={{ display: 'flex', gap: 10, padding: '7px 0', fontSize: 13, alignItems: 'baseline' }}>
+          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.p.name || tl('Untitled part')}<span className="mut" style={{ fontSize: 11, marginLeft: 8 }}>{fdate(x.date)}</span></span>
+          <span className="mono">{calc.money(x.spend, true)}</span>
+        </div>)}
+        <span style={{ fontSize: 12, color: 'var(--mut)', marginTop: 4 }}>{tl('Included in the costs above. These aren’t in any service history entry.')}</span>
+      </div>}
 
       {sold.length > 0 && <div className="card" style={{ gap: 4 }}>
         <div className="card-h" style={{ marginBottom: 6 }}><span className="card-t">{tl('Sold parts{x}', { x: all ? '' : ` · ${year}` })}</span><button className="link" onClick={() => nav.go({ sec: 'parts' })}>{tl('Parts')}</button></div>

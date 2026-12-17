@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, type RecForm } from './actions.ts';
+import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { areaOf, Calc, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
 
@@ -311,4 +311,42 @@ test('a reminder takes its parts from the shelf when they are there, and puts th
   assert.equal(one('').parts[0].status, 'In stock'); assert.deepEqual(one('').shelf, []);
   assert.equal(one('Mariner (MX-5)').parts[0].status, 'In stock');
   assert.equal(one('BMW E30', 'v1').parts[0].status, 'Needed');
+});
+
+test('finishing a job: not used stays on the job and in the car costs, never bought comes off, neither is in the entry', () => {
+  const v = g0.vehicles[0], p = (id: string, cost: number, status: 'In stock' | 'Ordered' | 'Needed') => ({ id, vid: v.id, cardId: 'nu', name: id, partNo: '', vendor: '', qty: 1, cost, status, url: '', at: T });
+  const f0 = { ...newCardForm('backlog'), pid: 'nu', title: 'Brakes' };
+  let g = saveCard({ ...g0, parts: [...g0.parts, p('caliper', 200, 'Ordered'), p('kit', 150, 'In stock'), p('clip', 9, 'Needed')] }, v.id, f0, 'u1', T);
+  const card = () => Object.values(g.boards[v.id]).flat().find(c => c.id === 'nu')!;
+  const lf = logForm(g, v.id, card(), 128450, T);
+  assert.deepEqual(partsToSettle(g, v.id, lf).map(x => x.id), ['caliper', 'kit', 'clip']);
+  const before = new Calc(g, T).stats(v).total;
+  g = ok(saveRecord(g, v.id, { ...lf, fates: { caliper: 'Installed', kit: 'Not used', clip: 'Never bought' } }, 'u1', T));
+  const rec = g.records[0], st = (id: string) => g.parts.find(x => x.id === id);
+  assert.equal(rec.cost, 200);
+  assert.deepEqual([st('caliper')!.status, st('caliper')!.recId], ['Installed', rec.id]);
+  assert.deepEqual([st('kit')!.status, st('kit')!.cardId, st('kit')!.recId], ['Not used', 'nu', undefined]);
+  assert.equal(st('clip'), undefined);
+  assert.equal(card().est, 350);
+  assert.equal(new Calc(g, T).stats(v).total, before + 350);
+  // Editing the finished task keeps the entry at what was used.
+  const i = g.boards[v.id].done.findIndex(c => c.id === 'nu');
+  const edited = saveCard(g, v.id, { ...f0, pid: undefined, id: 'nu', col: 'done', origCol: 'done', origIdx: i, logged: true, autoRec: rec.id }, 'u1', T);
+  assert.equal(edited.records.find(r => r.id === rec.id)!.cost, 200);
+});
+
+test('all parts not used: the entry costs nothing for them', () => {
+  const v = g0.vehicles[0];
+  let g = saveCard({ ...g0, parts: [...g0.parts, { id: 'kit', vid: v.id, cardId: 'nu', name: 'kit', partNo: '', vendor: '', qty: 2, cost: 75, status: 'In stock', url: '' }] }, v.id, { ...newCardForm('backlog'), pid: 'nu', title: 'Brakes' }, 'u1', T);
+  g = ok(saveRecord(g, v.id, { ...logForm(g, v.id, g.boards[v.id].backlog[0], 128450, T), fates: { kit: 'Not used' } }, 'u1', T));
+  assert.equal(g.records[0].cost, 0);
+});
+
+test('a task takes a part from the parts list, or one of a spare from the shelf', () => {
+  const g1 = { ...g0, shelf: [{ id: 's', name: 'Fuse', partNo: '', qty: 2, fits: '', at: T }], parts: [{ id: 'x', vid: 'v1', cardId: null, name: 'Filter', partNo: '', vendor: '', qty: 1, cost: 5, status: 'In stock' as const, url: '' }] };
+  assert.equal(addToTask(g1, 'v1', 'c', { part: 'x' }, 'u1').parts[0].cardId, 'c');
+  const g2 = addToTask(g1, 'v1', 'c', { spare: 's' }, 'u1');
+  assert.equal(g2.shelf[0].qty, 1);
+  assert.deepEqual([g2.parts[1].name, g2.parts[1].cardId, g2.parts[1].status], ['Fuse', 'c', 'In stock']);
+  assert.equal(addToTask(g1, 'v1', 'c', { spare: 'nope' }, 'u1'), g1);
 });

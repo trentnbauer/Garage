@@ -7,9 +7,9 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PCYCLE, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PCOL, PCYCLE, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
@@ -141,8 +141,8 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   const v = g.vehicles.find(x => x.id === vid)!, odo = calc.stats(v).odo;
   const fail = !!f.isCheck && f.result === 'fail';
   const up = (p: Partial<RecForm>) => set({ ...d, form: { ...f, ...p } });
-  const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0, lb = +(f.labour || 0);
-  const costShown = autoCost > 0 ? String(autoCost) : f.cost;
+  const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, withFates(g, vid, f)) : 0, lb = +(f.labour || 0);
+  const costShown = autoCost > 0 ? String(autoCost) : withFates(g, vid, f).cost;
   const rem = f.fromReminder ? g.reminders.find(r => r.id === f.fromReminder) : undefined;
   let banner = '';
   if (rem) {
@@ -193,6 +193,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       : { msg: aiErr ? tl('Couldn’t read the amounts, and AI couldn’t either: {aiErr}', { aiErr }) : tl('Couldn’t read the amounts from that photo.{x} Try a sharper, straight-on photo, or enter them.', { x: g.ai?.enabled ? '' : tl(' With AI help on, AI can try.') }) });
   };
   const save = () => {
+    if (unanswered) { nav.say(tl('Say what happened to each part first.')); return; }
     if (f.checks?.length) {
       const left = f.checks.filter(x => !(x.state || x.done)).length;
       if (left && !(d as { confirmed?: boolean }).confirmed) {
@@ -202,6 +203,8 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
     }
     finish();
   };
+  const settle = partsToSettle(g, vid, f), fates = f.fates || {}, unanswered = settle.filter(p => !fates[p.id]).length;
+  const setFate = (ps: Part[], x: Fate) => up({ fates: { ...fates, ...Object.fromEntries(ps.map(p => [p.id, x])) } });
   const finish = () => {
     const r = saveRecord(g, vid, f.fuelMode ? { ...f, ppu: String(ppu), partial: fillAs === 'partial', missed: fillAs === 'missed' } : f, me.id, calc.TODAY);
     if ('odoErr' in r) { up({ odoErr: r.odoErr } as Partial<RecForm>); return; }
@@ -209,12 +212,13 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
   };
   const odoErr = (f as { odoErr?: string }).odoErr;
 
-  const ids = f.usedParts || [], nps = f.newParts || [], usedN = ids.length + nps.length, usedTotal = logCost(g, { ...f, labour: '' });
+  const fx = withFates(g, vid, f), ids = fx.usedParts || [], nps = f.newParts || [], usedN = ids.length + nps.length, usedTotal = logCost(g, { ...fx, labour: '' });
+  const hidden = (f.usedParts || []).filter(id => !ids.includes(id));
   const showUsed = !f.fuelMode;
 
   const title = f.fuelMode ? tl('Add fill-up') : f.isCheck ? f.passTitle || 'Check' : quick ? f.title || tl('Mark done') : tl('Log service');
   const cta = f.fuelMode ? tl('Save fill-up') : f.isCheck ? (fail ? tl('Log check') : tl('Log pass')) : fromTask ? tl('Mark done') : tl('Save entry');
-  const valid = f.fuelMode ? !!(+f.cost || gal || ppu) : !!f.title.trim();
+  const valid = f.fuelMode ? !!(+f.cost || gal || ppu) : !!f.title.trim() && !unanswered;
 
   return (
     <Shell title={title} byLine={f.fuelMode && !d.pick ? [v.nickname || v.model, v.plate].filter(Boolean).join(' · ') : quick ? tl('Mark done') : undefined} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={cta}
@@ -240,6 +244,17 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
               </button>); })}
           </div>}
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>{(v.usage === 'daily' ? tl('Your daily · ') : '') + (lastFill ? 'last filled ' + ago(lastFill.date) : 'no fill-ups yet').replace(/^./, m => (v.usage === 'daily' ? m : m.toUpperCase()))}</span>
+      </div>}
+      {settle.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Head label={tl('What happened to these parts?')} count={unanswered ? tl('{n} to answer', { n: unanswered }) : ''} />
+        {settle.map(p => <div key={p.id} role="group" aria-label={p.name || tl('Untitled part')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '10px 12px', borderRadius: 14, background: 'var(--card2)' }}>
+          <span style={{ flex: '1 1 160px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}><span style={{ fontSize: 14 }}>{p.name || tl('Untitled part')}</span><span className="mono mut" style={{ fontSize: 11 }}>{[fmtQty(p), +p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '', tl(p.status)].filter(Boolean).join(' · ')}</span></span>
+          {([['Installed', tl('Installed')], ['Not used', tl('Not used')], ...(p.status === 'Needed' ? [['Never bought', tl('Never bought')]] : [])] as [Fate, string][]).map(([k, l]) => { const on = fates[p.id] === k; return <button key={k} type="button" className="plain" aria-pressed={on} onClick={() => setFate([p], k)} style={{ height: 36, padding: '0 12px', borderRadius: 999, fontSize: 13, display: 'flex', alignItems: 'center', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{l}</button>; })}
+        </div>)}
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="btn" onClick={() => setFate(settle, 'Installed')}>{tl('All installed')}</button>
+          <span style={{ flex: '1 1 220px', fontSize: 12, color: 'var(--mut)' }}>{tl('Not used stays on the job’s cost and out of this entry. Never bought comes off the job.')}</span>
+        </div>
       </div>}
       {banner && <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12, background: 'rgba(63,207,142,.1)', color: 'var(--up)', fontSize: 13, lineHeight: 1.45 }}><Icon n="check" s={16} style={{ flex: 'none', marginTop: 1 }} /><span>{banner}</span></div>}
 
@@ -340,7 +355,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
       {showUsed && !quick && <Actions list={f.actions || []} set={actions => up({ actions })} />}
       {showUsed && !quick && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <UsedParts g={g} vid={vid} calc={calc} ids={ids} nps={nps} up={up} />
+          <UsedParts g={g} vid={vid} calc={calc} ids={ids} nps={nps} up={p => up(p.usedParts ? { ...p, usedParts: [...p.usedParts, ...hidden] } : p)} />
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <span className="label">{tl('Labour')}</span>
             <input aria-label={tl('Labour')} className="field" type="number" step="0.01" min="0" placeholder="0" value={f.labour || ''} onChange={e => up({ labour: e.target.value })} style={{ height: 36, width: 120, padding: '0 10px', fontSize: 13, ...mono }} />
@@ -1116,7 +1131,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     setPm(null);
   };
   const cycle = (id: string, cur: PM['status'], name: string) => {
-    if (cur === 'Sold') return; // un-selling is done in Edit part, with its price
+    if (cur === 'Sold' || cur === 'Not used') return; // changed in Edit part, so a stray click can't move money
     const nx = PCYCLE[(PCYCLE.indexOf(cur) + 1) % PCYCLE.length];
     const r = setPartStatus(g, id, nx, me.id);
     store.update(() => r.g);
@@ -1127,6 +1142,15 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     up({ activity, ...(r.moved ? { col: 'parts' as const, origCol: 'parts' as const, origIdx: 0 } : r.ready ? { col: 'backlog' as const, origCol: 'backlog' as const, origIdx: 0 } : {}) });
   };
   const needN = ps.filter(p => p.status === 'Needed' && !isCost(p)).length;
+  const listPicks = [
+    ...g.parts.filter(p => p.vid === vid && !p.cardId && !p.recId && !isCost(p) && !['Installed', 'Not used', 'Sold'].includes(p.status)).map(p => ({ value: 'p:' + p.id, label: p.name || tl('Untitled part'), detail: [p.partNo, p.vendor, tl(p.status)].filter(Boolean).join(' · ') })),
+    ...(g.shelf || []).filter(x => x.qty >= 1).map(x => ({ value: 's:' + x.id, label: x.name, detail: [x.partNo, tl('Spare'), tl('{n} on hand', { n: x.qty })].filter(Boolean).join(' · ') })),
+  ];
+  const addFromList = (v: string) => {
+    const hit = listPicks.find(x => x.value === v); if (!hit) return;
+    store.update(g2 => addToTask(g2, vid, cid, v[0] === 'p' ? { part: v.slice(2) } : { spare: v.slice(2) }, me.id));
+    addEvent(tx('Added part “{name}” to the parts list', { name: hit.label }));
+  };
   const repair = laneOf({ type: f.type, lane: f.lane } as Task) === 'repairs';
   const T = calc.TODAY, short = (d: string) => sdate(d);
   const veh = g.vehicles.find(x => x.id === vid)!, odoNow = calc.stats(veh).odo;
@@ -1163,6 +1187,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
   const finishIt = () => {
     const g2 = saveCard(g, vid, { ...f, checklist: cl, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, T), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
+    // Parts to ask about: finish in Log service, which asks.
+    const lf = { ...logForm(g2, vid, t, odoNow, T), odo: io.odo, date: io.date || T };
+    if (partsToSettle(g2, vid, lf).length) { store.update(() => g2); nav.open({ kind: 'record', vid, form: lf }); return; }
     const r = saveRecord(g2, vid, { ...logForm(g2, vid, t, odoNow, T), odo: io.odo, date: io.date || T }, me.id, T);
     if ('odoErr' in r) { setConfirm(r.odoErr); return; }
     store.update(() => r.g); done();
@@ -1325,6 +1352,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>}
           <div style={{ display: showT('parts') && onL('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">{tl('Parts')}</span><span className="mono" style={{ fontSize: 11 }}>{ps.filter(p => !costKind(p)).length || ''}</span>
+              {unusedTotal(ps, cid) > 0 && <span className="mono mut" style={{ fontSize: 11 }}>{tl('Job cost {money} · {money2} not used', { money: calc.money(ptot + lb, true), money2: calc.money(unusedTotal(ps, cid), true) })}</span>}
               {needN > 0 && <button type="button" className="plain" onClick={() => { if (!f.title.trim()) return; store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); nav.open({ kind: 'shop', cardId: cid }); }} style={{ marginLeft: 'auto', color: 'var(--acc)', fontSize: 13, fontWeight: 500 }}>{tl('Order {needN} needed', { needN })}</button>}
             </div>
             <div style={{ borderRadius: 14, background: 'var(--card2)', overflow: 'hidden' }}>
@@ -1350,6 +1378,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>{tl('or drop a receipt')}</span>
               </div>
             </div>
+            {listPicks.length > 0 && <Lookup label={tl('Add from parts list')} placeholder={tl('Add from parts list or spares…')} empty={tl('No matching parts')} onChange={addFromList} items={listPicks} />}
             <NotMine on={f.notMine} set={v => up({ notMine: v })} />
           </div>
           <div style={{ display: showT('details') && onL('photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
@@ -1369,7 +1398,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       <div role="dialog" aria-modal="true" aria-label={tl('Complete job')} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setConfirm(''); } }} style={{ width: 'min(440px,100%)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 22, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <span style={{ width: 36, height: 36, flex: 'none', borderRadius: '50%', background: 'rgba(63,207,142,.16)', color: 'var(--up)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="check" s={16} w={2.4} /></span>
-          <div><div style={{ fontWeight: 600, fontSize: 16 }}>{tl('Complete “{title}”?', { title: f.title })}</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('Moves it to Done and saves it to Service history. Parts are marked Installed.')}</div></div>
+          <div><div style={{ fontWeight: 600, fontSize: 16 }}>{tl('Complete “{title}”?', { title: f.title })}</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{ps.some(p => !isCost(p) && !p.recId && !['Installed', 'Not used', 'Sold'].includes(p.status)) ? tl('Moves it to Done and saves it to Service history. You’ll be asked what happened to its parts.') : tl('Moves it to Done and saves it to Service history.')}</div></div>
         </div>
         <Grid><L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" autoFocus style={mono} value={io.odo} onChange={e => { setIo({ ...io, odo: e.target.value }); setConfirm(' '); }} /></L><L label={tl('Date')}><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--card2)', fontSize: 13 }}><span className="mut">{tl('Cost · parts + labour')}</span><span className="mono">{calc.money(ptot + lb, true)}</span></div>
@@ -1475,7 +1504,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <L label={tl('Price ({cur})', { cur: calc.cur })}><input className="field" type="number" step="0.01" style={mono} value={pm.cost} onChange={e => setPm({ ...pm, cost: e.target.value })} /></L>
             <L label={tl('Qty')}><input className="field" type="number" min="0" step="any" style={mono} value={pm.qty} onChange={e => setPm({ ...pm, qty: e.target.value })} /></L>
             <L label={tl('Unit')}><UnitSel value={pm.unit} onChange={v => setPm({ ...pm, unit: v })} me={me} u={calc.u} /></L>
-            <L label={tl('Status')}><select className="field" style={sel} value={pm.status} onChange={e => setPm({ ...pm, status: e.target.value as PM['status'] })}>{(pm.status === 'Sold' ? PSTAT : PCYCLE).map(x => <option key={x} value={x}>{tl(x)}</option>)}</select></L>
+            <L label={tl('Status')}><select className="field" style={sel} value={pm.status} onChange={e => setPm({ ...pm, status: e.target.value as PM['status'] })}>{PSTAT.filter(x => x !== 'Sold' || pm.status === 'Sold').map(x => <option key={x} value={x}>{tl(x)}</option>)}</select></L>
           </Grid>}
           <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pm.kind === 'part' ? tl('The price × qty is added to the task estimate. With a unit, the price is per unit.') : tl('Added to the task estimate and cost. It isn’t a part, so it never goes on the shopping list or holds the job up.')}</span>
           <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{pm.id ? (pm.kind !== 'part' ? tl('Save cost') : tl('Save part')) : pm.kind !== 'part' ? tl('Add cost') : tl('Add part')}</button><Cancel onClick={() => setPm(null)} /></div>

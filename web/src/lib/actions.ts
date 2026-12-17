@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, COL_EN, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, TEMPLATES, templateRem, stepText } from './model.ts';
+import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, COL_EN, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, jobRecCost, TEMPLATES, templateRem, stepText } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 import { locale, tx } from './i18n.ts';
 
@@ -28,7 +28,30 @@ export type RecForm = {
   actions?: string[]; usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
   isCheck?: boolean; result?: 'pass' | 'fail'; passTitle?: string; checks?: Check[];
   tpl?: { cost: boolean; odo: boolean; notes: boolean };
+  fates?: Record<string, Fate>; // what happened to the job's parts that weren't Installed yet, by part id
 };
+export type Fate = 'Installed' | 'Not used' | 'Never bought';
+
+/** The job this entry will finish, if any. */
+const finishes = (g: Garage, vid: string, f: RecForm) => {
+  if (f.fromCard) return f.fromCard;
+  if (!f.linkTask || f.type === 'Fuel') return null;
+  const hit = findCard(g, vid, f.linkTask);
+  return hit && hit.k !== 'done' ? hit.c.id : null;
+};
+/** Parts to ask about before this entry finishes its job: not yet Installed, Not used or Sold. Labour and shipping aren't asked about. */
+export function partsToSettle(g: Garage, vid: string, f: RecForm): Part[] {
+  const id = finishes(g, vid, f);
+  return id ? g.parts.filter(p => p.cardId === id && !p.recId && !isCost(p) && !['Installed', 'Not used', 'Sold'].includes(p.status)) : [];
+}
+/** The form with the answers applied: parts not used or never bought leave the entry and its cost. */
+export function withFates(g: Garage, vid: string, f: RecForm): RecForm {
+  const off = partsToSettle(g, vid, f).filter(p => f.fates?.[p.id] && f.fates[p.id] !== 'Installed');
+  if (!off.length) return f;
+  const usedParts = (f.usedParts || []).filter(id => !off.some(p => p.id === id));
+  const less = off.filter(p => f.usedParts?.includes(p.id)).reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0);
+  return { ...f, usedParts, cost: f.costTouched || !f.cost ? f.cost : String(Math.max(0, Math.round((+f.cost - less) * 100) / 100)) };
+}
 
 /** Parts used plus labour. New entries take this as their cost unless the user types one. */
 export function logCost(g: Garage, f: RecForm) {
@@ -82,6 +105,8 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
     if (!o) return { odoErr: 'Enter the odometer reading from the dash.' };
     if (o < last) return { odoErr: `That’s lower than the last reading (${last.toLocaleString(locale())} ${unit}). Check the dash.` };
   }
+  const settle = partsToSettle(g, vid, f), fate = (p: Part) => (settle.includes(p) ? f.fates?.[p.id] : undefined);
+  f = withFates(g, vid, f);
   const autoCost = !f.fuelMode && !f.costTouched ? logCost(g, f) : 0;
   const rec: Rec = { id: uid(), by: f.by || by, vid, type: f.type, date: f.date, odo: +f.odo || 0, title: f.title, cost: autoCost > 0 ? autoCost : f.cost === '' || f.cost == null ? null : +f.cost || 0, notes: f.notes || '' };
   if (+(f.labour || 0)) rec.labour = +f.labour!;
@@ -129,9 +154,12 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
 
   // Parts used are installed and linked to the entry; new ones join the parts list as installed.
   const ids = f.usedParts || [];
-  let parts: Part[] = g.parts.map(p => (ids.includes(p.id) ? { ...p, recId: rec.id, status: 'Installed' as const } : p));
+  let parts: Part[] = g.parts.filter(p => fate(p) !== 'Never bought').map(p => (ids.includes(p.id) ? { ...p, recId: rec.id, status: 'Installed' as const } : fate(p) === 'Not used' ? { ...p, status: 'Not used' as const } : p));
   (f.newParts || []).forEach(n => parts.push({ id: uid(), vid, cardId: f.fromCard || null, recId: rec.id, name: n.name, partNo: '', vendor: '', qty: 1, cost: +n.cost || 0, status: 'Installed', url: '', by: by || undefined, at: now() }));
-  if (doneCard) parts = parts.map(p => (p.cardId === doneCard ? { ...p, status: p.status === 'Sold' ? 'Sold' as const : 'Installed' as const, recId: p.recId || rec.id } : p)); // a sold part's cost still went into the job
+  if (doneCard) parts = parts.map(p => (p.cardId === doneCard && p.status !== 'Not used' ? { ...p, status: p.status === 'Sold' ? 'Sold' as const : 'Installed' as const, recId: p.recId || rec.id } : p)); // a sold part's cost still went into the job
+
+  // A part that was never bought is off the job, so off its cost too.
+  if (doneCard && settle.some(p => fate(p) === 'Never bought')) boards = { ...boards, [vid]: { ...boards[vid], done: boards[vid].done.map(c => (c.id === doneCard ? { ...c, est: Math.round((partsTotal({ ...g, parts }, c.id) + (+(c.labour || 0))) * 100) / 100 } : c)) } };
 
   let out: Garage = { ...g, records: [rec, ...g.records], parts, vehicles, boards, reminders };
   ids.forEach(id => { const p = g.parts.find(x => x.id === id); if (p?.cardId && p.status !== 'Installed') out = cardEvent(out, vid, p.cardId, `Marked “${p.name || 'a part'}” as installed`, by); });
@@ -172,11 +200,11 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
 
   let records = g.records, parts = g.parts.filter(p => !(p.cardId === id && !String(p.name || '').trim() && !+p.cost));
   const from = f.id ? f.origCol! : null;
-  if (card.autoRec && f.col === 'done') records = records.map(r => (r.id === card.autoRec ? { ...r, title: card.title, cost: card.est, ...(!!f.notMine !== !!orig?.notMine ? { notMine: card.notMine } : {}) } : r)); // the entry's own switch stands unless the task's is flipped
+  if (card.autoRec && f.col === 'done') records = records.map(r => (r.id === card.autoRec ? { ...r, title: card.title, cost: jobRecCost(g.parts, card), ...(!!f.notMine !== !!orig?.notMine ? { notMine: card.notMine } : {}) } : r)); // the entry's own switch stands unless the task's is flipped
   if (f.col === 'done' && from !== 'done') {
     if (!card.logged) {
       const v = g.vehicles.find(x => x.id === vid), odo = v ? new Calc(g, TODAY).stats(v).odo : 0;
-      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: card.est, notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee : by };
+      const rec: Rec = { id: uid(), vid, cardId: id, type: recTypeFor(card), date: TODAY, odo, title: card.title, cost: jobRecCost(g.parts, card), notMine: card.notMine, notes: 'From build board' + (card.note ? ' · ' + card.note : ''), by: isMech(g, card.assignee) ? card.assignee : by };
       records = [rec, ...records]; card = { ...card, logged: true, autoRec: rec.id, doneAt: TODAY };
     } else card = { ...card, doneAt: TODAY };
     parts.filter(p => p.cardId === id && p.status === 'In stock').forEach(p => card.activity!.push(ev(tx('Marked “{x}” as installed', { x: p.name || 'a part' }), by)));
@@ -220,7 +248,7 @@ export function setPartStatus(g: Garage, id: string, nx: Part['status'], by: str
   }
   // The last part arriving takes the task out of On hold, back to the top of the Backlog.
   const j = b && (nx === 'In stock' || nx === 'Installed') ? b.parts.findIndex(c => c.id === p.cardId) : -1;
-  if (j > -1 && out.parts.filter(x => x.cardId === p.cardId).every(x => x.status === 'In stock' || x.status === 'Installed')) {
+  if (j > -1 && out.parts.filter(x => x.cardId === p.cardId).every(x => ['In stock', 'Installed', 'Not used'].includes(x.status))) {
     const nb = structuredClone(out.boards[p.vid]), [cd] = nb.parts.splice(j, 1);
     cd.activity = [...(cd.activity || []), ev(tx('Moved from On hold to Backlog — all parts in stock'), by)];
     nb.backlog.unshift(cd); out = { ...out, boards: { ...out.boards, [p.vid]: nb } }; ready = true;
@@ -493,9 +521,20 @@ export function relinkParts(g: Garage, r: Rec, ids: string[], nps: NonNullable<R
 /** Log service for a card moving to Done: prefilled from the card, and from its schedule if it has one. Saving moves the card. */
 export function logForm(g: Garage, vid: string, t: Task, odo: number, TODAY = today()): RecForm {
   const r = t.scheduleId ? g.reminders.find(x => x.id === t.scheduleId && !x.done) : undefined;
-  const usedParts = g.parts.filter(p => p.cardId === t.id && !p.recId).map(p => p.id);
+  const own = g.parts.filter(p => p.cardId === t.id && !p.recId), usedParts = own.filter(p => p.status !== 'Not used').map(p => p.id);
+  // From the parts themselves: the saved estimate is stale when a part was added outside the task.
+  const cost = own.length ? Math.round((partsTotal({ ...g, parts: own.filter(p => p.status !== 'Not used') }, t.id) + (+(t.labour || 0))) * 100) / 100 : t.est;
   const base: RecForm = r ? remForm(r, odo, TODAY) : { type: recTypeFor(t), title: t.title, fromReminder: '', date: TODAY, odo: String(odo), cost: '', gallons: '', notes: '', where: 'diy' };
   const checks = t.checklist?.length ? t.checklist.map(x => ({ text: stepText(x), done: x.result === 'pass', state: x.result || undefined, note: x.note })) : base.checks;
   const actions = (t.activity || []).filter(a => a.dtype === 'repair').map(a => a.text.trim()).filter(Boolean);
-  return { ...base, ...(isMech(g, t.assignee) ? { by: t.assignee, where: 'shop' as const } : {}), title: r ? base.title : t.title, notMine: t.notMine, linkTask: t.id, usedParts, actions, cost: t.est ? String(t.est) : '', checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
+  return { ...base, ...(isMech(g, t.assignee) ? { by: t.assignee, where: 'shop' as const } : {}), title: r ? base.title : t.title, notMine: t.notMine, linkTask: t.id, usedParts, actions, cost: cost ? String(cost) : '', ...(t.labour ? { labour: String(t.labour) } : {}), checks, ...(base.isCheck && checks?.some(x => x.state === 'fail') ? { result: 'fail' as const } : {}) };
+}
+
+/** Puts a part from the car's parts list, or one of a spare from the shelf, on a task. */
+export function addToTask(g: Garage, vid: string, cardId: string, pick: { part: string } | { spare: string }, by: string | null): Garage {
+  if ('part' in pick) return { ...g, parts: g.parts.map(p => (p.id === pick.part ? { ...p, cardId } : p)) };
+  const s = (g.shelf || []).find(x => x.id === pick.spare && x.qty >= 1);
+  if (!s) return g;
+  return { ...g, shelf: g.shelf.flatMap(x => (x.id !== s.id ? [x] : x.qty > 1 ? [{ ...x, qty: x.qty - 1 }] : [])),
+    parts: [...g.parts, { id: uid(), vid, cardId, name: s.name, partNo: s.partNo || '', vendor: 'From the shelf', qty: 1, cost: '', status: 'In stock', url: '', by: by || undefined, at: now(), fromShelf: s.id }] };
 }
