@@ -446,6 +446,8 @@ Every pull request needs exactly one label: `release: fix`, `release: minor`, `r
 
 A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
 
+**Calendar feed.** Settings → Calendar feed → **Make a calendar link** gives you a private link (`/p/cal/<token>.ics`) to subscribe to in Google, Apple or Outlook Calendar, so reminders and task target dates stay current (calendar apps refresh it every few hours). Each person has one link, it holds every car's open reminders and tasks, and anyone with the link can read them without signing in, so keep it private. **Make a new link** replaces it (the old one stops working) and **Turn off** removes it. It lives under `/p`, so Garage's Cloudflare Access bypass already lets calendar apps reach it. **Download .ics** still gives a one-off file.
+
 Monday's email digest (weekly or daily) also lists cars with distance reminders whose newest odometer reading is more than 60 days old. Cars marked as in storage are left out.
 
 **Templates** (Reminders → Templates) are general intervals from common manufacturer schedules, each due at whichever comes first. A car's own manual wins, so change a reminder after adding it if yours differs. Templates that don't fit the car's fuel system are hidden (no oil change on an electric car, no carburettor tune on an injected one).

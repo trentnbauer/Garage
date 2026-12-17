@@ -1,9 +1,9 @@
-import { type ChangeEvent, type FormEvent, Fragment, type ReactNode, useState } from 'react';
+import { type ChangeEvent, type FormEvent, Fragment, type ReactNode, useEffect, useState } from 'react';
 import { type NKey, NROWS, type Prefs, prefsOf } from '../lib/notify.ts';
 import type { Nav, Theme } from '../App.tsx';
 import { buildIcs, type Calc, download, fdate, type Garage, has2fa, oauthOnly, type Settings as S, type User, UNITS, unitsOn } from '../lib/model.ts';
 import { addPasskey, pkError } from '../lib/passkey.ts';
-import type { Store } from '../lib/store.ts';
+import { DEMO, type Store } from '../lib/store.ts';
 import qrcode from 'qrcode-generator';
 import { Icon } from '../ui/icons.tsx';
 import { LANGS, resolveLang, tl } from '../lib/i18n.ts';
@@ -74,10 +74,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
         <input type="number" min="0" aria-label={tl('Hide done tasks after (days)')} value={set.hideDoneDays} onChange={num('hideDoneDays')} style={{ height: 36, width: 80, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
       </Row>
     </div>
-    <div style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-      <div style={{ flex: '1 1 220px' }}>{head(tl('Calendar feed'), tl('Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.'))}</div>
-      <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}><Icon n="download" s={15} />{tl('Download .ics')}</button>
-    </div>
+    <CalendarFeed calc={calc} />
     <div style={card}>
       <Row first narrow={narrow} label={tl('Theme')} hint={tl('On this device only. System follows your device’s light or dark setting.')}><Seg value={nav.theme} opts={[['dark', tl('Dark')], ['light', tl('Light')], ['system', tl('System')]]} onPick={v => nav.setTheme(v as Theme)} /></Row>
       <Row narrow={narrow} label={tl('Language')} hint={tl('For you on every device, and in your emails and notifications. Automatic follows your browser.')}>
@@ -356,6 +353,36 @@ export function TwoFactorGate({ store, me, a, nav }: { store: Store; me: User; a
         <TwoFactor store={store} me={me} a={a} nav={nav} gate />
         <button type="button" className="link" onClick={store.logout} style={{ alignSelf: 'flex-start', fontSize: 13 }}>{tl('Not you? Switch person')}</button>
       </div>
+    </div>
+  );
+}
+
+/** A private link a calendar app subscribes to, so reminders stay current; the one-off file stays for apps that can't subscribe. */
+function CalendarFeed({ calc }: { calc: Calc }) {
+  const [token, setToken] = useState<string | null>(null), [msg, setMsg] = useState('');
+  const call = (method: string) => fetch('/api/calendar-feed', { method, credentials: 'same-origin' }).then(r => r.json().catch(() => ({})).then(j => ({ ok: r.ok, j })), () => ({ ok: false, j: {} as { token?: string | null } }));
+  useEffect(() => { if (!DEMO) void call('GET').then(({ ok, j }) => ok && setToken(j.token ?? null)); }, []);
+  const url = token ? `${location.origin}/p/cal/${token}.ics` : '';
+  const make = async () => { const r = await call('POST'); if (r.ok) { setToken(r.j.token ?? null); setMsg(''); } else setMsg(tl('Couldn’t make the link.')); };
+  const off = async () => { const r = await call('DELETE'); if (r.ok) { setToken(null); setMsg(''); } else setMsg(tl('Couldn’t turn it off.')); };
+  const copy = () => navigator.clipboard?.writeText(url).then(() => setMsg(tl('Copied.')), () => setMsg(tl('Copy didn’t work. Select the link and copy it.')));
+  return (
+    <div style={{ ...card, gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 220px' }}>{head(tl('Calendar feed'), tl('Reminders and task target dates in Google, Apple or Outlook Calendar. Km-based reminders use the estimated date.'))}</div>
+        <button className="btn" onClick={() => download('garage-reminders.ics', buildIcs(calc), 'text/calendar')}><Icon n="download" s={15} />{tl('Download .ics')}</button>
+        {!DEMO && !token && <button className="btn" onClick={make}>{tl('Make a calendar link')}</button>}
+      </div>
+      {token && <>
+        <input className="field" readOnly aria-label={tl('Calendar link')} value={url} onFocus={e => e.currentTarget.select()} style={{ fontFamily: 'var(--mono)', fontSize: 12, width: '100%', boxSizing: 'border-box' }} />
+        <div className="mut" style={{ fontSize: 12, lineHeight: 1.45 }}>{tl('Add this link as a calendar subscription (in Google Calendar: Other calendars › From URL). Anyone who has it can read your reminders, so keep it private. Calendar apps refresh it every few hours.')}</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" onClick={copy}>{tl('Copy link')}</button>
+          <button className="btn" onClick={make}>{tl('Make a new link')}</button>
+          <button className="btn" onClick={off}>{tl('Turn off')}</button>
+        </div>
+      </>}
+      {msg && <span role="status" className="mut" style={{ fontSize: 12 }}>{msg}</span>}
     </div>
   );
 }
