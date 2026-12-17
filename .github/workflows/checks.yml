@@ -1,6 +1,7 @@
 name: Checks
 
 # On every pull request: the tests and type check, and a comparison of the demo's screen text with main's.
+# A pull request that only changes docs skips them: a skipped job still counts as passed for the branch rules.
 on:
   pull_request:
 
@@ -12,7 +13,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # Docs are docs/ and any Markdown file; nothing in the app reads them.
+        run: |
+          files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')" # a failure here fails the job, so the checks run
+          code="$(printf '%s\n' "$files" | grep -vcE '^docs/|\.md$' || true)"
+          echo "Files other than docs: $code"
+          echo "code=$([ "$code" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   tests:
+    needs: changes
+    # Runs unless the PR is docs only. If the changes job itself fails, its output is empty and this still runs.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +60,8 @@ jobs:
         working-directory: server
 
   screens:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
