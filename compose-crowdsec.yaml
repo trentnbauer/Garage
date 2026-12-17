@@ -23,17 +23,8 @@ services:
   crowdsec:
     image: crowdsecurity/crowdsec:v1.8.2
     restart: unless-stopped
-    # Installs the files from Garage, then starts CrowdSec as normal.
-    entrypoint:
-      - /bin/bash
-      - -c
-      - |
-        d=/var/log/garage/config
-        mkdir -p /etc/crowdsec/acquis.d /etc/crowdsec/parsers/s01-parse /etc/crowdsec/scenarios
-        cp $$d/acquis-garage.yaml /etc/crowdsec/acquis.d/garage.yaml
-        cp $$d/garage-parser.yaml /etc/crowdsec/parsers/s01-parse/garage-auth.yaml
-        cp $$d/garage-bf.yaml /etc/crowdsec/scenarios/garage-bf.yaml
-        exec /bin/bash /docker_start.sh
+    # Garage puts its CrowdSec files in the shared volume at start. start.sh installs them, makes Garage a machine login, then starts CrowdSec.
+    entrypoint: ["/bin/bash", "/var/log/garage/config/start.sh"]
     # Garage creates the log file when it starts. CrowdSec only reads a file that exists when it starts, so it waits for Garage.
     depends_on:
       app:
@@ -42,7 +33,7 @@ services:
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
       # Garage's auth log, and the files that tell CrowdSec how to read it (Garage puts them in config/ at start).
-      - crowdsec-logs:/var/log/garage:ro
+      - crowdsec-logs:/var/log/garage
     healthcheck:
       test: ["CMD", "cscli", "lapi", "status"]
       interval: 30s
