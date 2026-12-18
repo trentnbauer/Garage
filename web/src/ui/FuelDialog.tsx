@@ -4,18 +4,18 @@ import { type Calc, sdate, fillCheck, FUELS, lastGrade, type User } from '../lib
 import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink } from '../lib/files.ts';
 import type { Nav } from '../App.tsx';
-import { CarList, Chips, Choice, DateField, Stepped, USE } from './Stepped.tsx';
+import { CarList, Chips, DateField, Stepped, USE } from './Stepped.tsx';
 import { Icon } from './icons.tsx';
 import { tl, locale } from '../lib/i18n.ts';
 
 export type FuelDlg = { kind: 'record'; vid: string; form: RecForm; pick?: boolean };
 const short = (x: string) => x.replace(/^Petrol — /, '').replace(' / ', ' ');
 
-/** Add fill-up in three steps: which car (whenever there's more than one; it starts on the car you're in), how much fuel, full tank or partial. */
+/** Add fill-up: which car (only when picking from more than one), then everything on one screen, full tank by default. */
 export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: FuelDlg; set: (d: FuelDlg) => void; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
   const g = calc.g, u = calc.u, f = d.form, vid = d.vid, vol = u === 'km' ? 'L' : 'gal', pu = g.settings.fuelCents ? '¢' : calc.cur;
-  const [pick] = useState(!!d.pick), steps = pick ? 3 : 2;
-  const [step, setStep] = useState(1), at = pick ? step : step + 1; // at: 1 car, 2 fuel, 3 full or partial
+  const [pick] = useState(!!d.pick), steps = pick ? 2 : 1;
+  const [step, setStep] = useState(1), at = pick ? step : 2; // at: 1 car, 2 the fill-up
   const v = g.vehicles.find(x => x.id === vid)!, odo = calc.stats(v).odo, name = v.nickname || v.model;
   const up = (p: Partial<RecForm>) => set({ ...d, form: { ...f, ...p } });
   const live = g.vehicles.filter(x => !x.sold);
@@ -23,7 +23,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
   const c = +f.cost || 0, gal = +(f.gallons || 0), ppu = +(f.ppu || 0) / (g.settings.fuelCents ? 100 : 1), byPpu = f.fuelBy === 'ppu';
   const litres = byPpu ? (ppu ? c / ppu : 0) : gal;
   const chk = fillCheck(g, vid, +f.odo || 0, litres, u);
-  const fillAs = f.fillAs || (chk?.verdict === 'missed' ? 'missed' : 'partial');
+  const fillAs = f.fillAs || (chk?.verdict === 'missed' ? 'missed' : 'full');
   const odoErr = (f as { odoErr?: string }).odoErr;
 
   const [scan, setScan] = useState<{ busy?: boolean; ok?: boolean; msg: string } | null>(null);
@@ -51,17 +51,17 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
 
   const save = () => {
     const r = saveRecord(g, vid, { ...f, ppu: String(ppu), partial: fillAs === 'partial', missed: fillAs === 'missed' }, me.id, calc.TODAY);
-    if ('odoErr' in r) { up({ odoErr: r.odoErr } as Partial<RecForm>); setStep(pick ? 2 : 1); return; }
+    if ('odoErr' in r) { up({ odoErr: r.odoErr } as Partial<RecForm>); return; }
     store.update(() => r.g); close();
   };
-  const next = () => (at === 3 ? save() : setStep(step + 1));
+  const next = () => (at === 2 ? save() : setStep(step + 1));
   const lf = lastFill(vid), gradeFrom = lf?.title && lf.title === f.title ? tl('Last used on the {name}.', { name }) : v.fuelType && v.fuelType === f.title ? tl('This car’s fuel type, from Details.') : '';
   const grades = [...new Set([f.title, lastGrade(g, vid), ...FUELS].filter(Boolean))];
-  const titles = [tl('Which car?'), tl('How much fuel?'), tl('Full tank or partial?')];
+  
 
   return (
-    <Stepped kicker={tl('Add fill-up')} step={step} steps={steps} title={titles[at - 1]} narrow={narrow} fuel onClose={close} onBack={step > 1 ? () => setStep(step - 1) : undefined}
-      next={at === 3 ? tl('Save fill-up') : tl('Next')} final={at === 3} onNext={next} nextOff={at === 2 && !(c || gal || ppu)}>
+    <Stepped kicker={tl('Add fill-up')} step={step} steps={steps} title={at === 1 ? tl('Which car?') : tl('Add fill-up')} sub={at === 2 ? name : undefined} narrow={narrow} fuel tall onClose={close} onBack={step > 1 ? () => setStep(step - 1) : undefined}
+      next={at === 2 ? tl('Save fill-up') : tl('Next')} final={at === 2} onNext={next} nextOff={at === 2 && !(c || gal || ppu)}>
       {at === 1 && <CarList cars={live} vid={vid} onPick={id => set({ ...d, vid: id, form: { ...f, title: lastGrade(g, id), fillAs: undefined } })}
         sub={x => { const l = lastFill(x.id); return [USE[x.usage || 'weekend'], l ? tl('last fill {date}', { date: sdate(l.date) }) : tl('no fill-ups yet')].join(' · '); }} />}
 
@@ -94,18 +94,18 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
           <Chips label={tl('Fuel grade')} value={f.title} onPick={x => up({ title: x })} opts={grades.map(x => [x, short(x)] as [string, string])} />
           {gradeFrom && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{gradeFrom}</span>}
         </div>
-      </>}
-
-      {at === 3 && <>
-        <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)', fontSize: 13 }}>
-          <span style={{ fontFamily: 'inherit' }}>{name} · {+litres.toFixed(2)} {vol}</span>
-          <span>{[c ? calc.money(c, true) : '', litres && c ? calc.ppu(c / litres) + '/' + vol : ''].filter(Boolean).join(' · ')}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div role="radiogroup" aria-label={tl('Tank')} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, padding: 4, borderRadius: 14, background: 'var(--card2)' }}>
+            {([['full', tl('Full tank')], ['partial', tl('Partial')]] as const).map(([k, l]) => { const on = k === 'partial' ? fillAs === 'partial' : fillAs !== 'partial'; return (
+              <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ fillAs: k })}
+                style={{ height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, fontSize: 14, fontWeight: on ? 600 : 400, background: on ? 'var(--fuel)' : 'transparent', color: on ? 'var(--fuelfg)' : 'var(--mut)' }}>{l}</button>); })}
+          </div>
+          <span className="mono" style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{fillAs === 'partial' ? tl('Topped up, not to the top. Rolls into the next full tank.')
+            : [chk?.dist ? tl('{dist} since the last full tank', { dist: calc.dist(chk.dist) }) : '', chk?.econ && fillAs === 'full' ? `${(u === 'km' ? 100 / chk.econ : chk.econ).toFixed(1)} ${u === 'km' ? 'L/100km' : 'mpg'}` : '', litres && c ? calc.ppu(c / litres) + '/' + vol : ''].filter(Boolean).join(' · ') || tl('Filled to the top. Economy is worked out between full tanks.')}</span>
         </div>
-        <Choice radio on={fillAs !== 'full'} onClick={() => up({ fillAs: 'partial' })} color="var(--warn)" tintBg="rgba(232,176,75,.12)" title={tl('Partial fill')} sub={tl('Topped up, not to the top. Rolls into the next full tank.')} />
-        <Choice radio on={fillAs === 'full'} onClick={() => up({ fillAs: 'full' })} color="var(--warn)" tintBg="rgba(232,176,75,.12)" title={tl('Full tank')} sub={tl('Filled to the top. Economy is worked out between full tanks.')} />
         {chk?.verdict === 'missed' && <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', borderRadius: 12, background: 'rgba(232,176,75,.12)', color: 'var(--warn)', fontSize: 13, lineHeight: 1.45 }}>
           <span style={{ display: 'flex', gap: 8 }}><Icon n="alert" s={16} w={2.2} style={{ flex: 'none', marginTop: 1 }} />{tl('{dist} since the last fill-up is more than one tank usually gets. Was one not logged?', { dist: calc.dist(chk.gap) })}</span>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 24, cursor: 'pointer' }}><input type="checkbox" checked={fillAs === 'missed'} onChange={e => up({ fillAs: e.target.checked ? 'missed' : 'partial' })} style={{ accentColor: 'var(--warn)' }} />{tl('I missed logging a fill-up')}</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 24, cursor: 'pointer' }}><input type="checkbox" checked={fillAs === 'missed'} onChange={e => up({ fillAs: e.target.checked ? 'missed' : 'full' })} style={{ accentColor: 'var(--warn)' }} />{tl('I missed logging a fill-up')}</label>
         </div>}
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Notes')}</span>
           <input className="field" placeholder={tl('Optional')} value={f.notes} onChange={e => up({ notes: e.target.value })} /></label>

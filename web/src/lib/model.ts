@@ -283,8 +283,8 @@ export function accentTheme(hex?: string, light = false) {
 
 // ---------- fuel ----------
 /** Economy per fill-up in distance per volume. Partial fills roll into the next full tank; a missed fill-up resets the baseline. */
-/** Full-tank fills needed before Garage shows fuel economy. */
-export const ECON_FULLS = 3;
+/** Full-tank fills before fuel economy is firm; from ECON_EARLY it shows, marked early. */
+export const ECON_FULLS = 3, ECON_EARLY = 2;
 export const fullTanks = (fl: Rec[]) => fl.filter(r => r.type === 'Fuel' && r.gallons && !r.partial && !r.missed).length;
 /** Fuel spend per km (or mile) over the distance the fill-ups span. The first fill's fuel was burnt before the first reading, so it isn't counted. Works from the second fill. */
 export function fuelPerDist(recs: Rec[]) {
@@ -303,7 +303,7 @@ export function econSeries(fl: Rec[]) {
     if (!r.partial) { lastFull = r; acc = 0; }
     rows.push({ r, d, e });
   });
-  return { rows, avg: gal ? d0 / gal : null };
+  return { rows, avg: gal ? d0 / gal : null, dist: d0 };
 }
 
 /** The Fuel tank row of Specs › Fluids, always first (added blank when missing). */
@@ -403,9 +403,9 @@ export class Calc {
     const es = econSeries(fuel);
     const b = this.g.boards[v.id] || ({} as Board);
     const open = OPEN.reduce((a, k) => a + (b[k] || []).length, 0);
-    // Economy only once three full tanks are logged: no estimate before that.
+    // Economy from two full tanks (marked early until the third): no estimate before that.
     const fulls = fullTanks(fuel);
-    return { recs, sold, unused, total, odo, econ: fulls >= ECON_FULLS ? es.avg : null, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
+    return { recs, sold, unused, total, odo, econ: fulls >= ECON_EARLY ? es.avg : null, econDist: es.dist, fulls, econs: es.rows.filter(x => x.e).map(x => x.e!), open, doneN: (b.done || []).length };
   }
 
   /** km per day from the last year of readings, falling back to a guess from how the car is used. */

@@ -52,11 +52,11 @@ const SLIDES = (install: ReactNode): Slide[] => [
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ flex: 1, minWidth: 0 }}>{tl('Labour · Wheel alignment')}</span><span className="mono">$120.00</span></div>
       {sub(tl('Labour is its own cost type, not a part.'))}
     </div> },
-  { title: tl('Economy needs three full tanks'), body: tl('Garage works out L/100km once you’ve logged three full-tank fills. Until then it shows no figure, only your progress.'), points: [tl('Fill-ups default to partial; tick Full tank when you fill up'), tl('Fix a past fill from the Fuel log (pencil, then Full tank)'), tl('Fuel cost per km works from day one')],
+  { title: tl('Economy needs two full tanks'), body: tl('Garage works out L/100km once you’ve logged two full-tank fills, marked early until the third. Until then it shows no figure, only your progress.'), points: [tl('Fill-ups are a full tank unless you pick Partial'), tl('Fix a past fill from the Fuel log (pencil, then Full tank)'), tl('Fuel cost per km shows from the same point')],
     visual: <div style={box}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="label">{tl('Before three full tanks')}</span><span className="label">{tl('1 of 3')}</span></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span className="label">{tl('Before two full tanks')}</span><span className="label">{tl('1 of 2')}</span></div>
       <div><span className="mono" style={{ fontSize: 28 }}>—</span> <span className="mono mut" style={{ fontSize: 12 }}>{tl('L/100km')}</span></div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 4 }}>{[1, 0, 0].map((on, i) => <span key={i} style={{ height: 4, borderRadius: 2, background: on ? 'var(--up)' : 'var(--line2)' }} />)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 4 }}>{[1, 0].map((on, i) => <span key={i} style={{ height: 4, borderRadius: 2, background: on ? 'var(--up)' : 'var(--line2)' }} />)}</div>
       {sub(tl('No estimate shown yet.'))}
     </div> },
   { title: tl('Work out a fault, one step at a time'), body: tl('Each job has a Diagnosis feed. Pick the entry type that fits what you’re writing, so you can read the story back later.'), points: [tl('Observation → Test → Result → Repair'), tl('Note is for everything else'), tl('Automatic updates are folded away')],
