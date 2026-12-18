@@ -83,5 +83,3 @@ jobs:
           cache-to: type=gha,mode=max
           labels: ${{ steps.meta.outputs.labels }}
           build-args: VERSION=${{ needs.tag.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
