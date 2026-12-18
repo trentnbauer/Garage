@@ -22,7 +22,7 @@ export interface Vehicle {
   purchaseDate?: string; purchasePrice?: number | ''; purchaseOdo?: number | ''; estValue?: number | '' | null;
   regoExpiry?: string; regoTerm?: 3 | 6 | 12; insurer?: string; policyNo?: string; insuranceRenewal?: string; claimsPhone?: string;
   coverType?: string; agreedValue?: number | ''; premium?: number | ''; boughtFrom?: string;
-  photo?: string; photoFrame?: { x: number; y: number; zoom: number }; docs?: (FileRef & { kind: 'rego' | 'rwc' | 'insurance' | 'purchase' })[]; specs?: Specs; manuals?: Manual[]; gallery?: { id: string; src: string; at: string }[];
+  photo?: string; photoFrame?: { x: number; y: number; zoom: number }; docs?: (FileRef & { kind: 'rego' | 'rwc' | 'insurance' | 'purchase' })[]; specs?: Specs; manuals?: Manual[]; gallery?: { id: string; src: string; at: string; hash?: string }[];
   sold?: { date: string; price: number | null; to: string } | null; odoLog?: OdoReading[];
   recalls?: { at: string; items: Recall[] }; // the last US recall check (NHTSA), run by hand from Overview
   src?: string; srcKeys?: string[]; noteKeys?: string[];
@@ -68,7 +68,7 @@ export interface Activity {
 export interface Fault { symptoms: string; conditions: string[]; since?: string; freq?: 'always' | 'often' | 'rare' | 'once'; suspect?: string }
 export interface Task {
   id: string; title: string; type: string; priority: 'High' | 'Medium' | 'Low'; est: number; labour?: number; notMine?: boolean; note: string;
-  drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after' }[];
+  drive?: Drive; assignee?: string; due?: string; photos?: { id: string; src: string; phase?: 'before' | 'after'; side?: 'left' | 'right'; hash?: string; at?: string }[];
   effort?: 'Low' | 'Medium' | 'High'; // how hard the job is; unset means unknown
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
   lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
@@ -130,7 +130,7 @@ export interface User {
 
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
-  showTotals: boolean; fuelCents?: boolean; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
+  showTotals: boolean; fuelCents?: boolean; sideLabels?: 'lr' | 'dp'; driverSide?: 'left' | 'right'; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
   taskSeq?: number; // the last task number given out, so a deleted task's number isn't reused
 }
 

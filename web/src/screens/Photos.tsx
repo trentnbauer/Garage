@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { cardForm } from '../lib/actions.ts';
 import { upload } from '../lib/files.ts';
+import { placePhoto } from '../lib/photos.ts';
+import { DupNotes } from '../ui/PhotoGrid.tsx';
 import { COLS, fdate, type Task } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
@@ -9,7 +11,7 @@ import { tl } from '../lib/i18n.ts';
 
 export function Photos({ calc, car, nav, store }: Tab) {
   const b = calc.g.boards[car.id], gallery = car.gallery || [];
-  const [busy, setBusy] = useState(false), name = car.nickname || car.model;
+  const [busy, setBusy] = useState(false), [dups, setDups] = useState<string[]>([]), name = car.nickname || car.model;
   const gallerySet = gallery.map(p => ({ src: p.src, title: tl('Car photos'), meta: [name, p.at ? fdate(p.at.slice(0, 10)) : ''].filter(Boolean).join(' · ') }));
   const setGallery = (fn: (l: typeof gallery) => typeof gallery) => store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, gallery: fn(v.gallery || []) } : v)) }));
   const add = async (files: File[]) => {
@@ -17,8 +19,13 @@ export function Photos({ calc, car, nav, store }: Tab) {
     setBusy(true);
     try {
       const at = new Date().toISOString(), added: typeof gallery = [];
-      for (const f of files) { const r = await upload(f, 1800); added.push({ id: r.id, src: r.src, at }); }
-      setGallery(l => [...added, ...l]);
+      const notes: string[] = [];
+      for (const f of files) {
+        const { photo, note } = await placePhoto(calc.g, car.id, f, [...gallery, ...added], () => upload(f, 1800), at);
+        if (photo) added.push(photo);
+        if (note) notes.push(note);
+      }
+      setGallery(l => [...added, ...l]); setDups(notes);
     } catch (e) { nav.ask({ title: tl('Couldn’t add photos'), body: (e as Error).message, label: 'OK', fn: () => {} }); }
     finally { setBusy(false); }
   };
@@ -44,12 +51,12 @@ export function Photos({ calc, car, nav, store }: Tab) {
     const d = c.doneAt || (c.createdAt || '').slice(0, 10);
     const groups = [['Before', ph.filter(p => p.phase === 'before')], ['After', ph.filter(p => p.phase === 'after')], [ph.some(p => p.phase) ? tl('Other') : tl('Photos'), ph.filter(p => !p.phase)]] as const;
     const gs = groups.filter(g => g[1].length), meta = [car.nickname || car.model, d ? fdate(d) : ''].filter(Boolean).join(' · ');
-    return { c, k, idx, d, name, dot, groups: gs, set: gs.flatMap(g => g[1]).map(p => ({ src: p.src, phase: p.phase, title: c.title, meta })) };
+    return { c, k, idx, d, name, dot, groups: gs, set: gs.flatMap(g => g[1]).map(p => ({ src: p.src, phase: p.phase, side: p.side, title: c.title, meta })) };
   })).filter(x => !!x).sort((a, z) => (z!.d || '').localeCompare(a!.d || ''));
-  if (!items.length) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{addBtn}{carPhotos || <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '40px 20px', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.6 }}>{tl('No photos yet. Add photos of the car here, or add them to a task on the board and tag them Before or After.')}</div>}</div>;
+  if (!items.length) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{addBtn}<DupNotes notes={dups} onDismiss={() => setDups([])} />{carPhotos || <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '40px 20px', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.6 }}>{tl('No photos yet. Add photos of the car here, or add them to a task on the board and tag them Before or After.')}</div>}</div>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {addBtn}{carPhotos}
+      {addBtn}<DupNotes notes={dups} onDismiss={() => setDups([])} />{carPhotos}
       {items.map(t => t && (
         <div key={t.c.id} style={{ display: 'grid', gridTemplateColumns: '120px minmax(0,1fr)', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 16, borderTop: `2px solid ${t.dot}` }}><span className="mono" style={{ fontSize: 12 }}>{t.d ? fdate(t.d) : ''}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{t.name}</span></div>

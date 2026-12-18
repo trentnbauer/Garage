@@ -20,7 +20,8 @@ import { fileToWorkshop, guessAs, lowStock, parseReceiptTidy, type ReceiptAs, ty
 import { askParts, findPages, manualRefs, pagesOf, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { FuelDialog } from './FuelDialog.tsx';
-import { PhotoGrid, VideoThumb } from './PhotoGrid.tsx';
+import { DupNotes, PhotoGrid, VideoThumb } from './PhotoGrid.tsx';
+import { placePhoto, sideLabel } from '../lib/photos.ts';
 import { DateField, Stepped } from './Stepped.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg, Toggle } from '../screens/Settings.tsx';
@@ -1059,7 +1060,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     if (dirty && f.title.trim()) store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY));
     nav.open({ kind: 'reminder', vid, form: remFormFromTask(g, vid, { title: f.title, note: f.note, priority: f.priority, lane: f.lane, checklist: f.checklist, labour: +f.labour || 0 }, cid) });
   };
-  const [photoBusy, setPhotoBusy] = useState(''), photos = f.photos || [];
+  const [photoBusy, setPhotoBusy] = useState(''), [dups, setDups] = useState<string[]>([]), photos = f.photos || [];
   const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
   const importReceipt = async (file: File, attached = false) => {
@@ -1101,10 +1102,16 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     if (!files.length || photoBusy) return;
     setPhotoBusy(tl('Uploading…'));
     const addedPhotos: NonNullable<CardForm['photos']> = [], addedFiles: NonNullable<CardForm['files']> = [];
-    const errors: string[] = [];
+    const errors: string[] = [], dupNotes: string[] = [];
     try {
       for (const fl of files) {
         try {
+          if (/^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(fl.type)) {
+            const { photo, note } = await placePhoto(g, vid, fl, [...photos, ...addedPhotos], () => upload(fl, 1400), new Date().toISOString());
+            if (photo) addedPhotos.push(photo);
+            if (note) dupNotes.push(note);
+            continue;
+          }
           const r = await upload(fl, 1400);
           if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(r.type)) addedPhotos.push({ id: r.id, src: r.src });
           else addedFiles.push(r);
@@ -1112,6 +1119,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       }
       const n = addedPhotos.length + addedFiles.length;
       if (n) patchCard({ photos: [...photos, ...addedPhotos], files: [...(f.files || []), ...addedFiles], activity: [...f.activity, { ...ev(n === 1 ? tx('Added a photo or attachment') : tx('Added {n} photos and attachments', { n }), me.id), ...(addedPhotos.length ? { photos: addedPhotos.map(x => ({ id: x.id, src: x.src })) } : {}) }] });
+      setDups(dupNotes);
       if (errors.length) nav.ask({ title: tl('Some files could not be added'), body: errors.join('; '), label: 'OK', fn: () => {} });
     } finally { setPhotoBusy(''); }
   };
@@ -1398,7 +1406,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
           <div style={{ display: showT('details') && onL('photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">{tl('Photos and files')}</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>
-            <PhotoGrid photos={photos} files={f.files || []} title={f.title} onView={nav.view} onOpen={nav.preview} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
+            <DupNotes notes={dups} onDismiss={() => setDups([])} />
+            <PhotoGrid photos={photos} files={f.files || []} title={f.title} sideName={s => sideLabel(g.settings, s)} onView={nav.view} onOpen={nav.preview} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
               set={nx => { if (nx.length < photos.length) nav.ask({ title: tl('Delete this photo?'), body: tl('The photo will be removed from the task.'), label: tl('Delete photo'), fn: () => patchCard({ photos: nx }) }); else patchCard({ photos: nx }); }}
               setFiles={nx => nav.ask({ title: tl('Remove attachment?'), body: (f.files || []).find(x => !nx.includes(x))?.name || '', label: tl('Remove'), fn: () => patchCard({ files: nx }) })} />
           </div>

@@ -71,4 +71,4 @@ Dropped: 23 (Log service in the Log menu), at your request.
 
 ### Photos (one mockup)
 - [x] 🎨 41. Photo viewer: close, arrows, captions, zoom, compare
-- [ ] 🎨 42. Duplicate-photo warning, and left/right tags
+- [x] 🎨 42. Duplicate-photo warning, and left/right tags
