@@ -28,15 +28,15 @@ type W = { vid: string; lane: Lane; done: boolean; title: string; area: string; 
   priority: Task['priority']; col: Col; assignee: string; due: string; doneDate: string; odo: string; links: string[]; notMine?: boolean };
 
 /** rem: a reminder ticked off from a Due row: starts at "What did you do?" with it picked. pick: ask which car first (opened from Home). */
-export function NewTask({ vid, pick, rem, calc, store, me, nav, narrow, close }: { vid: string; pick?: boolean; rem?: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
+export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, close }: { vid: string; pick?: boolean; rem?: string; title?: string; calc: Calc; store: Store; me: User; nav: Nav; narrow: boolean; close: () => void }) {
   const g = calc.g;
   const [views] = usePersisted<Record<string, { tab?: Lane | 'all' }>>('garage-todo-view', {});
   const t0 = views[vid]?.tab, r0 = rem ? g.reminders.find(r => r.id === rem) : undefined;
-  const [w, setW] = useState<W>({ vid, lane: r0 ? 'maintenance' : t0 && t0 !== 'all' ? t0 : 'maintenance', done: !!r0, title: r0?.title || '', area: r0 ? areaFor(r0.title) : 'General', scheduleId: r0?.id, symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', doneDate: calc.TODAY, odo: '', links: [] });
+  const [w, setW] = useState<W>({ vid, lane: r0 ? 'maintenance' : t0 && t0 !== 'all' ? t0 : 'maintenance', done: !!r0, title: (r0?.title || title || '').slice(0, 60), area: r0 ? areaFor(r0.title) : 'General', scheduleId: r0?.id, symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', doneDate: calc.TODAY, odo: '', links: [] });
   const up = (p: Partial<W>) => setW(x => ({ ...x, ...p }));
   const car = g.vehicles.find(v => v.id === w.vid)!, odoNow = calc.stats(car).odo;
   const [photos, setPhotos] = useState<Photo[]>([]), [files, setFiles] = useState<FileRef[]>([]), [busy, setBusy] = useState('');
-  const [nps, setNps] = useState<NP[]>([]), [q, setQ] = useState(''), [link, setLink] = useState<string | null>(null);
+  const [nps, setNps] = useState<NP[]>([]), [q, setQ] = useState(r0 ? '' : title || ''), [link, setLink] = useState<string | null>(null);
   const [pid] = useState(uid);
 
   // Saved jobs: reminders that are never due, offered in every lane when the job isn't already done.

@@ -70,7 +70,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
       setMsg(tl('Moved one “{name}” to {x}’s parts list.', { name: p.name, x: v.nickname || v.model }));
     };
     return <>
-      {bar('spares', () => setDlg({ kind: 'spare', f: spareF() }))}
+      {bar('spares', () => setDlg({ kind: 'spare', f: { ...spareF(), name: q.trim() } }))}
       {msg && <span role="status" style={{ fontSize: 13, color: 'var(--up)' }}>{msg}</span>}
       {!g.shelf.length ? empty(tl('No spares yet. Add the parts you keep for any car: oil, filters, bulbs, fuses. Use one on a car and it moves to that car’s parts list as In stock.'))
         : <div className="card" style={{ padding: '4px 18px' }}>
@@ -96,7 +96,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
     const nLow = all.filter(c => c.low != null && c.qty <= c.low).length;
     const bump = (c: Consumable, d: number) => up(g2 => ({ ...g2, consumables: g2.consumables.map(x => (x.id === c.id ? { ...x, qty: Math.max(0, +(x.qty + d).toFixed(2)) } : x)) }));
     return <>
-      {bar('consumables', () => setDlg({ kind: 'con', f: conF() }))}
+      {bar('consumables', () => setDlg({ kind: 'con', f: { ...conF(), name: q.trim() } }))}
       {nLow > 0 && <button type="button" className="plain" onClick={() => nav.open({ kind: 'shop' })} style={{ padding: '12px 16px', borderRadius: 14, fontSize: 13, textAlign: 'left', ...warnPill }}>{tl('{x} at or below the low mark, so on the Shopping list.', { x: nLow === 1 ? '1 item is' : tl('{nLow} items are', { nLow }) })}</button>}
       {!all.length ? empty(tl('Nothing here yet. Add the things that get used up: WD-40, brake cleaner, gloves, rags, oil by the litre. Set “Low at” and they go on the Shopping list when they run low.'))
         : <div className="card" style={{ padding: '4px 18px' }}>
@@ -127,7 +127,7 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
     const owned = g.tools.filter(t => !t.want), rows = owned.filter(t => match(t.type, t.name, t.model, t.loc, t.lent, t.notes, t.code, ...t.specs.map(s => s.k + ' ' + s.v)));
     const types = [...new Set(rows.map(t => t.type.trim() || 'Other'))].sort((a, b) => Number(a === 'Other') - Number(b === 'Other') || a.localeCompare(b));
     return <>
-      {bar('tools', () => setDlg({ kind: 'tool', f: toolF() }), <button type="button" className="btn" onClick={() => setDlg({ kind: 'many' })} title={tl('Paste a list, such as the contents of a tool kit')}>{tl('Add several')}</button>)}
+      {bar('tools', () => setDlg({ kind: 'tool', f: { ...toolF(), type: q.trim() } }), <button type="button" className="btn" onClick={() => setDlg({ kind: 'many' })} title={tl('Paste a list, such as the contents of a tool kit')}>{tl('Add several')}</button>)}
       {!owned.length ? empty(tl('No tools yet. Add one with just its type and model number, and AI help can fill in its specs, such as an impact wrench’s torque.'))
         : !rows.length ? empty(tl('No tools match your search.'))
         : types.map(ty => (
