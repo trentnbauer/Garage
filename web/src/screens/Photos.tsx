@@ -9,7 +9,8 @@ import { tl } from '../lib/i18n.ts';
 
 export function Photos({ calc, car, nav, store }: Tab) {
   const b = calc.g.boards[car.id], gallery = car.gallery || [];
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), name = car.nickname || car.model;
+  const gallerySet = gallery.map(p => ({ src: p.src, title: tl('Car photos'), meta: [name, p.at ? fdate(p.at.slice(0, 10)) : ''].filter(Boolean).join(' · ') }));
   const setGallery = (fn: (l: typeof gallery) => typeof gallery) => store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, gallery: fn(v.gallery || []) } : v)) }));
   const add = async (files: File[]) => {
     if (!files.length || busy) return;
@@ -31,7 +32,7 @@ export function Photos({ calc, car, nav, store }: Tab) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(120px,1fr))', gap: 8 }}>
         {gallery.map((p, i) => (
           <div key={p.id} style={{ position: 'relative', height: 120 }}>
-            <button type="button" className="plain" aria-label={tl('Car photo {x}', { x: i + 1 })} onClick={() => nav.view(p.src)} style={{ width: '100%', height: '100%', borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
+            <button type="button" className="plain" aria-label={tl('Car photo {x}', { x: i + 1 })} onClick={() => nav.view(p.src, false, gallerySet)} style={{ width: '100%', height: '100%', borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
             <button type="button" className="plain" title={tl('Delete photo')} aria-label={tl('Delete car photo {x}', { x: i + 1 })} onClick={() => nav.ask({ title: tl('Delete this photo?'), body: tl('It will be removed from this car.'), label: tl('Delete photo'), fn: () => setGallery(l => l.filter(x => x.id !== p.id)) })} style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
           </div>
         ))}
@@ -42,7 +43,8 @@ export function Photos({ calc, car, nav, store }: Tab) {
     const ph = (c.photos || []).filter(p => p?.src); if (!ph.length) return null;
     const d = c.doneAt || (c.createdAt || '').slice(0, 10);
     const groups = [['Before', ph.filter(p => p.phase === 'before')], ['After', ph.filter(p => p.phase === 'after')], [ph.some(p => p.phase) ? tl('Other') : tl('Photos'), ph.filter(p => !p.phase)]] as const;
-    return { c, k, idx, d, name, dot, groups: groups.filter(g => g[1].length) };
+    const gs = groups.filter(g => g[1].length), meta = [car.nickname || car.model, d ? fdate(d) : ''].filter(Boolean).join(' · ');
+    return { c, k, idx, d, name, dot, groups: gs, set: gs.flatMap(g => g[1]).map(p => ({ src: p.src, phase: p.phase, title: c.title, meta })) };
   })).filter(x => !!x).sort((a, z) => (z!.d || '').localeCompare(a!.d || ''));
   if (!items.length) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{addBtn}{carPhotos || <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '40px 20px', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.6 }}>{tl('No photos yet. Add photos of the car here, or add them to a task on the board and tag them Before or After.')}</div>}</div>;
   return (
@@ -58,7 +60,7 @@ export function Photos({ calc, car, nav, store }: Tab) {
                 <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span className="label">{tl(label)}</span>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(96px,1fr))', gap: 6 }}>
-                    {ps.map(p => <button key={p.id} type="button" className="plain" aria-label={tl('{label} photo, {title}', { label: tl(label), title: t.c.title })} onClick={() => nav.view(p.src)} style={{ height: 96, borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />)}
+                    {ps.map(p => <button key={p.id} type="button" className="plain" aria-label={tl('{label} photo, {title}', { label: tl(label), title: t.c.title })} onClick={() => nav.view(p.src, false, t.set)} style={{ height: 96, borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />)}
                   </div>
                 </div>
               ))}
