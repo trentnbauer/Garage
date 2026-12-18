@@ -32,7 +32,7 @@ const outline: CSSProperties = { boxSizing: 'content-box', height: 40, padding: 
 export const Head = ({ title, hint, st, max }: { title: string; hint: string; st: [string, string]; max?: number }) => (
   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
     <div><div className="card-t">{title}</div><div style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45, maxWidth: max }}>{hint}</div></div>
-    <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap', background: st[1] + '22', color: st[1] }}>{st[0]}</span>
+    <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap', background: st[1] + '22', color: st[1], display: 'inline-flex', alignItems: 'center', gap: 6 }}><span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: st[1] }} />{st[0]}</span>
   </div>
 );
 /** Says which of a card's settings come from the server's .env, which wins again on the next restart. */

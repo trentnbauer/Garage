@@ -5,7 +5,7 @@ import { DEMO, type Store } from '../lib/store.ts';
 import { EnvTab } from './AdminEnv.tsx';
 import { AiTab, aiStatus, EmailTab, Locked, MailInTab, PushTab, smtpStatus } from './AdminMail.tsx';
 import { TunnelTab, tunStatus } from './AdminTunnel.tsx';
-import { CS0, SecurityTab, csStatus } from './AdminCrowdSec.tsx';
+import { CS0, LIGHT, SecurityTab, csStatus } from './AdminCrowdSec.tsx';
 import { OAuthCard, oauthProblem } from './AdminOAuth.tsx';
 import { Field } from './AdminMail.tsx';
 import { Back, Seg, Toggle } from './Settings.tsx';
@@ -43,7 +43,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
     ['people', tl('People & roles'), badge(String(users.length), '#8d9099')], ['access', tl('Sign-in'), null], ['ai', tl('AI help'), badge(...aiStatus(g))], ['email', tl('Email & push'), badge(...smtpStatus(g))],
-    ['tunnel', tl('Cloudflare tunnel'), badge(...tunStatus(g))], ['crowdsec', tl('Security'), cs.fail2ban ? badge('Fail2Ban', '#3fcf8e') : badge(...csStatus(g))], ['log', tl('Activity log'), null], ['data', tl('Data'), null], ['env', tl('Export .env'), null]];
+    ['tunnel', tl('Cloudflare tunnel'), badge(...tunStatus(g))], ['crowdsec', tl('Security'), cs.fail2ban ? badge(tl('Active'), LIGHT.on) : badge(...csStatus(g))], ['log', tl('Activity log'), null], ['data', tl('Data'), null], ['env', tl('Export .env'), null]];
   const [signIns, setSignIns] = useState<ActivityEntry[]>([]);
   const [signInError, setSignInError] = useState('');
   const { api } = store;
