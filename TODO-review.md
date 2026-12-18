@@ -2,6 +2,7 @@
 
 🎨 = changes the UI, so it needs a mockup you approve before any code is written.
 Left out: section G (51–58) and section H (59–63), because they're about the data in the app, not the app itself.
+Dropped: 23 (Log service in the Log menu), at your request.
 
 ## Phase 1: fixes with no UI change (can start now)
 
@@ -47,7 +48,6 @@ Left out: section G (51–58) and section H (59–63), because they're about the
 - [ ] 🎨 50. Small banner for app updates
 
 ### Logging (one mockup)
-- [ ] 🎨 23. "Log service" in the Log menu, on one screen
 - [ ] 🎨 24. Fill-up on one screen with a Full/Partial switch
 - [ ] 🎨 25. Economy shown after two full tanks, marked as early
 
