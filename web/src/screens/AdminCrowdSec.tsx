@@ -8,7 +8,16 @@ import { Seg } from './Settings.tsx';
 import { locale, tl } from '../lib/i18n.ts';
 
 export const CS0: CsCfg = { enabled: true, lapiUrl: '', proxies: '', failure: 'pass', logAuth: false, banAfter: 10, rateLimit: 600, banScanners: true, turnstileSite: '', hasTurnstileSecret: false, hasKey: false, machineId: '', hasMachinePass: false };
-export const csStatus = (g: Garage): [string, string] => { const c = { ...CS0, ...g.crowdsec }; return c.fail2ban || !c.enabled || (!c.lapiUrl && !c.hasKey) ? ['Off', '#8d9099'] : c.lapiUrl && c.hasKey ? ['On', '#3fcf8e'] : [tl('Needs setup'), '#e8b04b']; };
+/** Status lights: green active, yellow active with issues, red broken, grey not enabled. */
+export const LIGHT = { on: '#3fcf8e', warn: '#e8b04b', down: '#f2685f', off: '#8d9099' };
+export type Light = [string, string];
+export const csStatus = (g: Garage): Light => {
+  const c = { ...CS0, ...g.crowdsec };
+  if (c.fail2ban || !c.enabled || (!c.lapiUrl && !c.hasKey)) return [tl('Off'), LIGHT.off];
+  if (!c.lapiUrl || !c.hasKey) return [tl('Active with issues'), LIGHT.warn];
+  return c.machineId && c.hasMachinePass ? [tl('Active'), LIGHT.on] : [tl('Active with issues'), LIGHT.warn];
+};
+export const turnstileStatus = (c: CsCfg): Light => c.turnstileSite && c.hasTurnstileSecret ? [tl('Active'), LIGHT.on] : c.turnstileSite || c.hasTurnstileSecret ? [tl('Active with issues'), LIGHT.warn] : [tl('Off'), LIGHT.off];
 
 type SecurityProps = { store: Store; g: Garage; nav: Nav };
 type SaveSecurity = (patch: Partial<CsCfg> & { key?: string | null; machinePass?: string | null; turnstileSecret?: string | null }) => Promise<boolean>;
@@ -60,7 +69,7 @@ function TurnstileTab({ store, g, nav }: SecurityProps) {
   };
   return (
     <div style={card}>
-      <Head title={tl('Turnstile')} st={c.turnstileSite && c.hasTurnstileSecret ? ['On', '#3fcf8e'] : ['Off', '#8d9099']} hint={tl('A Cloudflare captcha shown before an IP is blocked. It works with CrowdSec and with Fail2Ban.')} />
+      <Head title={tl('Turnstile')} st={turnstileStatus(c)} hint={tl('A Cloudflare captcha shown before an IP is blocked. It works with CrowdSec and with Fail2Ban.')} />
       <CaptchaSettings g={g} c={c} nav={nav} put={put} fail2ban={!!c.fail2ban} />
       {error && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{error}</span>}
     </div>
@@ -77,7 +86,7 @@ function Fail2BanTab({ store, g, nav }: SecurityProps) {
   };
   return (
     <div style={card}>
-      <Head title={tl('Fail2Ban')} st={c.fail2ban ? ['Configured', '#3fcf8e'] : ['Off', '#8d9099']}
+      <Head title={tl('Fail2Ban')} st={c.fail2ban ? [tl('Active'), LIGHT.on] : [tl('Off'), LIGHT.off]}
         hint={c.fail2ban ? tl('The Fail2Ban stack is selected for this deployment.') : tl('Deploy Garage with compose-fail2ban.yaml to activate Fail2Ban.')} />
       <div style={{ fontSize: 13 }}>{tl('Bundled jail defaults to 10 failed sign-ins within 15 minutes and a 24-hour ban. The sidecar’s jail configuration controls these values.')}</div>
       <Locked g={g} re={/^CROWDSEC_(TRUSTED_PROXIES|RATE_LIMIT)$/} />
@@ -93,7 +102,7 @@ function Fail2BanTab({ store, g, nav }: SecurityProps) {
 
 type Feed = { log: { enabled: boolean; exists: boolean; lastEvent: string | null } | null; engine: string; machine: boolean; lastBan: { at: string; ip: string } | null; banError: string };
 /** What Garage can see of the loop that bans: its own log, the engine answering, and the last ban the engine raised from that log. */
-function LogFeed({ c }: { c: CsCfg }) {
+function LogFeed({ c, onLight }: { c: CsCfg; onLight: (l: Light | null) => void }) {
   const [f, setF] = useState<Feed | null>(null), [err, setErr] = useState('');
   useEffect(() => {
     if (DEMO) return; // no server in the demo
@@ -102,6 +111,12 @@ function LogFeed({ c }: { c: CsCfg }) {
       .then(({ ok, j }) => { if (on) { setErr(ok ? '' : j.error || tl('Couldn’t check.')); if (ok) setF(j); } }).catch(() => { if (on) setErr(tl('Couldn’t check.')); });
     return () => { on = false; };
   }, [c.lapiUrl, c.hasKey, c.machineId, c.hasMachinePass, c.logAuth]);
+  // Broken if the engine doesn't answer; active with issues if logging is off, there's no machine login or it fails; otherwise active.
+  useEffect(() => {
+    if (err) return onLight([tl('Broken'), LIGHT.down]);
+    if (!f) return onLight(null);
+    onLight(f.engine ? [tl('Broken'), LIGHT.down] : !f.log || !f.log.enabled || !f.machine || f.banError ? [tl('Active with issues'), LIGHT.warn] : [tl('Active'), LIGHT.on]);
+  }, [f, err]); // eslint-disable-line react-hooks/exhaustive-deps
   const when = (x: string) => new Date(x).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   const row = (ok: boolean, text: string) => <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, lineHeight: 1.45, color: ok ? 'var(--mut)' : 'var(--warn)' }}><span aria-hidden style={{ flex: 'none', width: 6, height: 6, borderRadius: '50%', background: ok ? 'var(--up)' : 'var(--warn)', transform: 'translateY(-1px)' }} /><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{text}</span></div>;
   if (err) return <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{err}</span>;
@@ -129,7 +144,7 @@ export function CrowdSecTab({ store, g, nav }: SecurityProps) {
     ban: tl('Everyone is blocked, you included, until CrowdSec answers again.'),
     captcha: tl('Clients must pass Turnstile once per day during an outage. Without both keys, access is blocked.'),
   };
-  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false), [live, setLive] = useState<Light | null>(null);
   const put: SaveSecurity = async p => { setRes(null); const r = await store.api('PUT', '/api/admin/crowdsec', p); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t save.') }); return r.ok; };
   const test = async () => {
     if (busy) return; setBusy(true); setRes(null);
@@ -138,7 +153,7 @@ export function CrowdSecTab({ store, g, nav }: SecurityProps) {
   };
   return (
     <div style={card}>
-      <Head title={tl('CrowdSec')} hint={c.fail2ban ? tl('This deployment uses the Fail2Ban stack. CrowdSec settings apply when Garage runs with CrowdSec.') : tl('Blocks IP addresses your CrowdSec Security Engine has banned and logs failed sign-ins for it to act on.')} st={csStatus(g)} />
+      <Head title={tl('CrowdSec')} hint={c.fail2ban ? tl('This deployment uses the Fail2Ban stack. CrowdSec settings apply when Garage runs with CrowdSec.') : tl('Blocks IP addresses your CrowdSec Security Engine has banned and logs failed sign-ins for it to act on.')} st={c.enabled && !c.fail2ban && live ? live : csStatus(g)} />
       <Locked g={g} re={/^(CROWDSEC_|BOUNCER_KEY_)/} />
       <Line label={tl('Block banned IPs')} hint={tl('Every request is checked against CrowdSec\'s live decisions (cached for a second)')} on={c.enabled} flip={() => put({ enabled: !c.enabled })} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 12, alignItems: 'start' }}>
@@ -161,7 +176,7 @@ export function CrowdSecTab({ store, g, nav }: SecurityProps) {
       </div>
       <Line label={tl('Block scanners')} hint={tl('Bots probing for .env, .git, wp-admin or .php files: 3 in an hour and CrowdSec blocks the IP for a day{x}', { x: c.machineId && c.hasMachinePass ? '' : tl(' (needs the machine login)') })} on={c.banScanners} flip={() => put({ banScanners: !c.banScanners })} />
       <Line label={tl('Log failed sign-ins')} hint={tl('JSON lines for CrowdSec\'s garage parser, in a file the engine reads and on stdout: only the IP, the event and the time')} on={c.logAuth} flip={() => put({ logAuth: !c.logAuth })} />
-      <LogFeed c={c} />
+      <LogFeed c={c} onLight={setLive} />
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
         <button type="button" className="plain hov" onClick={test} style={{ boxSizing: 'content-box', height: 36, padding: '0 16px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center' }}>{busy ? tl('Testing…') : tl('Test connection')}</button>
         {res && <span role={res.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: res.ok ? 'var(--up)' : 'var(--down)' }}>{res.text}</span>}

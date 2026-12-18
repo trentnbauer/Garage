@@ -36,3 +36,7 @@ The repository's `docker/crowdsec/test.sh` starts a real engine the way the comp
 ## Upgrading a stack made before the machine login
 
 Change the `crowdsec` service once: set `entrypoint: ["/bin/bash", "/var/log/garage/config/start.sh"]` (replacing any inline entrypoint), mount `crowdsec-logs:/var/log/garage` without `:ro`, and redeploy. Garage copies `start.sh` into the volume on every start, so later changes to how CrowdSec is set up arrive with Garage's image and need no further compose edits. Admin › CrowdSec shows this hint while the machine login is missing.
+
+## Status lights
+
+Each card in Admin › Security has a light: **green** Active, **yellow** Active with issues, **red** Broken, **grey** Off. CrowdSec is yellow while the machine login is missing or failing or failed sign-ins aren't being logged, and red when the engine doesn't answer. Turnstile is green with both keys, yellow with only one, grey with none. Fail2Ban is green when its stack is the one running.
