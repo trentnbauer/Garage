@@ -70,5 +70,5 @@ Dropped: 23 (Log service in the Log menu), at your request.
 - [ ] 🎨 45. Linked jobs combined into one checklist, with torques and single-use parts
 
 ### Photos (one mockup)
-- [ ] 🎨 41. Photo viewer: close, arrows, captions, zoom, compare
+- [x] 🎨 41. Photo viewer: close, arrows, captions, zoom, compare
 - [ ] 🎨 42. Duplicate-photo warning, and left/right tags

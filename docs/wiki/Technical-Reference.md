@@ -140,6 +140,10 @@ Garage reads the wear pattern on each tyre, measured from the first reading sinc
 
 **mm or 32nds:** depths are in the garage's own unit, the one you chose for it: **mm** when it counts in kilometres and **32nds of an inch** when it counts in miles. Garage never converts between metric and imperial: a depth is stored and shown as you typed it (`6` or `6/32` both mean 6 in a 32nds garage). The replace-soon and legal lines are 3 mm and 1.6 mm in a km garage, and 4/32 and 2/32 in a miles garage. If you switch the garage's units later, existing depths keep their numbers.
 
+### Photo viewer
+
+Choosing a photo opens it full screen with a **close** button (or press Esc). When the photo belongs to a set (a task's photos, a diagnosis note's photos, the car's photos or an entry's attachments), arrows, thumbnails and the ← → keys move through the set, and the caption shows the task, its Before or After tag and the date. **Zoom** with the − / + buttons, by double-clicking, by pinching on a phone, or with the + − 0 keys; drag to look around a zoomed photo. When a photo is tagged Before or After and the set has one with the other tag, **Compare before and after** shows the pair side by side (stacked on a phone); the first Before pairs with the first After, and so on. On a phone, swipe for the next photo and swipe down to close.
+
 ### Editing a fill-up
 
 Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status, or delete it. Garage updates the existing record and recalculates fuel-log totals and economy.
