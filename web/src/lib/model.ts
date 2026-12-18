@@ -227,6 +227,8 @@ export function partSale(p: Part) {
 export const unusedTotal = (parts: Part[], cardId: string) => Math.round(parts.filter(p => p.cardId === cardId && !p.recId && p.status === 'Not used').reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0) * 100) / 100;
 /** What a task's own service entry costs: its estimate less anything bought and not used. */
 export const jobRecCost = (parts: Part[], c: Pick<Task, 'id' | 'est'>) => Math.max(0, Math.round(((+c.est || 0) - unusedTotal(parts, c.id)) * 100) / 100);
+/** Parts in hand for a job: bought and here (In stock, Installed, or bought and Not used). Board and job card both count these. */
+export const inHand = (ps: Part[]) => ps.filter(p => ['In stock', 'Installed', 'Not used'].includes(p.status));
 export const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
 export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e', 'Not used': '#b48cff', Sold: '#8d9099' };
 /** The grade of the last fill-up, else the car's fuel type. */
@@ -351,13 +353,25 @@ export function syncRego(vehicles: Vehicle[], reminders: Reminder[]) {
   return out;
 }
 
+/** The other way round from syncRego: when a change moves a rego or insurance reminder's date, the car's date follows, so the two don't disagree. */
+export function carDates(was: Garage, g: Garage): Garage {
+  let vehicles = g.vehicles;
+  (g.reminders || []).forEach(r => {
+    const k = r.auto === 'rego' ? 'regoExpiry' : r.auto === 'ins' ? 'insuranceRenewal' : null;
+    if (k && !r.done && r.dueDate && r.dueDate !== was.reminders?.find(x => x.id === r.id)?.dueDate) vehicles = vehicles.map(v => (v.id === r.vid && v[k] && v[k] !== r.dueDate ? { ...v, [k]: r.dueDate } : v));
+  });
+  return vehicles === g.vehicles ? g : { ...g, vehicles };
+}
+
 export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string; every: number; late: number }
 
+/** The task that limits driving most: the strictest limit, then the highest priority. */
 export function driveLimit(board: Partial<Board>) {
   let best: Task | null = null;
+  const pr = (c: Task) => ({ High: 2, Medium: 1, Low: 0 })[c.priority] ?? 1;
   OPEN.forEach(k => (board[k] || []).forEach(c => {
     const d = c.drive && DRIVE[c.drive];
-    if (d && d.rank > 0 && (!best || d.rank > DRIVE[best.drive!].rank)) best = c;
+    if (d && d.rank > 0 && (!best || d.rank > DRIVE[best.drive!].rank || (d.rank === DRIVE[best.drive!].rank && pr(c) > pr(best)))) best = c;
   }));
   return best as Task | null;
 }
@@ -427,7 +441,9 @@ export class Calc {
   /** Status of a reminder: whichever of the date or distance limit comes first. */
   remInfo(r: Reminder, odo: number): RemInfo {
     const u = this.u, sw = +this.g.settings.soonDays || 14, sd = +this.g.settings.soonDist || 500;
-    const dueDate = r.dueDate || (r.repeatDays && r.lastDone ? nextDue(r.lastDone, +r.repeatDays) : '');
+    // A reminder that repeats by distance alone and has a due reading is judged by distance; a date left on it is ignored.
+    const distOnly = !+(r.repeatDays || 0) && !r.repeatMonths && +(r.repeatDist || 0) > 0 && r.dueOdo !== '' && r.dueOdo != null;
+    const dueDate = distOnly ? '' : r.dueDate || (r.repeatDays && r.lastDone ? nextDue(r.lastDone, +r.repeatDays) : '');
     const dD = dueDate ? days(this.TODAY, dueDate) : null;
     const dueOdo = r.dueOdo !== '' && r.dueOdo != null ? r.dueOdo : this.odoFromHistory(r);
     const hasOdo = dueOdo !== '', left = hasOdo ? +dueOdo - odo : null;

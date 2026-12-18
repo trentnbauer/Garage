@@ -5,6 +5,7 @@ import { excalidrawScene, taskWhiteboardKey } from './whiteboards.js';
 import { crowdsec, proxyList, shareConfig } from './crowdsec.js';
 import { INVALID_TURNSTILE, verifyTurnstile } from './turnstile.js';
 import { fail2ban } from './fail2ban.js';
+import { ocr } from './ocr.js';
 import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
 //   GET|PUT|DELETE /api/vehicles/:vehicleId/tasks/:taskId/whiteboard  one Excalidraw scene per task
@@ -51,6 +52,7 @@ import { createReleases } from './releases.js';
 //   GET  /api/admin/tunnel → status and log; PUT /api/admin/tunnel {accountId?, token?: string|null, appUrl?, allow?, enabled?}
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
+import { brotliCompressSync, constants as zc, gzipSync } from 'node:zlib';
 import { createWriteStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -111,6 +113,16 @@ export function checkPin(pin, stored) {
   if (!salt || !hash) return false;
   const a = scryptSync(String(pin), Buffer.from(salt, 'hex'), 32), b = Buffer.from(hash, 'hex');
   return a.length === b.length && timingSafeEqual(a, b);
+}
+/** Compresses a response body the browser accepts (brotli, else gzip), skipping small ones. key: cache it, for built files that never change. */
+const zcache = new Map();
+export function squeeze(req, buf, key = '') {
+  const a = String(req?.headers?.['accept-encoding'] || ''), e = /\bbr\b/.test(a) ? 'br' : /\bgzip\b/.test(a) ? 'gzip' : '';
+  if (!e || buf.length < 1024) return [buf, buf.length < 1024 ? {} : { vary: 'accept-encoding' }];
+  const k = key && e + ':' + key, hit = k && zcache.get(k);
+  const out = hit || (e === 'br' ? brotliCompressSync(buf, { params: { [zc.BROTLI_PARAM_QUALITY]: key ? 11 : 4, [zc.BROTLI_PARAM_SIZE_HINT]: buf.length } }) : gzipSync(buf, { level: key ? 9 : 6 }));
+  if (k && !hit) zcache.set(k, out);
+  return [out, { 'content-encoding': e, vary: 'accept-encoding' }];
 }
 const uri = s => { try { return decodeURIComponent(s); } catch { throw Object.assign(new Error(tx('Bad address.')), { code: 400 }); } };
 const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
@@ -284,7 +296,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
 
   // Error messages go out in the reader's language (see the request handler); the English text is the key.
   // error: saved English or thrown tx() text, put in the reader's language
-  const send = (res, code, body, headers = {}) => { if (typeof body?.error === 'string') body = { ...body, error: tlog(body.error) }; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
+  const send = (res, code, body, headers = {}) => { if (typeof body?.error === 'string') body = { ...body, error: tlog(body.error) }; const [data, z] = squeeze(res.req, Buffer.from(JSON.stringify(body))); res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...z, ...headers }); res.end(data); };
   const body = req => new Promise((ok, fail) => {
     if (req.headers['content-length'] !== '0' && (req.headers['content-length'] || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(req.headers['content-type'] || '')) { req.resume(); return fail(Object.assign(new Error(tx('Send JSON.')), { code: 415 })); }
     let size = 0; const chunks = [];
@@ -1206,6 +1218,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return send(res, 404, { error: 'Not found' });
     }
 
+    // Text in a receipt photo or a scanned manual page, read here rather than in the browser. 501 when tesseract isn't installed: the app then reads it itself.
+    if (path === '/api/ocr' && req.method === 'POST') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const b = await body(req), m = typeof b.image === 'string' && b.image.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return send(res, 400, { error: 'Send one JPEG, PNG or WebP image.' });
+      try { return send(res, 200, { text: await ocr(Buffer.from(m[2], 'base64')) }); }
+      catch (e) { return send(res, e.code === 501 ? 501 : 422, { error: e.message }); }
+    }
+
     if (path === '/api/ai' && req.method === 'POST') {
       const me = userOf(req);
       if (!me) return send(res, 401, { error: 'Sign in first.' });
@@ -1406,6 +1427,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     return send(res, 404, { error: 'Not found' });
   }
 
+  const TEXT = /^\.(html|js|mjs|css|svg|json|webmanifest)$/;
   const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
   async function file(req, res, path) {
     const cm = path.match(/^\/p\/cal\/([\w-]{32})\.ics$/);
@@ -1434,8 +1456,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (signIn?.status === 302) { res.writeHead(302, signIn.headers); return res.end(); }
     const data = await readFile(p).catch(() => null);
     if (!data) { res.writeHead(404, signIn?.headers); return res.end('Build the web app first: cd web && npm run build'); }
-    res.writeHead(200, { ...signIn?.headers, 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': p.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' });
-    res.end(data);
+    const asset = p.includes(`${sep}assets${sep}`), [body, z] = TEXT.test(extname(p)) ? squeeze(req, data, asset ? p : '') : [data, {}];
+    res.writeHead(200, { ...signIn?.headers, 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': asset ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', ...z });
+    res.end(body);
   }
 
   // Reminder digests and alerts: checked a minute after start, then every 15 minutes.

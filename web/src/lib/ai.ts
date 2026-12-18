@@ -1,6 +1,6 @@
 // AI help on tasks: what gets sent, and the canned questions. The server holds the key and talks to the provider.
 import type { CardForm } from './actions.ts';
-import { type AiCfg, type Calc, COLNAME, type Garage, manualName, SPEC_DEF, type SpecRow, stepText } from './model.ts';
+import { type Activity, type AiCfg, type Calc, COLNAME, type Garage, manualName, SPEC_DEF, type SpecRow, stepText } from './model.ts';
 import { locale } from './i18n.ts';
 
 export const AI_PROV: Record<AiCfg['provider'], { label: string; key?: boolean; base?: boolean; model: string; basePh?: string; hint: string }> = {
@@ -41,11 +41,17 @@ export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   if (f.drive && f.drive !== 'N/A') L.push(`Drivability until fixed: ${f.drive}`);
   L.push(`Effort: ${f.effort || 'Unknown'}`);
   if (f.note) L.push(`Description: ${f.note}`);
+  const fd = f.fault;
+  if (fd && (fd.conditions?.length || fd.freq || fd.since || fd.suspect)) L.push(...[fd.conditions?.length ? `When it happens: ${fd.conditions.join(', ')}` : '', fd.freq ? `How often: ${fd.freq === 'once' ? 'rare' : fd.freq}` : '', fd.since ? `Since: ${fd.since}` : '', fd.suspect ? `Owner suspects: ${fd.suspect}` : ''].filter(Boolean));
   const ps = g.parts.filter(p => p.cardId === cid);
   if (f.checklist?.length) { L.push('Steps:'); f.checklist.forEach((c, i) => L.push(`${i + 1}. ${stepText(c)}${c.result === 'pass' ? ' (done)' : ''}`)); }
   if (ps.length) { L.push('Parts:'); ps.forEach(p => L.push(`- ${p.name}${p.partNo ? ' (' + p.partNo + ')' : ''} · ${p.status}`)); }
-  const ns = f.activity.filter(a => a.kind === 'note' && a.dtype !== 'ai').slice(-8); // past AI answers aren't evidence
-  if (ns.length) { L.push('Updates so far:'); ns.forEach(a => L.push(`- ${a.at.slice(0, 10)}: ${a.text}`)); }
+  // Every update is evidence, oldest first and labelled by kind, newest kept when they run long. Past AI answers aren't evidence.
+  const KIND: Record<string, string> = { observation: 'Observation', test: 'Test', result: 'Result', repair: 'Repair', inspection: 'Failed inspection item' };
+  const line = (a: Activity) => `- ${a.at.slice(0, 10)}: ${a.dtype && KIND[a.dtype] ? `[${KIND[a.dtype]}] ` : ''}${a.dtype === 'test' && a.test?.reading ? `${a.test.what} = ${a.test.reading}${a.test.spec ? ` (spec ${a.test.spec})` : ''}${a.test.verdict && a.test.verdict !== 'ok' ? ` · ${a.test.verdict}` : ''}` : a.text}${a.photos?.length ? ` (${a.photos.length} photo${a.photos.length > 1 ? 's' : ''})` : ''}`;
+  const ns: string[] = [];
+  for (let i = f.activity.length - 1, size = 0; i >= 0; i--) { const a = f.activity[i]; if (a.kind !== 'note' || a.dtype === 'ai') continue; const t = line(a); if ((size += t.length) > 8000) break; ns.unshift(t); }
+  if (ns.length) L.push('Updates so far:', ...ns);
   return L.join('\n');
 }
 
@@ -156,6 +162,20 @@ const numsOf = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map(n => Strin
 export function unchecked(answer: string, source: string): string[] {
   const have = new Set(numsOf(source));
   return [...new Set((answer.match(AMOUNT) || []).map(x => x.trim()).filter(x => numsOf(x).some(n => !have.has(n))))];
+}
+
+/** Manual citations to check: a cited page Garage never sent, or a figure whose sentence cites a page that doesn't have it. */
+export function badCites(answer: string, pages: { page: number; text: string }[]): string[] {
+  const out: string[] = [];
+  for (const sentence of answer.split(/(?<=[.!?])\s+|\n+/)) {
+    for (const m of sentence.matchAll(/\((?:[^()]*?\b)?p(?:age|\.)\s?(\d+)[^()]*\)/gi)) {
+      const sent = pages.filter(p => p.page === +m[1]);
+      if (!sent.length) { out.push(m[0]); continue; }
+      const have = new Set(numsOf(sent.map(p => p.text).join('\n')));
+      out.push(...(sentence.match(AMOUNT) || []).map(x => x.trim()).filter(x => numsOf(x).some(n => !have.has(n))));
+    }
+  }
+  return [...new Set(out)];
 }
 
 const ownedTools = (g: Garage) => (g.tools || []).filter(t => !t.want);

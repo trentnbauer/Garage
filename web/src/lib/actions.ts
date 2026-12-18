@@ -263,6 +263,13 @@ export const TPL0 = { cost: true, odo: true, notes: true };
 export const remEditForm = (r: Reminder): RemForm => ({ id: r.id, manual: !!r.manual, labour: r.labour ? String(r.labour) : '', priority: r.priority || 'Medium', title: r.title, dueDate: r.dueDate || '', dueOdo: r.dueOdo === '' || r.dueOdo == null ? '' : String(r.dueOdo), repeatDays: r.repeatDays ? String(r.repeatDays) : '', repeatDist: r.repeatDist ? String(r.repeatDist) : '', isCheck: !!r.isCheck, checklist: [...(r.checklist || [])], newItem: '', notes: r.notes || '', repeatFrom: r.repeatFrom === 'fixed' ? 'fixed' : 'done', tpl: { ...TPL0, ...((r as { fields?: RemForm['tpl'] }).fields || {}) }, parts: (r.parts || []).map(p => ({ ...p })) });
 export const newRemForm = (manual = false): RemForm => ({ manual, labour: '', priority: 'Medium', title: '', dueDate: '', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], newItem: '', notes: '', repeatFrom: 'done', tpl: { ...TPL0 }, parts: [] });
 
+/** A changed interval moves the next due by the difference, unless the due date or reading was edited in the same save. */
+function reDue(r: Reminder, d: Pick<Reminder, 'dueDate' | 'dueOdo' | 'repeatDays' | 'repeatDist'>) {
+  const out: Partial<Reminder> = {}, oD = +(r.repeatDist || 0), nD = +(d.repeatDist || 0), oT = +(r.repeatDays || 0), nT = +(d.repeatDays || 0);
+  if (oD && nD && oD !== nD && d.dueOdo !== '' && +d.dueOdo === +r.dueOdo) out.dueOdo = +d.dueOdo + nD - oD;
+  if (oT && nT && oT !== nT && d.dueDate && d.dueDate === r.dueDate) out.dueDate = r.lastDone ? nextDue(r.lastDone, nT) : addDays(d.dueDate, nT - oT);
+  return out;
+}
 export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | null, TODAY = today()): Garage {
   // A saved job is never due, and keeps both a checklist and parts. Scheduled ones keep one or the other, by kind.
   const job = !!f.manual, sched = job ? { dueDate: '', dueOdo: '' as const, repeatDays: '' as const, repeatDist: '' as const, isCheck: false } : {};
@@ -270,11 +277,13 @@ export function saveReminder(g: Garage, vid: string, f: RemForm, by: string | nu
     manual: job || undefined, labour: +f.labour > 0 ? Math.round(+f.labour * 100) / 100 : undefined, priority: f.priority !== 'Medium' ? f.priority : undefined, parts: f.isCheck && !job ? [] : f.parts.map(p => ({ name: p.name.trim(), partNo: p.partNo.trim(), qty: toQty(p.qty), ...(p.unit ? { unit: p.unit } : {}) })).filter(p => p.name),
     checklist: f.isCheck || job ? [...f.checklist, f.newItem].map(x => (x || '').trim()).filter(Boolean) : [], notes: f.notes.trim(), repeatFrom: f.repeatFrom, ...sched };
   const what = job ? 'saved job' : 'reminder';
-  if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data } : r)) }, by, vid, tx('edited {what} "{title}"', { what, title: data.title }));
+  if (f.id) return track({ ...g, reminders: g.reminders.map(r => (r.id === f.id ? { ...r, ...data, ...reDue(r, data) } : r)) }, by, vid, tx('edited {what} "{title}"', { what, title: data.title }));
   if (job) return track({ ...g, reminders: [...g.reminders, { id: uid(), vid, ...data, done: false }] }, by, vid, tx('added saved job "{title}"', { title: data.title }));
   const id = uid(), rec = f.recId ? g.records.find(x => x.id === f.recId) : undefined;
   // A new reminder is due now (shows overdue) until it's first done; then the repeat counts from that.
-  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, dueDate: data.dueDate || TODAY, done: false }] }, by, vid, tx('added reminder "{title}"', { title: data.title }));
+  // One that repeats by distance alone is due now by distance (today's odometer), not by date.
+  const v = g.vehicles.find(x => x.id === vid), byDist = !data.repeatDays && !!data.repeatDist && !data.dueDate && data.dueOdo === '' && !!v;
+  if (!rec) return track({ ...g, reminders: [...g.reminders, { id, vid, ...data, ...(byDist ? { dueOdo: new Calc(g, TODAY).stats(v!).odo } : { dueDate: data.dueDate || TODAY }), done: false }] }, by, vid, tx('added reminder "{title}"', { title: data.title }));
   // Set from a history entry: blank due fields count the repeat from that entry, and the entry links to the reminder.
   const due = { dueDate: data.dueDate || (data.repeatDays ? addDays(rec.date, data.repeatDays) : ''), dueOdo: data.dueOdo !== '' ? data.dueOdo : data.repeatDist && +rec.odo ? +rec.odo + data.repeatDist : '' as const };
   return track({ ...g, records: g.records.map(x => (x.id === rec.id ? withRem(x, id) : x)), reminders: [...g.reminders, { id, vid, ...data, ...due, lastDone: rec.date, done: false }] }, by, vid, tx('added reminder "{title}" from "{title2}"', { title: data.title, title2: rec.title }));

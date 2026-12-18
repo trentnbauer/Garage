@@ -30,6 +30,7 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
   // The PDF's own bookmarks, shown until you search.
   const [toc, setToc] = useState<{ title: string; page: number; depth: number }[] | null>(null);
   useEffect(() => { setPage(jump.current || 1); jump.current = 0; setErr(''); }, [m?.id]);
+  useEffect(() => { box.current?.scrollTo(0, 0); }, [page, m?.id]); // each new page starts at its top
   // Every manual's text, so a search covers them all.
   const ids = ms.map(x => x.id).join();
   useEffect(() => { let live = true; ms.forEach(x => pagesOf(x).then(p => { if (live) setTexts(t => ({ ...t, [x.id]: p })); })); return () => { live = false; }; }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps

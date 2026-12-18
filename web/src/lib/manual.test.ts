@@ -181,10 +181,13 @@ test('search: quoted phrases stay whole, and every manual and bookmark is search
     { id: 'b', pages: ['Wiring diagram', 'Torque table'], marks: [{ page: 1, label: 'Brake pad wiring' }] },
   ];
   const hits = searchBooks(books, queryTerms('"brake pad"'));
-  assert.deepEqual(hits.map(h => [h.mid, h.page]), [['a', 1], ['b', 1]]); // page 2 of a has both words, not the phrase
-  assert.equal(hits[1].mark, 'Brake pad wiring');
+  assert.deepEqual(hits.map(h => [h.mid, h.page]), [['b', 1], ['a', 1]]); // page 2 of a has both words, not the phrase; the bookmark ranks first
+  assert.equal(hits[0].mark, 'Brake pad wiring');
   assert.deepEqual(searchBooks(books, queryTerms('torque')).map(h => h.mid + h.page), ['a1', 'b2']);
   assert.deepEqual(searchBooks(books, []), []);
+  // Relevance: the page where the term heads the page and comes up most ranks first, whatever its page number.
+  const ranked = [{ id: 'm', pages: ['Index. See also clutch.', 'Wiring '.repeat(60) + 'clutch', 'Clutch removal. Clutch plate, clutch cover, clutch fork.'], marks: [] }];
+  assert.deepEqual(searchBooks(ranked, ['clutch']).map(h => h.page), [3, 1, 2]);
 });
 
 test('contents: from the printed contents page, placed by printed page numbers or titles', () => {

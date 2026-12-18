@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type Calc, fdate, fuelPerDist, TCOL, type Vehicle } from '../lib/model.ts';
+import { type Calc, ECON_FULLS, fdate, fuelPerDist, fullTanks, TCOL, type Vehicle } from '../lib/model.ts';
 import { EconCard } from '../ui/EconCard.tsx';
 import type { Nav } from '../App.tsx';
 import { tl } from '../lib/i18n.ts';
@@ -57,7 +57,7 @@ export function Costs({ calc, car, nav }: { calc: Calc; car: Vehicle; nav: Nav }
   const latest = all ? bars.length - 1 : year === T.slice(0, 4) ? +T.slice(5, 7) - 1 : 11;
 
   // Running cost by type, never the purchase price. Fuel also shows its cost per distance.
-  const fpk = fuelPerDist(recs), perU = (n: number) => (cur === '$' || cur === '€' || cur === '£' ? Math.round(n * 100) + '¢' : calc.money(n, true)) + '/' + u;
+  const fpk = fullTanks(recs) >= ECON_FULLS ? fuelPerDist(recs) : null, perU = (n: number) => (cur === '$' || cur === '€' || cur === '£' ? Math.round(n * 100) + '¢' : calc.money(n, true)) + '/' + u;
   const cat = CATS.map(([k, ts]) => ({ k, c: TCOL[ts[0]], n: recs.filter(r => ts.includes(r.type)).reduce((a, r) => a + cost(r), 0) })).filter(x => x.n > 0 || ['Maintenance', 'Repairs', 'Insurance', 'Rego', 'Fuel'].includes(x.k));
   const cmax = Math.max(1, ...cat.map(x => x.n));
   const biggest = recs.filter(r => cost(r) > 0).sort((a, b) => cost(b) - cost(a)).slice(0, 5);

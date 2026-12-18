@@ -1,7 +1,7 @@
 // Loads and saves the garage. The demo build keeps everything in memory (nothing is saved).
 import { fromVpic } from './vin.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { emptyBoard, type Garage, SETTINGS0 } from './model.ts';
+import { carDates, emptyBoard, type Garage, SETTINGS0 } from './model.ts';
 import { seed } from './seed.ts';
 import { withDemo } from './demo-brakes.ts';
 import { numberTasks, raiseDue } from './actions.ts';
@@ -133,7 +133,7 @@ export function useStore(): Store {
     if (ro.current) { setError(tl('You have view-only access, so changes aren’t saved.')); window.setTimeout(() => setError(e => (e.startsWith('You have view-only') ? '' : e)), 4000); return; }
     setS(cur => {
       if (!cur) return cur;
-      const garage = raiseDue(fn(cur.garage)); mine.current = garage; dirty.current = true; // a change (odometer, new schedule) can bring a job due
+      const garage = raiseDue(carDates(cur.garage, fn(cur.garage))); mine.current = garage; dirty.current = true; // a change (odometer, new schedule) can bring a job due
       window.clearTimeout(timer.current); timer.current = window.setTimeout(() => serial(save), 400);
       return { ...cur, garage };
     });

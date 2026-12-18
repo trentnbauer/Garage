@@ -9,7 +9,7 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand } from '../lib/model.ts';
 import { PartStatus } from './PartStatus.tsx';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
@@ -86,11 +86,14 @@ function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, val
   after?: ReactNode; ctaOff?: boolean; full?: boolean; noCta?: boolean; // after: buttons after the save button. ctaOff: save is the secondary button.
 }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
+  // Opened from a link, focus is still on the page behind: move it into the dialog so Tab starts here.
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (box.current && !box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true }); }, []);
   const submit = (e: FormEvent) => { e.preventDefault(); onSave(); };
   return (
     <div onClick={() => { if (!dirty) onClose(); }} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
-      <form role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onSubmit={submit}
-        style={{ width: `min(${width}px,100%)`, maxHeight: full ? 'none' : narrow ? '94vh' : '90vh', height: full ? '100%' : undefined, overflow: 'auto', background: 'var(--card)', border: full ? 0 : '1px solid var(--line2)', borderRadius: full ? 0 : narrow ? '22px 22px 0 0' : 22, padding: bare ? 0 : narrow ? '18px 16px calc(18px + env(safe-area-inset-bottom))' : 22, display: 'flex', flexDirection: 'column', gap: bare ? 0 : 16, boxShadow: 'var(--shadow)' }}>
+      <form ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onSubmit={submit}
+        style={{ outline: 'none', width: `min(${width}px,100%)`, maxHeight: full ? 'none' : narrow ? '94vh' : '90vh', height: full ? '100%' : undefined, overflow: 'auto', background: 'var(--card)', border: full ? 0 : '1px solid var(--line2)', borderRadius: full ? 0 : narrow ? '22px 22px 0 0' : 22, padding: bare ? 0 : narrow ? '18px 16px calc(18px + env(safe-area-inset-bottom))' : 22, display: 'flex', flexDirection: 'column', gap: bare ? 0 : 16, boxShadow: 'var(--shadow)' }}>
         {head || <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{title}</span>{byLine && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{byLine}</span>}</div>
           <button type="button" className="plain icon-btn" onClick={onClose} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
@@ -645,10 +648,10 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
   const addCustom = () => { const c = (custom || '').trim(); if (c && !fd.conditions.includes(c)) put({ conditions: [...fd.conditions, c] }); setCustom(null); };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <Head label={repair ? tl('What’s wrong') : tl('Description')} count={`${note.length} / 140`} />
+      <Head label={repair ? tl('What’s wrong') : tl('Description')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 12, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
         <GrowArea aria-label={repair ? tl('What’s wrong') : tl('Description')} placeholder={repair ? tl('What happens? e.g. Pedal goes soft after a few hard stops') : tl('What needs doing, in a line or two')} value={note} onChange={e => setNote(e.target.value)} rows={2}
-          style={{ ...inner, padding: '12px 12px', lineHeight: 1.5, minHeight: 70, borderColor: note.length > 140 ? 'var(--down)' : 'var(--line2)' }} />
+          style={{ ...inner, padding: '12px 12px', lineHeight: 1.5, minHeight: 70, borderColor: 'var(--line2)' }} />
         {repair && <>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label={tl('When it happens')}>
             {[...CONDS, ...fd.conditions.filter(c => !CONDS.includes(c))].map(c => { const on = fd.conditions.includes(c); return <button key={c} type="button" className="plain to-fg" aria-pressed={on} onClick={() => put({ conditions: on ? fd.conditions.filter(x => x !== c) : [...fd.conditions, c] })} style={chip(on)}>{on && <Icon n="check" s={13} w={2.4} />}{c}</button>; })}
@@ -699,6 +702,9 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
   // Automatic updates are folded unless this person chose to show them.
   const [hideUp, setHideUp] = useState(() => localStorage.getItem('garage.hideUpdates') !== '0');
   const toggleUp = () => { localStorage.setItem('garage.hideUpdates', hideUp ? '0' : '1'); setHideUp(!hideUp); };
+  // Folded runs opened one at a time, by their updates' ids; the fold setting itself stays as it was.
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const fold = () => { setUnfolded(new Set()); if (!hideUp) toggleUp(); };
   const [newNote, setNewNote] = useState('');
   const [pics, setPics] = useState<{ id: string; src: string; video?: boolean; audio?: boolean }[]>([]), [picBusy, setPicBusy] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false); // pick one of the task's own photos to go with the entry
@@ -780,7 +786,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
   const list = f.activity.filter(a => a !== created).reverse().filter(a => filter === 'all' || kind(a) === filter);
   // Consecutive tests by the same person share one table; folded, a run of automatic updates becomes one line.
   const groups: Activity[][] = [];
-  list.forEach(a => { const last = groups[groups.length - 1]; if ((a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) || (hideUp && kind(a) === 'event' && last && kind(last[0]) === 'event')) last.push(a); else groups.push([a]); });
+  list.forEach(a => { const last = groups[groups.length - 1]; if ((a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) || (hideUp && kind(a) === 'event' && last && kind(last[0]) === 'event' && !unfolded.has(a.id) && !unfolded.has(last[0].id))) last.push(a); else groups.push([a]); });
   const add = () => {
     const t = encodeNote(newNote.trim()); if (!t && !pics.length) return;
     const a = { ...ev(t, me.id, 'note'), ...(pics.length ? { photos: pics } : {}) };
@@ -809,7 +815,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">{tl('Diagnosis')}</span><span className="mono mut" style={{ fontSize: 11, flex: 1 }}>{count}</span>
-      {!hideUp && f.activity.some(a => a.kind !== 'note') && <button type="button" className="plain to-fg" onClick={toggleUp} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('Fold updates')}</button>}</div>
+      {(!hideUp || unfolded.size > 0) && f.activity.some(a => a.kind !== 'note') && <button type="button" className="plain to-fg" onClick={fold} style={{ height: 28, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('Fold updates')}</button>}</div>
     {pinned && <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--accs)', background: 'var(--accs)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--acc)' }}><Icon n="pin" s={12} /><span className="mono" style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em' }}>{tl('Current status')}</span><span style={{ color: 'var(--mut)', flex: 1 }}>{who(pinned.by).name} · {ftime(pinned.at)}</span>
         {me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => pin(pinned)} style={{ fontSize: 11, color: 'var(--mut)' }}>{tl('Unpin')}</button>}</div>
@@ -910,8 +916,8 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
             </div>
           </div>
         );
-        if (k === 'event' && hideUp) return (
-          <button key={a.id} type="button" className="plain" aria-expanded={false} onClick={toggleUp} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, border: '1px dashed var(--line2)', fontSize: 12, color: 'var(--mut)', textAlign: 'left' }}>
+        if (k === 'event' && hideUp && !unfolded.has(a.id)) return (
+          <button key={a.id} type="button" className="plain" aria-expanded={false} onClick={() => setUnfolded(new Set([...unfolded, ...gr.map(x => x.id)]))} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 999, border: '1px dashed var(--line2)', fontSize: 12, color: 'var(--mut)', textAlign: 'left' }}>
             <span style={{ position: 'absolute', left: -23, top: 'calc(50% - 5px)', width: 10, height: 10, boxSizing: 'border-box', borderRadius: '50%', border: '2px solid var(--line2)' }} />
             <span aria-hidden style={{ fontSize: 9 }}>▶</span>
             <span style={{ flex: 1, minWidth: 0 }}><b style={{ color: 'var(--fg)', fontWeight: 500, whiteSpace: 'nowrap' }}>{tl('{length} update{x} folded', { length: gr.length, x: gr.length === 1 ? '' : 's' })}</b>{!narrow && foldSum(gr) ? ' · ' + foldSum(gr) : ''}</span>
@@ -1336,7 +1342,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>{tl('Snooze 7 days')}</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>{tl('Skip this time')}</button></div>}
           {!narrow && <div role="tablist" aria-label={tl('Task sections')} style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--line)', margin: '-6px 0 -8px' }}>
-            {([['parts', tl('Parts'), ps.some(p => !isCost(p)) ? `${ps.filter(p => !isCost(p) && (p.status === 'In stock' || p.status === 'Installed')).length}/${ps.filter(p => !isCost(p)).length}` : ''], ['check', tl('Steps'), cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', tl('Photos & files'), String(photos.length + (f.files?.length || 0) || '')]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
+            {([['parts', tl('Parts'), ps.some(p => !isCost(p)) ? `${inHand(ps.filter(p => !isCost(p))).length}/${ps.filter(p => !isCost(p)).length}` : ''], ['check', tl('Steps'), cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', tl('Photos & files'), String(photos.length + (f.files?.length || 0) || '')]] as const).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
             {wbBtn}{manBtn}
           </div>}
           {(narrow ? mtab === 'check' : ltab === 'check') && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isCost, OPEN, taskCounts, tnum } from '../lib/model.ts';
+import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isCost, OPEN, taskCounts, tnum, inHand } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -46,7 +46,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
   const visIdx: Record<Col, number[]> = { backlog: [], next: [], parts: [], progress: [], done: [] };
   const pBy: Record<string, Part[]> = {};
   g.parts.forEach(p => { if (p.cardId && !isCost(p)) (pBy[p.cardId] = pBy[p.cardId] || []).push(p); });
-  const ready = (c: Task) => { const ps = pBy[c.id] || []; return ps.length > 0 && ps.every(p => ['In stock', 'Installed', 'Not used'].includes(p.status)); };
+  const ready = (c: Task) => { const ps = pBy[c.id] || []; return ps.length > 0 && inHand(ps).length === ps.length; };
   const match = (c: Task) => (!fl.q || (tnum(c) + ' ' + c.title + ' ' + (c.note || '')).toLowerCase().includes(fl.q.toLowerCase())) && (!fl.prio.length || fl.prio.includes(c.priority)) && (!fl.effort.length || fl.effort.includes(c.effort || 'Unknown')) && (!fl.types.length || fl.types.includes(areaOf(c.type)))
     && (!fl.who.length || fl.who.includes(c.assignee || '')) && (!fl.limits || !!(c.drive && DRIVE[c.drive].rank > 0))
     && (fl.parts === 'any' || (fl.parts === 'ready' ? ready(c) : (pBy[c.id] || []).some(p => !isCost(p) && (p.status === 'Needed' || p.status === 'Ordered')))) && (!fl.target || (!!c.due && days(T, c.due) <= 14));

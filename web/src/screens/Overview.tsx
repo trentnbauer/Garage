@@ -14,8 +14,9 @@ export function Overview({ calc, car, nav, narrow, store, me }: { calc: Calc; ca
   const st = calc.stats(car);
   const board = g.boards[car.id] || emptyBoard();
 
-  const old = st.recs.filter(r => days(r.date, T) > 30).map(r => +r.odo);
-  const moved = old.length ? st.odo - Math.max(...old) : 0;
+  // The newest reading from over 30 days ago: the rate spans the real gap to it, not a fixed 30 days.
+  const last = st.recs.filter(r => +r.odo > 0 && days(r.date, T) > 30).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const span = last ? days(last.date, T) : 0, moved = last ? st.odo - +last.odo : 0;
   const [more, setMore] = useState(false);
   const tc = taskCounts(board), total = tc.total, pct = total ? tc.done / total : 0;
   const upcoming = calc.dueFor([car], true).slice(0, 8);
@@ -42,7 +43,7 @@ export function Overview({ calc, car, nav, narrow, store, me }: { calc: Calc; ca
               <button className="plain" onClick={() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) })} title={tl('Update the odometer')} style={{ height: 22, padding: '0 8px', borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontSize: 11, fontWeight: 600 }}>+ {u}</button>
             </div>
             <span className="mono" style={{ fontWeight: 700, fontSize: 30, lineHeight: 1.1 }}>{Number(st.odo).toLocaleString(locale())} {u}</span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{x}≈ {toLocaleString} {u} a week', { x: moved > 0 ? tl('{toLocaleString} {u} in 30 days · ', { toLocaleString: moved.toLocaleString(locale()), u }) : '', toLocaleString: Math.round(moved > 0 ? (moved / 30) * 7 : calc.kmPerDay(car.id) * 7).toLocaleString(locale()), u })}</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{x}≈ {toLocaleString} {u} a week', { x: moved > 0 && span <= 45 ? tl('{toLocaleString} {u} in 30 days · ', { toLocaleString: moved.toLocaleString(locale()), u }) : '', toLocaleString: Math.round(moved > 0 ? (moved / span) * 7 : calc.kmPerDay(car.id) * 7).toLocaleString(locale()), u })}</span>
           </div>
           <div style={{ ...cell, borderTop: '1px solid var(--line)' }}>
           <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Owned for')}</span>
