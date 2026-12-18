@@ -1518,16 +1518,27 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   } else if (env.TUNNEL_TOKEN) tunnel.start(env.TUNNEL_TOKEN.trim());
   else tunSync(); // resume a tunnel that was running before a restart
   const security = crowdsec(() => ({ ...csCfg(), enabled: !fail2banDir && csCfg().enabled, tunnel: tunnel.state().status !== 'stopped', key: db.read('secret:crowdsecKey', ''), machinePass: db.read('secret:crowdsecMachinePass', '') || autoMachine()?.password || '', turnstileSecret: db.read('secret:turnstileSecret', '') }), csFetch);
-  // Says when CrowdSec is first reached, and again whenever that changes: connected, unreachable, or not set up.
+  // Says when CrowdSec is first reached, and again whenever that changes. It starts after Garage, so it is retried every 5 seconds until it answers, then once a minute.
   if (mail) {
-    let last = null;
+    let last = null, up = false;
     const watch = async () => {
-      const c = csCfg(), now = fail2banDir ? 'Fail2Ban is the security stack (CrowdSec is not used)' : !c.enabled ? 'CrowdSec is off' : !c.lapiUrl || !db.read('secret:crowdsecKey', '') ? 'CrowdSec is not set up (no LAPI URL or bouncer key)'
-        : await security.check().then(err => err ? `CrowdSec is unreachable: ${err}` : `connected to CrowdSec at ${c.lapiUrl}${machineReady() ? ' (bans on: machine login found)' : ' (no machine login: Garage cannot ban IPs yet)'}`);
+      const c = csCfg();
+      let now;
+      if (fail2banDir) now = 'Fail2Ban is the security stack (CrowdSec is not used)';
+      else if (!c.enabled) now = 'CrowdSec is off';
+      else if (!c.lapiUrl || !db.read('secret:crowdsecKey', '')) now = 'CrowdSec is not set up (no LAPI URL or bouncer key)';
+      else {
+        const err = await security.check();
+        if (err) now = up ? `lost CrowdSec: ${err}` : `waiting for CrowdSec at ${c.lapiUrl} (it starts after Garage): ${err}`;
+        else if (!machineReady()) now = `connected to CrowdSec at ${c.lapiUrl}; no machine login, so Garage cannot ban IPs yet`;
+        else now = await security.lastAlert('garage/auth-bf').then(() => `connected to CrowdSec at ${c.lapiUrl}; machine login works, so bans are on`, e => `connected to CrowdSec at ${c.lapiUrl}, but the machine login failed: ${e.message}`);
+        up = !err;
+      }
       if (now !== last) console.log('Garage: ' + now);
       last = now;
+      setTimeout(() => watch().catch(() => {}), up || !c.enabled ? 60_000 : 5_000).unref();
     };
-    setTimeout(() => watch().catch(() => {}), 3_000).unref(); setInterval(() => watch().catch(() => {}), 60_000).unref();
+    setTimeout(() => watch().catch(() => {}), 3_000).unref();
   }
   // The reader's language: theirs if signed in, else what their browser asks for.
   const langFor = req => { const u = userOf(req); if (u) return langOf(u); const al = String(req.headers['accept-language'] || '').split(',').map(x => x.split(';')[0].trim()).filter(Boolean).slice(0, 10); const l = resolveLang(undefined, al); return [l, localeFor(l, al)]; };
