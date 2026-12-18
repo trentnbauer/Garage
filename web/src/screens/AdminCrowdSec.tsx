@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import type { CsCfg, Garage } from '../lib/model.ts';
-import type { Store } from '../lib/store.ts';
+import { DEMO, type Store } from '../lib/store.ts';
 import { card, Field, Head, lab, Line, Locked, mono, Secret } from './AdminMail.tsx';
 import { Seg } from './Settings.tsx';
 import { locale, tl } from '../lib/i18n.ts';
@@ -15,13 +15,14 @@ type SaveSecurity = (patch: Partial<CsCfg> & { key?: string | null; machinePass?
 
 export function SecurityTab(props: SecurityProps) {
   const active = props.g.crowdsec?.fail2ban ? 'fail2ban' : 'crowdsec';
-  const [provider, setProvider] = useState<'crowdsec' | 'fail2ban' | 'turnstile'>(active);
+  const [provider, setProvider] = useState<'crowdsec' | 'fail2ban'>(active);
   return <>
+    <TurnstileTab {...props} />
     <div style={card}>
-      <div className="card-t">{tl('Security')}</div>
-      <Seg value={provider} opts={[['crowdsec', tl('CrowdSec')], ['fail2ban', tl('Fail2Ban')], ['turnstile', tl('Turnstile')]]} onPick={setProvider} />
+      <div className="card-t">{tl('Block bad actors with')}</div>
+      <Seg value={provider} opts={[['crowdsec', tl('CrowdSec')], ['fail2ban', tl('Fail2Ban')]]} onPick={setProvider} />
     </div>
-    {provider === 'fail2ban' ? <Fail2BanTab {...props} /> : provider === 'turnstile' ? <TurnstileTab {...props} /> : <CrowdSecTab {...props} />}
+    {provider === 'fail2ban' ? <Fail2BanTab {...props} /> : <CrowdSecTab {...props} />}
   </>;
 }
 
@@ -95,6 +96,7 @@ type Feed = { log: { enabled: boolean; exists: boolean; lastEvent: string | null
 function LogFeed({ c }: { c: CsCfg }) {
   const [f, setF] = useState<Feed | null>(null), [err, setErr] = useState('');
   useEffect(() => {
+    if (DEMO) return; // no server in the demo
     let on = true;
     fetch('/api/admin/crowdsec/status', { credentials: 'same-origin' }).then(r => r.json().then(j => ({ ok: r.ok, j })))
       .then(({ ok, j }) => { if (on) { setErr(ok ? '' : j.error || tl('Couldn’t check.')); if (ok) setF(j); } }).catch(() => { if (on) setErr(tl('Couldn’t check.')); });

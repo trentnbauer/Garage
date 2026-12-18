@@ -400,6 +400,7 @@
  "Blank, so the Access application is public (bypass): anyone with the link reaches Garage’s own sign-in screen.": "Blank, so the Access application is public (bypass): anyone with the link reaches Garage’s own sign-in screen.",
  "Block": "Block",
  "Block an IP after failed sign-ins": "Block an IP after failed sign-ins",
+ "Block bad actors with": "Block bad actors with",
  "Block banned IPs": "Block banned IPs",
  "Block for": "Block for",
  "Block scanners": "Block scanners",
