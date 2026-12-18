@@ -24,8 +24,13 @@ for _ in $(seq 30); do cs cscli machines list 2>/dev/null | grep -q "garage " &&
 cs cscli machines list 2>/dev/null | grep -q "garage " || fail "no machine login was registered for Garage"
 pw="$(cs cat /var/log/garage/machine.json | sed -n 's/.*"password":"\([^"]*\)".*/\1/p')"; [ -n "$pw" ] || fail "machine.json has no password"
 port="$(docker port "$name" 8080/tcp | head -1 | sed 's/.*://')"
-code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/v1/watchers/login" -H 'content-type: application/json' -d "{\"machine_id\":\"garage\",\"password\":\"$pw\"}" || true)"
-[ "$code" = 200 ] || fail "the engine refused Garage's machine login (HTTP $code)"
+# Garage's own client, as the app uses it: it must log in and read alerts (CrowdSec refuses a machine login whose User-Agent has no version).
+repo="$(cd "$here/../.." && pwd)"
+GARAGE_VERSION=1.2.3 LAPI="http://127.0.0.1:$port" PW="$pw" node --input-type=module -e "
+import { crowdsec } from '$repo/server/crowdsec.js';
+const cs = crowdsec(() => ({ enabled: true, lapiUrl: process.env.LAPI, machineId: 'garage', machinePass: process.env.PW }), fetch);
+await cs.lastAlert('garage/auth-bf');
+" || fail "Garage's machine login was refused"
 
 # Six failed sign-ins from one address, sent again until the engine has opened the file (it only reads lines added after that).
 now() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
