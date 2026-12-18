@@ -1,0 +1,74 @@
+# Garage review: to-do
+
+🎨 = changes the UI, so it needs a mockup you approve before any code is written.
+Left out: section G (51–58) and section H (59–63), because they're about the data in the app, not the app itself.
+
+## Phase 1: fixes with no UI change (can start now)
+
+### Wrong numbers
+- [ ] 1. Changing a reminder's interval recalculates when it's next due
+- [ ] 2. Distance per week uses the real span between readings, not a fixed 30 days
+- [ ] 3. Due/overdue maths ignores reused and 0 km odometer readings
+- [ ] 6. Hide fuel cost per km until there's enough data (goes with 25)
+- [ ] 7. Store the insurance renewal date in one place only
+
+### Bugs
+- [ ] 11. The board's "due" count matches the overdue cards it shows
+- [ ] 12. Board and job card count parts the same way (3/5 vs 2/5)
+- [ ] 13. A finished repair no longer shows "Planned · waiting on part"
+- [ ] 14. Valve clearance is judged by distance, the way it repeats, not by days
+- [ ] 15. Escape closes Notifications
+- [ ] 18. Tab order starts in the job card when it's opened from a link
+- [ ] 19. Expanding a folded timeline group opens only that group
+- [ ] 20. The manual viewer opens a new page at the top
+- [ ] 22. Banner text: "limit" → "limits"
+
+### Speed and back end
+- [ ] 26. Turn on compression
+- [ ] 27. Run OCR on the server
+- [ ] 43. Raise or remove the 140-character limit on "What's wrong"
+- [ ] 46. AI uses the job's own evidence
+- [ ] 47. Check the AI's page references against its advice
+- [ ] 48. Rank manual search results by relevance
+- [ ] 49. Banner leads with the most serious fault
+
+## Phase 2: needs a mockup first 🎨
+
+### Small fixes
+- [ ] 🎨 4. "$ to go" splits money already spent from money still to spend
+- [ ] 🎨 5. Parts with no price show as unpriced, not $0
+- [ ] 🎨 8. Warning when an odometer reading goes backwards
+- [ ] 🎨 9. Escape asks before throwing away an unsaved job entry
+- [ ] 🎨 10. Fill-up form flags impossible odometer and litre values as you type
+- [ ] 🎨 16. Open bell icon readable on the yellow header
+- [ ] 🎨 17. An unknown car link shows "not found" instead of opening The Merc
+- [ ] 🎨 21. The + button no longer covers "Open task" on the home page
+- [ ] 🎨 44. "Always" doesn't break mid-word
+- [ ] 🎨 50. Small banner for app updates
+
+### Logging (one mockup)
+- [ ] 🎨 23. "Log service" in the Log menu, on one screen
+- [ ] 🎨 24. Fill-up on one screen with a Full/Partial switch
+- [ ] 🎨 25. Economy shown after two full tanks, marked as early
+
+### Job card layout (one mockup, desktop and phone)
+- [ ] 🎨 28. Simpler header: status and driving limit, with the rest grouped
+- [ ] 🎨 29. Smaller entry box, so the timeline starts higher
+- [ ] 🎨 30. Timeline filters on one row
+- [ ] 🎨 31. Header shrinks as you scroll
+- [ ] 🎨 32. Compact linked tasks, or a tab for them
+- [ ] 🎨 33. Text at least 13–14 px
+- [ ] 🎨 34. Bigger touch targets, with Pin and Delete moved into a menu
+- [ ] 🎨 35. On phones: one column, tabs, and a fixed "Add update" button
+
+### Job card behaviour (one mockup)
+- [ ] 🎨 36. Autosave, and remove "Update job"
+- [ ] 🎨 37. Every entry type gets the same date, author and Edit button
+- [ ] 🎨 38. Change an entry's type, with a suggested type as you write
+- [ ] 🎨 39. Summary: cause, evidence, what's ruled out, next step
+- [ ] 🎨 40. Automatic edits hidden by default
+- [ ] 🎨 45. Linked jobs combined into one checklist, with torques and single-use parts
+
+### Photos (one mockup)
+- [ ] 🎨 41. Photo viewer: close, arrows, captions, zoom, compare
+- [ ] 🎨 42. Duplicate-photo warning, and left/right tags
