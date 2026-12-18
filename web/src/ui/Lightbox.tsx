@@ -6,10 +6,11 @@ export type { Shot };
 
 const ZOOMS = [1, 1.5, 2, 3];
 const round = { border: 0, borderRadius: 999, background: 'rgba(255,255,255,.1)', color: '#f2f2f2', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flex: 'none' } as const;
+const SideTag = ({ text }: { text: string }) => <span className="mono" style={{ padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 600, letterSpacing: '.1em', textTransform: 'uppercase', background: 'color-mix(in srgb, var(--info) 16%, transparent)', color: 'var(--info)' }}>{text}</span>;
 const Tag = ({ phase }: { phase: 'before' | 'after' }) => <span className="mono" style={{ padding: '2px 8px', borderRadius: 999, fontSize: 10, fontWeight: 600, letterSpacing: '.1em', textTransform: 'uppercase', background: `color-mix(in srgb, var(${phase === 'before' ? '--warn' : '--up'}) 16%, transparent)`, color: `var(${phase === 'before' ? '--warn' : '--up'})` }}>{phase === 'before' ? tl('Before') : tl('After')}</span>;
 
 /** Photos and videos full screen: close, arrows and thumbnails through the set, a caption, zoom (buttons, double-click, pinch, drag to look around) and Before/After compare. On a phone: swipe for the next photo, swipe down to close. */
-export function Lightbox({ src, video, set, narrow, onClose }: { src: string; video?: boolean; set?: Shot[]; narrow: boolean; onClose: () => void }) {
+export function Lightbox({ src, video, set, narrow, sideName, onClose }: { src: string; video?: boolean; set?: Shot[]; narrow: boolean; sideName: (s: 'left' | 'right') => string; onClose: () => void }) {
   const shots = set?.some(x => x.src === src) ? set : [{ src, video }];
   const [i, setI] = useState(() => Math.max(0, shots.findIndex(x => x.src === src)));
   const [z, setZ] = useState(1), [at, setAt] = useState({ x: 0, y: 0 }), [cmp, setCmp] = useState(false);
@@ -65,7 +66,7 @@ export function Lightbox({ src, video, set, narrow, onClose }: { src: string; vi
   const caption = <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
     {cur.title && <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 20 : 22, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cur.title}</span>}
     <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#8f8f8f', minWidth: 0 }}>
-      {cur.phase && <Tag phase={cur.phase} />}
+      {cur.phase && <Tag phase={cur.phase} />}{cur.side && <SideTag text={sideName(cur.side)} />}
       <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[cur.meta, many && !narrow ? tl('{n} of {total}', { n: i + 1, total: shots.length }) : ''].filter(Boolean).join(' · ')}</span>
     </div>
   </div>;
@@ -77,7 +78,7 @@ export function Lightbox({ src, video, set, narrow, onClose }: { src: string; vi
   const stage = comparing ? <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'repeat(2,minmax(0,1fr))', gridTemplateRows: narrow ? 'repeat(2,minmax(0,1fr))' : 'minmax(0,1fr)', gap: narrow ? 8 : 12, margin: narrow ? '0 12px' : '0 24px' }}>
     {pair!.map(p => <figure key={p.src} style={{ margin: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ flex: 1, minHeight: 0, borderRadius: 14, overflow: 'hidden', background: '#0e0e0e', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><img src={p.src} alt={p.phase === 'before' ? tl('Before') : tl('After')} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /></div>
-      <figcaption className="mono" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#8f8f8f' }}><Tag phase={p.phase!} />{p.meta}</figcaption>
+      <figcaption className="mono" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#8f8f8f' }}><Tag phase={p.phase!} />{p.side && <SideTag text={sideName(p.side)} />}{p.meta}</figcaption>
     </figure>)}
   </div>
     : <div onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={() => { if (!onImg.current && z === 1 && !cur.video) onClose(); }} onDoubleClick={() => { if (!cur.video) zoomTo(z > 1 ? 1 : 2); }}

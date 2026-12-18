@@ -12,10 +12,12 @@ import { Back, Seg, Toggle } from './Settings.tsx';
 
 import { AdminData } from './AdminData.tsx';
 import { StepUp } from './StepUp.tsx';
+import { PhotoTags } from '../ui/PhotoGrid.tsx';
+import { sideLabel } from '../lib/photos.ts';
 import { LANGS, tl, tlog, locale } from '../lib/i18n.ts';
 
 type ActivityEntry = { id: string; at: string; by: string | null; vid: string | null; text: string; source?: string; method?: string; ip?: string | null; device?: string | null };
-type TabKey = 'access' | 'people' | 'ai' | 'email' | 'tunnel' | 'crowdsec' | 'log' | 'env' | 'data';
+type TabKey = 'access' | 'garage' | 'people' | 'ai' | 'email' | 'tunnel' | 'crowdsec' | 'log' | 'env' | 'data';
 const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 14 };
 const Row = ({ label, hint, children }: { label: string; hint: string; children: ReactNode }) => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid var(--line)' }}>
@@ -42,7 +44,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   const totpOn = a.tfaTotp !== false, pkOn = a.tfaPasskey !== false, req = a.tfaRequire || 'off';
   const badge = (t: string, c: string) => ({ t, bg: c + '22', fg: c });
   const tabs: [TabKey, string, { t: string; bg: string; fg: string } | null][] = [
-    ['people', tl('People & roles'), badge(String(users.length), '#8d9099')], ['access', tl('Sign-in'), null], ['ai', tl('AI help'), badge(...aiStatus(g))], ['email', tl('Email & push'), badge(...smtpStatus(g))],
+    ['people', tl('People & roles'), badge(String(users.length), '#8d9099')], ['access', tl('Sign-in'), null], ['garage', tl('Garage'), null], ['ai', tl('AI help'), badge(...aiStatus(g))], ['email', tl('Email & push'), badge(...smtpStatus(g))],
     ['tunnel', tl('Cloudflare tunnel'), badge(...tunStatus(g))], ['crowdsec', tl('Security'), cs.fail2ban ? badge(tl('Active'), LIGHT.on) : badge(...csStatus(g))], ['log', tl('Activity log'), null], ['data', tl('Data'), null], ['env', tl('Export .env'), null]];
   const [signIns, setSignIns] = useState<ActivityEntry[]>([]);
   const [signInError, setSignInError] = useState('');
@@ -143,6 +145,7 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
               </div>
             )}
 
+            {view === 'garage' && <GarageTab store={store} narrow={narrow} />}
             {view === 'log' && (
               <div style={{ ...card, gap: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}><span className="card-t">{tl('Activity log')}</span>
@@ -175,4 +178,22 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
       </div>
     </div>
   );
+}
+
+/** Garage-wide choices only admins make: how photo side tags read. Tags are stored as left or right, so changing this relabels them all. */
+function GarageTab({ store, narrow }: { store: Store; narrow: boolean }) {
+  const st = store.g!.settings, dp = st.sideLabels === 'dp', setS = (p: Partial<typeof st>) => store.update(g2 => ({ ...g2, settings: { ...g2.settings, ...p } }));
+  const row = (label: string, hint: string, ctl: ReactNode) => <div style={{ display: 'flex', alignItems: narrow ? 'flex-start' : 'center', flexDirection: narrow ? 'column' : 'row', justifyContent: 'space-between', gap: narrow ? 10 : 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+    <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div></div>{ctl}</div>;
+  return <div style={card}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span className="card-t">{tl('Photo side tags')}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('How a photo’s side tag reads on task photos and in the photo viewer, for everyone in this garage. Changing it relabels tags already set.')}</span>
+    </div>
+    {row(tl('Label sides as'), tl('As you stand behind the car, facing forward'), <Seg value={dp ? 'dp' : 'lr'} opts={[['lr', tl('Left / Right')], ['dp', tl('Driver / Passenger')]]} onPick={v => setS({ sideLabels: v })} />)}
+    {dp && row(tl('The driver sits on the'), tl('Right in Australia, New Zealand, the UK and Japan'), <Seg value={st.driverSide || 'right'} opts={[['right', tl('Right')], ['left', tl('Left')]]} onPick={v => setS({ driverSide: v })} />)}
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 12, background: 'var(--card2)', fontSize: 13, color: 'var(--dim)' }}>
+      {tl('Tags read:')}<PhotoTags side="left" sideName={s => `${sideLabel(st, s)}${dp ? ` (${sideLabel({}, s)})` : ''}`} /><PhotoTags side="right" sideName={s => `${sideLabel(st, s)}${dp ? ` (${sideLabel({}, s)})` : ''}`} />
+    </div>
+  </div>;
 }

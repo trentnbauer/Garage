@@ -9,7 +9,8 @@ import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { CarList, Chips, Choice, DateField, Stepped, USE } from './Stepped.tsx';
-import { PhotoGrid } from './PhotoGrid.tsx';
+import { DupNotes, PhotoGrid } from './PhotoGrid.tsx';
+import { placePhoto, sideLabel } from '../lib/photos.ts';
 import { NotMine } from './Dialog.tsx';
 import { tl, locale } from '../lib/i18n.ts';
 
@@ -35,7 +36,7 @@ export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, c
   const [w, setW] = useState<W>({ vid, lane: r0 ? 'maintenance' : t0 && t0 !== 'all' ? t0 : 'maintenance', done: !!r0, title: (r0?.title || title || '').slice(0, 60), area: r0 ? areaFor(r0.title) : 'General', scheduleId: r0?.id, symptom: '', budget: '', drive: 'N/A', priority: 'Medium', col: 'backlog', assignee: me.id, due: '', doneDate: calc.TODAY, odo: '', links: [] });
   const up = (p: Partial<W>) => setW(x => ({ ...x, ...p }));
   const car = g.vehicles.find(v => v.id === w.vid)!, odoNow = calc.stats(car).odo;
-  const [photos, setPhotos] = useState<Photo[]>([]), [files, setFiles] = useState<FileRef[]>([]), [busy, setBusy] = useState('');
+  const [photos, setPhotos] = useState<Photo[]>([]), [files, setFiles] = useState<FileRef[]>([]), [busy, setBusy] = useState(''), [dups, setDups] = useState<string[]>([]);
   const [nps, setNps] = useState<NP[]>([]), [q, setQ] = useState(r0 ? '' : title || ''), [link, setLink] = useState<string | null>(null);
   const [pid] = useState(uid);
 
@@ -49,12 +50,20 @@ export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, c
   const addFiles = async (fs: File[], asFile = false) => {
     if (!fs.length || busy) return;
     setBusy(tl('Uploading…'));
-    const errs: string[] = [];
+    const errs: string[] = [], notes: string[] = [];
+    let here = photos;
     for (const fl of fs) {
-      try { const ref = await upload(fl, 1400); if (!asFile && /^image\/(jpeg|png|webp|gif)$/.test(ref.type)) setPhotos(a => [...a, { id: ref.id, src: ref.src }]); else setFiles(a => [...a, ref]); }
+      try {
+        if (!asFile && /^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(fl.type)) {
+          const { photo, note } = await placePhoto(g, w.vid, fl, here, () => upload(fl, 1400), new Date().toISOString());
+          if (photo) { here = [...here, photo]; setPhotos(a => [...a, photo]); }
+          if (note) notes.push(note);
+          continue;
+        }
+        const ref = await upload(fl, 1400); if (!asFile && /^image\/(jpeg|png|webp|gif)$/.test(ref.type)) setPhotos(a => [...a, { id: ref.id, src: ref.src }]); else setFiles(a => [...a, ref]); }
       catch (e) { errs.push(fl.name + ': ' + (e as Error).message); }
     }
-    setBusy(errs.join(' · '));
+    setDups(notes); setBusy(errs.join(' · '));
   };
   const scanReceipt = async (fl: File) => {
     setBusy(tl('Reading receipt…'));
@@ -114,7 +123,7 @@ export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, c
       <Icon n={icon} s={15} />{label}
       <input type="file" accept={accept} multiple={!opts.capture} {...(opts.capture ? { capture: 'environment' as const } : {})} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; onPick(fs); }} style={{ display: 'none' }} />
     </label>);
-  const grid = <PhotoGrid three photos={photos} files={files} set={setPhotos} setFiles={setFiles} onView={nav.view} onOpen={nav.preview} onAdd={fs => void addFiles(fs)} busy={busy === 'Uploading…' ? busy : ''} />;
+  const grid = <><DupNotes notes={dups} onDismiss={() => setDups([])} /><PhotoGrid three photos={photos} files={files} set={setPhotos} setFiles={setFiles} sideName={s => sideLabel(g.settings, s)} onView={nav.view} onOpen={nav.preview} onAdd={fs => void addFiles(fs)} busy={busy === 'Uploading…' ? busy : ''} /></>;
   const titleIn = (label: string, ph: string) => fld(label, <input className="field" aria-label={label} autoFocus placeholder={ph} maxLength={60} value={w.title} onChange={e => up({ title: e.target.value })} style={{ height: 44, fontSize: 15 }} />);
   const prio = fld(tl('Priority'), <Chips label={tl('Priority')} value={w.priority} opts={PRI} onPick={x => up({ priority: x })} />);
   const due = fld(tl('Due by'), <DateField label={tl('Due by')} value={w.due} onChange={x => up({ due: x })} />);
