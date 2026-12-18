@@ -1428,6 +1428,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     let p = normalize(join(STATIC_DIR, uri(path)));
     if (p !== STATIC_DIR && !p.startsWith(STATIC_DIR + sep)) { res.writeHead(403); return res.end(); }
     const s = await stat(p).catch(() => null);
+    if ((!s || s.isDirectory()) && path.startsWith('/assets/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('Not found'); } // a built file that isn't there must not come back as the shell: a browser would keep it as that file
     if (!s || s.isDirectory()) p = join(STATIC_DIR, 'index.html'); // app routes fall back to the shell
     const signIn = p.endsWith(`${sep}index.html`) ? await accessSignIn(req, path) : null;
     if (signIn?.status === 302) { res.writeHead(302, signIn.headers); return res.end(); }

@@ -20,6 +20,7 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
   const ms = car.manuals || [], ai = !!calc.g.ai?.enabled, fixes = car.aiFixes || [];
   const [asking, setAsking] = useState(false), [showFix, setShowFix] = useState(false);
   const [id, setId] = useState(ms[0]?.id || ''), m = ms.find(x => x.id === id) || ms[0];
+  const [drawn, setDrawn] = useState(''); // the manual whose page is on the canvas: until it's this one, the old manual isn't shown
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState(1), [err, setErr] = useState('');
   const [texts, setTexts] = useState<Record<string, string[]>>({}), pages = m ? texts[m.id] || null : null, jump = useRef(0);
   const cv = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
   useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, [m?.id]);
   // The PDF's own bookmarks, shown until you search.
   const [toc, setToc] = useState<{ title: string; page: number; depth: number }[] | null>(null);
-  useEffect(() => { setPage(jump.current || 1); jump.current = 0; }, [m?.id]);
+  useEffect(() => { setPage(jump.current || 1); jump.current = 0; setErr(''); }, [m?.id]);
   // Every manual's text, so a search covers them all.
   const ids = ms.map(x => x.id).join();
   useEffect(() => { let live = true; ms.forEach(x => pagesOf(x).then(p => { if (live) setTexts(t => ({ ...t, [x.id]: p })); })); return () => { live = false; }; }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,7 +70,7 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
       const scale = (w / base.width) * zoom, vp = pg.getViewport({ scale }), dpr = window.devicePixelRatio || 1, c = cv.current;
       c.width = Math.floor(vp.width * dpr); c.height = Math.floor(vp.height * dpr); c.style.width = Math.floor(vp.width) + 'px'; c.style.height = Math.floor(vp.height) + 'px';
       const ctx = c.getContext('2d')!, t = pg.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined }); task = t;
-      await t.promise; if (!live || !words.length) return;
+      await t.promise; if (live) setDrawn(m.id); if (!live || !words.length) return;
       const tc = await pg.getTextContent(); ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgba(255,210,0,.6)';
       for (const it of tc.items) {
         if (!('str' in it) || !it.str) continue;
@@ -172,7 +173,8 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
         </div>
         {err && <div role="alert" style={{ padding: '10px 14px', fontSize: 13, color: 'var(--down)' }}>{err}</div>}
         <div ref={box} style={{ padding: 16, overflow: 'auto', background: 'var(--card2)', flex: 1, minHeight: 0, display: 'flex', justifyContent: 'safe center', alignItems: 'flex-start' }}>
-          {isPdf ? <canvas ref={cv} aria-label={tl('Page {page} of {manualName}', { page, manualName: manualName(m) })} style={{ display: 'block', flex: 'none', background: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,.4)' }} />
+          {isPdf && drawn !== m.id && !err && <div role="status" aria-label={tl('Loading the manual…')} style={{ alignSelf: 'center', margin: 'auto' }}><div className="spin" /></div>}
+          {isPdf ? <canvas ref={cv} aria-label={tl('Page {page} of {manualName}', { page, manualName: manualName(m) })} style={{ display: drawn !== m.id && !err ? 'none' : 'block', flex: 'none', background: '#fff', boxShadow: '0 4px 20px rgba(0,0,0,.4)' }} />
             : <div className="mono" style={{ maxWidth: 760, width: '100%', background: 'var(--card)', padding: 24, borderRadius: 12, fontSize: 13, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{pages ? seg(pages[page - 1] || '', terms) : tl('Loading…')}</div>}
         </div>
       </div>

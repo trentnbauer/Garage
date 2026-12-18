@@ -2,7 +2,7 @@
 // Pages: the network first, the last copy when it can't answer. Built files (/assets/, named by their contents): kept once fetched.
 // /api/ is never touched, so nothing private is cached here.
 // shortcut: old versions' built files stay in the cache until it's cleared; prune them by the current page's list if it grows too big.
-const CACHE = 'garage-app-v1';
+const CACHE = 'garage-app-v2'; // v1 could hold the app's page under a built file's address, which broke importing it
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => {
-    if (res.ok && (url.pathname.startsWith('/assets/') || /\.(svg|png|webmanifest|woff2?)$/.test(url.pathname))) { const c = res.clone(); caches.open(CACHE).then(cc => cc.put(r, c)); }
+    if (res.ok && !/text\/html/.test(res.headers.get('content-type') || '') && (url.pathname.startsWith('/assets/') || /\.(svg|png|webmanifest|woff2?)$/.test(url.pathname))) { const c = res.clone(); caches.open(CACHE).then(cc => cc.put(r, c)); }
     return res;
   })));
 });
