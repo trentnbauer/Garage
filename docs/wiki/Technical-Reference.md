@@ -52,7 +52,7 @@ The strip above the cars on Home (on a phone, the bar at the bottom) opens the j
 
 ### Search
 
-**Search** on Home and every car page, or **Ctrl+K** (**⌘K** on a Mac) anywhere, finds anything in the garage: cars (by name, model, plate or VIN), jobs (titles, notes, steps and updates), logbook entries, parts, spares, consumables, tools (including their specs) and car notes, across every car. Every word you type must match. Results are grouped by kind, five of each, with matches in a title first; type more to narrow them. The arrow keys move, **Enter** opens and **Esc** closes. A part on a job opens the job; spares, consumables and tools open their Workshop tab.
+**Search** on Home and every car page, or **Ctrl+K** (**⌘K** on a Mac) anywhere, finds anything in the garage: cars (by name, model, plate or VIN), jobs (titles, notes, steps and updates), logbook entries, parts, spares, consumables, tools (including their specs) and car notes, across every car. Every word you type must match. Results are grouped by kind, five of each, with matches in a title first; type more to narrow them. The arrow keys move, **Enter** opens and **Esc** closes. A part on a job opens the job; spares, consumables and tools open their Workshop tab. When nothing matches, **New task “…”** (or **Enter**) starts a new task with your search as its title. The same goes for **Add part** and Workshop’s **Add** buttons: they start with what you searched for.
 
 ### Working offline
 

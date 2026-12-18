@@ -32,7 +32,7 @@ export type OdoForm = { cur: number; add: string; reading: string; fix: boolean 
 export type Dlg =
   | { kind: 'record'; vid: string; form: RecForm; pick?: boolean }
   | { kind: 'card'; vid: string; form: CardForm; receipt?: FileRef } // receipt: an attached file to read for parts as the task opens
-  | { kind: 'newtask'; vid: string; pick?: boolean; rem?: string } // pick: ask which car first. rem: a due reminder being marked done
+  | { kind: 'newtask'; vid: string; pick?: boolean; rem?: string; title?: string } // pick: ask which car first. rem: a due reminder being marked done. title: text to start from
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm; pick?: boolean }
   | { kind: 'vehicle'; form: VehForm }
@@ -2077,7 +2077,7 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
     case 'record': if (dlg.form.fuelMode) return <FuelDialog key="fuel" d={dlg} set={setDlg} {...common} />;
       return <RecordDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'entry': return <EntryDialog d={dlg} set={setDlg} {...common} />;
-    case 'newtask': return <NewTask key={kindKey} vid={dlg.vid} pick={dlg.pick} rem={dlg.rem} calc={calc} store={store} me={me} nav={nav} narrow={narrow} close={close} />;
+    case 'newtask': return <NewTask key={kindKey} vid={dlg.vid} pick={dlg.pick} rem={dlg.rem} title={dlg.title} calc={calc} store={store} me={me} nav={nav} narrow={narrow} close={close} />;
     case 'card': return <CardDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'reminder': return <ReminderDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'odo': return <OdoDialog d={dlg} set={setDlg} {...common} />;

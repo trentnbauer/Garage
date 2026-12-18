@@ -41,6 +41,12 @@ export function Search({ calc, nav, narrow, close }: { calc: Calc; nav: Nav; nar
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) setAt((at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length); }
     else if (e.key === 'Enter' && shown[at]) { e.preventDefault(); go(shown[at]); }
+    else if (e.key === 'Enter' && q.trim() && !shown.length) { e.preventDefault(); newTask(); }
+  };
+  const newTask = () => {
+    close();
+    const live = g.vehicles.filter(v => !v.sold), here = nav.ui.view === 'car' ? nav.ui.activeId : '';
+    nav.open({ kind: 'newtask', vid: here || live[0]?.id || g.vehicles[0]?.id || '', pick: !here && live.length > 1, title: q.trim() });
   };
 
   let i = -1;
@@ -59,6 +65,7 @@ export function Search({ calc, nav, narrow, close }: { calc: Calc; nav: Nav; nar
       </div>
       <div ref={list} id="search-results" role="listbox" aria-label={tl('Results')} style={{ overflowY: 'auto', padding: narrow ? '6px 0' : '4px 6px 6px' }}>
         {q.trim() && !shown.length && <p style={{ margin: 0, padding: '18px', fontSize: 14, color: 'var(--mut)' }}>{tl('Nothing matches “{q}”.', { q: q.trim() })}</p>}
+        {q.trim() && !shown.length && g.vehicles.length > 0 && <button type="button" className="btn" onClick={newTask} style={{ margin: '0 18px 18px' }}><Icon n="plus" s={15} />{tl('New task “{q}”', { q: q.trim().slice(0, 60) })}</button>}
         {!q.trim() && <p style={{ margin: 0, padding: '18px', fontSize: 13, color: 'var(--mut)' }}>{tl('Every car’s jobs, logbook, parts, spares, consumables, tools and notes.')}</p>}
         {groups.map(x => <div key={x.k} role="group" aria-label={x.label}>
           <div className="mono" style={{ fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--mut)', padding: '10px 12px 4px' }}>{x.label}</div>
