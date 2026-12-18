@@ -447,7 +447,7 @@ Every pull request needs exactly one label: `release: fix`, `release: minor`, `r
 
 ## The container log
 
-`docker logs` shows one plain line per event, each starting `Garage:`: the address it listens on, `connected to CrowdSec at …` (or that it is unreachable, off or not set up, said again only when that changes, checked once a minute), `Cloudflare tunnel starting`, `connected` and `crashed (exit code …), restarting`, sign-ins (`Sam signed in (PIN) from 203.0.113.9`), and CrowdSec blocks and captcha decisions (`CrowdSec: matched an active ban from …`, said at most once a minute per address). They are the same events as Admin → Security activity. Failed sign-ins and floods also print the JSON lines CrowdSec's parser reads, when **Log failed sign-ins** is on.
+`docker logs` shows one plain line per event, each starting `Garage:`: the address it listens on, `connected to CrowdSec at …; machine login works, so bans are on` (or `waiting for CrowdSec` while it starts, since it starts after Garage; or off, not set up or lost; said again only when that changes, retried every 5 seconds until it answers, then checked each minute), `Cloudflare tunnel starting`, `connected` and `crashed (exit code …), restarting`, sign-ins (`Sam signed in (PIN) from 203.0.113.9`), and CrowdSec blocks and captcha decisions (`CrowdSec: matched an active ban from …`, said at most once a minute per address). They are the same events as Admin → Security activity. Failed sign-ins and floods also print the JSON lines CrowdSec's parser reads, when **Log failed sign-ins** is on.
 
 ## Reminders and the digest
 
