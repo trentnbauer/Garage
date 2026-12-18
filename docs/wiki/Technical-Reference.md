@@ -122,7 +122,9 @@ When the car has sold parts, a **Sold parts** card lists each one with what it c
 
 ### Fuel economy
 
-Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups**; until then the card shows your progress, with no estimate. Fill-ups are partial unless you tick **Full tank**. Fuel cost per km shows at the same point, from three full-tank fill-ups, and never includes the purchase price.
+Add fill-up is one screen: date, odometer, cost, fuel (or price per litre), grade, **Full tank** or **Partial**, and notes. It's a full tank unless you pick **Partial**; for a full tank it shows the distance since the last full tank, the economy and the price per litre as you type. When the car has more than one, Garage first asks which car, on its own screen.
+
+Economy (L/100km or mpg) shows once a car has **two full-tank fill-ups**, marked **EARLY** because it comes from one tank's worth and may move; from the third full tank it's firm. Before two, the card shows your progress, with no estimate. Fuel cost per km shows at the same point, from two full-tank fill-ups, and never includes the purchase price.
 
 ### Tyres and tread depth
 

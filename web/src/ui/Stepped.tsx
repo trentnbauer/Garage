@@ -5,8 +5,8 @@ import { tl } from '../lib/i18n.ts';
 
 /** Frame for the stepped dialogs (Add fill-up, New task, Add a car): one fixed height, a kicker with the step,
  *  a progress bar, and Back/Cancel left with Next/primary right in the same place on every step. */
-export function Stepped({ kicker, step, steps, title, narrow, fuel, onClose, onBack, next, onNext, nextOff, final, children }: {
-  kicker: string; step: number; steps: number; title: string; narrow: boolean; fuel?: boolean;
+export function Stepped({ kicker, step, steps, title, sub, narrow, fuel, tall, onClose, onBack, next, onNext, nextOff, final, children }: {
+  kicker: string; step: number; steps: number; title: string; sub?: string; narrow: boolean; fuel?: boolean; tall?: boolean;
   onClose: () => void; onBack?: () => void; next: string; onNext: () => void; nextOff?: boolean; final?: boolean; children: ReactNode;
 }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
@@ -17,19 +17,20 @@ export function Stepped({ kicker, step, steps, title, narrow, fuel, onClose, onB
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
       <form role="dialog" aria-modal="true" aria-label={title} onSubmit={e => { e.preventDefault(); if (!nextOff) onNext(); }}
-        style={{ width: narrow ? '100%' : 'min(560px,100%)', height: narrow ? 'min(600px,94vh)' : 'min(600px,90vh)', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow)' }}>
+        style={{ width: narrow ? '100%' : 'min(560px,100%)', height: narrow ? `min(${tall ? 760 : 600}px,94vh)` : `min(${tall ? 760 : 600}px,90vh)`, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '22px 22px 0 0' : 22, display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow)' }}>
         <div style={{ padding: narrow ? '10px 18px 0' : '22px 22px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
           {narrow && <span aria-hidden style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, background: 'var(--line2)' }} />}
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-              <span className="label">{tl('{kicker} · {step} of {steps}', { kicker, step, steps })}</span>
+              {steps > 1 && <span className="label">{tl('{kicker} · {step} of {steps}', { kicker, step, steps })}</span>}
               <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, lineHeight: 1.15 }}>{title}</span>
+              {sub && <span style={{ fontSize: 13, color: 'var(--mut)' }}>{sub}</span>}
             </div>
             <button type="button" className="plain icon-btn" onClick={onClose} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
           </div>
-          <div role="progressbar" aria-valuemin={1} aria-valuemax={steps} aria-valuenow={step} aria-label={tl('Step {step} of {steps}', { step, steps })} style={{ display: 'flex', gap: 4 }}>
+          {steps > 1 && <div role="progressbar" aria-valuemin={1} aria-valuemax={steps} aria-valuenow={step} aria-label={tl('Step {step} of {steps}', { step, steps })} style={{ display: 'flex', gap: 4 }}>
             {Array.from({ length: steps }, (_, i) => <span key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: i < step ? bar : 'var(--line2)' }} />)}
-          </div>
+          </div>}
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: narrow ? '16px 18px' : '18px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>{children}</div>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', padding: narrow ? '12px 18px calc(16px + env(safe-area-inset-bottom))' : '14px 22px 22px' }}>

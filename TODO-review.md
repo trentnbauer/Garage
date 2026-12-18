@@ -48,8 +48,8 @@ Dropped: 23 (Log service in the Log menu), at your request.
 - [ ] 🎨 50. Small banner for app updates
 
 ### Logging (one mockup)
-- [ ] 🎨 24. Fill-up on one screen with a Full/Partial switch
-- [ ] 🎨 25. Economy shown after two full tanks, marked as early
+- [x] 🎨 24. Fill-up on one screen with a Full/Partial switch
+- [x] 🎨 25. Economy shown after two full tanks, marked as early
 
 ### Job card layout (one mockup, desktop and phone)
 - [ ] 🎨 28. Simpler header: status and driving limit, with the rest grouped

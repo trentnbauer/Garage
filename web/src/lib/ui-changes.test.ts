@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addVehicle, setLastDone } from './actions.ts';
 import { seed } from './seed.ts';
-import { costKind, emptyBoard, fuelPerDist, fullTanks, isCost, type Rec, taskCounts } from './model.ts';
+import { Calc, costKind, ECON_FULLS, emptyBoard, fuelPerDist, fullTanks, isCost, type Rec, taskCounts } from './model.ts';
 
 const T = '2026-12-08';
 const g0 = seed('u1', T);
@@ -14,7 +14,7 @@ test('taskCounts counts every column, Do next included', () => {
   assert.equal(taskCounts(undefined).text, '0 of 0 done');
 });
 
-test('economy waits for three full tanks; fuel cost per km works from the second fill', () => {
+test('full tanks are counted; fuel cost per km works from the second fill', () => {
   const fl = [fill('a', 1000, 60), fill('b', 1500, 70, { partial: true }), fill('c', 2000, 80), fill('d', 2500, 50, { missed: true })];
   assert.equal(fullTanks(fl), 2);
   assert.equal(fuelPerDist(fl), (70 + 80 + 50) / 1500);
@@ -52,4 +52,13 @@ test('labour and shipping are costs, not parts: by kind, else by what an older p
   assert.equal(costKind({ name: 'Anything', kind: 'shipping' }), 'shipping');
   assert.equal(costKind({ name: 'Labour', kind: 'part' }), null); // someone said it really is a part
   assert.equal(isCost({ name: 'Rear caliper', kind: 'labour' }), true);
+});
+
+test('economy shows from two full tanks, with the distance it came from', () => {
+  const v = g0.vehicles[0], f = (id: string, odo: number, extra: Partial<Rec> = {}) => ({ ...fill(id, odo, 60, extra), vid: v.id });
+  const st = (recs: Rec[]) => new Calc({ ...g0, records: recs }, T).stats(v);
+  assert.equal(st([f('a', 1000)]).econ, null);
+  const two = st([f('a', 1000), f('b', 1200, { partial: true }), f('c', 1400)]);
+  assert.equal(two.fulls, 2); assert.ok(two.fulls < ECON_FULLS);
+  assert.equal(two.econ, 400 / 80); assert.equal(two.econDist, 400);
 });
