@@ -2,7 +2,7 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import type { CardForm } from '../lib/actions.ts';
 import { toolFor } from '../lib/workshop.ts';
-import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, aiMenu, aiMessages, type AiMsg, parseActions, isSmall, parseFetch, unchecked } from '../lib/ai.ts';
+import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, aiMenu, aiMessages, type AiMsg, parseActions, isSmall, parseFetch, unchecked, badCites } from '../lib/ai.ts';
 import { type Calc, DRIVE, type Drive, type Manual, manualName, type Tool, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
@@ -94,7 +94,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
     text = pa.text || text;
     const got = [...new Set(d.map(([k]) => k))].filter(k => !data.some(([dk]) => dk === k));
     // Figures not in anything sent are from the model's memory: marked in the answer to check.
-    const flags = unchecked(text, [ctx, ...d.map(([, t]) => t), ...[...pages, ...ex].map(x => x.text)].join('\n'));
+    const flags = [...new Set([...unchecked(text, [ctx, ...d.map(([, t]) => t), ...[...pages, ...ex].map(x => x.text)].join('\n')), ...badCites(text, [...pages, ...ex])])]; // and page citations that don't hold up
     const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? tl('Looked up: {join}', { join: got.join(', ') }) : '', flags, ...(acts.length ? { acts } : {}) }];
     setThread(chat);
     // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.

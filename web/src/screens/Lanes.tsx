@@ -1,6 +1,6 @@
 // To-do on desktop: the three lanes as a board (7a) or as tables (7b). Phone uses Board.tsx's own layout.
 import { type DragEvent, Fragment, type ReactNode, useState } from 'react';
-import { person, addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, sdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN, tnum } from '../lib/model.ts';
+import { person, addDays, areaOf, type Calc, type Col, COLNAME, COLS, DRIVE, sdate, type Lane, laneOf, type Part, PRIO, type Task, TCOL, tint, type Vehicle, OPEN, tnum, inHand } from '../lib/model.ts';
 import { blockers, cardForm, newCardForm } from '../lib/actions.ts';
 import type { Nav } from '../App.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -50,7 +50,7 @@ const Bar = ({ c }: { c: Task }) => c.checklist?.length ? <span style={{ display
   <span className="mono mut" style={{ fontSize: 11 }}>{c.checklist.filter(i => i.result).length}/{c.checklist.length}</span></span> : null;
 const PartsTag = ({ ps }: { ps: Part[] }) => {
   if (!ps.length) return null;
-  const rd = ps.filter(p => ['In stock', 'Installed', 'Not used'].includes(p.status)).length;
+  const rd = inHand(ps).length;
   return rd === ps.length ? <span className="mono" style={{ display: 'flex', alignItems: 'center', gap: 3, color: 'var(--up)', fontSize: 11 }}><Icon n="box" s={11} />{tl('Ready')}</span>
     : <span className="mono mut" title={tl('{rd} of {length} parts in hand', { rd, length: ps.length })} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 11 }}><Icon n="box" s={11} />{rd}/{ps.length}</span>;
 };
@@ -110,8 +110,8 @@ export function LaneBoard(x: LaneCtx) {
     </div>
     {shownLanes.map(ln => {
       const [, , desc, color] = LANES.find(y => y[0] === ln)!;
-      const open = OPEN.flatMap(k => laneTasks(x, ln, k).map(c => statusOf(x, c, k)));
-      const due = open.filter(s => s === 'due' || s === 'overdue').length;
+      // Counts every card that shows as due or overdue, in any column, not only those still in Backlog.
+      const due = OPEN.flatMap(k => laneTasks(x, ln, k).filter(c => ['due', 'overdue'].includes(statusOf(x, c, k)) || !!whenOf(x, c, k)?.[1])).length;
       const openL = OPEN.flatMap(k => laneTasks(x, ln, k));
       const cap = x.tab === 'all' && ln !== 'maintenance' ? 6 : Infinity;
       return (

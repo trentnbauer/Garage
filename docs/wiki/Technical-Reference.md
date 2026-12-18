@@ -122,7 +122,7 @@ When the car has sold parts, a **Sold parts** card lists each one with what it c
 
 ### Fuel economy
 
-Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups**; until then the card shows your progress, with no estimate. Fill-ups are partial unless you tick **Full tank**. Fuel cost per km works from the second fill-up and never includes the purchase price.
+Economy (L/100km or mpg) is shown only once a car has **three full-tank fill-ups**; until then the card shows your progress, with no estimate. Fill-ups are partial unless you tick **Full tank**. Fuel cost per km shows at the same point, from three full-tank fill-ups, and never includes the purchase price.
 
 ### Tyres and tread depth
 
@@ -252,11 +252,12 @@ You can also type a task's number, such as `#12`, and it becomes a link to that 
 
 ### Workshop manuals
 
-Upload one or more manuals as PDFs in **Car details → Workshop manual** (pick or drop several at once; they are read one after another, and you can use the rest of Garage meanwhile as long as the tab stays open), or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page, with scanned pages read by OCR in your browser.
+Upload one or more manuals as PDFs in **Car details → Workshop manual** (pick or drop several at once; they are read one after another, and you can use the rest of Garage meanwhile as long as the tab stays open), or paste a link to it in the box underneath and choose **Import**. A link can be a direct download link to the PDF, or a public share link from Google Drive, Dropbox, OneDrive or Nextcloud: share the file so anyone with the link can view it, and Garage fetches the file itself. Garage only fetches from public internet addresses, so a link to a server on your home network won't work; download the file and upload it instead. Either way, the manual's text is read page by page. Scanned pages are read by OCR on the Garage server (Tesseract, in the Docker image), or in your browser if the server can't.
 
 The **Manual** tab searches every manual on the car at once:
 
 - Every word you type must be on the page. Put a phrase in quotes, such as `"brake pad"`, to find those words together and in that order.
+- The best matches come first: a page whose bookmark names a word you typed, then pages where the words are near the top (usually the heading), then pages where they come up most.
 - Each result names its manual and page. Choosing one opens that manual at that page, with the matches highlighted.
 - The contents list is the PDF's own bookmarks. A PDF without them gets a contents list Garage builds when it's uploaded: from the manual's printed contents page if it has one (each entry placed on the right PDF page, even when the printed page numbers start later), otherwise from headings set larger than the text. Manuals uploaded before this have a **Build contents** button, which reads the manual again. If Garage finds fewer than three entries, it shows none: search or bookmark pages instead.
 - The pin button beside **Open file** bookmarks the page you're reading. A bookmark is named after the PDF's chapter for that page; click its name to rename it. Bookmarks are listed above the contents, everyone on the garage sees them, and search matches their names as well as the page text.
@@ -452,6 +453,10 @@ Every pull request needs exactly one label: `release: fix`, `release: minor`, `r
 ## Reminders and the digest
 
 A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
+
+Changing a reminder's interval moves its next due by the difference (a 60,000 km interval changed to 30,000 km is due 30,000 km sooner), unless you change the due date or odometer in the same edit. A reminder that repeats by distance only is judged by distance: a new one with no due set is due at today's odometer, and any date left on it is ignored once it has a due odometer.
+
+Changing the date of a **Rego renewal** or **Insurance renewal** reminder also changes the rego expiry or insurance renewal date in Car details, so the two always match.
 
 **Calendar feed.** Settings → Calendar feed → **Make a calendar link** gives you a private link (`/p/cal/<token>.ics`) to subscribe to in Google, Apple or Outlook Calendar, so reminders and task target dates stay current (calendar apps refresh it every few hours). Each person has one link, it holds every car's open reminders and tasks, and anyone with the link can read them without signing in, so keep it private. **Make a new link** replaces it (the old one stops working) and **Turn off** removes it. It lives under `/p`, so Garage's Cloudflare Access bypass already lets calendar apps reach it. **Download .ics** still gives a one-off file.
 

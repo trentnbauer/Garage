@@ -26,17 +26,26 @@ export function queryTerms(q: string) {
   return [...new Set([...phrases, ...words])];
 }
 export type Hit = { mid: string; page: number; hits: number; snip: string; mark: string };
-/** Pages of any of the manuals with every term, in its text or in the owner's bookmark for it, in manual and page order. */
+/**
+ * Pages of any of the manuals with every term, in its text or in the owner's bookmark for it, best first:
+ * a bookmark that names a term, then terms near the top of the page (its heading), then how often they appear (10 a term at most).
+ * Equal scores keep manual and page order.
+ */
 export function searchBooks(books: { id: string; pages: string[]; marks?: Manual['marks'] }[], terms: string[]): Hit[] {
   if (!terms.length) return [];
-  return books.flatMap(b => b.pages.flatMap((txt, i) => {
+  const score = new Map<Hit, number>();
+  const hits = books.flatMap(b => b.pages.flatMap((txt, i) => {
     const mark = (b.marks || []).filter(k => k.page === i + 1).map(k => k.label).join(' · ');
     const flat = txt.replace(/\s+/g, ' '), low = flat.toLowerCase(), all = (low + ' ' + mark.toLowerCase()).replace(/[^a-z0-9]+/g, ' ');
     if (!terms.every(t => all.includes(t))) return [];
-    let hits = 0; terms.forEach(t => { let at = low.indexOf(t); while (at > -1) { hits++; at = low.indexOf(t, at + t.length); } });
+    let hits = 0, sc = 0; const ml = mark.toLowerCase();
+    terms.forEach(t => { let at = low.indexOf(t), n = 0; while (at > -1) { n++; at = low.indexOf(t, at + t.length); } hits += n; sc += Math.min(n, 10) + (low.slice(0, 200).includes(t) ? 3 : 0) + (ml.includes(t) ? 5 : 0); });
     const first = Math.min(...terms.map(t => low.indexOf(t)).filter(n => n > -1)), st = Number.isFinite(first) ? Math.max(0, first - 70) : 0;
-    return [{ mid: b.id, page: i + 1, hits, mark, snip: (st ? '…' : '') + flat.slice(st, st + 180) + (flat.length > st + 180 ? '…' : '') }];
+    const h = { mid: b.id, page: i + 1, hits, mark, snip: (st ? '…' : '') + flat.slice(st, st + 180) + (flat.length > st + 180 ? '…' : '') };
+    score.set(h, sc);
+    return [h];
   }));
+  return hits.sort((a, b) => score.get(b)! - score.get(a)!); // stable, so ties stay in manual and page order
 }
 
 const cache = new Map<string, Promise<string[]>>();
@@ -79,6 +88,20 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
     const sig = sigOf(file) + (preserveLines ? 'L|' : ''); // pages read without line breaks can't be reused when lines are wanted
     let worker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | undefined;
+    const ocrWorker = async () => {
+      if (!worker) {
+        const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
+        const ocr = await import(/* @vite-ignore */ url);
+        const createWorker = ocr.createWorker ?? ocr.default?.createWorker;
+        if (typeof createWorker !== 'function') throw new Error('Could not initialise the OCR engine.');
+        worker = await createWorker('eng', 1, {
+          workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+          corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
+          langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+        });
+      }
+      return worker!;
+    };
     try {
       for (let i = 1; i <= doc.numPages; i++) {
         const done = await idb<string>(s => s.get(sig + i));
@@ -90,17 +113,6 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
           let text = tc.items.map(x => ('str' in x ? x.str + (preserveLines && x.hasEOL ? '\n' : ' ') : '')).join('').replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
           if (!text) {
             progress(`OCR page ${i} of ${doc.numPages}…`);
-            if (!worker) {
-              const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
-              const ocr = await import(/* @vite-ignore */ url);
-              const createWorker = ocr.createWorker ?? ocr.default?.createWorker;
-              if (typeof createWorker !== 'function') throw new Error('Could not initialise the OCR engine.');
-              worker = await createWorker('eng', 1, {
-                workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
-                corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
-                langPath: 'https://tessdata.projectnaptha.com/4.0.0'
-              });
-            }
             const base = pg.getViewport({ scale: 1 });
             const scale = Math.min(2, 3000 / Math.max(base.width, base.height), Math.sqrt(9000000 / (base.width * base.height)));
             const vp = pg.getViewport({ scale }), canvas = document.createElement('canvas');
@@ -109,7 +121,10 @@ export async function readPages(file: File, progress: (msg: string) => void, pre
               const ctx = canvas.getContext('2d');
               if (!ctx) throw new Error('Could not create an OCR canvas.');
               await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-              text = (await worker!.recognize(canvas)).data.text.replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
+              // The server reads it when it can; otherwise Tesseract runs here in the browser.
+              const jpg = await new Promise<Blob | null>(ok => canvas.toBlob(ok, 'image/jpeg', 0.8));
+              const got = jpg ? await (await import('./receipt.ts')).serverOcr(jpg) : null;
+              text = (got ?? (await (await ocrWorker()).recognize(canvas)).data.text).replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
             } finally { canvas.width = canvas.height = 0; }
           }
           pages.push(text);

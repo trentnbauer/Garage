@@ -67,7 +67,7 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
     <button className="plain" onClick={() => { nav.go({ sec: 'board' }); const k = OPEN.find(c => board[c].some(x => x.id === lim.id))!; nav.open({ kind: 'card', vid: car.id, form: cardForm(lim, k, board[k].findIndex(x => x.id === lim.id)) }); }} title={tl('View task')}
       style={{ flex: narrow ? undefined : '1 1 220px', ...(narrow ? { width: '100%', boxSizing: 'border-box' } : {}), minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1, padding: narrow ? '0 14px 12px' : 0 }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: narrow ? 15 : 17, letterSpacing: '-.01em', textTransform: 'uppercase' }}><Icon n="alert" s={narrow ? 16 : 18} w={2.2} />{driveText(lim.drive)}</span>
-      <span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tl('Until “{title}” is fixed{x}', { title: lim.title, x: limN > 1 ? tl(' · {x} more task{x2} also limit driving', { x: limN - 1, x2: limN > 2 ? 's' : '' }) : '' })}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tl('Until “{title}” is fixed{x}', { title: lim.title, x: limN > 1 ? (limN > 2 ? tl(' · {x} more tasks also limit driving', { x: limN - 1 }) : tl(' · 1 more task also limits driving')) : '' })}</span>
     </button>
   );
   const subTabs = grp && grp.secs.length > 1 && (

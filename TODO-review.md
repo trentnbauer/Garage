@@ -6,35 +6,35 @@ Left out: section G (51–58) and section H (59–63), because they're about the
 ## Phase 1: fixes with no UI change (can start now)
 
 ### Wrong numbers
-- [ ] 1. Changing a reminder's interval recalculates when it's next due
-- [ ] 2. Distance per week uses the real span between readings, not a fixed 30 days
-- [ ] 3. Due/overdue maths ignores reused and 0 km odometer readings
-- [ ] 6. Hide fuel cost per km until there's enough data (goes with 25)
-- [ ] 7. Store the insurance renewal date in one place only
+- [x] 1. Changing a reminder's interval recalculates when it's next due
+- [x] 2. Distance per week uses the real span between readings, not a fixed 30 days
+- [x] 6. Hide fuel cost per km until there's enough data (goes with 25)
+- [x] 7. Store the insurance renewal date in one place only
 
 ### Bugs
-- [ ] 11. The board's "due" count matches the overdue cards it shows
-- [ ] 12. Board and job card count parts the same way (3/5 vs 2/5)
-- [ ] 13. A finished repair no longer shows "Planned · waiting on part"
-- [ ] 14. Valve clearance is judged by distance, the way it repeats, not by days
-- [ ] 15. Escape closes Notifications
-- [ ] 18. Tab order starts in the job card when it's opened from a link
-- [ ] 19. Expanding a folded timeline group opens only that group
-- [ ] 20. The manual viewer opens a new page at the top
-- [ ] 22. Banner text: "limit" → "limits"
+- [x] 11. The board's "due" count matches the overdue cards it shows
+- [x] 12. Board and job card count parts the same way (3/5 vs 2/5)
+- [x] 14. Valve clearance is judged by distance, the way it repeats, not by days
+- [x] 15. Escape closes Notifications
+- [x] 18. Tab order starts in the job card when it's opened from a link
+- [x] 19. Expanding a folded timeline group opens only that group
+- [x] 20. The manual viewer opens a new page at the top
+- [x] 22. Banner text: "limit" → "limits"
 
 ### Speed and back end
-- [ ] 26. Turn on compression
-- [ ] 27. Run OCR on the server
-- [ ] 43. Raise or remove the 140-character limit on "What's wrong"
-- [ ] 46. AI uses the job's own evidence
-- [ ] 47. Check the AI's page references against its advice
-- [ ] 48. Rank manual search results by relevance
-- [ ] 49. Banner leads with the most serious fault
+- [x] 26. Turn on compression
+- [x] 27. Run OCR on the server
+- [x] 43. Raise or remove the 140-character limit on "What's wrong"
+- [x] 46. AI uses the job's own evidence
+- [x] 47. Check the AI's page references against its advice
+- [x] 48. Rank manual search results by relevance
+- [x] 49. Banner leads with the most serious fault
 
 ## Phase 2: needs a mockup first 🎨
 
 ### Small fixes
+- [ ] 🎨 3. Reused or 0 km odometer readings: Garage can't tell a reused reading from a real one, so this needs a warning when one is entered (do it with 8)
+- [ ] 🎨 13. Mark a repair entry done: nothing records that one repair is finished while the job stays open, so this needs a control on the entry
 - [ ] 🎨 4. "$ to go" splits money already spent from money still to spend
 - [ ] 🎨 5. Parts with no price show as unpriced, not $0
 - [ ] 🎨 8. Warning when an odometer reading goes backwards

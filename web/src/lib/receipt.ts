@@ -71,8 +71,23 @@ export async function aiReceipt(text: string, ai: Ask): Promise<ReceiptItem[]> {
   });
 }
 
-/** The text in a photo, read in the browser. Tesseract loads only when needed. */
+let noServerOcr = false;
+/** Reads the text in an image on the server. null when it can't (no OCR there, offline, the demo), so the browser reads it instead. */
+export async function serverOcr(img: Blob): Promise<string | null> {
+  if (noServerOcr) return null;
+  try {
+    const image = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(img); });
+    const r = await fetch('/api/ocr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }), credentials: 'same-origin' });
+    if (r.status === 501 || r.status === 404) noServerOcr = true; // not installed, or an older server: stop asking
+    return r.ok ? String((await r.json()).text || '') : null;
+  } catch { return null; }
+}
+
+/** The text in a photo: read on the server, else in the browser (Tesseract loads only when needed). */
 export async function ocrImage(file: Blob): Promise<string> {
+  const small = file instanceof File ? await (await import('./files.ts')).shrink(file, 2400, 0.9).catch(() => file) : file; // a phone photo can be over the server's 5 MB limit
+  const got = await serverOcr(small);
+  if (got != null) return got;
   const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
   const mod = await import(/* @vite-ignore */ url);
   const worker = await (mod.createWorker ?? mod.default?.createWorker)('eng');

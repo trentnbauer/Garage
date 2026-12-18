@@ -24,6 +24,13 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
   const bellRef = useRef<HTMLButtonElement>(null);
   const [panelPos, setPanelPos] = useState({ top: 0, right: 8, maxHeight: 320 });
 
+  // Escape closes it and gives focus back to the bell.
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpen(false); bellRef.current?.focus(); } };
+    window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true);
+  }, [open]);
+
   // The app scrolls inside .frame, so position the desktop dropdown in viewport coordinates.
   // Recalculate when the frame scrolls, the window resizes, or the bell opens.
   useEffect(() => {
