@@ -58,6 +58,7 @@ export interface RemPart { name: string; partNo: string; qty: number; unit?: str
 export type DType = 'observation' | 'test' | 'result' | 'repair' | 'inspection' | 'ai'; // inspection: the failed item a fix came from; ai: an Ask AI answer, never picked by hand
 export interface Activity {
   id: string; at: string; kind: 'event' | 'note'; text: string; by: string | null; pinned?: boolean; // pinned: the note shown at the top of the feed
+  doneAt?: string; // a repair entry marked done on its own, before the job closes
   dtype?: DType; test?: { what: string; reading: string; spec?: string; verdict?: 'low' | 'high' | 'ok' }; // diagnosis entries (#47)
   editHistory?: { text: string; editedAt: string; editedBy: string | null }[]; // prior note text, newest edit first when displayed
   photos?: { id: string; src: string; video?: boolean; audio?: boolean }[]; // pictures, videos and voice notes added with a diagnosis entry
@@ -229,6 +230,19 @@ export const unusedTotal = (parts: Part[], cardId: string) => Math.round(parts.f
 export const jobRecCost = (parts: Part[], c: Pick<Task, 'id' | 'est'>) => Math.max(0, Math.round(((+c.est || 0) - unusedTotal(parts, c.id)) * 100) / 100);
 /** Parts in hand for a job: bought and here (In stock, Installed, or bought and Not used). Board and job card both count these. */
 export const inHand = (ps: Part[]) => ps.filter(p => ['In stock', 'Installed', 'Not used'].includes(p.status));
+/** Money on open jobs: spent (parts bought, whatever happened to them since), still to spend (the rest of each job's estimate) and how many parts have no price yet. */
+export function jobMoney(parts: Part[], cards: Pick<Task, 'id' | 'est'>[]) {
+  let spent = 0, est = 0, unpriced = 0;
+  for (const c of cards) {
+    est += +c.est || 0;
+    for (const p of parts) if (p.cardId === c.id) {
+      if (p.cost === '' || p.cost == null) { if (p.status !== 'Not used') unpriced++; }
+      else if (p.status !== 'Needed') spent += +p.cost * (p.qty || 1);
+    }
+  }
+  spent = Math.round(spent * 100) / 100;
+  return { spent, toGo: Math.max(0, Math.round((est - spent) * 100) / 100), unpriced };
+}
 export const PRIO: Record<string, string> = { High: '#f2685f', Medium: '#e8b04b', Low: '#8d9099' };
 export const PCOL: Record<string, string> = { Needed: '#f2685f', Ordered: '#e8b04b', 'In stock': '#5b84ff', Installed: '#3fcf8e', 'Not used': '#b48cff', Sold: '#8d9099' };
 /** The grade of the last fill-up, else the car's fuel type. */

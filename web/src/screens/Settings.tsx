@@ -19,7 +19,7 @@ export const Toggle = ({ on, label, onClick }: { on: boolean; label: string; onC
 );
 export const Seg = <T extends string>({ value, opts, onPick, mono }: { value: T; opts: [T, string][]; onPick: (v: T) => void; mono?: boolean }) => (
   <div role="radiogroup" style={{ display: 'flex', gap: 4, padding: 4, background: 'var(--card2)', borderRadius: 12 }}>
-    {opts.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={value === k} className="plain" onClick={() => onPick(k)} style={{ padding: mono ? '6px 14px' : '6px 12px', borderRadius: 9, fontSize: 13, fontFamily: mono ? 'var(--mono)' : undefined, background: value === k ? 'var(--acc)' : 'transparent', color: value === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
+    {opts.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={value === k} className="plain" onClick={() => onPick(k)} style={{ padding: mono ? '6px 14px' : '6px 12px', borderRadius: 9, whiteSpace: 'nowrap', overflowWrap: 'normal', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 13, fontFamily: mono ? 'var(--mono)' : undefined, background: value === k ? 'var(--acc)' : 'transparent', color: value === k ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>)}
   </div>
 );
 export const Back = ({ nav }: { nav: Nav }) => <button className="btn" onClick={() => nav.go({ view: 'home' })} title={tl('Back to garage')} style={{ padding: '0 14px 0 10px', fontWeight: 500 }}><Icon n="chevron" s={15} style={{ transform: 'rotate(90deg)' }} />{tl('Garage')}</button>;

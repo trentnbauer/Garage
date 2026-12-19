@@ -1,5 +1,12 @@
+import type { CSSProperties } from 'react';
 import { type Part, PCOL, PSTAT, tint } from '../lib/model.ts';
 import { tl } from '../lib/i18n.ts';
+
+/** A part's price for its quantity, or No price when none was entered (not $0, which reads as free). */
+export function PartPrice({ p, money, style }: { p: Pick<Part, 'cost' | 'qty'>; money: (n: number, cents?: boolean) => string; style?: CSSProperties }) {
+  const none = p.cost === '' || p.cost == null;
+  return <span className="mono" style={{ flex: 'none', ...style, ...(none ? { fontSize: 12, fontWeight: 400, color: 'var(--warn)' } : {}) }}>{none ? tl('No price') : money(+p.cost * (p.qty || 1), true)}</span>;
+}
 
 /** A part's status pill: tap it and pick. Sold needs a price, so it isn't offered here. */
 export function PartStatus({ value, onPick, opts = PSTAT.filter(x => x !== 'Sold') }: { value: Part['status']; onPick: (s: Part['status']) => void; opts?: Part['status'][] }) {
