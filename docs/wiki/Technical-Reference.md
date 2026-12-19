@@ -218,7 +218,7 @@ Entries with the same type, title, date and odometer are tagged **Possible dupli
 
 ### Job card layout
 
-At the top of a job: the car, who added it and when, then the job number, title, status, driving limit, priority and effort. Lane, area and target date fold out from the line below the chips. Scroll down and the header shrinks to the title, chips and cost; it grows again back at the top.
+At the top of a job: the car, who added it and when, then the job number and title, with status, driving limit, priority and effort on a row below. Lane, area and target date fold out from the end of that row. Scroll down and the header shrinks to one line: the title (cut short if it's long), then the chips and the cost on the right. It grows again back at the top. In the small header, and in the big one when the chips don't fit, priority and effort shorten to **P:** and **E:** with their colour, and the driving limit to its icon; hover for the full text.
 
 On a desktop, the left side has What's wrong, linked tasks, and tabs for **Parts**, **Steps**, **Photos & files** and, when the car has a manual, **Manual**. The right side has the pinned note, the entry box and the notes. Each note shows its date, **Edit**, and a **⋯** menu with **Pin** and **Delete entry**; the author's picture sits at its right (hover for the name).
 
