@@ -112,7 +112,7 @@ A car's **Workshop** tab holds its **Parts** list and three lists kept for the w
 
 #### Shopping list and tool wishlist
 
-The **Shopping list** has two tabs. **To buy** lists parts marked Needed, grouped by supplier, and consumables running low. **Tool wishlist** lists tools you want: add one there, or from a job, where **Ask AI → Parts & tools** can suggest tools. A suggested tool you don't have is ticked to go on the wishlist, with the job it was for; one you already have, or have on the wishlist, says so and starts unticked. **Got it** moves a wishlist tool into your Tools.
+The **Shopping list** has two tabs. **To buy** lists parts marked Needed, grouped by supplier, and consumables running low. **Tool wishlist** lists tools you want: add one there, or from a job, where **Ask AI → Parts & tools** can suggest tools. A suggested tool you don't have is ticked to go on the wishlist, with the job it was for; one you already have, or have on the wishlist, says so and starts unticked. **Got it** moves a wishlist tool into your Tools. The same wishlist also shows under **Workshop → Tools**, below your tools, where you can add to it, remove a tool or mark it **Got it**.
 
 ### Vehicle costs
 
