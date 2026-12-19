@@ -80,7 +80,7 @@ export interface TaskLink { to: string; kind: LinkKind }
 export const LINKS: [LinkKind, string, string][] = [['blockedBy', tl('Blocked by'), tl('Blocks')], ['parent', tl('Sub-task of'), tl('Sub-task')], ['related', tl('Related to'), tl('Related to')], ['duplicate', tl('Duplicate of'), tl('Duplicated by')]];
 export const tnum = (t: { num?: number }) => (t.num ? '#' + t.num : '');
 export type Lane = 'maintenance' | 'repairs' | 'mods';
-export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string; spec?: string } // spec: the figure the step needs, e.g. 25 Nm
+export interface CheckItem { id: string; label: string; result: null | 'pass' | 'fail'; note?: string; spec?: string; page?: string } // spec: the figure the step needs, e.g. 25 Nm; page: a manual page, e.g. Haynes p.142
 /** A step as one line, its figure after it. */
 export const stepText = (c: Pick<CheckItem, 'label' | 'spec'>) => (c.spec ? `${c.label} · ${c.spec}` : c.label);
 /** A task's lane: set by hand, else from where it came from or its type. */
