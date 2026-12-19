@@ -216,15 +216,25 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 
 Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.
 
+### Job card layout
+
+At the top of a job: the car, who added it and when, then the job number, title, status, driving limit, priority and effort. Lane, area and target date fold out from the line below the chips. Scroll down and the header shrinks to the title, chips and cost; it grows again back at the top.
+
+On a desktop, the left side has What's wrong, linked tasks, and tabs for **Parts**, **Steps**, **Photos & files** and, when the car has a manual, **Manual**. The right side has the pinned note, the entry box and the notes. Each note shows its date, **Edit**, and a **⋯** menu with **Pin** and **Delete entry**; the author's picture sits at its right (hover for the name).
+
+On a phone, the job is one column with tabs: **Notes**, **Details** (What's wrong, status, driving limit, priority, effort, lane, area, target date, whiteboard and links), **Parts**, **Steps**, **Photos** and **Manual**. **Add update** stays at the bottom on every tab and opens the entry box as a sheet; closing it keeps what you'd written.
+
+The **Manual** tab lists the manual pages the job cites, in its notes, description and steps, with **Open page** and a search of the car's manuals. Each step can link a manual page: **+ page** beside the step searches the manual, and × on the page removes it.
+
 ### Task updates
 
-To attach a photo the task already has to a Diagnosis entry (an observation, note and so on), use the picture button beside the camera in the entry box and tick one or more of the task's photos; they show under the entry, and stay there even if the photo is later removed from the task. The camera button adds new photos, videos and audio files.
+To attach a photo the task already has to a note (an observation, note and so on), use the picture button beside the camera in the entry box and tick one or more of the task's photos; they show under the entry, and stay there even if the photo is later removed from the task. The camera button adds new photos, videos and audio files.
 
 **Video and voice notes.** The microphone button records a voice note: press it, talk, then press the timer to stop. The clip goes with the entry and plays in the feed. Recording needs microphone permission, and Garage must be opened over https (or on localhost). Videos added to an entry or under **Photos & files** show their first frame and play full screen. Videos and audio are uploaded as they are, without shrinking, up to 500 MB each. A proxy or tunnel in front of Garage may allow less: Cloudflare's limit is 100 MB on most plans. Ask AI only receives photos, not videos or voice notes. Whether a video plays depends on the browser: iPhone videos (HEVC `.mov`) may not play in Chrome on Windows or Android, and then the browser shows a blank player.
 
-Web addresses in a Diagnosis entry become links that open in a new tab. Each shows the page's title, which the Garage server fetches once and remembers until it restarts. When it can't get one (the site blocks it, or the server has no internet access), the link shows the site and the readable part of the address instead, for example *amazon.com.au › lowering 29536 1 compatible Mercedes*; hover for the full address. Garage only fetches titles from public addresses, never from your own network.
+Web addresses in a note become links that open in a new tab. Each shows the page's title, which the Garage server fetches once and remembers until it restarts. When it can't get one (the site blocks it, or the server has no internet access), the link shows the site and the readable part of the address instead, for example *amazon.com.au › lowering 29536 1 compatible Mercedes*; hover for the full address. Garage only fetches titles from public addresses, never from your own network.
 
-In a task's Diagnosis feed, automatic updates (moves, estimate, assignee, part status) fold into one line by default; **Show** expands them and **Fold updates** folds them again.
+Automatic updates in a task's notes (moves, estimate, assignee, part status) fold into one small line per run, such as *5 automatic updates · 4 part statuses, estimate*. Click it to show them, and again to fold them.
 
 ### Passkeys and OAuth2
 
@@ -254,9 +264,9 @@ The `OAUTH_*` environment variables describe one provider (the one named by `OAU
 
 Garage used to have a **Cloudflare** tab for using Cloudflare as an OpenID Connect provider. If you had set it up, its settings, secret and linked accounts moved to the **Other** tab and keep working; the button still reads "Continue with Cloudflare".
 
-### Diagnosis mentions
+### Mentions in notes
 
-Type `@` in a task’s Diagnosis entry and search for a task title or a person’s name. Choose a result to link the task or notify the person. The arrow keys and Enter also select a result.
+Type `@` in a task’s note and search for a task title or a person’s name. Choose a result to link the task or notify the person. The arrow keys and Enter also select a result.
 
 A task you link this way gets a “Linked from” entry pointing back to the task that mentioned it (once per task).
 
@@ -276,7 +286,7 @@ The **Manual** tab searches every manual on the car at once:
 
 ### Manual references
 
-Type a page into a Diagnosis entry, such as `Haynes p.142` or `Haynes page 142`, and it becomes a link that opens that manual at the page (a PDF opens in a new tab). With one manual on the car, `p.142` on its own works too. The name is the manual's title as shown on its Manual tab, and a page beyond the end of the manual isn't linked. The same page references are links in a task's Description, in a history entry's notes, and under a reminder's Notes (so an AI-suggested reminder's "Interval from m102 engine manual p.875" opens that page).
+Type a page into a note, such as `Haynes p.142` or `Haynes page 142`, and it becomes a link that opens that manual at the page (a PDF opens in a new tab). With one manual on the car, `p.142` on its own works too. The name is the manual's title as shown on its Manual tab, and a page beyond the end of the manual isn't linked. The same page references are links in a task's Description, in a history entry's notes, and under a reminder's Notes (so an AI-suggested reminder's "Interval from m102 engine manual p.875" opens that page).
 
 You don't have to type it: the book button in the entry box searches every page of the car's manuals (or takes a page number) and adds the reference for you. **Manual** beside Whiteboard on a task (the book in the top bar on a phone) searches all of the car's manuals with longer extracts. **Open page** opens the PDF there, and **Add to note** puts the reference in the entry box. Pages match when they hold every word you type, with the most matches first.
 
@@ -286,11 +296,11 @@ Every task has a number, shown as `#12` on its card, in the list, and at the top
 
 ### Linked tasks
 
-Under **Linked tasks** in a task's details, **Link a task** connects it to another task, in any car: *Blocked by*, *Sub-task of*, *Related to* or *Duplicate of*. Type part of the task's title, number, car or column to find it, the same way @ finds tasks in notes: arrow keys and Enter pick one. The task, part and reminder pickers elsewhere (a part's **For task**, **Add from parts list** on an entry, **Tick off a reminder**, and filing from the **Paperwork** inbox) search the same way. The other task shows the link from its side (*Blocks*, *Sub-task*, *Related to*, *Duplicated by*). Each pair of tasks has one link; linking them again replaces it, and × unlinks them. Both tasks note the change in their feed. While a task it's blocked by is still open, its card shows a lock and that task's number.
+Under **Linked** in a task's details (on a phone, the Details tab), **+ Link** connects it to another task, in any car: *Blocked by*, *Sub-task of*, *Related to* or *Duplicate of*. Type part of the task's title, number, car or column to find it, the same way @ finds tasks in notes: arrow keys and Enter pick one. The task, part and reminder pickers elsewhere (a part's **For task**, **Add from parts list** on an entry, **Tick off a reminder**, and filing from the **Paperwork** inbox) search the same way. The other task shows the link from its side (*Blocks*, *Sub-task*, *Related to*, *Duplicated by*). Each link shows as a chip, such as *Blocked by #7 Order calipers*: amber while it holds the job up, struck through once the other task is done. Each pair of tasks has one link; linking them again replaces it, and × on the chip unlinks them. Both tasks note the change in their feed. While a task it's blocked by is still open, its card shows a lock and that task's number.
 
 ### Pinned note
 
-**Pin** beside a Diagnosis entry shows it at the top of the feed as the task's **Current status**, so the latest state of a long job doesn't get lost further down. A task has one pinned entry: pinning another replaces it, and **Unpin** removes it.
+**Pin**, in a note's **⋯** menu, shows it at the top of the notes as **Pinned**, so the latest state of a long job doesn't get lost further down. A task has one pinned entry: pinning another replaces it, and **Unpin** removes it.
 
 ### Task links
 

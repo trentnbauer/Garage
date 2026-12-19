@@ -52,14 +52,14 @@ Dropped: 23 (Log service in the Log menu), at your request.
 - [x] 🎨 25. Economy shown after two full tanks, marked as early
 
 ### Job card layout (one mockup, desktop and phone)
-- [ ] 🎨 28. Simpler header: status and driving limit, with the rest grouped
-- [ ] 🎨 29. Smaller entry box, so the timeline starts higher
-- [ ] 🎨 30. Timeline filters on one row
-- [ ] 🎨 31. Header shrinks as you scroll
-- [ ] 🎨 32. Compact linked tasks, or a tab for them
-- [ ] 🎨 33. Text at least 13–14 px
-- [ ] 🎨 34. Bigger touch targets, with Pin and Delete moved into a menu
-- [ ] 🎨 35. On phones: one column, tabs, and a fixed "Add update" button
+- [x] 🎨 28. Simpler header: status and driving limit, with the rest grouped
+- [x] 🎨 29. Smaller entry box, so the timeline starts higher
+- [x] 🎨 30. Timeline filters on one row (removed instead, as agreed in the mockup)
+- [x] 🎨 31. Header shrinks as you scroll
+- [x] 🎨 32. Compact linked tasks, or a tab for them
+- [x] 🎨 33. Text at least 13–14 px
+- [x] 🎨 34. Bigger touch targets, with Pin and Delete moved into a menu
+- [x] 🎨 35. On phones: one column, tabs, and a fixed "Add update" button
 
 ### Job card behaviour (one mockup)
 - [ ] 🎨 36. Autosave, and remove "Update job"
