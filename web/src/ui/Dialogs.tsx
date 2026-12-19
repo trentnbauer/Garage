@@ -1230,13 +1230,13 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // Scrolled down, the header shrinks to the title, chips and cost; back near the top it grows again (the gap stops it flickering at the edge).
   const [compact, setCompact] = useState(false), [more, setMore] = useState(false);
   // When the chips don't fit, priority and effort shorten to P and E with their colour, and the driving limit to its icon. tightAt: the width they stopped fitting at.
-  const chipRow = useRef<HTMLDivElement>(null), titleRef = useRef<HTMLSpanElement>(null), [tightAt, setTightAt] = useState(0), tight = tightAt > 0 && !narrow;
+  const chipRow = useRef<HTMLDivElement>(null), [tightAt, setTightAt] = useState(0), tight = (compact || tightAt > 0) && !narrow; // the small header always uses the short chips
   useLayoutEffect(() => {
-    const row = chipRow.current; if (!row) return;
+    const row = chipRow.current; if (!row || compact) return;
     const check = () => {
-      const w = row.clientWidth, t = titleRef.current;
+      const w = row.clientWidth;
       if (tightAt) { if (w > tightAt) setTightAt(0); return; }
-      if (compact ? !!t && t.clientWidth < 120 && t.scrollWidth > t.clientWidth : row.scrollWidth > w + 1) setTightAt(w);
+      if (row.scrollWidth > w + 1) setTightAt(w);
     };
     check(); const ro = new ResizeObserver(check); ro.observe(row); return () => ro.disconnect();
   });
@@ -1244,8 +1244,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const statusPill = <Pill label={tl('Status')} value={f.col} onPick={v => up({ col: v as CardForm['col'] })} line={!narrow} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>;
   const drivePill = !pf && !rem && <Pill label={tl('Until this is fixed, the car is good for')} value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? tl('No driving limits') : tl('{label} until fixed', { label: DRIVE[k].label })])}
     fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />} title={tight && drive !== 'N/A' ? DRIVE[drive].label : undefined}>{drive === 'N/A' ? (tight ? '—' : tl('No driving limits')) : tight ? null : DRIVE[drive].label}</Pill>;
-  const prioPill = !pf && <Pill label={tl('Priority')} value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} line={!narrow} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={narrow ? PRIO[f.priority] : undefined} title={tight ? tl('Priority: {x}', { x: tl(f.priority) }) : undefined}>{narrow ? tl(f.priority) : tight ? <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>P</span><span style={{ width: 7, height: 7, borderRadius: '50%', background: PRIO[f.priority] }} /></> : <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>{tl('Priority:')}</span><span style={{ width: 7, height: 7, borderRadius: '50%', background: PRIO[f.priority] }} />{tl(f.priority)}</>}</Pill>;
-  const effortPill = <Pill label={tl('Effort')} value={f.effort || ''} onPick={v => up({ effort: (v || undefined) as CardForm['effort'] })} opts={[['', tl('Unknown')], ['Low', tl('Low')], ['Medium', tl('Medium')], ['High', tl('High')]]} line={!narrow} fg={f.effort || !narrow ? undefined : 'var(--mut)'} title={tight ? tl('Effort: {x}', { x: tl(f.effort || 'Unknown') }) : undefined}>{narrow ? tl(f.effort || 'Unknown') : tight ? <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>E</span><span style={{ width: 7, height: 7, borderRadius: '50%', boxSizing: 'border-box', background: f.effort ? PRIO[f.effort] : 'transparent', border: f.effort ? undefined : '1.5px solid var(--mut)' }} /></> : <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>{tl('Effort:')}</span>{tl(f.effort || 'Unknown')}</>}</Pill>;
+  const prioPill = !pf && <Pill label={tl('Priority')} value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} line={!narrow} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={narrow ? PRIO[f.priority] : undefined} title={tight ? tl('Priority: {x}', { x: tl(f.priority) }) : undefined}>{narrow ? tl(f.priority) : tight ? <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>P:</span><span style={{ width: 7, height: 7, borderRadius: '50%', background: PRIO[f.priority] }} /></> : <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>{tl('Priority:')}</span><span style={{ width: 7, height: 7, borderRadius: '50%', background: PRIO[f.priority] }} />{tl(f.priority)}</>}</Pill>;
+  const effortPill = <Pill label={tl('Effort')} value={f.effort || ''} onPick={v => up({ effort: (v || undefined) as CardForm['effort'] })} opts={[['', tl('Unknown')], ['Low', tl('Low')], ['Medium', tl('Medium')], ['High', tl('High')]]} line={!narrow} fg={f.effort || !narrow ? undefined : 'var(--mut)'} title={tight ? tl('Effort: {x}', { x: tl(f.effort || 'Unknown') }) : undefined}>{narrow ? tl(f.effort || 'Unknown') : tight ? <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>E:</span><span style={{ width: 7, height: 7, borderRadius: '50%', boxSizing: 'border-box', background: f.effort ? PRIO[f.effort] : 'transparent', border: f.effort ? undefined : '1.5px solid var(--mut)' }} /></> : <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>{tl('Effort:')}</span>{tl(f.effort || 'Unknown')}</>}</Pill>;
   const lanePill = <Pill label={tl('Lane')} value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>;
   const areaPill = f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{tl(f.type)}</span>
     : <Pill label={tl('Area')} value={areaOf(f.type)} onPick={v => up({ type: v })} opts={AREAS.map(x => [x, x])} fg={tc} bg={tint(tc, '22')}>{areaOf(f.type)}</Pill>;
@@ -1271,18 +1271,18 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="mono mut" style={{ ...fold, fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>
           {/* Desktop: status, driving limit, priority and effort go under the title, and beside it once the header shrinks; lane, area and target date fold out. Phone: they're on the Details tab. */}
-          <div ref={compact ? chipRow : undefined} style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {num && <span className="mono mut" style={{ fontSize: 13, flex: 'none' }}>{num}</span>}
-            <span style={{ minWidth: 0, flex: editTitle ? 1 : '0 1 auto', display: 'flex' }}>
+            <span style={{ minWidth: 0, flex: editTitle || compact ? 1 : '0 1 auto', display: 'flex' }}>
           {editTitle ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <input required aria-label={tl('Task title')} placeholder={tl('Task title')} maxLength={60} value={f.title} onChange={e => up({ title: e.target.value })} autoFocus
                 onKeyDown={e => { if (!f.id) return; if (e.key === 'Enter') { e.preventDefault(); if (f.title.trim()) setEditTitle(false); } else if (e.key === 'Escape') { e.nativeEvent.stopPropagation(); up({ title: title0 }); setEditTitle(false); } }}
                 style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, background: 'transparent', border: f.id ? '1px solid var(--acc)' : 0, borderRadius: f.id ? 10 : 0, padding: f.id ? '2px 10px' : 0, color: 'var(--fg)', width: '100%', minWidth: 0 }} />
               {f.id && <span className="mono mut" style={{ fontSize: 11, flex: 'none' }}>{f.title.length} / 60</span>}
             </span>
-              : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: '100%', fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}><span ref={titleRef} style={compact ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined}>{f.title}</span><Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
+              : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: '100%', fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}><span style={compact ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined}>{f.title}</span><Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
             </span>
-            {!narrow && compact && <span style={{ display: 'flex', gap: 8, flex: 'none' }}>{statusPill}{drivePill}{prioPill}{effortPill}</span>}
+            {!narrow && compact && <span style={{ display: 'flex', gap: 8, flex: 'none', marginLeft: 'auto' }}>{statusPill}{drivePill}{prioPill}{effortPill}</span>}
           </div>
           {!narrow && !compact && <div ref={chipRow} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden', marginTop: 4 }}>
             {statusPill}{drivePill}{prioPill}{effortPill}
