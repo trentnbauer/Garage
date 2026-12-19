@@ -9,7 +9,7 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck } from '../lib/model.ts';
 import { PartStatus } from './PartStatus.tsx';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
@@ -19,7 +19,7 @@ import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
 import { fileToWorkshop, guessAs, lowStock, parseReceiptTidy, type ReceiptAs, type ReceiptLine, receiptTidyPrompt, wantTool } from '../lib/workshop.ts';
 import { askParts, findPages, manualRefs, pagesOf, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
-import { FuelDialog } from './FuelDialog.tsx';
+import { FieldNote, FuelDialog, noteLine } from './FuelDialog.tsx';
 import { DupNotes, PhotoGrid, VideoThumb } from './PhotoGrid.tsx';
 import { placePhoto, sideLabel } from '../lib/photos.ts';
 import { DateField, Stepped } from './Stepped.tsx';
@@ -218,6 +218,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
     store.update(() => r.g); close();
   };
   const odoErr = (f as { odoErr?: string }).odoErr;
+  const oc = odoErr ? { kind: 'red' as const, text: odoErr } : odoCheck(g, vid, f.odo, f.date, { u, perDay: calc.kmPerDay(vid), strict: f.type === 'Fuel', emptyOk: f.type !== 'Fuel' });
 
   const fx = withFates(g, vid, f), ids = fx.usedParts || [], nps = f.newParts || [], usedN = ids.length + nps.length, usedTotal = logCost(g, { ...fx, labour: '' });
   const hidden = (f.usedParts || []).filter(id => !ids.includes(id));
@@ -277,9 +278,9 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         <L label={tl('Date')}><input className="field" type="date" value={f.date} onChange={e => up({ date: e.target.value })} /></L>
         {!f.fuelMode && !quick && <L label={tl('Description')} full><input className="field" required placeholder={tl('Oil and filter change')} value={f.title} onChange={e => up({ title: e.target.value })} /></L>}
         {tpl.odo !== false && <L label={tl('Odometer ({u})', { u })}>
-          <input className="field" aria-label={tl('Odometer ({u})', { u })} type="number" style={mono} placeholder={f.fuelMode ? tl('Last: {dist}', { dist: calc.dist(odo) }) : ''} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
-          {odoErr && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{odoErr}</span>}
+          <input className="field" aria-label={tl('Odometer ({u})', { u })} type="number" placeholder={f.fuelMode ? tl('Last: {dist}', { dist: calc.dist(odo) }) : ''} value={f.odo} aria-describedby="rec-odo" style={{ ...mono, borderColor: noteLine(oc.kind) }} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
         </L>}
+        {tpl.odo !== false && <FieldNote id="rec-odo" c={oc} />}
         {tpl.cost !== false && <L label={tl('Cost')}>
           <input className="field" aria-label={tl('Cost')} type="number" step="0.01" style={mono} value={costShown} onChange={e => up({ cost: e.target.value, costTouched: e.target.value !== '' })} />
           {autoCost > 0 && <span style={{ fontSize: 12, color: 'var(--mut)', textTransform: 'none', letterSpacing: 0, fontFamily: 'Geist, sans-serif' }}>{tl('Parts {money} + labour {money2}. Type over it to set your own.', { money: calc.money(autoCost - lb, true), money2: calc.money(lb, true) })}</span>}
@@ -515,6 +516,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     close();
   } });
   const fuel = r.type === 'Fuel';
+  const eoc = ed ? odoCheck(g, r.vid, ed.odo, ed.date, { u: calc.u, perDay: calc.kmPerDay(r.vid), skip: r.id, emptyOk: true }) : { kind: '' as const, text: '' };
   const stopEdit = () => { if (d.edit) close(); else setEd(null); };
   const startEdit = () => { setOpened({}); setEd(editForm(r)); };
   const valid = !!ed && !!ed.title.trim() && !!ed.date && (!fuel || [ed.odo, ed.cost, ed.gallons].every(value => Number.isFinite(+value) && +value >= 0));
@@ -546,7 +548,8 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       </div>}
       {fuel ? <Grid>
         <L label={tl('Date')}><DateField label={tl('Date')} value={ed.date} onChange={v => v && setEd({ ...ed, date: v })} /></L>
-        <L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" min="0" placeholder={tl('Unknown')} style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
+        <L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" min="0" placeholder={tl('Unknown')} aria-describedby="ed-odo" style={{ ...mono, borderColor: noteLine(eoc.kind) }} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
+        <FieldNote id="ed-odo" c={eoc} />
         <L label={tl('Cost ({cur})', { cur: calc.cur })}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
         <L label={tl('Fuel added ({x})', { x: calc.u === 'km' ? 'L' : 'gal' })}><input className="field" type="number" min="0" step="any" style={mono} value={ed.gallons} onChange={e => setEd({ ...ed, gallons: e.target.value })} /></L>
         <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -556,8 +559,9 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
         <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}><input type="checkbox" checked={ed.missed} onChange={e => setEd({ ...ed, missed: e.target.checked })} />{tl('Missed a fill-up before this one')}</label>
       </Grid> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
         <L label={tl('Date')}><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} style={{ padding: '0 8px', fontSize: 13 }} /></L>
-        <L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" min="0" placeholder={tl('Unknown')} style={mono} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
+        <L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" min="0" placeholder={tl('Unknown')} aria-describedby="ed-odo" style={{ ...mono, borderColor: noteLine(eoc.kind) }} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
         <L label={tl('Cost ({cur})', { cur: calc.cur })}><input className="field" type="number" min="0" step="0.01" style={mono} value={ed.cost} onChange={e => setEd({ ...ed, cost: e.target.value })} /></L>
+        <FieldNote id="ed-odo" c={eoc} />
       </div>}
       {!fuel && <NotMine on={ed.notMine} set={v => setEd({ ...ed, notMine: v })} />}
       {!fuel && <>
@@ -1190,6 +1194,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // Desktop: the left side's tabs. Diagnosis is always open on the right.
   const [ltab, setLtab] = useState<'parts' | 'check' | 'photos' | 'manual'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
   const [hist, setHist] = useState(false), [back, setBack] = useState({ date: '', odo: '', err: '' });
+  // The prefilled reading is the current one, so it only warns once changed.
+  const ioc = io.odo === String(odoNow) ? { kind: '' as const, text: '' } : odoCheck(g, vid, io.odo, io.date || T, { u: calc.u, perDay: calc.kmPerDay(vid) });
+  const boc = back.date ? odoCheck(g, vid, back.odo, back.date, { u: calc.u, perDay: calc.kmPerDay(vid) }) : { kind: '' as const, text: '' };
   const [look, setLook] = useState(false), [cite, setCite] = useState<{ label: string; n: number }>(), mans = veh.manuals || [];
   const [pickStep, setPickStep] = useState(''), [specFor, setSpecFor] = useState(''); // the step whose manual page is being picked
   // Manual pages this job cites, in its notes, description and steps, for the Manual tab.
@@ -1356,7 +1363,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>
         ))}
         {cl.some(x => x.result === 'fail') && <span style={{ fontSize: 12, color: 'var(--down)' }}>{tl('A failed item adds its own Repair card to Maintenance when you finish. The check is still logged and rescheduled.')}</span>}
-        {steps ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Tick steps off as you go; Save for later keeps them. Done · log it records the job in History{x}.', { x: rem ? tl(' and sets the next due date') : '' })}</span> : <Grid><L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" style={mono} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label={tl('Date')}><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>}
+        {steps ? <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Tick steps off as you go; Save for later keeps them. Done · log it records the job in History{x}.', { x: rem ? tl(' and sets the next due date') : '' })}</span> : <Grid><L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" aria-describedby="io-odo" style={{ ...mono, borderColor: noteLine(ioc.kind) }} value={io.odo} onChange={e => setIo({ ...io, odo: e.target.value })} /></L><L label={tl('Date')}><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L><FieldNote id="io-odo" c={ioc} /></Grid>}
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
         {narrow && <div role="tablist" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
@@ -1482,7 +1489,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <span style={{ width: 36, height: 36, flex: 'none', borderRadius: '50%', background: 'rgba(63,207,142,.16)', color: 'var(--up)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="check" s={16} w={2.4} /></span>
           <div><div style={{ fontWeight: 600, fontSize: 16 }}>{tl('Complete “{title}”?', { title: f.title })}</div><div style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{ps.some(p => !isCost(p) && !p.recId && !['Installed', 'Not used', 'Sold'].includes(p.status)) ? tl('Moves it to Done and saves it to Service history. You’ll be asked what happened to its parts.') : tl('Moves it to Done and saves it to Service history.')}</div></div>
         </div>
-        <Grid><L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" autoFocus style={mono} value={io.odo} onChange={e => { setIo({ ...io, odo: e.target.value }); setConfirm(' '); }} /></L><L label={tl('Date')}><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L></Grid>
+        <Grid><L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" autoFocus aria-describedby="io-odo2" style={{ ...mono, borderColor: noteLine(ioc.kind) }} value={io.odo} onChange={e => { setIo({ ...io, odo: e.target.value }); setConfirm(' '); }} /></L><L label={tl('Date')}><input className="field" type="date" value={io.date} onChange={e => setIo({ ...io, date: e.target.value })} /></L>{!confirm.trim() && <FieldNote id="io-odo2" c={ioc} />}</Grid>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--card2)', fontSize: 13 }}><span className="mut">{tl('Cost · parts + labour')}</span><span className="mono">{calc.money(ptot + lb, true)}</span></div>
         {confirm.trim() && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{confirm}</span>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
@@ -1526,7 +1533,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           {/* Stays at the bottom while the history scrolls. */}
           <div style={{ position: 'sticky', bottom: 0, margin: '10px -20px -20px', padding: '14px 20px 20px', background: 'var(--card)', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="label">{tl('Not in the list? Add it')}</span>
-          <Grid><L label={tl('Date done')}><input className="field" type="date" aria-label={tl('Date done')} max={calc.TODAY} value={back.date} onChange={e => setBack({ ...back, date: e.target.value, err: '' })} /></L><L label={tl('Odometer ({u}, optional)', { u: calc.u })}><input className="field" type="number" aria-label={tl('Odometer')} style={mono} value={back.odo} onChange={e => setBack({ ...back, odo: e.target.value, err: '' })} /></L></Grid>
+          <Grid><L label={tl('Date done')}><input className="field" type="date" aria-label={tl('Date done')} max={calc.TODAY} value={back.date} onChange={e => setBack({ ...back, date: e.target.value, err: '' })} /></L><L label={tl('Odometer ({u}, optional)', { u: calc.u })}><input className="field" type="number" aria-label={tl('Odometer')} aria-describedby="back-odo" style={{ ...mono, borderColor: noteLine(boc.kind) }} value={back.odo} onChange={e => setBack({ ...back, odo: e.target.value, err: '' })} /></L>{!back.err && <FieldNote id="back-odo" c={boc} />}</Grid>
           {back.err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{back.err}</span>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <button type="button" className="btn" disabled={!back.date || back.date > calc.TODAY} onClick={dateOnly} title={tl('Count the schedule from this date without adding a history entry')} style={{ padding: '0 16px' }}>{tl('Set date only')}</button>
@@ -1790,17 +1797,18 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
   const nx = f.reading.trim() === '' ? f.cur : Number(f.reading);
   const bad = !Number.isSafeInteger(nx) || nx < f.cur || nx < 0;
   const valid = !bad && nx > f.cur;
+  const oc = bad ? { kind: '' as const, text: '' } : odoCheck(g, d.vid, f.reading, calc.TODAY, { u, perDay: calc.kmPerDay(d.vid), strict: true });
   const rows = [...(v.odoLog || []).map(x => ({ date: x.date, odo: +x.odo, src: x.src === 'correction' ? tl('Correction') : x.src === 'import' ? tl('Imported') : tl('Odometer update') })),
     ...g.records.filter(r => r.vid === v.id && +r.odo > 0).map(r => ({ date: r.date, odo: +r.odo, src: r.type === 'Fuel' ? tl('Fill-up') : r.title }))].sort((a, b) => b.date.localeCompare(a.date) || b.odo - a.odo).slice(0, 6);
   const save = () => { if (!valid) return; store.update(g2 => setOdometer(g2, d.vid, f.cur, String(nx - f.cur), '', me.id, calc.TODAY)); close(); };
   return (
     <Shell title={tl('Update odometer')} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={tl('Save reading')} footer={<Cancel onClick={close} />}>
       {d.pick && <L label={tl('Which car?')}><select className="field" style={sel} value={d.vid} onChange={e => set({ ...d, vid: e.target.value, form: odoForm(calc, e.target.value) })}>{g.vehicles.filter(x => !x.sold).map(x => <option key={x.id} value={x.id}>{(x.nickname || x.model) + (x.plate ? ' · ' + x.plate : '')}</option>)}</select></L>}
-      <L label={tl('Odometer reading ({u})', { u })}><input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} style={mono} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
+      <L label={tl('Odometer reading ({u})', { u })}><input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} aria-describedby="odo-note" style={{ ...mono, borderColor: noteLine(bad ? 'red' : oc.kind) }} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
       {f.reading.trim() !== '' && <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)' }}>
-        <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString(locale())} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{Number.isFinite(nx) ? nx.toLocaleString(locale()) : '—'} {u}</span>{valid && <span className="mut" style={{ fontSize: 12 }}>+{(nx-f.cur).toLocaleString(locale())} {u}</span>}
+        <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString(locale())} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : oc.kind === 'amber' ? 'var(--warn)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{Number.isFinite(nx) ? nx.toLocaleString(locale()) : '—'} {u}</span>{valid && <span className="mut" style={{ fontSize: 12 }}>+{(nx-f.cur).toLocaleString(locale())} {u}</span>}
       </div>}
-      {bad && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{tl('Enter a valid whole-number reading at or above the current odometer. Correct an incorrect historical reading in Service history.')}</span>}
+      {bad ? <span id="odo-note" role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{tl('Enter a valid whole-number reading at or above the current odometer. Correct an incorrect historical reading in Service history.')}</span> : <FieldNote id="odo-note" c={oc} />}
       {rows.length > 0 && <div style={{ display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 6 }}><span className="label">{tl('Recent readings')}</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('≈ {round} {u}/week', { round: Math.round(calc.kmPerDay(v.id) * 7), u })}</span></div>
         {rows.map((r, i) => <div key={i} className="row" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', fontSize: 13 }}><span style={{ minWidth: 0 }}>{fdate(r.date)} <span className="mut">· {r.src}</span></span><span className="mono" style={{ flex: 'none', whiteSpace: 'nowrap' }}>{r.odo.toLocaleString(locale())} {u}</span></div>)}
