@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { track } from '../lib/actions.ts';
 import { type Consumable, type ShelfItem, type Tool, type ToolSpec, uid } from '../lib/model.ts';
-import { askTool, findCode, groupSets, listLine, mergeSpecs, ownedAs, parseSpecText, parseTool, parseToolList, specTextPrompt, toolListLines, toolListPrompt } from '../lib/workshop.ts';
+import { askTool, findCode, wantTool, groupSets, listLine, mergeSpecs, ownedAs, parseSpecText, parseTool, parseToolList, specTextPrompt, toolListLines, toolListPrompt } from '../lib/workshop.ts';
 import { Modal } from '../ui/Dialog.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { ScanDialog } from '../ui/Scan.tsx';
@@ -27,7 +27,7 @@ function F({ label, children, grow }: { label: string; children: ReactNode; grow
 /** Spares, consumables and tools: kept for the whole garage, shown on every car's Workshop tab. */
 export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec: Sec }) {
   const g = calc.g, edit = me.role !== 'viewer', live = g.vehicles.filter(v => !v.sold);
-  const [dlg, setDlg] = useState<D>(null), [q, setQ] = useState(''), [msg, setMsg] = useState('');
+  const [dlg, setDlg] = useState<D>(null), [q, setQ] = useState(''), [msg, setMsg] = useState(''), [wish, setWish] = useState('');
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const match = (...xs: (string | undefined)[]) => { const h = xs.join(' ').toLowerCase(); return words.every(w => h.includes(w)); };
   const up = (fn: Parameters<typeof store.update>[0]) => store.update(fn);
@@ -149,7 +149,36 @@ export function Workshop({ sec, calc, car, nav, store, me, narrow }: Tab & { sec
             </div>
           </div>
         ))}
+      {wishlist()}
     </>;
+  };
+
+  // ---------- Tool wishlist: the same list as the Shopping list's Tool wishlist tab ----------
+  const wishlist = () => {
+    const wants = g.tools.filter(t => t.want), rows = wants.filter(t => match(t.name, t.type, t.notes));
+    const add = (e: FormEvent) => { e.preventDefault(); const n = wish.trim(); if (!n) return; up(g2 => track({ ...g2, tools: [...g2.tools, wantTool(n, '', new Date().toISOString(), uid())] }, me.id, null, tx('added the {n} to the tool wishlist', { n }))); setWish(''); };
+    const gotIt = (t: Tool) => up(g2 => track({ ...g2, tools: g2.tools.map(x => (x.id === t.id ? { ...x, want: undefined, at: new Date().toISOString() } : x)) }, me.id, null, tx('got the {x}', { x: t.name || t.type })));
+    if (!edit && !wants.length) return null;
+    return <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <span className="label">{tl('Tool wishlist')}</span>
+      <div className="card" style={{ padding: '4px 18px' }}>
+        {!wants.length && <div className="mut" style={{ padding: '14px 0', fontSize: 14 }}>{tl('No tools on the wishlist yet.')}</div>}
+        {wants.length > 0 && !rows.length && <div className="mut" style={{ padding: '14px 0', fontSize: 14 }}>{tl('No tools match your search.')}</div>}
+        {rows.map(t => (
+          <div key={t.id} className="frow" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{t.name || t.type}</div>{t.notes && <div className="mut" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{t.notes}</div>}</div>
+            {edit && <>
+              <button type="button" className="plain ghost-del" onClick={() => up(g2 => ({ ...g2, tools: g2.tools.filter(x => x.id !== t.id) }))} style={{ fontSize: 12, color: 'var(--mut)', flex: 'none' }}>{tl('Remove')}</button>
+              <button type="button" className="btn" onClick={() => gotIt(t)} title={tl('Move it to your Tools in the Workshop')} style={{ flex: 'none', height: 30, padding: '0 12px', fontSize: 12 }}>{tl('Got it')}</button>
+            </>}
+          </div>
+        ))}
+        {edit && <form onSubmit={add} style={{ display: 'flex', gap: 8, padding: '12px 0' }}>
+          <input className="field" aria-label={tl('Tool you want')} placeholder={tl('A tool you want, e.g. Ball joint separator')} value={wish} onChange={e => setWish(e.target.value)} />
+          <button type="submit" className="btn-p" disabled={!wish.trim()}>{tl('Add')}</button>
+        </form>}
+      </div>
+    </div>;
   };
 
   return <>
