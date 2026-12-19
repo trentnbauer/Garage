@@ -22,7 +22,7 @@ export function Modal({ title, sub, onClose, width = 640, children }: { title: s
   );
 }
 
-export type Ask = { title: string; body: string; label: string; fn: () => void };
+export type Ask = { title: string; body: string; label: string; fn: () => void; cancel?: string };
 
 export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   useEsc(onClose);
@@ -34,7 +34,7 @@ export function Confirm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span style={{ fontWeight: 600, fontSize: 16 }}>{ask.title}</span><span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{ask.body}</span></div>
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 6 }}>
-          <button type="button" className="btn" style={{ padding: '0 16px' }} onClick={onClose} autoFocus>{tl('Cancel')}</button>
+          <button type="button" className="btn" style={{ padding: '0 16px' }} onClick={onClose} autoFocus>{ask.cancel || tl('Cancel')}</button>
           <button type="button" className="btn-danger" onClick={() => { onClose(); ask.fn(); }}>{ask.label}</button>
         </div>
       </div>

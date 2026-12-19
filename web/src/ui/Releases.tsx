@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from './Dialog.tsx';
 import { tl } from '../lib/i18n.ts';
+import { Icon } from './icons.tsx';
 
 type Rel = { name: string; date: string; url: string; items: string[] };
 type Info = { current: string; releases: Rel[]; all: Rel[]; source: string };
@@ -11,22 +12,40 @@ export const WHATS_NEW = 'garage:whatsnew';
 /** The update notification opens the update notice with this event. */
 export const SHOW_UPDATE = 'garage:update';
 
-export function Releases({ admin }: { admin: boolean }) {
-  const [info, setInfo] = useState<Info | null>(null), [show, setShow] = useState<'' | 'update' | 'news'>(''), [copied, setCopied] = useState(false);
+// One fetch per page load, shared by the update banner and the dialog.
+let loading: Promise<Info | null> | null = null;
+const load = () => (loading ||= fetch('/api/releases', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).catch(() => null));
+function useInfo() {
+  const [info, setInfo] = useState<Info | null>(null);
+  useEffect(() => { let on = true; void load().then(j => { if (on && j) setInfo(j); }); return () => { on = false; }; }, []);
+  return info;
+}
+const REMIND = 'garage-upd-remind';
+const hidden = () => { try { return Number(localStorage.getItem(REMIND) || 0) > Date.now(); } catch { return false; } };
+
+/** Admins, while a newer release is out: one line on Home. Clicking it opens the update notice; × hides it for a day. */
+export function UpdateBanner() {
+  const info = useInfo(), [gone, setGone] = useState(hidden);
+  if (!info?.releases.length || gone) return null;
+  const hide = () => { try { localStorage.setItem(REMIND, String(Date.now() + 86_400_000)); } catch { /* storage blocked: hidden until reload */ } setGone(true); };
+  return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 44, padding: '0 4px 0 14px', borderRadius: 12, background: 'var(--accs)', color: 'var(--fg)', fontSize: 13 }}>
+      <button type="button" className="plain" onClick={() => window.dispatchEvent(new Event(SHOW_UPDATE))} style={{ flex: 1, minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', textAlign: 'left', padding: '6px 0' }}>
+        <Icon n="download" s={16} style={{ flex: 'none', color: 'var(--acc)' }} />
+        <span style={{ flex: '1 1 200px' }}><b style={{ fontWeight: 600 }}>{tl('Garage {x} is out', { x: info.releases[0].name })}</b> <span className="mut">· {tl('you’re on {ver}', { ver: 'v' + info.current.replace(/^v/, '') })}</span></span>
+        <span style={{ fontWeight: 600, textDecoration: 'underline' }}>{tl('What’s new and how to update')}</span>
+      </button>
+      <button type="button" className="plain" onClick={hide} aria-label={tl('Hide for a day')} title={tl('Hide for a day')} style={{ width: 36, height: 36, flex: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={14} /></button>
+    </div>
+  );
+}
+
+export function Releases() {
+  const info = useInfo(), [show, setShow] = useState<'' | 'update' | 'news'>(''), [copied, setCopied] = useState(false);
   useEffect(() => {
-    let on = true;
-    fetch('/api/releases', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(j => { if (on && j) setInfo(j); }).catch(() => {});
     const h = () => setShow('news'), u = () => setShow('update'); window.addEventListener(WHATS_NEW, h); window.addEventListener(SHOW_UPDATE, u);
-    return () => { on = false; window.removeEventListener(WHATS_NEW, h); window.removeEventListener(SHOW_UPDATE, u); };
+    return () => { window.removeEventListener(WHATS_NEW, h); window.removeEventListener(SHOW_UPDATE, u); };
   }, []);
-  useEffect(() => {
-    if (!admin || !info?.releases.length) return;
-    try {
-      if (sessionStorage.getItem('garage-upd-shown') || Number(localStorage.getItem('garage-upd-remind') || 0) > Date.now()) return;
-      sessionStorage.setItem('garage-upd-shown', '1');
-    } catch { /* storage blocked: shown each load */ }
-    setShow('update');
-  }, [admin, info]);
   if (!show) return null;
 
   const upd = show === 'update', list = (upd ? info?.releases : info?.all) || [], ver = 'v' + (info?.current || '').replace(/^v/, '');
@@ -46,7 +65,6 @@ export function Releases({ admin }: { admin: boolean }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ flex: 1, fontSize: 12, color: 'var(--mut)' }}>{info?.source === 'none' ? tl('Couldn’t reach GitHub') : tl('From GitHub releases')}</span>
-        {upd && <button type="button" className="btn" onClick={() => { try { localStorage.setItem('garage-upd-remind', String(Date.now() + 86_400_000)); } catch { /* */ } close(); }}>{tl('Remind me tomorrow')}</button>}
         <button type="button" className="btn-p" onClick={close}>{upd ? tl('Close') : tl('Got it')}</button>
       </div>
     </Modal>

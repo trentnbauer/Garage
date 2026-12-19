@@ -23,8 +23,9 @@ import { Search } from './ui/Search.tsx';
 import { Lightbox, type Shot } from './ui/Lightbox.tsx';
 import { sideLabel } from './lib/photos.ts';
 import { lang, resolveLang, setLang, tl } from './lib/i18n.ts';
+import { Icon } from './ui/icons.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule' | 'file'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string };
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule' | 'file'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string; missing?: 'task' };
 export type Theme = 'dark' | 'light' | 'system';
 export type Nav = { ui: Ui; theme: Theme; setTheme: (t: Theme) => void; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean, set?: Shot[]) => void; preview: (f: FileRef) => void; search: () => void; sync: { offline: boolean; pending: number } };
 
@@ -70,10 +71,10 @@ export function App() {
     if (!ui.task || !g) return;
     const { task, ...rest } = ui;
     const hit = tasks(g).find(x => x.task.id === task);
-    const next: Ui = hit ? { ...rest, activeId: hit.vid } : { ...rest, view: 'home' };
+    const next: Ui = hit ? { ...rest, activeId: hit.vid } : { ...rest, view: 'home', missing: 'task' };
     window.history.replaceState({ garageUi: next }, '', toPath(next));
     setUi(next);
-    if (hit) setDlg({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i) }); else setToast(tl('That task isn’t here any more.'));
+    if (hit) setDlg({ kind: 'card', vid: hit.vid, form: cardForm(hit.task, hit.col, hit.i) });
   }, [ui.task, !!store.g]);
   useEffect(() => {
     if (DEMO) return;
@@ -102,7 +103,7 @@ export function App() {
   if (!g) return <div className={cls} style={rootStyle}><div className="frame" style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{store.error || ''}</div></div>;
 
   const meU = g.users.find(u => u.id === me && !u.removed);
-  const nav: Nav = { ui, theme: themePref.mode, setTheme: mode => setThemePref({ mode }), go: p => { const next = { ...ui, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast(tl('That part of Garage isn’t built yet.')), say: setToast, ask: setAsk, open: setDlg, view: (src, video, set) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); setShots(set); },
+  const nav: Nav = { ui, theme: themePref.mode, setTheme: mode => setThemePref({ mode }), go: p => { const next = { ...ui, missing: undefined, ...p }; if (JSON.stringify(next) !== JSON.stringify(ui)) { window.history.pushState({ garageUi: next }, '', DEMO ? undefined : toPath(next)); setUi(next); } }, soon: () => setToast(tl('That part of Garage isn’t built yet.')), say: setToast, ask: setAsk, open: setDlg, view: (src, video, set) => { if (!photo) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setPhoto(src); setIsVid(!!video); setShots(set); },
     preview: f => { if (!file) window.history.pushState({ ...window.history.state, garagePhoto: true }, ''); setFile(f); }, search: () => setFinding(true), sync: { offline: store.offline, pending: store.pending } };
   const calc = new Calc(g);
   // Two-factor required but not set up: a prompt over the app until it is.
@@ -122,12 +123,13 @@ export function App() {
         : ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'admin' && meU.role === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'mechanics' ? <Mechanics store={store} g={calc.g} nav={nav} narrow={narrow} />
+        : ui.missing || (ui.view === 'car' && ui.activeId && !g.vehicles.some(v => v.id === ui.activeId)) ? <NotFound what={ui.missing || 'car'} onHome={() => nav.go({ view: 'home', activeId: '' })} />
         : ui.view === 'car' && car ? <Car store={store} me={meU} calc={calc} car={car} nav={nav} narrow={narrow} />
         : <Home store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />}
       </div>
       {nag && <TwoFactorGate store={store} me={meU} a={g.auth} nav={nav} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
-      {meU && !DEMO && !ui.welcome && !tour && <Releases admin={meU.role === 'admin'} />}
+      {meU && !DEMO && !ui.welcome && !tour && <Releases />}
       {store.challenge && !DEMO && <Challenge store={store} />}
       {finding && meU && !nag && <Search calc={calc} nav={nav} narrow={narrow} close={() => setFinding(false)} />}
       <JobPills sec={ui.view === 'car' ? ui.sec : undefined} vid={ui.activeId} />
@@ -139,3 +141,14 @@ export function App() {
   );
 }
 
+/** A link to a car or task that isn't in this garage: say so, rather than opening something else. */
+function NotFound({ what, onHome }: { what: 'car' | 'task'; onHome: () => void }) {
+  return (
+    <div style={{ minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: '0 24px', textAlign: 'center' }}>
+      <span style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--card2)', color: 'var(--mut)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="search" s={24} /></span>
+      <h1 style={{ margin: 0, fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 26 }}>{what === 'car' ? tl('Car not found') : tl('Task not found')}</h1>
+      <p style={{ margin: 0, maxWidth: 360, fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>{what === 'car' ? tl('This link is for a car that isn’t in this garage. It may have been deleted, or the link is from another garage.') : tl('This link is for a task that isn’t in this garage. It may have been deleted, or the link is from another garage.')}</p>
+      <button type="button" className="btn-p" onClick={onHome}>{tl('Go to Garage')}</button>
+    </div>
+  );
+}

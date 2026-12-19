@@ -93,7 +93,7 @@ export function Bell({ calc, me, nav, big, narrow }: { calc: Calc; me: User; nav
 
   const button = (
     <button ref={bellRef} type="button" className="plain hov" onClick={() => setOpen(!open)} title={tl('Notifications')} aria-label={tl('Notifications{x}', { x: unread.length ? tl(', {length} unread', { length: unread.length }) : '' })} aria-expanded={open}
-      style={{ position: 'relative', width: big ? 44 : 36, height: big ? 44 : 36, flex: 'none', borderRadius: '50%', border: '1px solid var(--line2)', background: open ? 'var(--card2)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      style={{ position: 'relative', width: big ? 44 : 36, height: big ? 44 : 36, flex: 'none', borderRadius: '50%', border: '1px solid var(--line2)', background: open ? 'color-mix(in srgb, var(--fg) 12%, transparent)' : 'transparent', color: 'var(--fg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Icon n="bell" s={18} />
       {unread.length > 0 && <span className="mono" style={{ position: 'absolute', top: -2, right: -4, minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--down)', color: '#fff', fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 2px var(--frame)' }}>{unread.length > 99 ? '99+' : unread.length}</span>}
     </button>

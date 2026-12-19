@@ -6,6 +6,7 @@ import { lastOpened, mergeOpened, recentJobs, saveOpened } from '../lib/lastjob.
 import { type Calc, COLNAME, COLS, DRIVE, driveLimit, driveText, fdate, isCost, taskCounts, tint, type User, type Vehicle } from '../lib/model.ts';
 import { DEMO, type Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
+import { UpdateBanner } from '../ui/Releases.tsx';
 import { ago, Bell } from '../ui/Notifications.tsx';
 import { fuelCar, fuelRecord, odoForm, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
@@ -49,7 +50,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   return (
     <div className="frame" onScroll={e => setScrolled(e.currentTarget.scrollTop > 8)}>
       {fab && <QuickLog calc={calc} nav={nav} vid={fv} narrow={narrow} />}
-      <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px 112px`, display: 'flex', flexDirection: 'column', gap: 32 }}>
+      <div style={{ maxWidth: g.settings.fullWidth || narrow ? 'none' : 1680, margin: '0 auto', padding: `0 ${pad}px calc(140px + env(safe-area-inset-bottom))`, display: 'flex', flexDirection: 'column', gap: 32 }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: narrow ? 'center' : 'flex-start', justifyContent: 'space-between', gap: narrow ? 8 : 16, padding: `${narrow ? 16 : 40}px 0 16px`, marginBottom: narrow ? -32 : -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
           {narrow ? <div className="title" style={{ fontSize: 26, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tl('Garage')}</div> : <div>
             <div className="kicker">{(hr < 12 ? tl('Good morning') : hr < 18 ? tl('Good afternoon') : tl('Good evening')) + ', ' + me.name}</div>
@@ -63,6 +64,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
           </div>
         </div>
 
+        {me.role === 'admin' && !DEMO && <UpdateBanner />}
         <LastJob calc={calc} me={me} nav={nav} narrow={narrow} fab={fab} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>

@@ -90,6 +90,8 @@ A car's **Workshop → Parts** opens on Needed and Ordered parts; tap the status
 
 **Parts on a job:** in a task's Parts list, **Add from parts list or spares** puts a part from the car's parts list (one that isn't on a job yet) on the task, or takes one of a spare off the shelf as In stock. Loose parts whose part number, or most of whose name, is in the job's title or description are offered under **These look like they belong here**: untick any that don't and choose **Add to this job**.
 
+**Money on the board:** the To-do toolbar shows what's been spent on open jobs (parts with a price that aren't Needed), what's still to go against their estimates, and, in amber, how many parts have no price yet. A part without a price shows **No price** instead of $0.00 in parts lists and the Shopping list.
+
 **Editing several jobs:** in the To-do **List** view on a desktop, **Edit several** lets you tick open jobs (the ones showing with your search and filters) and set their lane, type, priority or effort in one go.
 
 **Finishing a job:** when a task goes to Done with parts that aren't Installed, Not used or Sold, Log service asks what happened to each one, and waits until they're all answered. **Installed** goes in the service entry. **Not used** stays on the task and its cost, but not in the entry or its cost. **Never bought** (offered for Needed parts) removes the part. Labour and shipping aren't asked about. A task finished through the API isn't asked.
@@ -245,6 +247,10 @@ To attach a photo the task already has to a note (an observation, note and so on
 
 Web addresses in a note become links that open in a new tab. Each shows the page's title, which the Garage server fetches once and remembers until it restarts. When it can't get one (the site blocks it, or the server has no internet access), the link shows the site and the readable part of the address instead, for example *amazon.com.au › lowering 29536 1 compatible Mercedes*; hover for the full address. Garage only fetches titles from public addresses, never from your own network.
 
+**Repairs:** each Repair entry has **Mark done**, which marks that repair done (with the date) while the job stays open, and adds an automatic update; **Undo** reopens it. Completing the job marks every repair done.
+
+**Unsent notes:** closing a job (×, Escape or tapping outside) with something typed in the entry box asks **Discard this note?** first; **Keep writing** is the default.
+
 Automatic updates in a task's notes (moves, estimate, assignee, part status) fold into one small line per run, such as *5 automatic updates · 4 part statuses, estimate*. Click it to show them, and again to fold them.
 
 ### Passkeys and OAuth2
@@ -315,7 +321,7 @@ Under **Linked** in a task's details (on a phone, the Details tab), **+ Link** c
 
 ### Task links
 
-Each task has its own address, `<your address>/task/<id>`, where the id is the task's `@` number. The address bar shows it while the task is open, and **Copy link** in the task's ⋯ menu copies it. Opening the link signs you in if needed, then opens the task on its car.
+Each task has its own address, `<your address>/task/<id>`, where the id is the task's `@` number. The address bar shows it while the task is open, and **Copy link** in the task's ⋯ menu copies it. Opening the link signs you in if needed, then opens the task on its car. A link to a task or car that doesn't exist (deleted, or a typo) shows **Task not found** or **Car not found**, with **Go to Garage**.
 
 ### Task photos in Ask AI
 

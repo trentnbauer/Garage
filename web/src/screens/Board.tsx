@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isCost, OPEN, taskCounts, tnum, inHand } from '../lib/model.ts';
+import { people as peopleOf, AREAS, areaOf, type Col, COLS, days, DRIVE, type Lane, laneOf, moveCard, type Part, PRIO, type Task, TCOL, tint, emptyBoard, isCost, OPEN, taskCounts, tnum, inHand, jobMoney } from '../lib/model.ts';
 import { LANES, LaneBoard, type LaneCtx, LaneList, laneName, PhoneLanes, PhoneLaneSwitch, statusOf } from './Lanes.tsx';
 import { Modal } from '../ui/Dialog.tsx';
 import { usePersisted } from '../lib/store.ts';
@@ -65,7 +65,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
 
   const open = [...board.backlog, ...board.next, ...board.parts, ...board.progress];
   const counts = taskCounts(board);
-  const remaining = calc.money(open.reduce((a, x) => a + (+x.est || 0), 0)), remShown = calc.money(open.filter(match).reduce((a, x) => a + (+x.est || 0), 0));
+  const money = jobMoney(g.parts, on ? open.filter(match) : open);
   const typeCol = (t: string) => TCOL[t] || '#c8c8c8';
   const search = (w: number | string, h: number, ph: string, r: number) => (
     <label style={{ height: h, width: w, flex: 'none', borderRadius: r, border: '1px solid var(--line2)', background: 'var(--card2)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}>
@@ -111,7 +111,7 @@ export function Board({ calc, car, nav, store, me, narrow }: Tab & { narrow: boo
       ))}
       {pills.length > 1 && <button type="button" className="link" onClick={() => setF(F0)}>{tl('Clear all')}</button>}
       {!narrow && <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ whiteSpace: 'nowrap' }}><b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{on ? remShown : remaining}</b> {tl('to go ·')} <b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{tl('{done} of {total}', { done: counts.done, total: counts.total })}</b> {tl('done')}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{money.spent > 0 && <><b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{calc.money(money.spent)}</b> {tl('spent ·')} </>}<b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{calc.money(money.toGo)}</b> {tl('to go ·')} {money.unpriced > 0 && <span style={{ color: 'var(--warn)' }} title={tl('Parts on open jobs with no price yet: not counted in the totals')}>{tl('{n} unpriced', { n: money.unpriced })} · </span>}<b className="mono" style={{ color: 'var(--fg)', fontWeight: 600 }}>{tl('{done} of {total}', { done: counts.done, total: counts.total })}</b> {tl('done')}</span>
         <span style={{ position: 'relative' }}>
           <button type="button" className="plain" aria-label={tl('View options')} title={tl('View options')} aria-expanded={viewMenu} onClick={() => setViewMenu(!viewMenu)} style={{ width: 36, height: 36, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--fg)', fontSize: 16, letterSpacing: 1 }}>⋯</button>
           {viewMenu && <>

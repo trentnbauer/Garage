@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cardForm, setPartStatus } from '../lib/actions.ts';
 import { type Col, COLNAME, costKind, COSTNAME, fdate, fmtQty, isCost, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
-import { PartStatus } from '../ui/PartStatus.tsx';
+import { PartPrice, PartStatus } from '../ui/PartStatus.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { PartForm } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
@@ -67,7 +67,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
               <span style={{ fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name || tl('Untitled part')}</span>
               <span className="mut" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[w ? w.c.title : rr ? rr.title : tl('No task'), tl('Qty {x}', { x: (fmtQty(p).replace(/^×/, '') || 1) })].join(' · ')}</span>
             </button>
-            <span className="mono" style={{ flex: 'none', fontSize: 14, fontWeight: 600 }}>{calc.money(+(p.cost || 0) * (p.qty || 1), true)}</span>
+            <PartPrice p={p} money={calc.money} style={{ fontSize: 14, fontWeight: 600 }} />
             <span style={{ flex: 'none' }}>{status}</span>
           </div>
         );
@@ -82,7 +82,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
               <span style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{w ? w.c.title : rr ? rr.title : tl('Link to a task')}</span><span style={{ fontSize: 11, color: 'var(--mut)' }}>{w ? COLNAME[w.k] : rr ? tl('Service history · {fdate}', { fdate: fdate(rr.date) }) : ''}</span>
             </button>
             <span className="mono" style={{ fontSize: 12 }}>{fmtQty(p) || 1}</span>
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}><span className="mono" style={{ fontSize: 13 }}>{calc.money(+(p.cost || 0) * (p.qty || 1), true)}</span><span className="mono mut" style={{ fontSize: 10 }}>{p.qty > 1 ? tl('{money} each', { money: calc.money(+(p.cost || 0), true) }) : ''}</span></span>
+            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}><PartPrice p={p} money={calc.money} style={{ fontSize: 13 }} /><span className="mono mut" style={{ fontSize: 10 }}>{p.qty > 1 ? tl('{money} each', { money: calc.money(+(p.cost || 0), true) }) : ''}</span></span>
             <span>{status}</span>
             {del}
           </div>
@@ -100,7 +100,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
               <b style={{ fontWeight: 600 }}>{p.name}</b>
               <span className="mut" style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{COSTNAME[costKind(p)!] + ' · ' + (w ? w.c.title : rr ? rr.title : tl('No task'))}</span>
             </span>
-            <span className="mono" style={{ flex: 'none', fontSize: 14 }}>{calc.money(+(p.cost || 0) * (p.qty || 1), true)}</span>
+            <PartPrice p={p} money={calc.money} style={{ fontSize: 14 }} />
           </button>;
         })}
       </div>

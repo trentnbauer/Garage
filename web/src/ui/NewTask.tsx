@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { partsToSettle, applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
 import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, type Part, PCOL, PCYCLE, type Task, TEMPLATES, tint, type User, OPEN, uid, fdate } from '../lib/model.ts';
-import { PartStatus } from './PartStatus.tsx';
+import { PartPrice, PartStatus } from './PartStatus.tsx';
 import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
@@ -194,7 +194,7 @@ export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, c
         {(oldParts.length > 0 || nps.length > 0) && <div style={{ borderRadius: 14, background: 'var(--card2)', overflow: 'auto', maxHeight: 240, flex: 'none' }}>
           {oldParts.map((p, i) => <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderTop: i ? '1px solid var(--line)' : undefined }}>
             <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{p.name}</span><span className="mono mut" style={{ fontSize: 11 }}>{tl('Qty {x} · on the job', { x: p.qty || 1 })}</span></span>
-            <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span>
+            <PartPrice p={p} money={calc.money} style={{ fontSize: 14, fontWeight: 600 }} />
             <span className="pill" style={{ background: tint(PCOL.Installed, '22'), color: PCOL.Installed }}>{tl('Installed')}</span>
           </div>)}
           {nps.map((p, i) => { const set = (x: Partial<NP>) => setNps(a => a.map(y => (y.id === p.id ? { ...y, ...x } : y))); return (
