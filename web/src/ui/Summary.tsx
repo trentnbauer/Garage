@@ -53,10 +53,12 @@ export function JobSummaryTab({ f, g, me, store, onPatch, onJump }: { f: CardFor
     </div>
   </div>;
 
-  const edit = () => setDraft(Object.fromEntries(KEYS.map(([k]) => [k, asText(s, k)])) as Record<SumKey, string>);
+  // A suspect from What's wrong (no longer shown there) starts the likely cause.
+  const edit = () => setDraft(Object.fromEntries(KEYS.map(([k]) => [k, asText(s, k) || (k === 'cause' && f.fault?.suspect) || ''])) as Record<SumKey, string>);
   if (!s) return <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12, padding: '14px 0' }}>
     <span style={{ fontFamily: 'var(--serif)', fontSize: 20 }}>{tl('No summary yet')}</span>
     <span style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--mut)' }}>{tl('Likely cause, evidence, what’s ruled out and the next step, in one place.')}{aiOn ? ' ' + tl('AI reads this job’s notes, What’s wrong, steps and parts, and any linked jobs.') : ''}</span>
+    {f.fault?.suspect && <span style={{ fontSize: 14 }}><span className="label" style={{ marginRight: 8 }}>{tl('First guess')}</span>{f.fault.suspect}</span>}
     {canEdit && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{aiOn && aiBtn(tl('Fill with AI'), true)}<button type="button" className="btn" onClick={edit} style={{ height: 40, padding: '0 14px', fontSize: 14 }}>{tl('Write it myself')}</button></div>}
     {error}
   </div>;

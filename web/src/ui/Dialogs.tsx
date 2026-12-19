@@ -649,8 +649,10 @@ export function GrowArea({ value, style, taRef, ...p }: React.TextareaHTMLAttrib
 
 const CONDS = [tl('Cold start'), tl('Warm engine'), tl('At idle'), tl('In gear'), tl('Under load'), tl('A/C on'), tl('Braking'), tl('Wet weather'), tl('Hot weather'), tl('Cold weather')];
 // Description plus, for repairs, the fault details. Edited in place and saved with the task.
-function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { note: string; setNote: (s: string) => void; fault?: Fault; setFault: (f: Fault | undefined) => void; repair: boolean; u: string; narrow: boolean }) {
+function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow, actions }: { note: string; setNote: (s: string) => void; fault?: Fault; setFault: (f: Fault | undefined) => void; repair: boolean; u: string; narrow: boolean; actions?: ReactNode }) {
   const [custom, setCustom] = useState<string | null>(null);
+  const [conds, setConds] = useState(false);
+  const shut = () => { setConds(false); setCustom(null); };
   const fd: Fault = fault || { symptoms: '', conditions: [] };
   const put = (p: Partial<Fault>) => { const n = { ...fd, ...p }; setFault(n.symptoms || n.conditions.length || n.since || n.suspect || n.freq ? n : undefined); };
   const inner = { borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card)', color: 'var(--fg)', fontSize: 14 };
@@ -663,18 +665,28 @@ function WhatsWrong({ note, setNote, fault, setFault, repair, u, narrow }: { not
         <GrowArea aria-label={repair ? tl('What’s wrong') : tl('Description')} placeholder={repair ? tl('What happens? e.g. Pedal goes soft after a few hard stops') : tl('What needs doing, in a line or two')} value={note} onChange={e => setNote(e.target.value)} rows={2}
           style={{ ...inner, padding: '12px 12px', lineHeight: 1.5, minHeight: 70, borderColor: 'var(--line2)' }} />
         {repair && <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {fd.conditions.map(c => <button key={c} type="button" className="plain to-fg" aria-pressed onClick={() => setConds(true)} style={chip(true)}><Icon n="check" s={13} w={2.4} />{c}</button>)}
+            <button type="button" className="plain to-fg" onClick={() => setConds(true)} style={{ ...chip(false), borderStyle: 'dashed' }}>{tl('+ When it happens')}</button>
+          </div>
+          {conds && <div onClick={shut} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
+          <div role="dialog" aria-modal="true" aria-label={tl('When it happens')} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }} style={{ width: narrow ? '100%' : 'min(480px,100%)', boxSizing: 'border-box', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: narrow ? '24px 24px 0 0' : 20, padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1 }}><div style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 22 }}>{tl('When it happens')}</div><div style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('Pick any that apply.')}</div></div>
+            <button type="button" className="plain icon-btn" onClick={shut} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} role="group" aria-label={tl('When it happens')}>
             {[...CONDS, ...fd.conditions.filter(c => !CONDS.includes(c))].map(c => { const on = fd.conditions.includes(c); return <button key={c} type="button" className="plain to-fg" aria-pressed={on} onClick={() => put({ conditions: on ? fd.conditions.filter(x => x !== c) : [...fd.conditions, c] })} style={chip(on)}>{on && <Icon n="check" s={13} w={2.4} />}{c}</button>; })}
             {custom === null
               ? <button type="button" className="plain to-fg" onClick={() => setCustom('')} style={{ ...chip(false), borderStyle: 'dashed' }}>{tl('+ Custom')}</button>
               : <input autoFocus aria-label={tl('Custom condition')} placeholder={tl('e.g. Over bumps')} value={custom} onChange={e => setCustom(e.target.value)} onBlur={addCustom} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } else if (e.key === 'Escape') { e.stopPropagation(); setCustom(null); } }} style={{ ...inner, height: 32, padding: '0 14px', borderRadius: 999, width: 150 }} />}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr) auto', gap: 10, alignItems: 'start' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="button" className="btn-p" autoFocus onClick={shut}>{tl('Done')}</button></div>
+          </div></div>}
+          <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1fr) auto', gap: 10, alignItems: 'start' }}>
             <L label={tl('First noticed')}><input placeholder={tl('Odometer, {u}', { u })} value={fd.since || ''} onChange={e => put({ since: e.target.value })} style={{ ...inner, height: 40, padding: '0 12px', fontFamily: 'var(--mono)' }} /></L>
-            <L label={tl('Suspect')}><input placeholder={tl('e.g. Vacuum leak')} value={fd.suspect || ''} onChange={e => put({ suspect: e.target.value })} style={{ ...inner, height: 40, padding: '0 12px' }} /></L>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('How often')}</span><div className="seg-full seg-card"><Seg value={fd.freq === 'once' ? 'rare' : fd.freq || ''} opts={[['always', tl('Always')], ['often', tl('Often')], ['rare', tl('Rare')]]} onPick={x => put({ freq: (x === (fd.freq === 'once' ? 'rare' : fd.freq) ? undefined : x) as Fault['freq'] })} /></div></div>
           </div>
         </>}
+        {actions}
       </div>
     </div>
   );
@@ -1424,16 +1436,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               <div style={{ display: 'flex', alignItems: 'center' }}><span className="label" style={{ color: 'var(--fg)' }}>{repair ? tl('What’s wrong') : tl('Description')}</span>
                 <button type="button" className="plain to-fg" onClick={() => setWw0({ note: f.note, fault: f.fault })} style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="pencil" s={12} />{tl('Edit')}</button></div>
               {(f.note || f.fault?.symptoms) && <span style={{ fontSize: 14, lineHeight: 1.5 }}><RefText text={f.note || f.fault?.symptoms || ''} mans={veh.manuals || []} /></span>}
-              {f.fault && (f.fault.conditions.length > 0 || f.fault.since || f.fault.suspect || f.fault.freq) && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: 'var(--mut)' }}>
+              {f.fault && (f.fault.conditions.length > 0 || f.fault.since || f.fault.freq) && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: 'var(--mut)' }}>
                 {f.fault.conditions.map(c => <span key={c} style={{ height: 22, padding: '0 9px', borderRadius: 999, border: '1px solid var(--line2)', display: 'inline-flex', alignItems: 'center' }}>{c}</span>)}
                 {f.fault.since && <span>{tl('Since')} <b className="mono" style={{ color: 'var(--fg)', fontWeight: 500 }}>{f.fault.since}</b></span>}
-                {f.fault.suspect && <span>{tl('Suspect')} <span style={{ color: 'var(--fg)' }}>{f.fault.suspect}</span></span>}
                 {f.fault.freq && <span style={{ color: 'var(--fg)' }}>{f.fault.freq === 'once' ? tl('Rare') : f.fault.freq[0].toUpperCase() + f.fault.freq.slice(1)}</span>}
               </div>}
             </div>
           ) : <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <WhatsWrong note={f.note} setNote={note => up({ note })} fault={f.fault} setFault={fault => up({ fault })} repair={repair} u={calc.u} narrow={narrow} />
-            {ww0 && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={() => { up({ note: ww0.note, fault: ww0.fault }); setWw0(null); }}>{tl('Cancel')}</button><button type="button" className="btn-p" onClick={() => setWw0(null)}>{tl('Done')}</button></div>}
+            <WhatsWrong note={f.note} setNote={note => up({ note })} fault={f.fault} setFault={fault => up({ fault })} repair={repair} u={calc.u} narrow={narrow} actions={ww0 && <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><button type="button" className="btn" onClick={() => { up({ note: ww0.note, fault: ww0.fault }); setWw0(null); }}>{tl('Cancel')}</button><button type="button" className="btn-p" onClick={() => setWw0(null)}>{tl('Done')}</button></div>} />
           </div>)}
           {narrow && showT('details') && <div style={{ borderRadius: 14, background: 'var(--card2)' }}>
             {([[tl('Status'), statusPill], [tl('Driving limit'), drivePill], [tl('Priority'), prioPill], [tl('Effort'), effortPill], [tl('Lane'), lanePill], [tl('Area'), areaPill], [tl('Target date'), datePill], [tl('Whiteboard'), wbBtn]] as [string, ReactNode][]).filter(x => x[1]).map(([l, el], i) =>
