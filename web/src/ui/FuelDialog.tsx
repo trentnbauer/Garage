@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { saveRecord, type RecForm } from '../lib/actions.ts';
-import { type Calc, sdate, fillCheck, FUELS, lastGrade, type User } from '../lib/model.ts';
+import { type Calc, sdate, fillCheck, FUELS, lastGrade, type User, odoCheck, fuelOver } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink } from '../lib/files.ts';
 import type { Nav } from '../App.tsx';
@@ -9,6 +9,16 @@ import { Icon } from './icons.tsx';
 import { tl, locale } from '../lib/i18n.ts';
 
 export type FuelDlg = { kind: 'record'; vid: string; form: RecForm; pick?: boolean };
+/** The warning under an odometer or fuel field: red stops the save, amber is a heads-up, hint is a quiet note. */
+export function FieldNote({ c, id }: { c: { kind: '' | 'red' | 'amber' | 'hint'; text: string }; id?: string }) {
+  if (!c.kind || !c.text) return null;
+  if (c.kind === 'hint') return <span id={id} style={{ gridColumn: '1/-1', fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{c.text}</span>;
+  const col = c.kind === 'red' ? 'var(--down)' : 'var(--warn)';
+  return <div id={id} role={c.kind === 'red' ? 'alert' : 'status'} style={{ gridColumn: '1/-1', display: 'flex', gap: 8, padding: '10px 12px', borderRadius: 12, background: `color-mix(in srgb, ${col} 12%, transparent)`, color: col, fontSize: 13, lineHeight: 1.45 }}>
+    <Icon n="alert" s={16} w={2.2} style={{ flex: 'none', marginTop: 1 }} /><span>{c.text}</span></div>;
+}
+export const noteLine = (k: string) => (k === 'red' ? 'var(--down)' : k === 'amber' ? 'var(--warn)' : undefined);
+
 const short = (x: string) => x.replace(/^Petrol — /, '').replace(' / ', ' ');
 
 /** Add fill-up: which car (only when picking from more than one), then everything on one screen, full tank by default. */
@@ -25,6 +35,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
   const chk = fillCheck(g, vid, +f.odo || 0, litres, u);
   const fillAs = f.fillAs || (chk?.verdict === 'missed' ? 'missed' : 'full');
   const odoErr = (f as { odoErr?: string }).odoErr;
+  const oc = odoErr ? { kind: 'red' as const, text: odoErr } : odoCheck(g, vid, f.odo, f.date, { u, perDay: calc.kmPerDay(vid), strict: true }), over = fuelOver(v, litres, u);
 
   const [scan, setScan] = useState<{ busy?: boolean; ok?: boolean; msg: string } | null>(null);
   const scanPhoto = async (file: File) => {
@@ -61,7 +72,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
 
   return (
     <Stepped kicker={tl('Add fill-up')} step={step} steps={steps} title={at === 1 ? tl('Which car?') : tl('Add fill-up')} sub={at === 2 ? name : undefined} narrow={narrow} fuel tall onClose={close} onBack={step > 1 ? () => setStep(step - 1) : undefined}
-      next={at === 2 ? tl('Save fill-up') : tl('Next')} final={at === 2} onNext={next} nextOff={at === 2 && !(c || gal || ppu)}>
+      next={at === 2 ? tl('Save fill-up') : tl('Next')} final={at === 2} onNext={next} nextOff={at === 2 && (!(c || gal || ppu) || oc.kind === 'red')}>
       {at === 1 && <CarList cars={live} vid={vid} onPick={id => set({ ...d, vid: id, form: { ...f, title: lastGrade(g, id), fillAs: undefined } })}
         sub={x => { const l = lastFill(x.id); return [USE[x.usage || 'weekend'], l ? tl('last fill {date}', { date: sdate(l.date) }) : tl('no fill-ups yet')].join(' · '); }} />}
 
@@ -74,8 +85,8 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'end' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Date')}</span><DateField label={tl('Date')} value={f.date} onChange={x => up({ date: x })} /></label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Odometer ({u})', { u })}</span>
-            <input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u })} placeholder={odo.toLocaleString(locale())} value={f.odo} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} /></label>
-          {odoErr && <span role="alert" style={{ gridColumn: '1/-1', fontSize: 12, color: 'var(--down)' }}>{odoErr}</span>}
+            <input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u })} placeholder={odo.toLocaleString(locale())} aria-invalid={oc.kind === 'red'} aria-describedby="fill-odo" value={f.odo} style={{ borderColor: noteLine(oc.kind) }} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} /></label>
+          <FieldNote id="fill-odo" c={oc} />
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Cost')}</span>
             <input className="field mono" type="number" inputMode="decimal" step="0.01" aria-label={tl('Cost')} placeholder={calc.cur + ' 0.00'} value={f.cost} onChange={e => up({ cost: e.target.value })} /></label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -85,9 +96,10 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
                 {([['vol', vol], ['ppu', pu + '/' + vol]] as const).map(([k, l]) => { const on = (f.fuelBy || 'vol') === k; return <button key={k} type="button" role="tab" aria-selected={on} className="plain mono" onClick={() => up({ fuelBy: k })} style={{ padding: '2px 8px', borderRadius: 6, fontSize: 11, background: on ? 'var(--acc)' : 'transparent', color: on ? 'var(--accfg)' : 'var(--mut)' }}>{l}</button>; })}
               </div>
             </div>
-            {byPpu ? <input className="field mono" aria-label={tl('Price per {vol}', { vol })} type="number" inputMode="decimal" step={g.settings.fuelCents ? '0.1' : '0.001'} value={f.ppu || ''} onChange={e => up({ ppu: e.target.value })} />
-              : <input className="field mono" aria-label={tl('Fuel added ({vol})', { vol })} type="number" inputMode="decimal" step="0.01" value={f.gallons || ''} onChange={e => up({ gallons: e.target.value })} />}
+            {byPpu ? <input className="field mono" aria-label={tl('Price per {vol}', { vol })} type="number" inputMode="decimal" step={g.settings.fuelCents ? '0.1' : '0.001'} value={f.ppu || ''} style={{ borderColor: noteLine(over ? 'amber' : '') }} onChange={e => up({ ppu: e.target.value })} />
+              : <input className="field mono" aria-label={tl('Fuel added ({vol})', { vol })} type="number" inputMode="decimal" step="0.01" value={f.gallons || ''} style={{ borderColor: noteLine(over ? 'amber' : '') }} onChange={e => up({ gallons: e.target.value })} />}
           </div>
+          <FieldNote c={{ kind: over ? 'amber' : '', text: over }} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="label">{tl('Fuel grade')}</span>

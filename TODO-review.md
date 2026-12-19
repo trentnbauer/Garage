@@ -34,13 +34,13 @@ Dropped: 23 (Log service in the Log menu), at your request.
 ## Phase 2: needs a mockup first 🎨
 
 ### Small fixes
-- [ ] 🎨 3. Reused or 0 km odometer readings: Garage can't tell a reused reading from a real one, so this needs a warning when one is entered (do it with 8)
+- [x] 🎨 3. Reused or 0 km odometer readings: Garage can't tell a reused reading from a real one, so this needs a warning when one is entered (do it with 8)
 - [ ] 🎨 13. Mark a repair entry done: nothing records that one repair is finished while the job stays open, so this needs a control on the entry
 - [ ] 🎨 4. "$ to go" splits money already spent from money still to spend
 - [ ] 🎨 5. Parts with no price show as unpriced, not $0
-- [ ] 🎨 8. Warning when an odometer reading goes backwards
+- [x] 🎨 8. Warning when an odometer reading goes backwards
 - [ ] 🎨 9. Escape asks before throwing away an unsaved job entry
-- [ ] 🎨 10. Fill-up form flags impossible odometer and litre values as you type
+- [x] 🎨 10. Fill-up form flags impossible odometer and litre values as you type
 - [ ] 🎨 16. Open bell icon readable on the yellow header
 - [ ] 🎨 17. An unknown car link shows "not found" instead of opening The Merc
 - [ ] 🎨 21. The + button no longer covers "Open task" on the home page

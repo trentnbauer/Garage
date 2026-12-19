@@ -338,6 +338,44 @@ export function fillCheck(g: Garage, vid: string, odo: number, vol: number, u: U
   return { econ, dist, used, gap, median, tank, verdict, share: median && dist ? used / (dist / median) : null };
 }
 
+/**
+ * A typed odometer reading against the car's other readings, for a warning under the field as it's typed.
+ * strict (fill-ups, Update odometer): anything below the highest reading is an error, as saveRecord refuses it.
+ * Otherwise (a log entry, maybe back-dated) it is compared with the readings either side of its date, and only warns.
+ */
+export function odoCheck(g: Garage, vid: string, raw: string, date: string, o: { u: Units; perDay: number; strict?: boolean; skip?: string; emptyOk?: boolean }): { kind: '' | 'red' | 'amber' | 'hint'; text: string } {
+  const v = g.vehicles.find(x => x.id === vid), t = String(raw ?? '').trim(), n = +t, u = o.u;
+  if (!v || (t !== '' && !Number.isFinite(n))) return { kind: '', text: '' };
+  if (t === '') return o.emptyOk ? { kind: 'hint', text: tl('No reading: saved as unknown, so it won’t count toward distance reminders.') } : { kind: '', text: '' };
+  if (!n) return o.strict ? { kind: 'red', text: tl('Enter the reading from the dash.') } : { kind: 'amber', text: tl('0 isn’t a reading. Leave it empty if you don’t know it, so it’s saved as unknown.') };
+  const pts = [...g.records.filter(r => r.vid === vid && r.id !== o.skip && +r.odo > 0).map(r => ({ date: r.date, odo: +r.odo, src: r.type === 'Fuel' ? tl('Fill-up') : r.title })),
+    ...(v.odoLog || []).filter(x => +x.odo > 0).map(x => ({ date: x.date, odo: +x.odo, src: tl('Odometer update') })),
+    ...(+(v.odometer || 0) > 0 && (v.odoAt || o.strict) ? [{ date: v.odoAt || '', odo: +v.odometer!, src: tl('Odometer update') }] : [])];
+  const top = (xs: typeof pts) => xs.reduce<(typeof pts)[number] | null>((a, x) => (!a || x.odo > a.odo ? x : a), null);
+  const prev = o.strict ? top(pts) : top(pts.filter(x => x.date <= date));
+  const next = o.strict ? null : pts.filter(x => x.date > date).reduce<(typeof pts)[number] | null>((a, x) => (!a || x.odo < a.odo ? x : a), null);
+  const at = (x: (typeof pts)[number]) => ({ odo: x.odo.toLocaleString(locale()), u, when: x.date ? tl(' on {date}', { date: fdate(x.date) }) : '', src: x.src });
+  if (prev && n === prev.odo || next && n === next.odo) return { kind: 'amber', text: tl('Same as the reading{when} ({src}). Copied from it? Check the dash, or leave it empty if you don’t know it.', at(prev && n === prev.odo ? prev : next!)) };
+  if (prev && n < prev.odo) return o.strict ? { kind: 'red', text: tl('Lower than the last reading, {odo} {u}{when}. Check the dash, or fix the old reading in Service history.', at(prev)) }
+    : { kind: 'amber', text: tl('Lower than {odo} {u}{when} ({src}), which is before this date. Wrong date or reading?', at(prev)) };
+  if (next && n > next.odo) return { kind: 'amber', text: tl('Higher than {odo} {u}{when} ({src}), which is after this date. Wrong date or reading?', at(next)) };
+  // The jump is measured from the highest dated reading (the car's own odometer may carry no date).
+  const base = prev?.date ? prev : top(pts.filter(x => x.date && x.date <= date));
+  if (base) {
+    const d = Math.max(1, days(base.date, date)), per = (n - base.odo) / d;
+    // A typo usually adds a digit: flag over 1,000 km (620 mi) a day, or a 5,000 km (3,100 mi) jump at ten times the car's usual rate.
+    const far = u === 'km' ? 1 : 0.62;
+    if (per > 1000 * far || (n - base.odo > 5000 * far && per > o.perDay * 10)) return { kind: 'amber', text: tl('+{x} {u} in {d} days, about {per} {u} a day. This car usually does about {wk} {u} a week. Typo?', { x: (n - base.odo).toLocaleString(locale()), u, d, per: Math.round(per).toLocaleString(locale()), wk: Math.round(o.perDay * 7).toLocaleString(locale()) }) };
+  }
+  return { kind: '', text: '' };
+}
+
+/** Fuel typed for a fill-up that is more than the tank holds (5% over, for the filler neck), or '' when it fits or the tank is unknown. */
+export function fuelOver(v: Vehicle, vol: number, u: Units): string {
+  const tank = tankSize(v, u), unit = u === 'km' ? 'L' : 'gal';
+  return tank && vol > tank * 1.05 ? tl('{x} {unit} is more than this car’s {tank} {unit} tank. Typo, or is the tank size wrong in Details?', { x: +vol.toFixed(2), unit, tank: Math.round(tank) }) : '';
+}
+
 // ---------- reminders ----------
 export function syncRego(vehicles: Vehicle[], reminders: Reminder[]) {
   const out = reminders.slice();

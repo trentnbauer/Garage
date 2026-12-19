@@ -124,6 +124,17 @@ When the car has sold parts, a **Sold parts** card lists each one with what it c
 
 Add fill-up is one screen: date, odometer, cost, fuel (or price per litre), grade, **Full tank** or **Partial**, and notes. It's a full tank unless you pick **Partial**; for a full tank it shows the distance since the last full tank, the economy and the price per litre as you type. When the car has more than one, Garage first asks which car, on its own screen.
 
+### Odometer and fuel checks
+
+Wherever you type an odometer reading (a fill-up, a log entry, editing an entry, finishing a job, Update odometer), Garage checks it as you type and says what looks wrong under the field:
+
+- **Red stops the save.** A fill-up or Update odometer reading lower than the car's last reading, or a fill-up with 0.
+- **Amber is a heads-up; Save still works.** A reading the same as another one (copied from the last entry?), a 0 on a log entry (leave it empty instead: an empty reading is saved as unknown and doesn't count toward distance reminders), and a jump too big to be real: more than 1,000 km (620 mi) a day, or more than 5,000 km (3,100 mi) at ten times the car's usual distance.
+- **Back-dated entries** are compared with the readings either side of their date, not the latest one, so an entry lower than an earlier reading or higher than a later one gets an amber "Wrong date or reading?".
+- **Fuel over the tank:** a fill-up more than 5% over the tank size in the car's Details (Fuel tank capacity) warns. With no tank size set, there's no check.
+
+When you finish a job, the odometer starts at the car's current reading and is only checked once you change it.
+
 Economy (L/100km or mpg) shows once a car has **two full-tank fill-ups**, marked **EARLY** because it comes from one tank's worth and may move; from the third full tank it's firm. Before two, the card shows your progress, with no estimate. Fuel cost per km shows at the same point, from two full-tank fill-ups, and never includes the purchase price.
 
 ### Tyres and tread depth
