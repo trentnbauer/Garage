@@ -199,8 +199,8 @@ export function jobSummaryPrompt(t: SumTask, parts: { name: string; status: stri
     const k = `${pre}${i + 1}`; refs[k] = a.id;
     return `[${k}] ${day(a.at)} · ${a.dtype || 'note'}${a.doneAt ? ' (done)' : ''}: ${a.text.replace(/\s+/g, ' ').slice(0, 600)}${a.photos?.length ? ` (${a.photos.length} photos)` : ''}`;
   }).join('\n');
-  const head = (x: SumTask) => [x.note ? `What's wrong: ${x.note}` : '', x.fault?.suspect ? `Suspect: ${x.fault.suspect}` : '', x.checklist?.length ? 'Steps: ' + x.checklist.map(c => `${c.label}${c.result === 'pass' ? ' (done)' : ''}`).join('; ') : ''].filter(Boolean).join('\n');
-  const prompt = `You summarise a car repair job for its owner: the likely cause, the evidence for it, what has been ruled out, and the next step. Use only what's written below; don't invent readings or facts. Keep each line short and plain.
+  const head = (x: SumTask) => [x.note ? `What's wrong: ${x.note}` : '', x.fault?.suspect ? `Owner's first guess: ${x.fault.suspect}` : '', x.checklist?.length ? 'Steps: ' + x.checklist.map(c => `${c.label}${c.result === 'pass' ? ' (done)' : ''}`).join('; ') : ''].filter(Boolean).join('\n');
+  const prompt = `You summarise a car repair job for its owner: the likely cause, the evidence for it, what has been ruled out, and the next step. Use only what's written below; don't invent readings or facts. Keep each line short and plain. Evidence and ruled-out lines are what was found while working on the job: don't restate What's wrong.
 Reply with JSON only: {"cause": "...", "evidence": [{"text": "...", "refs": ["E1"]}], "ruledOut": [{"text": "...", "refs": ["E2"]}], "next": "..."}. refs name the entries each line comes from. Give at most 5 evidence lines and 4 ruled-out lines; use [] or "" when there's nothing.
 
 Job: ${t.title}

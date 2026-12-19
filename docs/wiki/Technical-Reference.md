@@ -257,9 +257,13 @@ Automatic updates in a task's notes (moves, estimate, assignee, part status) are
 
 **Saved status:** the job footer shows **✓ Saved** when everything is stored, or **Unsaved changes** while the job's details (title, priority, description, steps and so on) have been changed but not yet saved with **Update job**. Notes, photos, files and the summary save as you add them. On a phone the status is an icon only.
 
+### What's wrong
+
+On a repair job, **What's wrong** is the original report: what happens, when it happens and how often, with no troubleshooting in it. **Edit** opens it in place, with **Cancel** and **Done** inside the box. The "when it happens" chips you picked show on the form; **+ When it happens** opens all of them in a pop-up, with **+ Custom** for your own. There is no Suspect field any more: the likely cause belongs in the [job summary](#job-summary). A job that already had a suspect shows it as *First guess* on an empty Summary tab, and it fills Likely cause when you choose **Write it myself**; Ask AI and Fill with AI still read it.
+
 ### Job summary
 
-Jobs (not pass/fail inspections) have a **Summary** tab beside Parts, Steps and Photos: the likely cause, the evidence, what's ruled out and the next step. **Write it myself** fills it by hand. **Fill with AI** (shown when AI is set up) writes it from the job's notes, What's wrong, steps and parts, and the notes of linked jobs; it doesn't look at photos. Each evidence or ruled-out line links to the note it came from: click the date to jump to that note (or open the linked job), and evidence lines show that note's photos. **Edit** changes any section; **Refill with AI** rewrites the rest but keeps sections you edited by hand (clear a section in Edit to let AI write it again). On a desktop the Summary tab opens first once a job has one.
+Jobs (not pass/fail inspections) have a **Summary** tab beside Parts, Steps and Photos: the likely cause, the evidence, what's ruled out and the next step. **Write it myself** fills it by hand. **Fill with AI** (shown when AI is set up) writes it from the job's notes, What's wrong, steps and parts, and the notes of linked jobs; it doesn't look at photos, and it doesn't repeat What's wrong as evidence. Each evidence or ruled-out line links to the note it came from: click the date to jump to that note (or open the linked job), and evidence lines show that note's photos. **Edit** changes any section; **Refill with AI** rewrites the rest but keeps sections you edited by hand (clear a section in Edit to let AI write it again). On a desktop the Summary tab opens first once a job has one.
 
 ### Passkeys and OAuth2
 
