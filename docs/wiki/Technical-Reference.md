@@ -222,7 +222,7 @@ At the top of a job: the car, who added it and when, then the job number and tit
 
 On a desktop, the left side has What's wrong, linked tasks, and tabs for **Parts**, **Steps**, **Photos & files** and, when the car has a manual, **Manual**. The right side has the pinned note, the entry box and the notes. Each note shows its date, **Edit**, and a **⋯** menu with **Pin** and **Delete entry**; the author's picture sits at its right (hover for the name).
 
-On a phone, the job is one column with tabs: **Notes**, **Details** (What's wrong, status, driving limit, priority, effort, lane, area, target date, whiteboard and links), **Parts**, **Steps**, **Photos** and **Manual**. **Add update** stays at the bottom on every tab and opens the entry box as a sheet; closing it keeps what you'd written.
+On a phone, the job is one column with tabs: **Notes**, **Details** (What's wrong, status, driving limit, priority, effort, lane, area, target date, whiteboard and links), **Parts**, **Steps**, **Photos** and **Manual**. **Add update** stays at the bottom on every tab and opens the entry box as a sheet; closing it keeps what you'd written. As you scroll, the header shrinks to one row: close, the title, a status dot, the driving-limit icon and the cost.
 
 The **Manual** tab lists the manual pages the job cites, in its notes, description and steps, with **Open page** and a search of the car's manuals. Each step can link a manual page: **+ page** beside the step searches the manual, and × on the page removes it.
 

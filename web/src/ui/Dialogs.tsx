@@ -815,7 +815,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
         {DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => { const on = dtype === x[0]; return <button key={x[0]} type="button" role="radio" aria-checked={on} className="plain" onClick={() => setDtype(x[0])} style={{ height: 30, padding: '0 11px', borderRadius: 999, flex: 'none', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: on ? 600 : 400, color: on ? 'var(--fg)' : 'var(--mut)', border: `1px solid ${on ? x[3] || 'var(--fg)' : 'var(--line2)'}`, background: on ? tint(x[3] || '#ffffff', '1f') : 'transparent' }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: x[3] || 'var(--mut)' }} />{x[1]}</button>; })}
       </div>
       <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-        <GrowArea rows={3} taRef={noteRef} aria-label={tl('Add an entry')} aria-autocomplete="list"
+        <GrowArea rows={narrow ? 6 : 1} taRef={noteRef} aria-label={tl('Add an entry')} aria-autocomplete="list"
           aria-controls={mentionMatch ? listId : undefined} aria-activedescendant={matches.length ? `${listId}-${selected}` : undefined}
           placeholder={cur[4]} value={newNote}
           onChange={e => { setNewNote(e.target.value); moveMention(e.target.selectionStart); }}
@@ -833,7 +833,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
             }
           }}
           onKeyUp={e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) moveMention(e.currentTarget.selectionStart); }}
-          style={{ width: '100%', minWidth: 0, fontSize: 14, lineHeight: 1.5, minHeight: narrow ? 128 : 64, padding: '7px 4px', background: 'transparent', border: 0, color: 'var(--fg)' }} />
+          style={{ width: '100%', minWidth: 0, fontSize: 14, lineHeight: 1.5, minHeight: narrow ? 144 : 0, padding: '7px 4px', background: 'transparent', border: 0, color: 'var(--fg)' }} />
         {mentionMatch && <div id={listId} role="listbox" aria-label={tl('Matching tasks and users')}
           style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 5, maxHeight: 260, overflowY: 'auto', background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.3)' }}>
           {matches.length ? matches.map((match, i) => <button key={match.key} id={`${listId}-${i}`} type="button" role="option" aria-selected={selected === i} className="plain"
@@ -1261,9 +1261,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
 
   const head = (
     <div className="job-head" style={{ padding: compact ? (narrow ? '8px 16px' : '12px 22px') : narrow ? '14px 16px' : '20px 22px 16px', transition: 'padding .25s ease', display: 'flex', flexDirection: 'column', gap: compact ? 6 : 12, borderBottom: '1px solid var(--line)', boxShadow: compact ? 'var(--shadow)' : undefined, ...(narrow ? { position: 'sticky', top: 0, zIndex: 4, background: 'var(--card)' } : {}) }}>
-      {narrow && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      {narrow && !compact && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button type="button" className="plain icon-btn" onClick={closeX} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
-        <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: 13, color: 'var(--mut)' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: laneC }} />{laneName(veh, lane)}</span>
+        <span style={{ flex: 1 }} />
         {mans.length > 0 && <button type="button" className="plain icon-btn" onClick={() => setLook(true)} title={tl('Search this car\'s manuals')} aria-label={tl('Manual')}><Icon n="book" /></button>}
         {!insp && g.ai?.enabled && f.title.trim() ? <button type="button" className="plain icon-btn" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')}><Icon n="sparkle" /></button> : <span style={{ width: 32 }} />}
       </div>}
@@ -1272,7 +1272,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <span className="mono mut" style={{ ...fold, fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>
           {/* Desktop: status, driving limit, priority and effort go under the title, and beside it once the header shrinks; lane, area and target date fold out. Phone: they're on the Details tab. */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            {num && <span className="mono mut" style={{ fontSize: 13, flex: 'none' }}>{num}</span>}
+            {narrow && compact && <button type="button" className="plain icon-btn" onClick={closeX} title={tl('Close')} aria-label={tl('Close')} style={{ flex: 'none' }}><Icon n="x" /></button>}
+            {num && !(narrow && compact) && <span className="mono mut" style={{ fontSize: 13, flex: 'none' }}>{num}</span>}
             <span style={{ minWidth: 0, flex: editTitle || compact ? 1 : '0 1 auto', display: 'flex' }}>
           {editTitle ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <input required aria-label={tl('Task title')} placeholder={tl('Task title')} maxLength={60} value={f.title} onChange={e => up({ title: e.target.value })} autoFocus
@@ -1282,6 +1283,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             </span>
               : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: '100%', fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}><span style={compact ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined}>{f.title}</span><Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
             </span>
+            {narrow && compact && <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+              <span role="img" aria-label={dueSt || COLNAME[f.col]} title={dueSt || COLNAME[f.col]} style={{ width: 8, height: 8, borderRadius: '50%', background: dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2] }} />
+              {drive !== 'N/A' && !pf && !rem && <span role="img" aria-label={DRIVE[drive].label} title={DRIVE[drive].label} style={{ display: 'flex', color: dc }}><Icon n="alert" s={15} w={2.2} /></span>}
+            </span>}
             {!narrow && compact && <span style={{ display: 'flex', gap: 8, flex: 'none', marginLeft: 'auto' }}>{statusPill}{drivePill}{prioPill}{effortPill}</span>}
           </div>
           {!narrow && !compact && <div ref={chipRow} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden', marginTop: 4 }}>
@@ -1292,7 +1297,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none' }} title={tl('Parts {money} + labour {money2}', { money: calc.money(ptot, true), money2: calc.money(lb, true) })}>
           <span className="label" style={fold}>{tl('Cost so far')}</span><span className="mono" style={{ fontWeight: 700, fontSize: compact ? 16 : narrow ? 20 : 24, transition: 'font-size .25s ease' }}>{calc.money(ptot + lb, true)}</span>
         </div>
-        <Assignee users={users} me={me.id} value={f.assignee || ''} onChange={id => up({ assignee: id })} />
+        {!(narrow && compact) && <Assignee users={users} me={me.id} value={f.assignee || ''} onChange={id => up({ assignee: id })} />}
         {!narrow && <button type="button" className="plain icon-btn" onClick={close} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>}
       </div>
       {!narrow && more && !compact && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>{lanePill}{areaPill}{datePill}</div>}
