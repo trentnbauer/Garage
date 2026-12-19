@@ -9,11 +9,12 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
+import { JobSummaryTab } from './Summary.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
 import { fileToWorkshop, guessAs, lowStock, parseReceiptTidy, type ReceiptAs, type ReceiptLine, receiptTidyPrompt, wantTool } from '../lib/workshop.ts';
@@ -116,13 +117,18 @@ const MoreLink = ({ onClick, children, sub }: { onClick: () => void; children: R
 /** ⋯ in a dialog footer, holding its rarely used actions. Items: [label, action, destructive]. */
 /** left: the button sits at the left of its row, so the menu opens rightwards and isn't cut off. */
 /** small: a 32px button in a list row, whose menu opens downwards. */
-function Dots({ items, left, small }: { items: [string, () => void, boolean?][]; left?: boolean; small?: boolean }) {
-  const [open, setOpen] = useState(false);
+// An item with a sub-list (label, action, dot colour, current) shows that list in place of the menu.
+type Sub = [string, () => void, string?, boolean?][];
+function Dots({ items, left, small }: { items: [string, () => void, boolean?, Sub?][]; left?: boolean; small?: boolean }) {
+  const [open, setOpen0] = useState(false), [sub, setSub] = useState<[string, Sub] | null>(null), setOpen = (v: boolean) => { setOpen0(v); setSub(null); };
   return <span style={{ position: 'relative', marginLeft: small ? undefined : 'auto', flex: 'none' }}>
     <button type="button" className={small ? 'plain to-fg' : 'btn'} aria-label={tl('More actions')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} style={{ height: small ? 32 : 40, width: small ? 32 : 40, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, lineHeight: 1, borderRadius: small ? 8 : undefined, color: small ? 'var(--mut)' : undefined, background: small && open ? 'var(--card2)' : undefined }}>⋯</button>
     {open && small && <div className="scrim" onClick={() => setOpen(false)} />}
     {open && <div role="menu" style={{ position: 'absolute', [left ? 'left' : 'right']: 0, ...(small ? { top: 36 } : { bottom: 48 }), zIndex: small ? 41 : 5, minWidth: 180, padding: '6px 0', borderRadius: 12, background: 'var(--card2)', border: '1px solid var(--line2)', boxShadow: '0 12px 30px rgba(0,0,0,.5)' }}>
-      {items.map(([l, fn, del]) => <button key={l} type="button" role="menuitem" className="plain hov" onClick={() => { setOpen(false); fn(); }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', fontSize: 14, color: del ? 'var(--down)' : 'var(--fg)' }}>{l}</button>)}
+      {sub ? <>
+        <button type="button" role="menuitem" className="plain hov" onClick={() => setSub(null)} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', padding: '10px 14px', fontSize: 13, color: 'var(--mut)' }}><Icon n="chevron" s={12} style={{ transform: 'rotate(90deg)' }} />{sub[0]}</button>
+        {sub[1].map(([l, fn, c, cur]) => <button key={l} type="button" role="menuitemradio" aria-checked={!!cur} className="plain hov" onClick={() => { setOpen(false); if (!cur) fn(); }} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 14px', fontSize: 14, color: 'var(--fg)', fontWeight: cur ? 600 : 400 }}><span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: c || 'var(--mut)' }} />{l}{cur && <Icon n="check" s={13} style={{ marginLeft: 'auto' }} />}</button>)}
+      </> : items.map(([l, fn, del, more]) => <button key={l} type="button" role="menuitem" aria-haspopup={more ? 'menu' : undefined} className="plain hov" onClick={() => { if (more) return setSub([l, more]); setOpen(false); fn(); }} style={{ display: 'flex', alignItems: 'center', width: '100%', textAlign: 'left', padding: '10px 14px', fontSize: 14, color: del ? 'var(--down)' : 'var(--fg)' }}>{l}{more && <Icon n="chevron" s={12} style={{ marginLeft: 'auto', transform: 'rotate(-90deg)' }} />}</button>)}
     </div>}
   </span>;
 }
@@ -706,6 +712,9 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
   const [dtype, setDtype] = useState<DType | 'note'>('note');
   // Automatic updates (moves, estimate, part statuses) fold into one small line per run; the runs that are open, by their first update's id.
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  // Automatic updates are hidden until asked for; the choice is kept on this device (#40).
+  const [showAuto, setShowAuto0] = useState(() => localStorage.getItem('garage-auto') === '1');
+  const setShowAuto = (v: boolean) => { localStorage.setItem('garage-auto', v ? '1' : '0'); setShowAuto0(v); };
   const [newNote, setNewNote] = useState('');
   const [pics, setPics] = useState<{ id: string; src: string; video?: boolean; audio?: boolean }[]>([]), [picBusy, setPicBusy] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false); // pick one of the task's own photos to go with the entry
@@ -782,7 +791,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
   const kind = (a: Activity) => (a.kind === 'note' ? a.dtype || 'note' : 'event');
   const created = f.activity.find(a => /^Task created|^Created from/.test(a.text));
   const creator = f.id ? who(f.createdBy || null) : who(me.id);
-  const list = f.activity.filter(a => a !== created).reverse();
+  const list = f.activity.filter(a => a !== created).reverse(), autoN = list.filter(a => kind(a) === 'event').length;
   // Consecutive tests by the same person share one table; a run of automatic updates becomes one line.
   const groups: Activity[][] = [];
   list.forEach(a => { const last = groups[groups.length - 1]; if ((a.dtype === 'test' && last?.[0].dtype === 'test' && last[0].by === a.by) || (kind(a) === 'event' && last && kind(last[0]) === 'event')) last.push(a); else groups.push([a]); });
@@ -809,11 +818,16 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
   // One note can be pinned: it shows at the top of the feed as the task's current status.
   const pin = (a: Activity) => patchActivity(f.activity.map(x => (x.id === a.id ? { ...x, pinned: !a.pinned || undefined } : x.pinned ? { ...x, pinned: undefined } : x)));
   const pinned = f.activity.find(a => a.pinned && a.kind === 'note');
+  // A test keeps its text when it becomes something else, and gets its reading read again when it becomes a test (#38).
+  const retype = (a: Activity, t: DType | 'note') => patchActivity(f.activity.map(x => (x.id === a.id ? { ...x, dtype: t === 'note' ? undefined : t, test: t === 'test' ? parseTest(x.text) : undefined } : x)));
   const markRep = (a: Activity) => patchActivity([...f.activity.map(x => (x.id === a.id ? { ...x, doneAt: a.doneAt ? undefined : today() } : x)), ev(a.doneAt ? tx('Reopened the repair') : tx('Marked the repair done'), me.id)]);
-  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 32 }}><span className="mono" style={{ fontSize: 12, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 13, color: 'var(--mut)', flex: 1 }}>{meta}{a?.pinned ? ' · ' + tl('Pinned') : ''}</span>{a && a.dtype === 'repair' && !done && me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => markRep(a)} style={{ height: 32, padding: '0 8px', fontSize: 13, color: a.doneAt ? 'var(--mut)' : 'var(--acc)' }}>{a.doneAt ? tl('Undo') : tl('Mark done')}</button>}{a && a.kind === 'note' && (a.dtype || 'note') === 'note' && me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => startEdit(a)} style={{ height: 32, padding: '0 8px', fontSize: 13, color: 'var(--mut)' }}>{tl('Edit')}</button>}{a && me.role !== 'viewer' && <Dots small items={[[a.pinned ? tl('Unpin') : tl('Pin'), () => pin(a)], [tl('Delete entry'), () => del(a), true]]} />}</div>;
+  const head = (label: string, color: string, meta: string, a?: Activity) => <div style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 32 }}><span className="mono" style={{ fontSize: 12, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em' }}>{label}</span><span style={{ fontSize: 13, color: 'var(--mut)', flex: 1 }}>{meta}{a?.pinned ? ' · ' + tl('Pinned') : ''}</span>{a && a.dtype === 'repair' && !done && me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => markRep(a)} style={{ height: 32, padding: '0 8px', fontSize: 13, color: a.doneAt ? 'var(--mut)' : 'var(--acc)' }}>{a.doneAt ? tl('Undo') : tl('Mark done')}</button>}{a && a.kind === 'note' && !['ai', 'inspection', 'test'].includes(a.dtype || '') && me.role !== 'viewer' && <button type="button" className="plain to-fg" onClick={() => startEdit(a)} style={{ height: 32, padding: '0 8px', fontSize: 13, color: 'var(--mut)' }}>{tl('Edit')}</button>}{a && me.role !== 'viewer' && <Dots small items={[[a.pinned ? tl('Unpin') : tl('Pin'), () => pin(a)], ...(a.kind === 'note' && !['ai', 'inspection'].includes(a.dtype || '') ? [[tl('Change type'), () => {}, false, DT.filter(x => x[0] !== 'inspection' && x[0] !== 'ai').map(x => [x[1], () => retype(a, x[0]), x[3], (a.dtype || 'note') === x[0]])] as [string, () => void, boolean, Sub]] : []), [tl('Delete entry'), () => del(a), true]]} />}</div>;
   const face = (w: { name: string; color: string }) => <span role="img" aria-label={w.name} title={w.name} style={{ width: 24, height: 24, flex: 'none', borderRadius: '50%', background: w.color, color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600 }}>{w.name[0]?.toUpperCase()}</span>;
   const thumbs = (ps: { id: string; src: string; video?: boolean; audio?: boolean }[], rm?: (id: string) => void) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>{ps.map(x => x.audio ? <span key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}><audio controls preload="metadata" src={x.src} aria-label={tl('Voice note')} style={{ height: 40, width: 260, maxWidth: '100%' }} />{rm && <button type="button" className="plain icon-btn" aria-label={tl('Remove voice note')} onClick={() => rm(x.id)}><Icon n="x" s={14} /></button>}</span> : <span key={x.id} style={{ position: 'relative' }}><button type="button" className="plain" aria-label={x.video ? tl('Play video') : tl('View photo')} onClick={() => nav.view(x.src, x.video, ps.filter(y => !y.audio).map(y => ({ ...y, title: f.title })))} style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)', cursor: x.video ? 'pointer' : 'zoom-in', display: 'block' }}>{x.video ? <VideoThumb src={x.src} /> : <img src={x.src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}</button>{rm && <button type="button" className="plain" aria-label={x.video ? tl('Remove video') : tl('Remove photo')} onClick={() => rm(x.id)} style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>}</span>)}</div>;
   const cur = DT.find(x => x[0] === dtype)!, has = !!newNote.trim() || pics.length > 0;
+  // While it's a Note, suggest a type from the words; × hides it until the box is cleared (#38).
+  const [noSug, setNoSug] = useState(false), st0 = dtype === 'note' && !noSug ? suggestType(newNote) : '', sug = st0 ? DT.find(x => x[0] === st0) : undefined;
+  useEffect(() => { if (!newNote.trim()) setNoSug(false); }, [newNote]);
   useEffect(() => { onDraft?.(has ? newNote.trim() || tl('A photo') : ''); }, [newNote, has]);
   const box = <>
     <div onDragOver={e => e.preventDefault()} onDrop={e => { const fs = [...e.dataTransfer.files].filter(x => x.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } }} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderRadius: 14, border: '1px solid var(--line2)', background: 'var(--card2)' }}>
@@ -849,6 +863,12 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
           </button>) : <div className="mut" style={{ padding: '8px 10px', fontSize: 12 }}>{tl('No matching tasks or users')}</div>}
         </div>}
       </div>
+      {sug && <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 6px 6px 10px', borderRadius: 10, background: tint(sug[3], '1a'), fontSize: 13 }}>
+        <span aria-hidden style={{ width: 7, height: 7, flex: 'none', borderRadius: '50%', background: sug[3] }} />
+        <span style={{ flex: 1 }}>{tl('This reads like a {x}', { x: sug[1] })}</span>
+        <button type="button" className="btn" onClick={() => setDtype(sug[0])} style={{ height: 30, padding: '0 12px', fontSize: 12 }}>{tl('Make it a {x}', { x: sug[1] })}</button>
+        <button type="button" className="plain icon-btn" aria-label={tl('Hide this suggestion')} onClick={() => setNoSug(true)} style={{ width: 30, height: 30 }}><Icon n="x" s={14} /></button>
+      </div>}
       <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6 }}>
         <span className="mut" style={{ flex: 1, fontSize: 11 }}>{narrow ? '' : tl('Grows as you type · Ctrl+Enter to add')}</span>
         {!!f.photos?.length && <div style={{ position: 'relative', flex: 'none' }}>
@@ -915,7 +935,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
       {groups.map(gr => {
         const a = gr[0], w = who(a.by), k = kind(a), t = DT.find(x => x[0] === k);
         if (k === 'test') return (
-          <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div key={a.id} id={'entry-' + a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 6, scrollMarginTop: 80 }}>
             {node(t![3])}{head(tl('Tests'), t![3], `${w.name} · ${ftime(a.at)}`)}
             <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, background: 'var(--card2)', padding: '2px 12px' }}>
               {gr.map((x, i) => { const tt = x.test || parseTest(x.text), v = tt.verdict && VERD[tt.verdict]; return (
@@ -931,6 +951,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
             <span style={{ flex: 1 }} title={who(x.by).name}><span className="mono" style={{ fontSize: 11 }}>{ftime(x.at)}</span> · {body(x)}</span>
             {kept.length > 0 && <div style={{ flexBasis: '100%' }}>{thumbs(kept)}</div>}
           </div>); };
+        if (k === 'event' && !showAuto) return null;
         if (k === 'event') { const on = gr.length === 1 || unfolded.has(a.id); return (
           <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {gr.length > 1 && <button type="button" className="plain to-fg" aria-expanded={on} onClick={() => { const nx = new Set(unfolded); if (on) nx.delete(a.id); else nx.add(a.id); setUnfolded(nx); }} style={{ alignSelf: 'flex-start', minHeight: 32, display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--mut)', textAlign: 'left' }}>
@@ -941,15 +962,15 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
           </div>); }
         const color = t![3] || w.color, rep = k === 'repair', rdone = done || !!a.doneAt;
         return (
-          <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {node(color, rep && !rdone)}{head(t![1], k === 'note' ? 'var(--mut)' : color, rep ? (rdone ? (a.doneAt ? tl('Done · {fdate}', { fdate: fdate(a.doneAt) }) : tl('Done')) : tl('Planned{x}', { x: (waiting ? tl(' · waiting on part') : '') })) : ftime(a.at), a)}
+          <div key={a.id} id={'entry-' + a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4, scrollMarginTop: 80 }}>
+            {node(color, rep && !rdone)}{head(t![1], k === 'note' ? 'var(--mut)' : color, rep ? ftime(a.at) + ' · ' + (rdone ? (a.doneAt ? tl('Done · {fdate}', { fdate: fdate(a.doneAt) }) : tl('Done')) : tl('Planned{x}', { x: (waiting ? tl(' · waiting on part') : '') })) : ftime(a.at), a)}
             {editingNote === a.id ? <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               <textarea autoFocus aria-label={tl('Edit note')} rows={3} value={editDraft} onChange={e => setEditDraft(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: 9, borderRadius: 9, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', font: 'inherit', fontSize: 14, lineHeight: 1.5 }} />
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn-p" onClick={() => saveEdit(a)} disabled={!editDraft.trim()} style={{ height: 30, padding: '0 12px', fontSize: 12 }}>{tl('Save')}</button>
                 <button type="button" className="btn" onClick={() => { setEditingNote(''); setEditDraft(''); }} style={{ height: 30, padding: '0 12px', fontSize: 12 }}>{tl('Cancel')}</button>
               </div>
-            </div> : <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !rdone ? 'var(--mut)' : undefined }}>{body(a)}</div>{!rep && face(w)}</div>}
+            </div> : <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}><div style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: rep && !rdone ? 'var(--mut)' : undefined }}>{body(a)}</div>{face(w)}</div>}
             {k === 'note' && !!a.editHistory?.length && <>
               <button type="button" className="plain" aria-expanded={historyOpen === a.id} onClick={() => setHistoryOpen(historyOpen === a.id ? '' : a.id)} style={{ alignSelf: 'flex-start', fontSize: 11, color: 'var(--mut)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{historyOpen === a.id ? tl('Hide edit history') : tl('Edit history')}</button>
               {historyOpen === a.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 11px', borderRadius: 10, background: 'var(--card2)' }}>
@@ -969,6 +990,10 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
           </div>
         );
       })}
+      {autoN > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--mut)', minHeight: 40 }}>
+        <span style={{ flex: 1 }}>{showAuto ? '' : autoN === 1 ? tl('1 automatic update hidden') : tl('{n} automatic updates hidden', { n: autoN })}</span>
+        <button type="button" className="plain to-fg" onClick={() => setShowAuto(!showAuto)} style={{ height: 32, padding: '0 8px', fontSize: 13, color: 'var(--fg)' }}>{showAuto ? tl('Hide automatic updates') : tl('Show')}</button>
+      </div>}
       <div style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: 'var(--mut)' }}>
         <span style={{ position: 'absolute', left: -18, top: 17, width: 8, height: 8, borderRadius: '50%', background: creator.color }} />
         <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{creator.name}</b> · {f.id ? (created ? created.text.replace('Task created', 'Created task') : tl('Created this task')) : tl('Creating this task')}</span>
@@ -1027,11 +1052,17 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const users = people(g);
   const who = (id?: string | null) => person(g, id) || { name: tl('Someone'), color: '#8d9099' };
   // Changes to an existing task's activity are saved straight away, like parts.
-  const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files' | 'fault'>) => {
+  const patchCard = (p: Pick<Partial<CardForm>, 'activity' | 'photos' | 'files' | 'fault' | 'summary'>) => {
     up(p);
     if (f.id) store.update(g2 => { const b = structuredClone(g2.boards[vid]); (Object.keys(b) as (keyof typeof b)[]).forEach(k => { b[k] = b[k].map(x => (x.id === f.id ? { ...x, ...p } : x)); }); const g3 = { ...g2, boards: { ...g2.boards, [vid]: b } }; return p.activity ? linkBack(g3, f.id!, p.activity.map(a => a.text).join('\n'), me.id) : g3; });
   };
   const patchActivity = (activity: CardForm['activity']) => patchCard({ activity });
+  // A Summary line's date opens its entry in the notes; one from a linked job opens that job.
+  const jump = (id: string) => {
+    if (!f.activity.some(a => a.id === id)) { const t = tasks(g).find(x => (x.task.activity || []).some(a => a.id === id)); if (t) nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); return; }
+    if (narrow) setMtab('diag');
+    requestAnimationFrame(() => document.getElementById('entry-' + id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  };
   // An Ask AI chat's entry is saved when an answer arrives, which can be after the panel or this task closed: work from the latest form.
   const live = useRef(d), open = useRef(true); live.current = d;
   useEffect(() => () => { open.current = false; }, []);
@@ -1192,9 +1223,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [ww0, setWw0] = useState<{ note: string; fault?: Fault } | null>(null); // What's wrong as it was, while editing it
   const [io, setIo] = useState({ odo: String(odoNow), date: T }), [finishing, setFinishing] = useState(false);
   // Phone: the task is full screen with Details / Parts / Diagnosis tabs and its two likely next moves at the bottom.
-  const [mtab, setMtab] = useState<'details' | 'parts' | 'check' | 'diag' | 'photos' | 'manual'>('diag'), showT = (k: typeof mtab) => !narrow || pf || k === mtab;
+  const [mtab, setMtab] = useState<'details' | 'parts' | 'check' | 'diag' | 'photos' | 'manual' | 'summary'>('diag'), showT = (k: typeof mtab) => !narrow || pf || k === mtab;
   // Desktop: the left side's tabs. Diagnosis is always open on the right.
-  const [ltab, setLtab] = useState<'parts' | 'check' | 'photos' | 'manual'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
+  const [ltab, setLtab] = useState<'parts' | 'check' | 'photos' | 'manual' | 'summary'>(f.summary && f.id && !pf ? 'summary' : steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
   const [hist, setHist] = useState(false), [back, setBack] = useState({ date: '', odo: '', err: '' });
   // The prefilled reading is the current one, so it only warns once changed.
   const ioc = io.odo === String(odoNow) ? { kind: '' as const, text: '' } : odoCheck(g, vid, io.odo, io.date || T, { u: calc.u, perDay: calc.kmPerDay(vid) });
@@ -1217,6 +1248,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const delTask = () => nav.ask({ title: tl('Delete this task?'), body: tl('“{x}” and its photos and notes will be removed from the board. Service history is not affected.', { x: f.title || tl('Untitled') }), label: tl('Delete task'), fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } });
   // An entry typed but not added: ask before closing throws it away. Skipped while another confirm is up (its own Escape closes it).
   const draft = useRef('');
+  // What Update job saves (notes, parts and photos save as they're added): the footer says whether any of it is unsaved (#36).
+  const keyOf = (x: CardForm) => JSON.stringify([x.title, x.type, x.priority, x.labour, x.drive, x.effort, x.note, x.assignee, x.due, x.lane, x.checklist, x.col, x.notMine]);
+  const savedAs = useRef(keyOf(f)), unsaved = keyOf(f) !== savedAs.current;
   const guard = (go: () => void) => () => {
     if (!draft.current) return go();
     if (document.querySelector('[role=alertdialog]')) return;
@@ -1340,6 +1374,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />{tl('Done · log it')}</button> : undefined}
       footer={me.role === 'viewer' ? null : job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
+          <span role="status" title={unsaved ? tl('Update job saves these changes') : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap', color: unsaved ? 'var(--warn)' : 'var(--mut)' }}>
+            {unsaved ? <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--warn)' }} /> : <Icon n="check" s={13} w={2.4} style={{ color: 'var(--up)' }} />}
+            {narrow ? <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{unsaved ? tl('Unsaved changes') : tl('Saved')}</span> : unsaved ? tl('Unsaved changes') : tl('Saved')}
+          </span>
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')} style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && tl('Ask AI')}</button>}
           <Dots items={[...(sched ? [[tl('Snooze 7 days'), () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], [tl('Skip this time'), () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), [tl('Open the full log form'), saveDone], ...(f.id ? [[tl('Make a reminder from this'), asReminder] as [string, () => void], [tl('Save as template'), saveAsJob] as [string, () => void], [tl('Copy link'), () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say(tl('Link copied')), () => nav.say(tl('Couldn’t copy the link'))); }] as [string, () => void]] : []), ...(sched ? [] : [[tl('Delete task'), delTask, true] as [string, () => void, boolean]])]} left />
         </span>
@@ -1377,7 +1415,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div> :
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.35fr) minmax(0,1fr)', flex: 1, alignContent: 'start', ...(narrow ? {} : { gridTemplateRows: 'minmax(0,1fr)', minHeight: 0 }) }}>
         {narrow && <div role="tablist" className="noscroll drag-x" style={{ display: 'flex', gap: 4, padding: '0 16px', borderBottom: '1px solid var(--line)', overflowX: 'auto' }}>
-          {([['diag', tl('Notes'), f.activity.filter(a => a.kind === 'note').length], ['details', tl('Details'), 0], ['parts', tl('Parts'), ps.filter(p => !isCost(p)).length], ['check', tl('Steps'), cl.length], ['photos', tl('Photos'), photos.length + (f.files?.length || 0)], ...(mans.length ? [['manual', tl('Manual'), cited.length]] : [])] as [typeof mtab, string, number][]).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
+          {([['diag', tl('Notes'), f.activity.filter(a => a.kind === 'note').length], ...(f.id && !pf ? [['summary', tl('Summary'), 0]] : []), ['details', tl('Details'), 0], ['parts', tl('Parts'), ps.filter(p => !isCost(p)).length], ['check', tl('Steps'), cl.length], ['photos', tl('Photos'), photos.length + (f.files?.length || 0)], ...(mans.length ? [['manual', tl('Manual'), cited.length]] : [])] as [typeof mtab, string, number][]).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={mtab === k} className="plain" onClick={() => setMtab(k)} style={{ height: 44, padding: '0 10px', flex: 'none', whiteSpace: 'nowrap', fontSize: 14, fontWeight: mtab === k ? 600 : 400, color: mtab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: mtab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n ? ' ' + n : ''}</button>)}
         </div>}
         {/* Desktop: each column scrolls on its own, without a scrollbar. */}
         <div className="noscroll" style={{ ...(narrow ? {} : { overflowY: 'auto' }), display: showT('diag') && narrow ? 'none' : 'flex', flexDirection: 'column', gap: 22, minWidth: 0, padding: narrow ? '18px 16px' : '20px 22px', [narrow ? 'borderBottom' : 'borderRight']: '1px solid var(--line)' }}>
@@ -1406,9 +1444,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>{tl('Snooze 7 days')}</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>{tl('Skip this time')}</button></div>}
           {!narrow && <div role="tablist" aria-label={tl('Task sections')} style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--line)', margin: '-6px 0 -8px' }}>
-            {([['parts', tl('Parts'), ps.some(p => !isCost(p)) ? `${inHand(ps.filter(p => !isCost(p))).length}/${ps.filter(p => !isCost(p)).length}` : ''], ['check', tl('Steps'), cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', tl('Photos & files'), String(photos.length + (f.files?.length || 0) || '')], ...(mans.length ? [['manual', tl('Manual'), String(cited.length || '')]] : [])] as [typeof ltab, string, string][]).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
+            {([...(f.id && !pf ? [['summary', tl('Summary'), '']] : []), ['parts', tl('Parts'), ps.some(p => !isCost(p)) ? `${inHand(ps.filter(p => !isCost(p))).length}/${ps.filter(p => !isCost(p)).length}` : ''], ['check', tl('Steps'), cl.length ? `${cl.filter(x => x.result === 'pass').length}/${cl.length}` : ''], ['photos', tl('Photos & files'), String(photos.length + (f.files?.length || 0) || '')], ...(mans.length ? [['manual', tl('Manual'), String(cited.length || '')]] : [])] as [typeof ltab, string, string][]).map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={ltab === k} className="plain" onClick={() => setLtab(k)} style={{ height: 40, padding: '0 10px', fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, fontWeight: ltab === k ? 600 : 400, color: ltab === k ? 'var(--fg)' : 'var(--mut)', boxShadow: ltab === k ? 'inset 0 -2px 0 var(--fg)' : undefined }}>{l}{n && <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--card2)', color: 'var(--mut)' }}>{n}</span>}</button>)}
             {wbBtn}
           </div>}
+          {f.id && !pf && (narrow ? mtab === 'summary' : ltab === 'summary') && <JobSummaryTab f={f} g={g} me={me} store={store} onPatch={summary => patchCard({ summary })} onJump={jump} />}
           {(narrow ? mtab === 'check' : ltab === 'check') && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {cl.length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{cl.filter(x => x.result === 'pass').length} {tl('of {length} done', { length: cl.length })}</span>}
             {cl.map(x => <div key={x.id} style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, background: 'var(--card2)' }}><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

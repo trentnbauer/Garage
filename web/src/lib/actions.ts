@@ -173,12 +173,12 @@ export type CardForm = {
   notMine?: boolean;
   id?: string; pid?: string; title: string; type: string; priority: Task['priority']; col: Col; origCol?: Col; origIdx?: number;
   labour: string; drive: Task['drive']; effort?: Task['effort']; note: string; assignee: string; due: string; activity: Activity[];
-  createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault']; lane?: Lane; checklist?: CheckItem[];
+  createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; photos?: Task['photos']; files?: Task['files']; fault?: Task['fault']; lane?: Lane; checklist?: CheckItem[]; summary?: Task['summary'];
 };
 export const cardForm = (c: Task, col: Col, idx: number): CardForm => ({
   id: c.id, title: c.title, notMine: c.notMine, type: areaOf(c.type), priority: c.priority, col, origCol: col, origIdx: idx, labour: c.labour != null ? String(c.labour || '') : '',
   createdBy: c.createdBy, createdAt: c.createdAt, drive: c.drive || 'N/A', effort: c.effort, note: c.note || c.fault?.symptoms || '', photos: [...(c.photos || [])], files: [...(c.files || [])],
-  activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '', lane: laneOf(c), checklist: c.checklist?.map(x => ({ ...x })),
+  activity: [...(c.activity || [])].sort((a, b) => (a.at || '').localeCompare(b.at || '')), fault: c.fault, logged: c.logged, autoRec: c.autoRec, doneAt: c.doneAt, assignee: c.assignee || '', due: c.due || '', lane: laneOf(c), checklist: c.checklist?.map(x => ({ ...x })), summary: c.summary,
 });
 export const newCardForm = (col: Col): CardForm => ({ pid: uid(), title: '', type: 'General', priority: 'Medium', col, labour: '', drive: 'N/A', note: '', assignee: '', due: '', activity: [] });
 export const partsTotal = (g: Garage, cardId?: string) => Math.round(g.parts.filter(p => p.cardId === cardId).reduce((a, p) => a + +(p.cost || 0) * (p.qty || 1), 0) * 100) / 100;

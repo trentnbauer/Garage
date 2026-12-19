@@ -188,3 +188,35 @@ export function workshopLines(g: Garage): string {
   if (spares.length) L.push('Spare parts on the shelf:', ...spares.slice(0, 200).map(x => `- ${x.name}${x.partNo ? ' ' + x.partNo : ''}: ${x.qty}${x.fits ? ' · fits ' + x.fits : ''}`));
   return L.join('\n') || 'The workshop is empty: no tools, consumables or spares recorded.';
 }
+
+// ---------- the job Summary tab (#39) ----------
+type SumTask = { title: string; note?: string; fault?: { suspect?: string; symptoms?: string }; activity?: Activity[]; checklist?: { label: string; result: null | 'pass' | 'fail' }[] };
+/** Asks for the Summary from a job's own entries, steps and parts, and its linked jobs'. refs maps each [E…] label back to its entry. */
+export function jobSummaryPrompt(t: SumTask, parts: { name: string; status: string }[], linked: { label: string; task: SumTask }[]) {
+  const refs: Record<string, string> = {};
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  const block = (x: SumTask, pre: string) => (x.activity || []).filter(a => a.kind === 'note' && a.dtype !== 'ai').map((a, i) => {
+    const k = `${pre}${i + 1}`; refs[k] = a.id;
+    return `[${k}] ${day(a.at)} · ${a.dtype || 'note'}${a.doneAt ? ' (done)' : ''}: ${a.text.replace(/\s+/g, ' ').slice(0, 600)}${a.photos?.length ? ` (${a.photos.length} photos)` : ''}`;
+  }).join('\n');
+  const head = (x: SumTask) => [x.note ? `What's wrong: ${x.note}` : '', x.fault?.suspect ? `Suspect: ${x.fault.suspect}` : '', x.checklist?.length ? 'Steps: ' + x.checklist.map(c => `${c.label}${c.result === 'pass' ? ' (done)' : ''}`).join('; ') : ''].filter(Boolean).join('\n');
+  const prompt = `You summarise a car repair job for its owner: the likely cause, the evidence for it, what has been ruled out, and the next step. Use only what's written below; don't invent readings or facts. Keep each line short and plain.
+Reply with JSON only: {"cause": "...", "evidence": [{"text": "...", "refs": ["E1"]}], "ruledOut": [{"text": "...", "refs": ["E2"]}], "next": "..."}. refs name the entries each line comes from. Give at most 5 evidence lines and 4 ruled-out lines; use [] or "" when there's nothing.
+
+Job: ${t.title}
+${head(t)}
+${parts.length ? 'Parts: ' + parts.map(p => `${p.name} (${p.status})`).join('; ') : ''}
+Entries:
+${block(t, 'E') || '(none)'}
+${linked.map((l, i) => `\nLinked job (${l.label}): ${l.task.title}\n${head(l.task)}\n${block(l.task, `L${i + 1}-`)}`).join('\n')}`;
+  return { prompt, refs };
+}
+/** The Summary out of the AI's JSON reply, its refs turned back into entry ids. Null when the reply isn't usable. */
+export function parseJobSummary(text: string, refs: Record<string, string>): { cause: string; evidence: { text: string; ref?: string }[]; ruledOut: { text: string; ref?: string }[]; next: string } | null {
+  const m = text.match(/\{[\s\S]*\}/); if (!m) return null;
+  let j: Record<string, unknown>; try { j = JSON.parse(m[0]); } catch { return null; }
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 400) : '');
+  const lines = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 6).map(x => (typeof x === 'string' ? { text: str(x) } : { text: str((x as { text?: unknown })?.text), ref: refs[String(((x as { refs?: unknown[] })?.refs || [])[0] || '').replace(/[[\]]/g, '')] })).filter(x => x.text).map(x => (x.ref ? x : { text: x.text }));
+  const out = { cause: str(j.cause), evidence: lines(j.evidence), ruledOut: lines(j.ruledOut), next: str(j.next) };
+  return out.cause || out.evidence.length || out.ruledOut.length || out.next ? out : null;
+}

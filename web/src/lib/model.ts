@@ -74,7 +74,12 @@ export interface Task {
   files?: FileRef[]; activity?: Activity[]; fault?: Fault; createdBy?: string | null; createdAt?: string; logged?: boolean; autoRec?: string; doneAt?: string; src?: string;
   lane?: Lane; scheduleId?: string; snoozedUntil?: string; checklist?: CheckItem[]; sourceInspectionId?: string; // scheduleId: the reminder that raised it
   num?: number; links?: TaskLink[]; // num: the task's #number; links: kept on one side, shown on both
+  summary?: JobSummary; // the job's Summary tab (#39)
 }
+export type SumKey = 'cause' | 'evidence' | 'ruledOut' | 'next';
+export interface SumLine { text: string; ref?: string } // ref: the activity entry it came from
+/** Where a job is up to. ai: when AI last filled it; edited: sections written by hand, which a refill keeps. */
+export interface JobSummary { cause: string; evidence: SumLine[]; ruledOut: SumLine[]; next: string; at: string; by?: string | null; ai?: string; edited?: SumKey[] }
 export type LinkKind = 'blockedBy' | 'related' | 'duplicate' | 'parent';
 export interface TaskLink { to: string; kind: LinkKind }
 /** Each kind as read from the task holding it, then from the other task. */
@@ -685,6 +690,14 @@ export function remHistory(g: Garage, r: Reminder) {
 }
 
 /** A test line as typed: "Vacuum at idle = 17 inHg (17–21)". The verdict comes from a numeric spec range. */
+/** The entry type a note's words suggest (#38): a reading with a unit is a test, and so on. None when nothing fits. */
+export function suggestType(t: string): DType | '' {
+  if (/\b(so it'?s|turned out|caused by|the cause|culprit|confirmed)\b/i.test(t)) return 'result';
+  if (/\d\s?(v|volts?|°\s?[cf]|nm|ft-?lbs?|psi|kpa|bar|inhg|mm|ohms?|Ω|amps?|rpm|%)(?![a-z])/i.test(t)) return 'test';
+  if (/\b(replaced|fitted|installed|fixed|swapped|rebuilt|bled)\b/i.test(t)) return 'repair';
+  if (/\b(noticed|smells?|sounds?|noise|leak(s|ing)?|hot|vibrat\w*|squeal\w*|grind\w*|knock\w*|rattl\w*)\b/i.test(t)) return 'observation';
+  return '';
+}
 export function parseTest(t: string): NonNullable<Activity['test']> {
   const m = t.match(/^(.*?)\s*[=:]\s*(.+?)\s*(?:\(([^)]*)\))?\s*$/);
   if (!m) return { what: t.trim(), reading: '' };

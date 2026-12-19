@@ -63,11 +63,11 @@ Dropped: 23 (Log service in the Log menu), at your request.
 - [x] 🎨 35. On phones: one column, tabs, and a fixed "Add update" button
 
 ### Job card behaviour (one mockup)
-- [ ] 🎨 36. Saved status in the job footer (✓ Saved / Unsaved changes); Update job stays. Autosave moved to phase 3
-- [ ] 🎨 37. Every entry type gets the same date, author and Edit button
-- [ ] 🎨 38. Change an entry's type, with a suggested type as you write
-- [ ] 🎨 39. Summary: cause, evidence, what's ruled out, next step
-- [ ] 🎨 40. Automatic edits hidden by default
+- [x] 🎨 36. Saved status in the job footer (✓ Saved / Unsaved changes); Update job stays. Autosave moved to phase 3
+- [x] 🎨 37. Every entry type gets the same date, author and Edit button
+- [x] 🎨 38. Change an entry's type, with a suggested type as you write
+- [x] 🎨 39. Summary: cause, evidence, what's ruled out, next step
+- [x] 🎨 40. Automatic edits hidden by default
 
 ### Photos (one mockup)
 - [x] 🎨 41. Photo viewer: close, arrows, captions, zoom, compare
@@ -77,3 +77,4 @@ Dropped: 23 (Log service in the Log menu), at your request.
 
 - [ ] Discuss: autosave on the job card, and whether Update job (used as save and close) can go. Likely needs a process change first (from 36)
 - [ ] Discuss: 45. Linked jobs combined into one checklist, with torques and single-use parts. The mockup is liked, but it may need a process change first
+- [ ] 🎨 Render the job card on a canvas with test data, on phone and desktop, to check how clean it looks, and tidy whatever looks messy

@@ -251,7 +251,15 @@ Web addresses in a note become links that open in a new tab. Each shows the page
 
 **Unsent notes:** closing a job (×, Escape or tapping outside) with something typed in the entry box asks **Discard this note?** first; **Keep writing** is the default.
 
-Automatic updates in a task's notes (moves, estimate, assignee, part status) fold into one small line per run, such as *5 automatic updates · 4 part statuses, estimate*. Click it to show them, and again to fold them.
+Automatic updates in a task's notes (moves, estimate, assignee, part status) are hidden by default. A line at the end of the notes says how many are hidden; **Show** brings them back (folded into one small line per run, such as *5 automatic updates · 4 part statuses, estimate*, which you click to open), and **Hide automatic updates** hides them again. The choice is remembered on this device.
+
+**Every entry** shows its date, author, **Edit** and the ⋯ menu, whatever its type (AI, inspection and test entries can't be edited). **Change type** in the ⋯ menu turns an entry into an Observation, Test, Result, Repair or Note; turning one into a Test reads its measurement again. While you write a Note, the entry box may suggest a type (*This reads like a Test*) from words such as a measurement with a unit, *replaced* or *turned out*; **Make it a …** switches it, × dismisses it.
+
+**Saved status:** the job footer shows **✓ Saved** when everything is stored, or **Unsaved changes** while the job's details (title, priority, description, steps and so on) have been changed but not yet saved with **Update job**. Notes, photos, files and the summary save as you add them. On a phone the status is an icon only.
+
+### Job summary
+
+Jobs (not pass/fail inspections) have a **Summary** tab beside Parts, Steps and Photos: the likely cause, the evidence, what's ruled out and the next step. **Write it myself** fills it by hand. **Fill with AI** (shown when AI is set up) writes it from the job's notes, What's wrong, steps and parts, and the notes of linked jobs; it doesn't look at photos. Each evidence or ruled-out line links to the note it came from: click the date to jump to that note (or open the linked job), and evidence lines show that note's photos. **Edit** changes any section; **Refill with AI** rewrites the rest but keeps sections you edited by hand (clear a section in Edit to let AI write it again). On a desktop the Summary tab opens first once a job has one.
 
 ### Passkeys and OAuth2
 
