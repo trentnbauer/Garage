@@ -3,6 +3,7 @@ import { download, fdate, FUELS, fuelSys, manualName, SPEC_DEF, syncRego, today,
 import { fmtSize, upload } from '../lib/files.ts';
 import { addPaperwork, track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
+import { OdometerCamera } from '../ui/OdometerCamera.tsx';
 import { Paperwork } from '../ui/Paperwork.tsx';
 import { BookImport } from '../ui/BookImport.tsx';
 import { FileImport } from '../ui/FileImport.tsx';
@@ -140,7 +141,9 @@ export function Details({ calc, car, nav, store, me }: Tab) {
                 <span className="label">{f.label}</span>
                 {f.options
                   ? <select className="field" style={{ padding: '0 10px' }} value={String(v)} onChange={onField(f)}>{!f.noBlank && <option value="">{tl('Not set')}</option>}{f.options.map(o => { const [ov, ol] = Array.isArray(o) ? o : [o, tl(o)]; return <option key={ov} value={ov}>{ol}</option>; })}</select>
-                  : <input className="field" type={f.type || (f.num ? 'number' : 'text')} placeholder={f.ph} value={String(v)} onChange={onField(f)} style={{ fontFamily: f.mono || f.num ? 'var(--mono)' : "'Geist',system-ui,sans-serif" }} />}
+                  : <><input className="field" type={f.type || (f.num ? 'number' : 'text')} placeholder={f.ph} value={String(v)} onChange={onField(f)} style={{ fontFamily: f.mono || f.num ? 'var(--mono)' : "'Geist',system-ui,sans-serif" }} />
+                    {(f.k === 'odometer' || f.k === 'purchaseOdo') && <OdometerCamera ai={store.ai} aiEnabled={!!g.ai?.enabled} onReading={reading => setCar({ [f.k]: +reading } as Partial<Vehicle>)} />}
+                  </>}
               </label>); })}
           </div>
           {gr.title === tl('Registration') && clash.map(t => <span key={t} role="status" style={{ fontSize: 13, color: 'var(--warn)', lineHeight: 1.45 }}>{t}</span>)}
