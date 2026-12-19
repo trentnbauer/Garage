@@ -155,3 +155,6 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; } /
 :root[data-theme=light] .lim .menu, :root[data-theme=light] .lim [role=dialog] { --fg: #161616; --mut: #6b6b6b; --line: rgba(0,0,0,.08); --line2: rgba(0,0,0,.14); }
 /* The job header shrinks on scroll; without motion it just swaps. */
 @media (prefers-reduced-motion: reduce) { .job-head, .job-head * { transition: none !important; } }
+/* Job notes: one row per entry, split by a line. */
+.job-feed > * { padding: 12px 0; }
+.job-feed > * + * { border-top: 1px solid var(--line); }

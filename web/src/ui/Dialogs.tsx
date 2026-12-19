@@ -426,7 +426,7 @@ function TaskLinks({ g, id, canEdit, open, relink }: { g: Garage; id: string; ca
           </button>
           {canEdit && <button type="button" className="plain ghost-del" onClick={() => relink(other.task.id, null)} title={tl('Unlink')} aria-label={tl('Unlink {title}', { title: other.task.title })} style={{ width: 30, height: 36, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={12} /></button>}
         </span>); })}
-      {canEdit && !adding && <button type="button" className="plain to-fg" onClick={() => setAdding(true)} style={{ height: 36, padding: '0 10px', borderRadius: 999, fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="plus" s={12} />{tl('Link')}</button>}
+      {canEdit && !adding && <button type="button" className="plain to-fg" onClick={() => setAdding(true)} style={{ height: 36, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="plus" s={12} />{tl('Link')}</button>}
     </div>
     {adding && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <select className="field" aria-label={tl('Link type')} style={{ ...sel, width: 'auto', flex: '0 0 auto' }} value={kind} onChange={e => setKind(e.target.value as LinkKind)}>{LINKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -801,7 +801,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     setEditingNote(''); setEditDraft('');
   };
   const body = (a: Activity) => { const text = a.kind === 'event' ? tlog(a.text) : a.text, ms = mentions(text, g); let pos = 0; const nodes: ReactNode[] = []; for (const m of ms) { nodes.push(refText(text.slice(pos, m.start), 't' + pos)); nodes.push(m.task ? <button type="button" className="plain" style={{ color: 'var(--acc)' }} key={m.start} onClick={() => { const t = m.task!; nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) }); }} title={m.label.startsWith('#') ? m.task.task.title : undefined}>{m.label.startsWith('#') ? m.label : '@' + m.task.task.title}</button> : <b key={m.start} style={{ color: 'var(--acc)' }}>{m.label}</b>); pos = m.end; } nodes.push(refText(text.slice(pos), 'end')); return nodes; };
-  const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -25, top: 3, width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
+  const node = (color: string, hollow?: boolean) => <span style={{ position: 'absolute', left: -18, top: 24, width: 8, height: 8, borderRadius: '50%', boxSizing: 'border-box', background: hollow ? 'var(--card)' : color, border: hollow ? `3px solid ${color}` : undefined }} />;
   // One note can be pinned: it shows at the top of the feed as the task's current status.
   const pin = (a: Activity) => patchActivity(f.activity.map(x => (x.id === a.id ? { ...x, pinned: !a.pinned || undefined } : x.pinned ? { ...x, pinned: undefined } : x)));
   const pinned = f.activity.find(a => a.pinned && a.kind === 'note');
@@ -844,7 +844,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
         </div>}
       </div>
       <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span className="mut" style={{ flex: 1, fontSize: 11 }}>{narrow ? '' : tl('@ to mention · Ctrl+Enter to add')}</span>
+        <span className="mut" style={{ flex: 1, fontSize: 11 }}>{narrow ? '' : tl('Grows as you type · Ctrl+Enter to add')}</span>
         {!!f.photos?.length && <div style={{ position: 'relative', flex: 'none' }}>
           <button type="button" className="plain icon-btn" title={tl('Link a photo from this task')} aria-label={tl('Link a photo from this task')} aria-expanded={linkOpen} onClick={() => setLinkOpen(!linkOpen)}><Icon n="image" s={17} /></button>
           {linkOpen && <>
@@ -879,7 +879,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
           <Icon n="camera" s={17} />
           <input type="file" accept="image/*,video/*,audio/*" multiple disabled={picBusy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; addPics(fs); }} style={{ display: 'none' }} />
         </label>
-        <button type="button" className="plain" onClick={add} aria-label={tl('Add entry')} style={{ height: 34, padding: narrow ? 0 : '0 14px', width: narrow ? 34 : undefined, justifyContent: 'center', borderRadius: 999, fontSize: 13, fontWeight: 600, background: has ? 'var(--fg)' : 'var(--line)', color: has ? 'var(--bg)' : 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}><Icon n="plus" s={14} w={2.2} />{!narrow && tl('Add entry')}</button>
+        <button type="button" className="plain" onClick={add} aria-label={tl('Add entry')} style={{ height: 34, padding: narrow ? 0 : '0 14px', width: narrow ? 34 : undefined, justifyContent: 'center', borderRadius: 999, fontSize: 13, fontWeight: 600, background: 'var(--fg)', color: 'var(--bg)', opacity: has ? 1 : 0.85, display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}>{narrow && <Icon n="plus" s={14} w={2.2} />}{!narrow && tl('Add entry')}</button>
       </div>
     </div>
     {(pics.length > 0 || picBusy) && <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: -4 }}>{thumbs(pics, id => setPics(p => p.filter(x => x.id !== id)))}{picBusy && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Uploading…')}</span>}</div>}
@@ -905,8 +905,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
     {pinBox}
     {!narrow && me.role !== 'viewer' && box}
     {addBtn}
-    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 14, paddingLeft: 28, marginTop: 4 }}>
-      <div style={{ position: 'absolute', left: 9, top: 8, bottom: 8, width: 2, background: 'var(--line)' }} />
+    <div className="job-feed" style={{ display: 'flex', flexDirection: 'column', paddingLeft: 18, marginTop: 4 }}>
       {groups.map(gr => {
         const a = gr[0], w = who(a.by), k = kind(a), t = DT.find(x => x[0] === k);
         if (k === 'test') return (
@@ -923,12 +922,11 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
         );
         const line = (x: Activity) => { const kept = x.photos?.filter(p => (f.photos || []).some(y => y.id === p.id)) || []; return ( // a photo removed from the task drops off its event
           <div key={x.id} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12, color: 'var(--mut)' }}>
-            <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{who(x.by).name}</b> · {body(x)}</span><span className="mono" style={{ fontSize: 11 }}>{ftime(x.at)}</span>
+            <span style={{ flex: 1 }} title={who(x.by).name}><span className="mono" style={{ fontSize: 11 }}>{ftime(x.at)}</span> · {body(x)}</span>
             {kept.length > 0 && <div style={{ flexBasis: '100%' }}>{thumbs(kept)}</div>}
           </div>); };
         if (k === 'event') { const on = gr.length === 1 || unfolded.has(a.id); return (
           <div key={a.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ position: 'absolute', left: -23, top: gr.length > 1 ? 11 : 4, width: 10, height: 10, boxSizing: 'border-box', borderRadius: '50%', border: '2px solid var(--line2)' }} />
             {gr.length > 1 && <button type="button" className="plain to-fg" aria-expanded={on} onClick={() => { const nx = new Set(unfolded); if (on) nx.delete(a.id); else nx.add(a.id); setUnfolded(nx); }} style={{ alignSelf: 'flex-start', minHeight: 32, display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--mut)', textAlign: 'left' }}>
               <Icon n="chevron" s={12} style={{ flex: 'none', transform: on ? undefined : 'rotate(-90deg)' }} />
               <span><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{tl('{n} automatic updates', { n: gr.length })}</b>{!narrow && foldSum(gr) ? ' · ' + foldSum(gr) : ''}</span>
@@ -966,7 +964,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
         );
       })}
       <div style={{ position: 'relative', display: 'flex', gap: 10, alignItems: 'center', fontSize: 12, color: 'var(--mut)' }}>
-        <span style={{ position: 'absolute', left: -23, top: 4, width: 10, height: 10, borderRadius: '50%', background: creator.color }} />
+        <span style={{ position: 'absolute', left: -18, top: 17, width: 8, height: 8, borderRadius: '50%', background: creator.color }} />
         <span style={{ flex: 1 }}><b style={{ color: 'var(--fg)', fontWeight: 500 }}>{creator.name}</b> · {f.id ? (created ? created.text.replace('Task created', 'Created task') : tl('Created this task')) : tl('Creating this task')}</span>
         <span className="mono" style={{ fontSize: 10 }}>{f.createdAt || created ? ftime(f.createdAt || created!.at) : f.id ? tl('before tracking') : 'now'}</span>
       </div>
@@ -976,9 +974,9 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
 
 const pillBox = { position: 'relative' as const, height: 36, padding: '0 12px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' as const, cursor: 'pointer' };
 /** A pill that opens a native select: keeps keyboard and screen-reader support for free. */
-function Pill({ label, value, opts, onPick, fg, bg, dot, icon, line, children }: { label: string; value: string; opts: [string, string][]; onPick: (v: string) => void; fg?: string; bg?: string; dot?: string; icon?: ReactNode; line?: boolean; children: ReactNode }) {
+function Pill({ label, value, opts, onPick, fg, bg, dot, icon, line, title, children }: { title?: string; label: string; value: string; opts: [string, string][]; onPick: (v: string) => void; fg?: string; bg?: string; dot?: string; icon?: ReactNode; line?: boolean; children: ReactNode }) {
   return (
-    <label className="hov" style={{ ...pillBox, color: fg || 'var(--fg)', background: line ? 'transparent' : bg || 'var(--card2)', border: line ? '1px solid var(--line2)' : undefined, paddingLeft: line && icon ? 5 : 12 }}>
+    <label className="hov" title={title} style={{ ...pillBox, color: fg || 'var(--fg)', background: line ? 'transparent' : bg || 'var(--card2)', border: line ? '1px solid var(--line2)' : undefined, paddingLeft: line && icon ? 5 : 12 }}>
       {dot && <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot }} />}{icon}{children}<Icon n="chevron" s={13} style={{ opacity: 0.6 }} />
       <select aria-label={label} value={value} onChange={e => onPick(e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
     </label>
@@ -1193,7 +1191,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const [ltab, setLtab] = useState<'parts' | 'check' | 'photos' | 'manual'>(steps ? 'check' : 'parts'), onL = (k: typeof ltab) => narrow || ltab === k;
   const [hist, setHist] = useState(false), [back, setBack] = useState({ date: '', odo: '', err: '' });
   const [look, setLook] = useState(false), [cite, setCite] = useState<{ label: string; n: number }>(), mans = veh.manuals || [];
-  const [pickStep, setPickStep] = useState(''); // the step whose manual page is being picked
+  const [pickStep, setPickStep] = useState(''), [specFor, setSpecFor] = useState(''); // the step whose manual page is being picked
   // Manual pages this job cites, in its notes, description and steps, for the Manual tab.
   const cited = (() => {
     const m = new Map<string, { label: string; href: string; notes: number; steps: number[] }>();
@@ -1231,12 +1229,23 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     : src ? [carName, tl('Raised by {title}', { title: src.title }), short(src.date)].filter(Boolean).join(' · ') : f.id ? [carName, f.createdBy ? tl('Added by {x}', { x: f.createdBy === me.id ? tl('You') : who(f.createdBy).name }) : '', added].filter(Boolean).join(' · ') : tl('New task');
   // Scrolled down, the header shrinks to the title, chips and cost; back near the top it grows again (the gap stops it flickering at the edge).
   const [compact, setCompact] = useState(false), [more, setMore] = useState(false);
+  // When the chips don't fit, priority and effort shorten to P and E with their colour, and the driving limit to its icon. tightAt: the width they stopped fitting at.
+  const chipRow = useRef<HTMLDivElement>(null), titleRef = useRef<HTMLSpanElement>(null), [tightAt, setTightAt] = useState(0), tight = tightAt > 0 && !narrow;
+  useLayoutEffect(() => {
+    const row = chipRow.current; if (!row) return;
+    const check = () => {
+      const w = row.clientWidth, t = titleRef.current;
+      if (tightAt) { if (w > tightAt) setTightAt(0); return; }
+      if (compact ? !!t && t.clientWidth < 120 && t.scrollWidth > t.clientWidth : row.scrollWidth > w + 1) setTightAt(w);
+    };
+    check(); const ro = new ResizeObserver(check); ro.observe(row); return () => ro.disconnect();
+  });
   const onScroll = (e: React.UIEvent) => { const y = (e.target as HTMLElement).scrollTop; if (y > 40 && !compact) setCompact(true); else if (y < 8 && compact) setCompact(false); };
-  const statusPill = <Pill label={tl('Status')} value={f.col} onPick={v => up({ col: v as CardForm['col'] })} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>;
+  const statusPill = <Pill label={tl('Status')} value={f.col} onPick={v => up({ col: v as CardForm['col'] })} line={!narrow} opts={COLS.map(([k, l]) => [k, l])} dot={dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2]} fg={dueSt ? 'var(--down)' : undefined}>{dueSt || COLNAME[f.col]}</Pill>;
   const drivePill = !pf && !rem && <Pill label={tl('Until this is fixed, the car is good for')} value={drive} onPick={v => up({ drive: v as Drive })} opts={(Object.keys(DRIVE) as Drive[]).map(k => [k, k === 'N/A' ? tl('No driving limits') : tl('{label} until fixed', { label: DRIVE[k].label })])}
-    fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />}>{drive === 'N/A' ? tl('No driving limits') : DRIVE[drive].label}</Pill>;
-  const prioPill = !pf && <Pill label={tl('Priority')} value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={PRIO[f.priority]}>{narrow ? tl(f.priority) : tl('Priority: {x}', { x: tl(f.priority) })}</Pill>;
-  const effortPill = <Pill label={tl('Effort')} value={f.effort || ''} onPick={v => up({ effort: (v || undefined) as CardForm['effort'] })} opts={[['', tl('Unknown')], ['Low', tl('Low')], ['Medium', tl('Medium')], ['High', tl('High')]]} fg={f.effort ? undefined : 'var(--mut)'}>{narrow ? tl(f.effort || 'Unknown') : tl('Effort: {x}', { x: tl(f.effort || 'Unknown') })}</Pill>;
+    fg={drive === 'N/A' ? 'var(--mut)' : dc} bg={drive === 'N/A' ? undefined : tint(dc, '22')} icon={drive !== 'N/A' && <Icon n="alert" s={14} w={2.2} />} title={tight && drive !== 'N/A' ? DRIVE[drive].label : undefined}>{drive === 'N/A' ? (tight ? '—' : tl('No driving limits')) : tight ? null : DRIVE[drive].label}</Pill>;
+  const prioPill = !pf && <Pill label={tl('Priority')} value={f.priority} onPick={v => up({ priority: v as CardForm['priority'] })} line={!narrow} opts={['High', 'Medium', 'Low'].map(x => [x, x])} dot={narrow ? PRIO[f.priority] : undefined} title={tight ? tl('Priority: {x}', { x: tl(f.priority) }) : undefined}>{narrow ? tl(f.priority) : tight ? <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>P</span><span style={{ width: 7, height: 7, borderRadius: '50%', background: PRIO[f.priority] }} /></> : <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>{tl('Priority:')}</span><span style={{ width: 7, height: 7, borderRadius: '50%', background: PRIO[f.priority] }} />{tl(f.priority)}</>}</Pill>;
+  const effortPill = <Pill label={tl('Effort')} value={f.effort || ''} onPick={v => up({ effort: (v || undefined) as CardForm['effort'] })} opts={[['', tl('Unknown')], ['Low', tl('Low')], ['Medium', tl('Medium')], ['High', tl('High')]]} line={!narrow} fg={f.effort || !narrow ? undefined : 'var(--mut)'} title={tight ? tl('Effort: {x}', { x: tl(f.effort || 'Unknown') }) : undefined}>{narrow ? tl(f.effort || 'Unknown') : tight ? <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>E</span><span style={{ width: 7, height: 7, borderRadius: '50%', boxSizing: 'border-box', background: f.effort ? PRIO[f.effort] : 'transparent', border: f.effort ? undefined : '1.5px solid var(--mut)' }} /></> : <><span style={{ color: 'var(--mut)', fontWeight: 400 }}>{tl('Effort:')}</span>{tl(f.effort || 'Unknown')}</>}</Pill>;
   const lanePill = <Pill label={tl('Lane')} value={lane} onPick={v => up({ lane: v as Lane })} opts={LANES.map(([k]) => [k, laneName(veh, k)])} dot={laneC}>{laneName(veh, lane)}</Pill>;
   const areaPill = f.type === 'Inspection' || f.type === 'Registration' ? <span style={{ ...pillBox, color: tc, background: tint(tc, '22') }}>{tl(f.type)}</span>
     : <Pill label={tl('Area')} value={areaOf(f.type)} onPick={v => up({ type: v })} opts={AREAS.map(x => [x, x])} fg={tc} bg={tint(tc, '22')}>{areaOf(f.type)}</Pill>;
@@ -1261,21 +1270,24 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="mono mut" style={{ ...fold, fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>
-          {/* Desktop: status, driving limit, priority and effort sit beside the title; lane, area and target date fold out. Phone: they're on the Details tab. */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px 10px', flexWrap: 'wrap', minWidth: 0 }}>
+          {/* Desktop: status, driving limit, priority and effort go under the title, and beside it once the header shrinks; lane, area and target date fold out. Phone: they're on the Details tab. */}
+          <div ref={compact ? chipRow : undefined} style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {num && <span className="mono mut" style={{ fontSize: 13, flex: 'none' }}>{num}</span>}
-            <span style={{ minWidth: 0, flex: editTitle ? 1 : '0 1 auto' }}>
+            <span style={{ minWidth: 0, flex: editTitle ? 1 : '0 1 auto', display: 'flex' }}>
           {editTitle ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <input required aria-label={tl('Task title')} placeholder={tl('Task title')} maxLength={60} value={f.title} onChange={e => up({ title: e.target.value })} autoFocus
                 onKeyDown={e => { if (!f.id) return; if (e.key === 'Enter') { e.preventDefault(); if (f.title.trim()) setEditTitle(false); } else if (e.key === 'Escape') { e.nativeEvent.stopPropagation(); up({ title: title0 }); setEditTitle(false); } }}
                 style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, background: 'transparent', border: f.id ? '1px solid var(--acc)' : 0, borderRadius: f.id ? 10 : 0, padding: f.id ? '2px 10px' : 0, color: 'var(--fg)', width: '100%', minWidth: 0 }} />
               {f.id && <span className="mono mut" style={{ fontSize: 11, flex: 'none' }}>{f.title.length} / 60</span>}
             </span>
-              : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}>{f.title}<Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
+              : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: '100%', fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}><span ref={titleRef} style={compact ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined}>{f.title}</span><Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
             </span>
-            {!narrow && <>{statusPill}{drivePill}{prioPill}{effortPill}
-              {!compact && <button type="button" className="plain to-fg" aria-expanded={more} onClick={() => setMore(!more)} style={{ height: 36, padding: '0 8px', borderRadius: 999, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{[laneName(veh, lane), f.type === 'Inspection' || f.type === 'Registration' ? tl(f.type) : areaOf(f.type), rem ? '' : dueShort || tl('No date')].filter(Boolean).join(' · ')}<Icon n="chevron" s={13} style={{ transform: more ? 'rotate(180deg)' : undefined }} /></button>}</>}
+            {!narrow && compact && <span style={{ display: 'flex', gap: 8, flex: 'none' }}>{statusPill}{drivePill}{prioPill}{effortPill}</span>}
           </div>
+          {!narrow && !compact && <div ref={chipRow} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden', marginTop: 4 }}>
+            {statusPill}{drivePill}{prioPill}{effortPill}
+            <button type="button" className="plain to-fg" aria-expanded={more} onClick={() => setMore(!more)} style={{ height: 36, padding: '0 8px', borderRadius: 999, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{[laneName(veh, lane), f.type === 'Inspection' || f.type === 'Registration' ? tl(f.type) : areaOf(f.type), rem ? '' : dueShort || tl('No date')].filter(Boolean).join(' · ')}<Icon n="chevron" s={13} style={{ transform: more ? 'rotate(180deg)' : undefined }} /></button>
+          </div>}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none' }} title={tl('Parts {money} + labour {money2}', { money: calc.money(ptot, true), money2: calc.money(lb, true) })}>
           <span className="label" style={fold}>{tl('Cost so far')}</span><span className="mono" style={{ fontWeight: 700, fontSize: compact ? 16 : narrow ? 20 : 24, transition: 'font-size .25s ease' }}>{calc.money(ptot + lb, true)}</span>
@@ -1300,7 +1312,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   );
 
   return <>
-    <Shell bare full={narrow} noCta={job} head={head} onScroll={onScroll} title={f.id ? tl('Edit task') : tl('New task')} width={1100} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? tl('Save for later') : f.id ? tl('Save task') : tl('Add task')} ctaOff={insp || (sched && f.origCol !== 'done')}
+    <Shell bare full={narrow} noCta={job} head={head} onScroll={onScroll} title={f.id ? tl('Edit task') : tl('New task')} width={1280} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? tl('Save for later') : f.id ? tl('Save task') : tl('Add task')} ctaOff={insp || (sched && f.origCol !== 'done')}
       after={job ? undefined : steps ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />{tl('Done · log it')}</button>
         : pf ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? tl('Mark every item pass or fail first') : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />{tl('Finish inspection')}</button>
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />{tl('Done · log it')}</button> : undefined}
@@ -1385,7 +1397,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               {x.page ? <span style={{ flex: 'none', display: 'flex', alignItems: 'center', height: 30, borderRadius: 999, background: 'var(--accs)', fontSize: 13, paddingLeft: 10 }}><RefText text={x.page} mans={mans} />
                 <button type="button" className="plain" aria-label={tl('Remove page {page}', { page: x.page })} title={tl('Remove page')} onClick={() => setItem(x.id, { page: undefined })} style={{ width: 28, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--acc)' }}><Icon n="x" s={12} w={2.4} /></button></span>
                 : mans.length > 0 && <button type="button" className="plain to-fg" aria-expanded={pickStep === x.id} onClick={() => setPickStep(pickStep === x.id ? '' : x.id)} title={tl('Link a manual page to this step')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}><Icon n="book" s={13} />{tl('+ page')}</button>}
-              <input className="mono" aria-label={tl('Spec for {label}', { label: x.label })} title={tl('The figure this step needs, e.g. torque')} placeholder={tl('spec')} maxLength={60} value={x.spec || ''} onChange={e => setItem(x.id, { spec: e.target.value || undefined })} style={{ width: 96, flex: 'none', height: 28, padding: '0 8px', borderRadius: 8, border: '1px solid var(--line2)', background: 'transparent', color: x.spec ? 'var(--acc)' : 'var(--fg)', fontSize: 12, textAlign: 'right' }} />
+              {x.spec || specFor === x.id ? <input className="mono" autoFocus={specFor === x.id} onBlur={() => setSpecFor('')} aria-label={tl('Spec for {label}', { label: x.label })} title={tl('The figure this step needs, e.g. torque')} placeholder={tl('spec')} maxLength={60} value={x.spec || ''} onChange={e => setItem(x.id, { spec: e.target.value || undefined })} style={{ width: 96, flex: 'none', height: 28, padding: '0 8px', borderRadius: 8, border: '1px solid var(--line2)', background: 'transparent', color: x.spec ? 'var(--acc)' : 'var(--fg)', fontSize: 12, textAlign: 'right' }} />
+                : <button type="button" className="plain to-fg" onClick={() => setSpecFor(x.id)} title={tl('The figure this step needs, e.g. torque')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('+ spec')}</button>}
               <button type="button" className="plain ghost-del" aria-label={tl('Remove step {label}', { label: x.label })} title={tl('Remove step')} onClick={() => up({ checklist: cl.filter(y => y.id !== x.id) })} style={{ width: 28, height: 28, flex: 'none', marginRight: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
             </span>
             {pickStep === x.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 10px 10px' }}><ManualSearch mans={mans} onCite={page => { setItem(x.id, { page }); setPickStep(''); }} onEscape={() => setPickStep('')} /></div>}
