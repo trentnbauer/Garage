@@ -68,7 +68,6 @@ Dropped: 23 (Log service in the Log menu), at your request.
 - [ ] 🎨 38. Change an entry's type, with a suggested type as you write
 - [ ] 🎨 39. Summary: cause, evidence, what's ruled out, next step
 - [ ] 🎨 40. Automatic edits hidden by default
-- [ ] 🎨 45. Linked jobs combined into one checklist, with torques and single-use parts
 
 ### Photos (one mockup)
 - [x] 🎨 41. Photo viewer: close, arrows, captions, zoom, compare
@@ -77,3 +76,4 @@ Dropped: 23 (Log service in the Log menu), at your request.
 ## Phase 3: to discuss
 
 - [ ] Discuss: autosave on the job card, and whether Update job (used as save and close) can go. Likely needs a process change first (from 36)
+- [ ] Discuss: 45. Linked jobs combined into one checklist, with torques and single-use parts. The mockup is liked, but it may need a process change first
