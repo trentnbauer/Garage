@@ -5,18 +5,8 @@ type Ask = (req: { prompt: string; json?: boolean; temperature?: number; image?:
 
 export type OdometerScan = { reading: number; method: 'OCR' | 'AI' };
 
-/** OCR is accepted only when it finds one unambiguous odometer-sized number. */
-export function parseOdometerText(text: string): number | null {
-  const values = new Set<number>();
-  for (const line of text.split(/\r?\n/)) {
-    const matches = line.match(/\d{1,3}(?:[ ,.]\d{3})+|\d{4,8}/g) || [];
-    for (const raw of matches) {
-      const digits = raw.replace(/\D/g, '');
-      if (digits.length >= 4 && digits.length <= 8) values.add(Number(digits));
-    }
-  }
-  return values.size === 1 ? [...values][0] : null;
-}
+export { parseOdometerText } from './odometer-parse.ts';
+import { parseOdometerText } from './odometer-parse.ts';
 
 /** Read an odometer. Ambiguous OCR falls back to image-capable AI; no value is guessed. */
 export async function scanOdometer(file: File, ai: Ask, aiEnabled: boolean): Promise<OdometerScan> {
