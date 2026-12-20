@@ -6,6 +6,7 @@ import { dataUrl, shrink } from '../lib/files.ts';
 import type { Nav } from '../App.tsx';
 import { CarList, Chips, DateField, Stepped, USE } from './Stepped.tsx';
 import { Icon } from './icons.tsx';
+import { OdometerCamera } from './OdometerCamera.tsx';
 import { tl, locale } from '../lib/i18n.ts';
 
 export type FuelDlg = { kind: 'record'; vid: string; form: RecForm; pick?: boolean };
@@ -85,7 +86,8 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'end' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Date')}</span><DateField label={tl('Date')} value={f.date} onChange={x => up({ date: x })} /></label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Odometer ({u})', { u })}</span>
-            <input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u })} placeholder={odo.toLocaleString(locale())} aria-invalid={oc.kind === 'red'} aria-describedby="fill-odo" value={f.odo} style={{ borderColor: noteLine(oc.kind) }} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} /></label>
+            <input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u })} placeholder={odo.toLocaleString(locale())} aria-invalid={oc.kind === 'red'} aria-describedby="fill-odo" value={f.odo} style={{ borderColor: noteLine(oc.kind) }} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
+            <OdometerCamera ai={store.ai} aiEnabled={!!g.ai?.enabled} onReading={reading => up({ odo: reading, odoErr: '' } as Partial<RecForm>)} /></label>
           <FieldNote id="fill-odo" c={oc} />
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Cost')}</span>
             <input className="field mono" type="number" inputMode="decimal" step="0.01" aria-label={tl('Cost')} placeholder={calc.cur + ' 0.00'} value={f.cost} onChange={e => up({ cost: e.target.value })} /></label>

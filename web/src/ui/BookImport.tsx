@@ -6,6 +6,7 @@ import { askBook, type BookEntry, guessRems, importBook } from '../lib/bookscan.
 import { dataUrl, shrink } from '../lib/files.ts';
 import { Modal } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
+import { OdometerCamera } from './OdometerCamera.tsx';
 import { tl } from '../lib/i18n.ts';
 
 const MAX = 8; // what /api/ai takes in one go
@@ -65,7 +66,10 @@ export function BookImport({ calc, car, store, me, nav, onClose }: { calc: Calc;
             <input className="field" value={r.title} aria-label={tl('What was done')} onChange={e => edit(i, { title: e.target.value })} />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <input className="field" type="date" max={calc.TODAY} value={r.date} aria-label={tl('Date')} onChange={e => edit(i, { date: e.target.value })} style={{ flex: '1 1 140px', minWidth: 0 }} />
-              <input className="field mono" type="number" value={r.odo} placeholder={tl('Odometer ({u})', { u: calc.u })} aria-label={tl('Odometer')} onChange={e => edit(i, { odo: e.target.value === '' ? '' : Math.max(0, Math.round(+e.target.value)) })} style={{ flex: '1 1 120px', minWidth: 0 }} />
+              <div style={{ flex: '1 1 120px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <input className="field mono" type="number" value={r.odo} placeholder={tl('Odometer ({u})', { u: calc.u })} aria-label={tl('Odometer')} onChange={e => edit(i, { odo: e.target.value === '' ? '' : Math.max(0, Math.round(+e.target.value)) })} />
+                <OdometerCamera ai={store.ai} aiEnabled={aiOn} onReading={reading => edit(i, { odo: Math.max(0, Math.round(+reading)) })} />
+              </div>
               <input className="field mono" type="number" value={r.cost ?? ''} placeholder={tl('Cost')} aria-label={tl('Cost')} onChange={e => edit(i, { cost: e.target.value === '' ? null : Math.max(0, +e.target.value) })} style={{ flex: '1 1 90px', minWidth: 0 }} />
             </div>
             {r.notes && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{r.notes}</span>}

@@ -21,6 +21,7 @@ import { fileToWorkshop, guessAs, lowStock, parseReceiptTidy, type ReceiptAs, ty
 import { askParts, findPages, manualRefs, pagesOf, type PartIdea } from '../lib/manual.ts';
 import { NewTask } from './NewTask.tsx';
 import { FieldNote, FuelDialog, noteLine } from './FuelDialog.tsx';
+import { OdometerCamera } from './OdometerCamera.tsx';
 import { DupNotes, PhotoGrid, VideoThumb } from './PhotoGrid.tsx';
 import { placePhoto, sideLabel } from '../lib/photos.ts';
 import { DateField, Stepped } from './Stepped.tsx';
@@ -285,6 +286,7 @@ function RecordDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: P<
         {!f.fuelMode && !quick && <L label={tl('Description')} full><input className="field" required placeholder={tl('Oil and filter change')} value={f.title} onChange={e => up({ title: e.target.value })} /></L>}
         {tpl.odo !== false && <L label={tl('Odometer ({u})', { u })}>
           <input className="field" aria-label={tl('Odometer ({u})', { u })} type="number" placeholder={f.fuelMode ? tl('Last: {dist}', { dist: calc.dist(odo) }) : ''} value={f.odo} aria-describedby="rec-odo" style={{ ...mono, borderColor: noteLine(oc.kind) }} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
+          <OdometerCamera ai={store.ai} aiEnabled={!!g.ai?.enabled} onReading={reading => up({ odo: reading, odoErr: '' } as Partial<RecForm>)} />
         </L>}
         {tpl.odo !== false && <FieldNote id="rec-odo" c={oc} />}
         {tpl.cost !== false && <L label={tl('Cost')}>
@@ -1593,7 +1595,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           {/* Stays at the bottom while the history scrolls. */}
           <div style={{ position: 'sticky', bottom: 0, margin: '10px -20px -20px', padding: '14px 20px 20px', background: 'var(--card)', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="label">{tl('Not in the list? Add it')}</span>
-          <Grid><L label={tl('Date done')}><input className="field" type="date" aria-label={tl('Date done')} max={calc.TODAY} value={back.date} onChange={e => setBack({ ...back, date: e.target.value, err: '' })} /></L><L label={tl('Odometer ({u}, optional)', { u: calc.u })}><input className="field" type="number" aria-label={tl('Odometer')} aria-describedby="back-odo" style={{ ...mono, borderColor: noteLine(boc.kind) }} value={back.odo} onChange={e => setBack({ ...back, odo: e.target.value, err: '' })} /></L>{!back.err && <FieldNote id="back-odo" c={boc} />}</Grid>
+          <Grid><L label={tl('Date done')}><input className="field" type="date" aria-label={tl('Date done')} max={calc.TODAY} value={back.date} onChange={e => setBack({ ...back, date: e.target.value, err: '' })} /></L><L label={tl('Odometer ({u}, optional)', { u: calc.u })}><input className="field" type="number" aria-label={tl('Odometer')} aria-describedby="back-odo" style={{ ...mono, borderColor: noteLine(boc.kind) }} value={back.odo} onChange={e => setBack({ ...back, odo: e.target.value, err: '' })} /><OdometerCamera ai={store.ai} aiEnabled={!!calc.g.ai?.enabled} onReading={reading => setBack({ ...back, odo: reading, err: '' })} /></L>{!back.err && <FieldNote id="back-odo" c={boc} />}</Grid>
           {back.err && <span role="alert" style={{ fontSize: 12, color: 'var(--down)' }}>{back.err}</span>}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <button type="button" className="btn" disabled={!back.date || back.date > calc.TODAY} onClick={dateOnly} title={tl('Count the schedule from this date without adding a history entry')} style={{ padding: '0 16px' }}>{tl('Set date only')}</button>
@@ -1864,7 +1866,10 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
   return (
     <Shell title={tl('Update odometer')} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={valid} cta={tl('Save reading')} footer={<Cancel onClick={close} />}>
       {d.pick && <L label={tl('Which car?')}><select className="field" style={sel} value={d.vid} onChange={e => set({ ...d, vid: e.target.value, form: odoForm(calc, e.target.value) })}>{g.vehicles.filter(x => !x.sold).map(x => <option key={x.id} value={x.id}>{(x.nickname || x.model) + (x.plate ? ' · ' + x.plate : '')}</option>)}</select></L>}
-      <L label={tl('Odometer reading ({u})', { u })}><input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} aria-describedby="odo-note" style={{ ...mono, borderColor: noteLine(bad ? 'red' : oc.kind) }} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} /></L>
+      <L label={tl('Odometer reading ({u})', { u })}>
+        <input className="field" type="number" min="0" step="1" autoFocus placeholder={String(f.cur)} aria-describedby="odo-note" style={{ ...mono, borderColor: noteLine(bad ? 'red' : oc.kind) }} value={f.reading} onChange={e => set({ ...d, form: { ...f, reading: e.target.value } })} />
+        <OdometerCamera ai={store.ai} aiEnabled={!!g.ai?.enabled} onReading={reading => set({ ...d, form: { ...f, reading } })} />
+      </L>
       {f.reading.trim() !== '' && <div className="mono" style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--card2)' }}>
         <span className="mut" style={{ fontSize: 13 }}>{f.cur.toLocaleString(locale())} {u}</span><span className="mut">→</span><span style={{ fontSize: 18, fontWeight: 700, color: bad ? 'var(--down)' : oc.kind === 'amber' ? 'var(--warn)' : nx > f.cur ? 'var(--up)' : 'var(--fg)' }}>{Number.isFinite(nx) ? nx.toLocaleString(locale()) : '—'} {u}</span>{valid && <span className="mut" style={{ fontSize: 12 }}>+{(nx-f.cur).toLocaleString(locale())} {u}</span>}
       </div>}
