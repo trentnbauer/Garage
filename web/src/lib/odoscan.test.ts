@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseOdometerText } from './odoscan.ts';
+import { parseOdometerText } from './odometer-parse.ts';
 
 test('odometer OCR accepts one unambiguous reading', () => {
   assert.equal(parseOdometerText('ODO\n123456 km'), 123456);
