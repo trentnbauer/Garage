@@ -1,5 +1,5 @@
-import { type ChangeEvent, useState } from 'react';
-import { download, fdate, FUELS, fuelSys, manualName, SPEC_DEF, syncRego, today, type Vehicle } from '../lib/model.ts';
+import { type ChangeEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { download, fdate, FUELS, fuelSys, type Manual, manualName, SPEC_DEF, syncRego, today, type Vehicle } from '../lib/model.ts';
 import { fmtSize, upload } from '../lib/files.ts';
 import { addPaperwork, track } from '../lib/actions.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -8,17 +8,69 @@ import { Paperwork } from '../ui/Paperwork.tsx';
 import { BookImport } from '../ui/BookImport.tsx';
 import { FileImport } from '../ui/FileImport.tsx';
 import { ScheduleImport } from '../ui/ScheduleImport.tsx';
-import { askSpecs, buildToc, type Line, mergeSpecs, readPages, skip } from '../lib/manual.ts';
+import { askSpecs, buildToc, getReads, helpRead, type Line, mergeSpecs, onReads, pdfjs, readPages, skip } from '../lib/manual.ts';
 import { clearJob, jobSay, runJob } from '../lib/background.ts';
 import { useJobs } from '../ui/Jobs.tsx';
 import { AI0, isSmall } from '../lib/ai.ts';
 import type { Tab } from './Car.tsx';
+import { DEMO, type Store } from '../lib/store.ts';
 import { type VinInfo, vinOk } from '../lib/vin.ts';
 import { tl, locale, tx } from '../lib/i18n.ts';
 
 type Field = { label: string; k: keyof Vehicle; num?: boolean; mono?: boolean; wide?: boolean; type?: string; ph?: string; options?: (string | [string | number, string])[]; noBlank?: boolean; def?: string | number };
 const DOCS: [NonNullable<Vehicle['docs']>[0]['kind'], string, string][] = [['rego', tl('Rego certificate'), tl('Current registration papers')], ['rwc', tl('Roadworthy certificate'), tl('Needed to sell or re-register')], ['insurance', tl('Insurance policy'), tl('Certificate of currency or PDS')], ['purchase', tl('Purchase receipt'), tl('Bill of sale, invoice or contract')]];
 const card = { breakInside: 'avoid' as const, marginBottom: 12, background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 14 };
+
+/** With AI on, read a new manual's spec pages. Like Fill with AI on Specs, it only fills blanks. */
+async function fillSpecs(store: Store, by: string, car: Vehicle, m: Manual, pages: string[], say: (m: { ok: boolean; t: string }) => void) {
+  const g = store.g, vid = car.id, name = m.name;
+  if (!g?.ai?.enabled) return;
+  say({ ok: true, t: tl('Added {name} · {length} pages. Reading its specs with AI…', { name, length: pages.length }) });
+  try {
+    const { reply, source } = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => say({ ok: true, t: tl('Added {name}. AI is reading its {toLowerCase}…', { name, toLowerCase: t.toLowerCase() }) }));
+    const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF, source), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
+    if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, by, vid, tx('filled {n} specs from the manual with AI', { n })) : g2; });
+    say({ ok: true, t: n ? tl('Added {name}, and AI filled {n} spec{x} from it. Check them on the Specs tab.{skip}', { name, n, x: n === 1 ? '' : 's', skip: skip(r0.skipped) }) : tl('Added {name} · {length} pages. AI found no new specs in it.{skip}', { name, length: pages.length, skip: skip(r0.skipped) }) });
+  } catch (e) { say({ ok: true, t: tl('Added {name} · {length} pages. Couldn’t read specs from it: {message}', { name, length: pages.length, message: (e as Error).message }) }); }
+}
+
+/**
+ * Every signed-in browser helps read the PDF manuals still waiting for their text, a page at a time, while Garage is open.
+ * The device that reads the last page then fills specs from it with AI, as an upload used to.
+ */
+export function useManualReading(store: Store) {
+  const cur = useRef(store); cur.current = store;
+  const me = store.g?.users.find(u => u.id === store.me), waiting = (store.g?.vehicles || []).flatMap(v => (v.manuals || []).filter(m => !m.text).map(m => ({ v, m })));
+  const ids = waiting.map(w => w.m.id).join(' ');
+  useEffect(() => {
+    if (DEMO || !me || !ids) return;
+    let stop = false, t = 0;
+    const run = async () => {
+      for (const { v, m } of waiting) {
+        if (stop) return;
+        const r = await helpRead(m, () => stop).catch(() => false);
+        if (r === false) continue;
+        await cur.current.reload();
+        if (typeof r === 'string' && me.role !== 'viewer' && cur.current.g?.ai?.enabled) {
+          const key = 'manual:' + v.id, pages = await fetch(r, { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : [])).catch(() => []);
+          void runJob(key, { sec: 'details', vid: v.id }, tl('Reading specs from {name}…', { name: m.name }), () => fillSpecs(cur.current, me.id, cur.current.g?.vehicles.find(x => x.id === v.id) || v, m, pages, x => jobSay(key, x.ok, x.t)));
+        }
+      }
+      if (!stop) t = window.setTimeout(run, 10_000); // to see when others finish, and pages out with a device that went away come back after 3 minutes
+    };
+    t = window.setTimeout(run, 3000); // a manual added here is saved first, or the server wouldn't know it yet
+    return () => { stop = true; window.clearTimeout(t); };
+  }, [ids, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- restarts only when the manuals waiting change
+  // A manual uploaded on another device: this one finds out within a minute, and joins in.
+  useEffect(() => {
+    if (DEMO || !me) return;
+    const t = window.setInterval(async () => {
+      const r = await fetch('/api/manuals/waiting', { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).catch(() => null);
+      if (r && (r.ids as string[]).join(' ') !== ids) void cur.current.reload();
+    }, 60_000);
+    return () => window.clearInterval(t);
+  }, [ids, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 export function Details({ calc, car, nav, store, me }: Tab) {
   const g = calc.g, u = calc.u, vid = car.id;
@@ -29,7 +81,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
   const [book, setBook] = useState(false), [sched, setSched] = useState(false), [csv, setCsv] = useState(false);
   const [frame, setFrame] = useState<{ x: number; y: number; zoom: number } | null>(null);
   const shownFrame = frame || car.photoFrame || { x: 50, y: 50, zoom: 1 };
-  const mans = car.manuals || [];
+  const mans = car.manuals || [], reads = useSyncExternalStore(onReads, getReads);
   // One at a time: each is read in the browser, and a big manual is heavy. Returns why it failed, if it did.
   const addManuals = async (fs: File[]) => {
     const bad: string[] = [];
@@ -37,23 +89,24 @@ export function Details({ calc, car, nav, store, me }: Tab) {
     if (fs.length > 1) setManMsg(bad.length ? { ok: false, t: bad.join(' · ') } : { ok: true, t: tl('Added {n} manuals.', { n: fs.length }) });
   };
   const addManual = async (fl: File): Promise<string | void> => {
-    setManMsg({ ok: true, t: `Reading ${fl.name}…` });
     try {
+      // A PDF goes up unread, and every device with Garage open reads its pages (useManualReading); other files are read here first.
+      if (/pdf/i.test(fl.type) || /\.pdf$/i.test(fl.name)) {
+        setManMsg({ ok: true, t: `Uploading ${fl.name}…` });
+        const doc = await (await pdfjs()).getDocument({ data: await fl.arrayBuffer() }).promise, n = doc.numPages; await doc.destroy();
+        const file = await upload(fl);
+        store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), { id: file.id, name: fl.name, pages: n, size: file.size, at: file.at, src: file.src, text: '' }] } : x)) }, me.id, vid, tx('uploaded workshop manual "{name}"', { name: fl.name })));
+        setManMsg({ ok: true, t: tl('Uploaded {name}. Its {n} pages are being read by every device with Garage open; AI uses it once they’re done.', { name: fl.name, n }) });
+        return;
+      }
+      setManMsg({ ok: true, t: `Reading ${fl.name}…` });
       const lines: Line[] = [], pages = await readPages(fl, t => setManMsg({ ok: true, t }), true, lines), toc = buildToc(pages, lines);
       setManMsg({ ok: true, t: `Uploading ${fl.name}…` });
       const file = await upload(fl), text = await upload(new File([JSON.stringify(pages)], fl.name + '.pages.json', { type: 'application/json' }));
       const m = { id: file.id, name: fl.name, pages: pages.length, size: file.size, at: file.at, src: file.src, text: text.src, ...(toc.length ? { toc } : {}) }; // toc: used only if the PDF has no contents of its own
       store.update(g2 => track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: [...(x.manuals || []), m] } : x)) }, me.id, vid, tx('uploaded workshop manual "{name}"', { name: fl.name })));
       setManMsg({ ok: true, t: tl('Added {name} · {length} pages. AI will check it first.', { name: fl.name, length: pages.length }) });
-      // With AI on, read the new manual's spec pages straight away. Like Fill with AI on Specs, it only fills blanks.
-      if (!g.ai?.enabled) return;
-      setManMsg({ ok: true, t: tl('Added {name} · {length} pages. Reading its specs with AI…', { name: fl.name, length: pages.length }) });
-      try {
-        const { reply, source } = await askSpecs(car, store.ai, [{ name: manualName(m), pages }], isSmall({ ...AI0, ...g.ai }), t => setManMsg({ ok: true, t: tl('Added {name}. AI is reading its {toLowerCase}…', { name: fl.name, toLowerCase: t.toLowerCase() }) }));
-        const r0 = mergeSpecs(car.specs || {}, reply, SPEC_DEF, source), n = r0.added + r0.filled; // the count for the message; the merge itself goes onto the latest specs
-        if (n) store.update(g2 => { const v = g2.vehicles.find(x => x.id === vid); if (!v) return g2; const r = mergeSpecs(v.specs || {}, reply, SPEC_DEF, source); return r.added + r.filled ? track({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, specs: r.specs } : x)) }, me.id, vid, tx('filled {n} specs from the manual with AI', { n })) : g2; });
-        setManMsg({ ok: true, t: n ? tl('Added {name}, and AI filled {n} spec{x} from it. Check them on the Specs tab.{skip}', { name: fl.name, n, x: n === 1 ? '' : 's', skip: skip(r0.skipped) }) : tl('Added {name} · {length} pages. AI found no new specs in it.{skip}', { name: fl.name, length: pages.length, skip: skip(r0.skipped) }) });
-      } catch (e) { setManMsg({ ok: true, t: tl('Added {name} · {length} pages. Couldn’t read specs from it: {message}', { name: fl.name, length: pages.length, message: (e as Error).message }) }); }
+      await fillSpecs(store, me.id, car, m, pages, setManMsg);
     } catch (err) { const t = (err as Error).message || tl('Couldn’t read that file.'); setManMsg({ ok: false, t }); return t; }
   };
   // A manual from a download or public share link: the server fetches the PDF, then it's read and uploaded like a picked file.
@@ -189,7 +242,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
             <span className="mono" style={{ flex: 'none', fontSize: 10, fontWeight: 700, padding: '3px 6px', borderRadius: 4, background: 'var(--accs)', color: 'var(--acc)' }}>{(m.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)}</span>
             <div style={{ flex: 1, minWidth: 0 }}><input aria-label={tl('Name for {name}', { name: m.name })} title={tl('{manualName} — click to rename', { manualName: manualName(m) })} placeholder={manualName(m)} defaultValue={m.title || ''} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
               onBlur={e => { const t = e.target.value.trim(); if (t !== (m.title || '')) store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).map(y => (y.id === m.id ? { ...y, title: t || undefined } : y)) } : x)) })); }}
-              style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', `${m.pages} pages`, fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
+              style={{ width: '100%', fontSize: 14, fontWeight: 500, background: 'transparent', border: 0, padding: 0, color: 'var(--fg)', textOverflow: 'ellipsis' }} /><div className="mono mut" style={{ fontSize: 11 }}>{[m.title ? m.name : '', m.text ? `${m.pages} pages` : tl('Reading: {read} of {total} pages', { read: reads.get(m.id)?.read ?? 0, total: m.pages }), fmtSize(m.size), 'added ' + fdate(m.at.slice(0, 10))].filter(Boolean).join(' · ')}</div></div>
             <a className="btn" href={m.src} target="_blank" rel="noreferrer" style={{ height: 30, padding: '0 12px', fontSize: 12, textDecoration: 'none', color: 'var(--fg)' }}>{tl('Open')}</a>
             <button className="plain icon-btn ghost-del" title={tl('Remove manual')} aria-label={tl('Remove {manualName}', { manualName: manualName(m) })} onClick={() => nav.ask({ title: tl('Remove this manual?'), body: tl('“{manualName}” will be removed. AI help stops using it.', { manualName: manualName(m) }), label: tl('Remove manual'), fn: () => { clearJob(key); store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(x => (x.id === vid ? { ...x, manuals: (x.manuals || []).filter(y => y.id !== m.id) } : x)) })); } })} style={{ width: 30, height: 30, borderRadius: 9 }}><Icon n="trash" s={15} /></button>
           </div>

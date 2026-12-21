@@ -26,6 +26,9 @@ export function openDb(dataDir) {
 
   return {
     read(key, fallback) { const row = get.get(key); return row ? JSON.parse(row.value) : fallback; },
+    /** The keys that start with prefix, and dropping them all. */
+    keys: prefix => db.prepare('SELECT key FROM doc WHERE key >= ? AND key < ?').all(prefix, prefix + '\uffff').map(r => r.key),
+    drop: prefix => db.prepare('DELETE FROM doc WHERE key >= ? AND key < ?').run(prefix, prefix + '\uffff'),
     write(entries) { tx(() => { for (const [k, v] of Object.entries(entries)) put.run(k, JSON.stringify(v)); }); },
     pinHash: id => db.prepare('SELECT hash FROM pins WHERE user_id = ?').get(id)?.hash || null,
     setPin: (id, hash) => db.prepare('INSERT INTO pins (user_id, hash) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET hash = excluded.hash').run(id, hash),

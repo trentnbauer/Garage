@@ -27,6 +27,8 @@ export type Store = {
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
   ai: (req: string | AiReq, onText?: (t: string) => void) => Promise<{ text?: string; error?: string }>;
   logout: () => void;
+  /** Fetch the garage again, after the server changed it. */
+  reload: () => Promise<void>;
   /** No answer from the server: edits are kept on this device (pending counts them) and sent when it's back. */
   offline: boolean; pending: number;
   /** The Turnstile site key while the server holds this IP for a captcha, else ''. */
@@ -241,7 +243,7 @@ export function useStore(): Store {
     setChallenge(''); await load(); return '';
   }, [load]);
 
-  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout, offline, pending: pendingN, challenge, solve };
+  return { g: s?.garage || null, me: s?.me || null, error, update, login, loginTotp, api, addUser, setup, ai, logout, reload: load, offline, pending: pendingN, challenge, solve };
 }
 
 /** Per-device UI state (which screen is open). Optional: a blocked or empty storage just starts at home. */

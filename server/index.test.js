@@ -920,3 +920,35 @@ test('API: search a car’s workshop manuals and read a page', async t => {
   assert.equal((await call('GET', '/api/v1/cars/v1/manuals/nope/pages/1', null, K)).status, 404);
   assert.equal((await call('GET', '/api/v1/cars/nope/manuals', null, K)).status, 404);
 });
+
+test('a manual uploaded unread is read a page at a time by several browsers', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-'));
+  const db = openDb(dir), app = createApp(db, dir, { tunnel: { start() {}, stop() {}, state: () => ({ status: 'stopped' }) }, mail: false, ghFetch: async () => ({ ok: false, status: 503 }) });
+  await new Promise(r => app.listen(0, r));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://localhost:${app.address().port}`;
+  const call = async (method, path, body, headers = {}) => {
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body == null ? undefined : JSON.stringify(body) });
+    return { status: r.status, json: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const A = { cookie: (await call('POST', '/api/setup', { name: 'Trent', pin: '123456' })).cookie };
+  const id = 'a'.repeat(24), m = { id, name: 'scan.pdf', pages: 2, size: 1, at: '2026-12-21', src: '/api/files/' + id, text: '' };
+  const v = (await call('GET', '/api/state', null, A)).json.version;
+  assert.equal((await call('PUT', '/api/state', { version: v, garage: { vehicles: [{ id: 'v1', name: 'Mariner', manuals: [m] }] } }, A)).status, 200);
+
+  assert.equal((await call('POST', `/api/manuals/${id}/claim`)).status, 401);
+  // Two devices each get a different page; a third finds none free.
+  assert.deepEqual((await call('POST', `/api/manuals/${id}/claim`, {}, A)).json, { page: 1, read: 0, total: 2 });
+  assert.deepEqual((await call('POST', `/api/manuals/${id}/claim`, {}, A)).json, { page: 2, read: 0, total: 2 });
+  assert.equal((await call('POST', `/api/manuals/${id}/claim`, {}, A)).json.page, 0);
+  assert.equal((await call('PUT', `/api/manuals/${id}/pages/3`, { text: 'x' }, A)).status, 400);
+  assert.deepEqual((await call('PUT', `/api/manuals/${id}/pages/2`, { text: 'Torque the caliper to 30 Nm.' }, A)).json, { read: 1, total: 2 });
+  const last = (await call('PUT', `/api/manuals/${id}/pages/1`, { text: 'Remove the brake pad clips.' }, A)).json;
+  assert.match(last.text, /^\/api\/files\/[0-9a-f]{24}$/);
+  // The pages file is built and the manual is marked read for everyone.
+  const s = (await call('GET', '/api/state', null, A)).json;
+  assert.equal(s.garage.vehicles[0].manuals[0].text, last.text);
+  assert.deepEqual(await (await fetch(base + last.text, { headers: A })).json(), ['Remove the brake pad clips.', 'Torque the caliper to 30 Nm.']);
+  assert.equal((await call('POST', `/api/manuals/${id}/claim`, {}, A)).status, 404);
+  assert.deepEqual(db.keys(`ocr:${id}:`), []);
+});
