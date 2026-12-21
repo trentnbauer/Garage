@@ -13,6 +13,7 @@ import { Tour } from './screens/Tour.tsx';
 import { Challenge } from './ui/Challenge.tsx';
 import { Home } from './screens/Home.tsx';
 import { Car } from './screens/Car.tsx';
+import { useManualReading } from './screens/Details.tsx';
 import { Settings, TwoFactorGate } from './screens/Settings.tsx';
 import { Admin } from './screens/Admin.tsx';
 import { Mechanics } from './screens/Mechanics.tsx';
@@ -31,6 +32,7 @@ export type Nav = { ui: Ui; theme: Theme; setTheme: (t: Theme) => void; go: (p: 
 
 export function App() {
   const store = useStore();
+  useManualReading(store);
   // The address bar says which screen; history state keeps the rest (dialog flags). The demo leaves its URL alone.
   const here = (st: unknown): Ui => ({ view: 'home', activeId: '', sec: 'overview', ...(st as { garageUi?: Ui } | null)?.garageUi, ...(DEMO ? {} : fromPath(location.pathname)) });
   const [ui, setUi] = useState<Ui>(() => here(window.history.state));

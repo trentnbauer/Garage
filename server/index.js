@@ -19,6 +19,8 @@ import { createReleases } from './releases.js';
 //   Shared paperwork packs: POST /api/shares?vid=… raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
 //   GET /p/:token            the shared pack, public, sandboxed: no scripts reach Garage and nothing is fetched
 //   GET|HEAD /api/files/:id      the file; needs a session
+//   GET /api/manuals/waiting → { ids } of manuals not read yet; POST /api/manuals/:id/claim → { page (0: none free), read, total }; PUT /api/manuals/:id/pages/:n { text, lines } → { read, total, text? (the last page: the pages file) }   a PDF manual still being read,
+//                            a page at a time by any signed-in browser; 404 once it's read (or gone)
 //   POST /api/manuals/fetch  { url } a download or share link → the PDF (Drive, Dropbox, OneDrive and Nextcloud links are rewritten); public addresses only
 //   POST /api/login/totp     { ticket, code } second step when the profile has an authenticator app
 //   POST /api/me             { name?, color?, email?, notify? }       POST|DELETE /api/pin { pin }
@@ -85,7 +87,7 @@ const langStore = new AsyncLocalStorage();
 langContext({ get: () => langStore.getStore(), run: (pair, fn) => langStore.run(pair, fn) });
 import { depthUnit, parseDepth, WHEELS } from '../web/src/lib/tyres.ts';
 import { aiSummaryPrompt, idleChats, putSummary } from '../web/src/lib/ai.ts';
-import { queryTerms, searchBooks } from '../web/src/lib/manual.ts';
+import { buildToc, queryTerms, searchBooks } from '../web/src/lib/manual.ts';
 
 const NKEYS = NROWS.map(r => r[0]);
 
@@ -129,6 +131,7 @@ const validPin = p => typeof p === 'string' && /^\d{4,8}$/.test(p);
 
 export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, env = process.env, lubeFetch, mail = true, mailSend, oauthFetch, csFetch = fetch, ghFetch = fetch, vinFetch = fetch, accessFetch = fetch, backups, restartForRestore, linkTitlesAnywhere = false, imap } = {}) {
   const titles = new Map(); // link → page title; pages are public, so one cache serves everyone
+  const ocrClaims = new Map(), ocrFinishing = new Set(); // manual pages handed out to a browser to read: ocr:<id>:<n> → when; manuals whose text is being built
   const releases = createReleases(db, ghFetch);
   let latest = null; // the newest release, when newer than this server (checkUpdate)
   const filesDir = join(dataDir, 'files');
@@ -1265,6 +1268,44 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       // Only titles are kept: a site that refused once (Amazon throttles) gets asked again next time.
       if (!titles.has(url)) { const t = await fetchTitle(url, { allowPrivate: linkTitlesAnywhere }); if (!t) return send(res, 200, { title: '' }); titles.set(url, t); if (titles.size > 500) titles.delete(titles.keys().next().value); }
       return send(res, 200, { title: titles.get(url) });
+    }
+    // A PDF manual is uploaded unread (no text yet). Every signed-in browser with Garage open asks for a page, reads it and
+    // sends its text, so several devices share the work. A page handed out goes back in the pool after 3 minutes, in case
+    // that device went away. Pages are kept as ocr:<id>:<n> until the last arrives; then the text file and contents are built here.
+    if (path === '/api/manuals/waiting' && req.method === 'GET') {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      return send(res, 200, { ids: (db.read('vehicles', []) || []).flatMap(v => v?.manuals || []).filter(m => m?.id && !m.text).map(m => m.id) }, { 'cache-control': 'no-store' });
+    }
+    const om = path.match(/^\/api\/manuals\/([0-9a-f]{24})\/(?:(claim)|pages\/(\d{1,5}))$/);
+    if (om && ((om[2] && req.method === 'POST') || (om[3] && req.method === 'PUT'))) {
+      if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
+      const id = om[1], pre = `ocr:${id}:`, b = (await body(req)) || {};
+      const m = (db.read('vehicles', []) || []).flatMap(v => v?.manuals || []).find(x => x?.id === id && !x.text);
+      if (!m) { db.drop(pre); return send(res, 404, { error: 'That manual isn’t waiting to be read.' }); }
+      const total = Math.max(1, Math.min(+m.pages || 1, 99999)), done = new Set(db.keys(pre).map(k => +k.slice(pre.length)));
+      if (om[2]) {
+        const now = Date.now(); let page = 0;
+        for (let n = 1; n <= total && !page; n++) if (!done.has(n) && now - (ocrClaims.get(pre + n) || 0) >= 180_000) page = n;
+        if (page) ocrClaims.set(pre + page, now);
+        return send(res, 200, { page, read: done.size, total });
+      }
+      const n = +om[3], text = typeof b.text === 'string' ? b.text.slice(0, 200_000) : null;
+      if (n < 1 || n > total || text === null) return send(res, 400, { error: 'Send the page’s text.' });
+      const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 3000).filter(l => l && typeof l.text === 'string' && Number.isFinite(l.size)).map(l => ({ page: n, text: l.text.slice(0, 300), size: +l.size }));
+      db.write({ [pre + n]: { text, lines } }); ocrClaims.delete(pre + n); done.add(n);
+      if (done.size < total || ocrFinishing.has(id)) return send(res, 200, { read: done.size, total });
+      ocrFinishing.add(id);
+      try {
+        const got = Array.from({ length: total }, (_, i) => db.read(pre + (i + 1), { text: '', lines: [] }));
+        const pages = got.map(x => String(x.text || '')), toc = buildToc(pages, got.flatMap(x => x.lines || []));
+        const fid = randomBytes(12).toString('hex'), json = JSON.stringify(pages), at = new Date().toISOString();
+        await mkdir(filesDir, { recursive: true }); await writeFile(join(filesDir, fid), json);
+        db.addFile({ id: fid, name: m.name + '.pages.json', type: 'application/json', size: Buffer.byteLength(json), at, by: null });
+        // Read again after the await, so a save made meanwhile isn't undone.
+        const vs = (db.read('vehicles', []) || []).map(v => (v?.manuals?.some(x => x?.id === id && !x.text) ? { ...v, manuals: v.manuals.map(x => (x?.id === id ? { ...x, text: '/api/files/' + fid, ...(toc.length && !x.toc ? { toc } : {}) } : x)) } : v));
+        db.write({ vehicles: vs, version: version() + 1 }); db.drop(pre);
+        return send(res, 200, { read: total, total, text: '/api/files/' + fid });
+      } finally { ocrFinishing.delete(id); }
     }
     // A workshop manual from a download or share link, passed back to the browser to read and upload like a picked file.
     if (path === '/api/manuals/fetch' && req.method === 'POST') {

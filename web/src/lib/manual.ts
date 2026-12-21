@@ -50,7 +50,7 @@ export function searchBooks(books: { id: string; pages: string[]; marks?: Manual
 
 const cache = new Map<string, Promise<string[]>>();
 /** A manual's text, page by page (fetched once). */
-export const pagesOf = (m: Manual) => { if (!cache.has(m.id)) cache.set(m.id, fetch(m.text, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : [])).catch(() => [])); return cache.get(m.id)!; };
+export const pagesOf = (m: Manual) => { if (!m.text) return Promise.resolve([]); if (!cache.has(m.id)) cache.set(m.id, fetch(m.text, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : [])).catch(() => [])); return cache.get(m.id)!; };
 const booksOf = (v: Vehicle) => Promise.all((v.manuals || []).map(async m => ({ name: manualName(m), pages: await pagesOf(m) })));
 export async function excerpts(v: Vehicle, query: string, size?: number) { return bestPages(await booksOf(v), query, size); }
 
@@ -80,60 +80,101 @@ const idb = async <T>(fn: (s: IDBObjectStore) => IDBRequest<T>, write = false): 
 };
 const sigOf = (f: File) => `${f.name}|${f.size}|${f.lastModified}|`;
 
-/** Extract native text first; OCR image-only pages locally in the browser. */
+type Ocr = { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> };
+type Pdf = import('pdfjs-dist').PDFDocumentProxy;
+const tesseract = async (): Promise<Ocr> => {
+  const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
+  const ocr = await import(/* @vite-ignore */ url);
+  const createWorker = ocr.createWorker ?? ocr.default?.createWorker;
+  if (typeof createWorker !== 'function') throw new Error('Could not initialise the OCR engine.');
+  return createWorker('eng', 1, {
+    workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
+    langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+  });
+};
+
+/** Page i's own text, or, when it has none, the text OCR reads in a render of it (on the server when it can, else here). lines collects its lines with their font size. */
+async function readPage(doc: Pdf, i: number, preserveLines: boolean, ocr: () => Promise<Ocr>, lines?: Line[], progress?: (msg: string) => void): Promise<string> {
+  const pg = await doc.getPage(i);
+  try {
+    const tc = await pg.getTextContent();
+    if (lines) { let t = '', size = 0; for (const x of tc.items) { if (!('str' in x)) continue; t += x.str; if (x.str.trim()) size = Math.max(size, Math.hypot(x.transform[2], x.transform[3]) || x.height || 0); /* the empty item that ends a line has the next line's size */ if (x.hasEOL) { if (t.trim()) lines.push({ page: i, text: t.replace(/\s+/g, ' ').trim(), size }); t = ''; size = 0; } else t += ' '; } if (t.trim()) lines.push({ page: i, text: t.replace(/\s+/g, ' ').trim(), size }); }
+    const text = tc.items.map(x => ('str' in x ? x.str + (preserveLines && x.hasEOL ? '\n' : ' ') : '')).join('').replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
+    if (text) return text;
+    progress?.(`OCR page ${i} of ${doc.numPages}…`);
+    const base = pg.getViewport({ scale: 1 });
+    const scale = Math.min(2, 3000 / Math.max(base.width, base.height), Math.sqrt(9000000 / (base.width * base.height)));
+    const vp = pg.getViewport({ scale }), canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+    try {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not create an OCR canvas.');
+      await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+      const jpg = await new Promise<Blob | null>(ok => canvas.toBlob(ok, 'image/jpeg', 0.8));
+      const got = jpg ? await (await import('./receipt.ts')).serverOcr(jpg) : null;
+      return (got ?? (await (await ocr()).recognize(canvas)).data.text).replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
+    } finally { canvas.width = canvas.height = 0; }
+  } finally { pg.cleanup(); }
+}
+
+// A PDF manual is uploaded first and read afterwards by every signed-in browser that has Garage open: the server hands
+// each one an unread page at a time, so several devices share a big scan, and builds the manual's text once the last page is in.
+let reads: ReadonlyMap<string, { read: number; total: number }> = new Map();
+const readSubs = new Set<() => void>();
+const setRead = (id: string, n: { read: number; total: number }) => { reads = new Map(reads).set(id, n); readSubs.forEach(f => f()); };
+export const onReads = (f: () => void) => { readSubs.add(f); return () => { readSubs.delete(f); }; };
+export const getReads = () => reads;
+
+/**
+ * Reads pages of manual m for the server until none is left to hand out. Resolves with its text file's address when this
+ * device sent the last page; true when the server says m is no longer waiting (read by others, or removed); false when every
+ * page left is out with other devices, the server refused, or stop() said to stop.
+ */
+export async function helpRead(m: Manual, stop: () => boolean, ocr: () => Promise<Ocr> = tesseract): Promise<string | boolean> {
+  const base = '/api/manuals/' + encodeURIComponent(m.id), call = (path: string, body?: unknown) => fetch(base + path, { method: body ? 'PUT' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}), credentials: 'same-origin' });
+  let doc: Pdf | undefined, worker: Promise<Ocr> | undefined;
+  try {
+    while (!stop()) {
+      const r = await call('/claim');
+      if (r.status === 404) return true;
+      if (!r.ok) return false;
+      const c = (await r.json()) as { page: number; read: number; total: number };
+      setRead(m.id, c);
+      if (!c.page) return false;
+      doc ??= await pdfOf(m);
+      const lines: Line[] = [], text = await readPage(doc, c.page, true, () => (worker ??= ocr()), lines);
+      const put = await call('/pages/' + c.page, { text, lines });
+      if (put.status === 404) return true;
+      if (!put.ok) return false;
+      const p = (await put.json()) as { read: number; total: number; text?: string };
+      setRead(m.id, p);
+      if (p.text) return p.text;
+    }
+    return false;
+  } finally { if (worker) await (await worker).terminate().catch(() => {}); }
+}
+
+/** Extract native text first; OCR image-only pages (on the server when it can, else locally in the browser). */
 /** lines, when given, collects each line of a PDF's own text with its font size, for buildToc to find headings. */
 export async function readPages(file: File, progress: (msg: string) => void, preserveLines = false, lines?: Line[]): Promise<string[]> {
   const pages: string[] = [];
   if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
     const lib = await pdfjs(), doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
     const sig = sigOf(file) + (preserveLines ? 'L|' : ''); // pages read without line breaks can't be reused when lines are wanted
-    let worker: { recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> } | undefined;
-    const ocrWorker = async () => {
-      if (!worker) {
-        const url = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js';
-        const ocr = await import(/* @vite-ignore */ url);
-        const createWorker = ocr.createWorker ?? ocr.default?.createWorker;
-        if (typeof createWorker !== 'function') throw new Error('Could not initialise the OCR engine.');
-        worker = await createWorker('eng', 1, {
-          workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
-          corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
-          langPath: 'https://tessdata.projectnaptha.com/4.0.0'
-        });
-      }
-      return worker!;
-    };
+    let worker: Promise<Ocr> | undefined;
+    const ocrWorker = () => (worker ??= tesseract());
     try {
       for (let i = 1; i <= doc.numPages; i++) {
         const done = await idb<string>(s => s.get(sig + i));
         if (typeof done === 'string') { pages.push(done); progress(`Resuming… page ${i} of ${doc.numPages} already read`); continue; }
-        const pg = await doc.getPage(i);
-        try {
-          const tc = await pg.getTextContent();
-          if (lines) { let t = '', size = 0; for (const x of tc.items) { if (!('str' in x)) continue; t += x.str; if (x.str.trim()) size = Math.max(size, Math.hypot(x.transform[2], x.transform[3]) || x.height || 0); /* the empty item that ends a line has the next line's size */ if (x.hasEOL) { if (t.trim()) lines.push({ page: i, text: t.replace(/\s+/g, ' ').trim(), size }); t = ''; size = 0; } else t += ' '; } if (t.trim()) lines.push({ page: i, text: t.replace(/\s+/g, ' ').trim(), size }); }
-          let text = tc.items.map(x => ('str' in x ? x.str + (preserveLines && x.hasEOL ? '\n' : ' ') : '')).join('').replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
-          if (!text) {
-            progress(`OCR page ${i} of ${doc.numPages}…`);
-            const base = pg.getViewport({ scale: 1 });
-            const scale = Math.min(2, 3000 / Math.max(base.width, base.height), Math.sqrt(9000000 / (base.width * base.height)));
-            const vp = pg.getViewport({ scale }), canvas = document.createElement('canvas');
-            canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
-            try {
-              const ctx = canvas.getContext('2d');
-              if (!ctx) throw new Error('Could not create an OCR canvas.');
-              await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-              // The server reads it when it can; otherwise Tesseract runs here in the browser.
-              const jpg = await new Promise<Blob | null>(ok => canvas.toBlob(ok, 'image/jpeg', 0.8));
-              const got = jpg ? await (await import('./receipt.ts')).serverOcr(jpg) : null;
-              text = (got ?? (await (await ocrWorker()).recognize(canvas)).data.text).replace(preserveLines ? /[^\S\n]+/g : /\s+/g, ' ').trim();
-            } finally { canvas.width = canvas.height = 0; }
-          }
-          pages.push(text);
-          await idb(s => s.put(text, sig + i), true);
-          progress(`Read page ${i} of ${doc.numPages}…`);
-        } finally { pg.cleanup(); }
+        const text = await readPage(doc, i, preserveLines, ocrWorker, lines, progress);
+        pages.push(text);
+        await idb(s => s.put(text, sig + i), true);
+        progress(`Read page ${i} of ${doc.numPages}…`);
       }
     } finally {
-      try { if (worker) await worker.terminate(); } finally { await doc.destroy(); }
+      try { if (worker) await (await worker).terminate(); } finally { await doc.destroy(); }
     }
     if (pages.length === doc.numPages) await idb(s => s.delete(IDBKeyRange.bound(sig, sig + '\uffff')), true);
   } else {
