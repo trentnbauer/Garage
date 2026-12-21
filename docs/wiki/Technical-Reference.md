@@ -249,7 +249,7 @@ To attach a photo the task already has to a note (an observation, note and so on
 
 Web addresses in a note become links that open in a new tab. Each shows the page's title, which the Garage server fetches once and remembers until it restarts. When it can't get one (the site blocks it, or the server has no internet access), the link shows the site and the readable part of the address instead, for example *amazon.com.au › lowering 29536 1 compatible Mercedes*; hover for the full address. Garage only fetches titles from public addresses, never from your own network.
 
-**Repairs:** each Repair entry has **Mark done**, which marks that repair done (with the date) while the job stays open, and adds an automatic update; **Undo** reopens it. Completing the job marks every repair done.
+**Repairs:** a Repair entry records work that was done, so it has no done or planned status of its own.
 
 **Unsent notes:** closing a job (×, Escape or tapping outside) with something typed in the entry box asks **Discard this note?** first; **Keep writing** is the default.
 
