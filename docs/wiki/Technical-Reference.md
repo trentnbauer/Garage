@@ -214,7 +214,7 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 
 ### Sharing the paperwork pack
 
-**Export paperwork** (on a car's **Details**) builds the handover pack for the next owner. **Open pack** and **Download .html** give you the file. **Share link + QR** puts the same pack at a private link instead, for a buyer, a workshop or the sale listing:
+**Export paperwork** (on a car's **Details**) builds the handover pack for the next owner. **Open pack** and **Download .html** give you the file. In the service and repair history, each entry lists its receipts and photos by ID (A1, A2…) rather than showing them; they follow under **Receipts & attachments**, grouped under each entry's name and date, two pictures to a row, each with its ID. The pack prints in landscape. **Share link + QR** puts the same pack at a private link instead, for a buyer, a workshop or the sale listing:
 
 - The link opens the pack for anyone who has it, without signing in. The address is long and random, so it can't be guessed; anyone you give it to can pass it on.
 - **QR code** shows a code that opens the link, to print for the windscreen or add to a listing. **Download QR** saves it as an image.
