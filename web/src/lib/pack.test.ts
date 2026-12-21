@@ -26,3 +26,17 @@ test('paperwork pack: sections follow the switches, private details stay out, fi
   assert.doesNotMatch(packHTML(calc, car, { ...PW0, issues: false }, { seller: '', note: '' }, {}), /Known open issues<\/h2>/);
   assert.deepEqual(packSources(calc, car, PW0).sort(), [file, photo].sort());
 });
+
+test('paperwork pack: history lists picture IDs, pictures sit under their entry, printed landscape', () => {
+  const g0 = seed('u1', T), v = g0.vehicles[0];
+  const rec = g0.records.find(r => r.vid === v.id && r.type === 'Service')!, src = (c: string) => '/api/files/' + c.repeat(24);
+  const pic = (c: string) => ({ id: c, name: c + '.jpg', type: 'image/jpeg', size: 1, src: src(c), at: T });
+  const g = { ...g0, records: g0.records.map(r => (r.id === rec.id ? { ...r, title: 'Brake pads', files: [pic('c'), pic('d')] } : r)) };
+  const calc = new Calc(g, T), html = packHTML(calc, g.vehicles[0], { ...PW0, history: true, files: true }, { seller: '', note: '' }, {});
+  const hist = html.slice(html.indexOf('id="history"'), html.indexOf('</section>', html.indexOf('id="history"')));
+  assert.doesNotMatch(hist, /<img/, 'no pictures in the history table');
+  assert.match(hist, /<td class="nw">A\d+, A\d+<\/td>/);
+  assert.equal(html.match(/<h3>Brake pads /g)?.length, 1, 'one heading over the entry’s pictures');
+  assert.match(html, /<div class="att"><h3>Brake pads [^]*?<figcaption><b>A\d+<\/b><\/figcaption><img src="\/api\/files\/c+"[^]*?<figcaption><b>A\d+<\/b><\/figcaption><img src="\/api\/files\/d+"/);
+  assert.match(html, /@page\{size:landscape/);
+});
