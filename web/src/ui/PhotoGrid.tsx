@@ -76,10 +76,14 @@ export function PhotoGrid({ photos, files = [], set, setFiles, title, sideName =
         <button type="button" className="plain" aria-label={tl('Play {name}', { name: file.name })} title={file.name} onClick={() => onView(file.src, true, shots)} style={{ width: '100%', height: '100%', cursor: 'pointer', display: 'block' }}><VideoThumb src={file.src} /></button>
         {setFiles && <button type="button" className="plain" title={tl('Remove video')} aria-label={tl('Remove {name}', { name: file.name })} onClick={() => setFiles(files.filter(x => x.id !== file.id))} style={{ ...dot, top: 4, right: 4 }}><Icon n="x" s={12} /></button>}
       </div>)}
-      {files.filter(file => !isVideo(file.type)).map(file => <div key={file.id} style={{ position: 'relative', minHeight: 96, padding: 8, borderRadius: 10, background: 'var(--card2)', overflowWrap: 'anywhere' }}>
-        {onOpen ? <button type="button" className="plain to-acc" onClick={() => onOpen(file)} title={tl('Preview {name}', { name: file.name })} style={{ fontSize: 12, textAlign: 'left', color: 'var(--acc)', overflowWrap: 'anywhere' }}>{file.name}</button> : <a href={file.src} download={file.name} style={{ fontSize: 12 }}>{file.name}</a>}
-        {setFiles && <button type="button" className="plain" aria-label={tl('Remove {name}', { name: file.name })} onClick={() => setFiles(files.filter(x => x.id !== file.id))}><Icon n="x" s={12} /></button>}
-      </div>)}
+      {files.filter(file => !isVideo(file.type)).map(file => { const dot2 = file.name.lastIndexOf('.'), stem = dot2 > 0 ? file.name.slice(0, dot2) : file.name, ext = dot2 > 0 ? file.name.slice(dot2 + 1) : '';
+        return <div key={file.id} style={{ position: 'relative', height: three ? 104 : 96, boxSizing: 'border-box', padding: '10px 8px 8px', borderRadius: 10, background: 'var(--card2)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <Icon n="file" s={18} style={{ color: 'var(--mut)' }} />
+          {onOpen ? <button type="button" className="plain to-acc" onClick={() => onOpen(file)} title={tl('Preview {name}', { name: file.name })} style={{ fontSize: 12, lineHeight: 1.3, textAlign: 'left', color: 'var(--acc)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', paddingRight: 4 }}>{stem}</button>
+            : <a href={file.src} download={file.name} title={file.name} style={{ fontSize: 12, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{stem}</a>}
+          {ext && <span className="mono" style={{ marginTop: 'auto', fontSize: 10, color: 'var(--mut)', textTransform: 'uppercase' }}>{ext}</span>}
+          {setFiles && <button type="button" className="plain" title={tl('Remove file')} aria-label={tl('Remove {name}', { name: file.name })} onClick={() => setFiles(files.filter(x => x.id !== file.id))} style={{ ...dot, top: 4, right: 4 }}><Icon n="x" s={12} /></button>}
+        </div>; })}
       <label className="drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onAdd([...e.dataTransfer.files]); }} style={{ cursor: 'pointer', height: three ? 104 : 96, borderRadius: 10, border: '1px dashed var(--line2)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--mut)', fontSize: 12 }}>
         <Icon n="camera" s={18} /><span style={{ textAlign: 'center', padding: '0 6px' }}>{busy || tl('Add or drop')}</span>
         <input type="file" multiple disabled={!!busy} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; onAdd(fs); }} style={{ display: 'none' }} />

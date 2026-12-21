@@ -11,7 +11,7 @@ const dot = (p: Who | undefined, s: number) => (
 );
 
 /** Who's on a task: the avatar opens a searchable list with "Assign to me" first and Unassign last. */
-export function Assignee({ users, me, value, onChange }: { users: Who[]; me: string; value: string; onChange: (id: string) => void }) {
+export function Assignee({ users, me, value, onChange, size = 40 }: { users: Who[]; me: string; value: string; onChange: (id: string) => void; size?: number }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(''), [at, setAt] = useState(0), lid = useId();
   const cur = users.find(x => x.id === value), self = users.find(x => x.id === me);
   const t = q.trim().toLowerCase();
@@ -33,7 +33,7 @@ export function Assignee({ users, me, value, onChange }: { users: Who[]; me: str
   return (
     <div style={{ position: 'relative', flex: 'none' }}>
       <button type="button" className="plain hov" onClick={() => (open ? close() : setOpen(true))} aria-haspopup="listbox" aria-expanded={open} aria-label={cur ? tl('Assigned to {name}. Change', { name: cur.name }) : tl('Assign someone')} title={cur ? tl('Assigned to {name}', { name: cur.name }) : tl('Assign someone')}
-        style={{ width: 40, height: 40, borderRadius: '50%', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{dot(cur, 40)}</button>
+        style={{ width: 40, height: 40, borderRadius: '50%', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{dot(cur, size)}</button>
       {open && <>
         <div className="scrim" onClick={close} />
         <div className="menu" style={{ right: 0, top: 48, width: 240, maxHeight: 360, overflowY: 'auto' }}>
