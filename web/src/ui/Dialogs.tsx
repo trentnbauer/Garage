@@ -4,10 +4,10 @@ import { Lookup } from './Lookup.tsx';
 import { LinkText } from './LinkText.tsx';
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
-import { createContext, type FormEvent, lazy, type ReactNode, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, Fragment, type FormEvent, lazy, type ReactNode, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, type SaveSnap, snapSave, undoSave, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, type SaveSnap, snapSave, undoSave, cardForm, linkedSteps, tickStep, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
@@ -44,7 +44,7 @@ export type Dlg =
   | { kind: 'sell'; vid: string; form: { date: string; price: string; to: string } }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'inbox' };
-export type PartForm = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string; soldPrice: string; soldDate: string };
+export type PartForm = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; vendor: string; qty: string; unit: string; cost: string; status: (typeof PSTAT)[number]; cardId: string; url: string; soldPrice: string; soldDate: string; single?: boolean };
 
 export const blankRecord = (calc: Calc, vid: string, pre: Partial<RecForm> = {}): RecForm => {
   const v = calc.g.vehicles.find(x => x.id === vid)!;
@@ -646,7 +646,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
 }
 
 // ---------- Task ----------
-type PM = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; url: string; cost: string; qty: string; unit: string; status: (typeof PSTAT)[number] };
+type PM = { id?: string; kind: 'part' | CostKind; name: string; partNo: string; url: string; cost: string; qty: string; unit: string; status: (typeof PSTAT)[number]; single?: boolean };
 // #47: the pinned fault on a Repair task. Edit opens the fields in place.
 /** Textarea that grows with its content instead of scrolling. */
 export function GrowArea({ value, style, taRef, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string; taRef?: React.RefObject<HTMLTextAreaElement> }) {
@@ -1061,6 +1061,16 @@ function FinishInspection({ title, date, items, next, onBack, onFinish }: { titl
     </div>
   );
 }
+/** "2× Copper washer", "4.5 L Engine oil". */
+const partLabel = (p: Part) => (p.unit ? `${+p.qty} ${p.unit} ${p.name}` : +p.qty > 1 ? `${+p.qty}× ${p.name}` : p.name);
+/** The part a step uses; single-use parts in the warning colour. */
+function PartChip({ p, narrow, onRemove }: { p: Part; narrow: boolean; onRemove?: () => void }) {
+  const text = partLabel(p) + (p.single ? ' · ' + tl('single use') : '');
+  return <span title={text} style={{ flex: 'none', maxWidth: narrow ? 150 : 240, display: 'flex', alignItems: 'center', height: 26, paddingLeft: 8, paddingRight: onRemove ? 0 : 8, borderRadius: 6, fontSize: 12, background: p.single ? 'color-mix(in srgb, var(--warn) 14%, transparent)' : 'var(--card)', color: p.single ? 'var(--warn)' : 'var(--mut)' }}>
+    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</span>
+    {onRemove && <button type="button" className="plain" aria-label={tl('Remove part {name}', { name: p.name })} title={tl('Remove part')} onClick={onRemove} style={{ width: 26, height: 26, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'inherit' }}><Icon n="x" s={11} w={2.4} /></button>}
+  </span>;
+}
 const nextDue0 = (r: Reminder, date: string) => rollReminder(r, date, 0).dueDate || date;
 
 function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'card' }>>) {
@@ -1197,7 +1207,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
   const savePm = (e: FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
-    const cost = pm.kind !== 'part', data = { name: pm.name.trim(), partNo: cost ? '' : pm.partNo.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: cost ? 1 : toQty(pm.qty), unit: cost ? undefined : pm.unit || undefined, status: cost ? 'Installed' as const : pm.status, kind: kindToSave(pm.kind, pm.name.trim()) };
+    const cost = pm.kind !== 'part', data = { name: pm.name.trim(), partNo: cost ? '' : pm.partNo.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: cost ? 1 : toQty(pm.qty), unit: cost ? undefined : pm.unit || undefined, status: cost ? 'Installed' as const : pm.status, kind: kindToSave(pm.kind, pm.name.trim()), single: cost ? undefined : pm.single || undefined };
     store.update(g2 => ({ ...g2, parts: pm.id ? g2.parts.map(x => (x.id === pm.id ? { ...x, ...data } : x)) : [...g2.parts, { id: uid(), vid, cardId: cid, vendor: '', by: me.id, at: new Date().toISOString(), ...data }] }));
     addEvent(pm.id ? (cost ? tx('Edited {kind} cost “{name}”', { kind: pm.kind, name: data.name }) : tx('Edited part “{name}”', { name: data.name })) : cost ? tx('Added {kind} cost “{name}”', { kind: pm.kind, name: data.name }) : tx('Added part “{name}” to the parts list', { name: data.name }));
     setPm(null);
@@ -1251,7 +1261,10 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const ioc = io.odo === String(odoNow) ? { kind: '' as const, text: '' } : odoCheck(g, vid, io.odo, io.date || T, { u: calc.u, perDay: calc.kmPerDay(vid) });
   const boc = back.date ? odoCheck(g, vid, back.odo, back.date, { u: calc.u, perDay: calc.kmPerDay(vid) }) : { kind: '' as const, text: '' };
   const [look, setLook] = useState(false), [cite, setCite] = useState<{ label: string; n: number }>(), mans = veh.manuals || [];
-  const [pickStep, setPickStep] = useState(''), [specFor, setSpecFor] = useState(''); // the step whose manual page is being picked
+  const [pickStep, setPickStep] = useState(''), [specFor, setSpecFor] = useState(''), [partFor, setPartFor] = useState(''); // the step whose manual page, spec or part is being picked
+  // #45: open sub-tasks and blocking jobs on this car, shown with this job's steps when switched on.
+  const linked = f.id && !pf && f.origCol !== 'done' ? linkedSteps(g, f.id, vid) : [], [combo, setCombo] = useState(false), both = combo && linked.length > 0;
+  const stepParts = ps.filter(p => !isCost(p));
   // Manual pages this job cites, in its notes, description and steps, for the Manual tab.
   const cited = (() => {
     const m = new Map<string, { label: string; href: string; notes: number; steps: number[] }>();
@@ -1506,9 +1519,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           </div>}
           {f.id && !pf && (narrow ? mtab === 'summary' : ltab === 'summary') && <JobSummaryTab f={f} g={g} me={me} store={store} onPatch={summary => patchCard({ summary })} onJump={jump} />}
           {(narrow ? mtab === 'check' : ltab === 'check') && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {cl.length > 0 && (() => { const n = cl.filter(x => x.result === 'pass').length; return <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div role="progressbar" aria-label={tl('Steps done')} aria-valuemin={0} aria-valuemax={cl.length} aria-valuenow={n} style={{ flex: 1, height: 4, borderRadius: 2, background: 'var(--card2)' }}><div style={{ width: `${(n / cl.length) * 100}%`, height: '100%', borderRadius: 2, background: 'var(--up)' }} /></div>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{done} of {length}', { done: n, length: cl.length })}</span></div>; })()}
+            {linked.length > 0 && <div className="seg-card" style={{ alignSelf: 'flex-start' }}><Seg value={both ? 'all' : 'one'} opts={[['one', tl('This job')], ['all', tl('With linked jobs · {n}', { n: linked.length })]]} onPick={v => setCombo(v === 'all')} /></div>}
+            {(cl.length > 0 || both) && (() => { const all = [...cl, ...(both ? linked.flatMap(x => x.task.checklist!) : [])], n = all.filter(x => x.result === 'pass').length; return <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div role="progressbar" aria-label={tl('Steps done')} aria-valuemin={0} aria-valuemax={all.length} aria-valuenow={n} style={{ flex: 1, height: 4, borderRadius: 2, background: 'var(--card2)' }}><div style={{ width: `${all.length ? (n / all.length) * 100 : 0}%`, height: '100%', borderRadius: 2, background: 'var(--up)' }} /></div>
+              <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('{done} of {length}', { done: n, length: all.length })}</span></div>; })()}
+            {both && <span className="label">{tl('{num} {title} · this job', { num: tnum(tasks(g).find(x => x.task.id === f.id)?.task || {}), title: f.title })}</span>}
             {cl.map(x => <div key={x.id} className="step-row" style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, background: 'var(--card2)' }}><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <button type="button" className="plain" aria-pressed={x.result === 'pass'} onClick={() => up({ checklist: cl.map(y => (y.id === x.id ? { ...y, result: y.result === 'pass' ? null : 'pass' } : y)) })} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px' }}>
                 <span style={{ width: 20, height: 20, flex: 'none', borderRadius: 6, border: `2px solid ${x.result === 'pass' ? 'var(--up)' : 'var(--line2)'}`, background: x.result === 'pass' ? 'var(--up)' : 'transparent', color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{x.result === 'pass' && <Icon n="check" s={12} w={3} />}</span>
@@ -1519,12 +1534,29 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
                 : !narrow && mans.length > 0 && <button type="button" className="plain to-fg step-x" aria-expanded={pickStep === x.id} onClick={() => setPickStep(pickStep === x.id ? '' : x.id)} title={tl('Link a manual page to this step')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}><Icon n="book" s={13} />{tl('+ page')}</button>}
               {x.spec || specFor === x.id ? <input className="mono" autoFocus={specFor === x.id} onBlur={() => setSpecFor('')} aria-label={tl('Spec for {label}', { label: x.label })} title={tl('The figure this step needs, e.g. torque')} placeholder={tl('spec')} maxLength={60} value={x.spec || ''} onChange={e => setItem(x.id, { spec: e.target.value || undefined })} style={{ width: 96, flex: 'none', height: 28, padding: '0 8px', borderRadius: 8, border: '1px solid var(--line2)', background: 'transparent', color: x.spec ? 'var(--acc)' : 'var(--fg)', fontSize: 12, textAlign: 'right' }} />
                 : !narrow && <button type="button" className="plain to-fg step-x" onClick={() => setSpecFor(x.id)} title={tl('The figure this step needs, e.g. torque')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('+ spec')}</button>}
-              {narrow ? <Dots small items={[...(!x.spec ? [[tl('Add spec'), () => setSpecFor(x.id)] as [string, () => void]] : []), ...(!x.page && mans.length ? [[tl('Link a manual page'), () => setPickStep(x.id)] as [string, () => void]] : []), [tl('Delete step'), () => up({ checklist: cl.filter(y => y.id !== x.id) }), true]]} />
+              {x.part && g.parts.some(p => p.id === x.part) ? <PartChip p={g.parts.find(p => p.id === x.part)!} narrow={narrow} onRemove={() => setItem(x.id, { part: undefined })} />
+                : !narrow && stepParts.length > 0 && <button type="button" className="plain to-fg step-x" aria-expanded={partFor === x.id} onClick={() => setPartFor(partFor === x.id ? '' : x.id)} title={tl('A part this step uses, from this job’s parts')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('+ part')}</button>}
+              {narrow ? <Dots small items={[...(!x.spec ? [[tl('Add spec'), () => setSpecFor(x.id)] as [string, () => void]] : []), ...(!x.page && mans.length ? [[tl('Link a manual page'), () => setPickStep(x.id)] as [string, () => void]] : []), ...(!x.part && stepParts.length ? [[tl('Attach a part'), () => setPartFor(x.id)] as [string, () => void]] : []), [tl('Delete step'), () => up({ checklist: cl.filter(y => y.id !== x.id) }), true]]} />
               : <button type="button" className="plain ghost-del step-x" aria-label={tl('Remove step {label}', { label: x.label })} title={tl('Remove step')} onClick={() => up({ checklist: cl.filter(y => y.id !== x.id) })} style={{ width: 28, height: 28, flex: 'none', marginRight: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>}
             </span>
             {pickStep === x.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 10px 10px' }}><ManualSearch mans={mans} onCite={page => { setItem(x.id, { page }); setPickStep(''); }} onEscape={() => setPickStep('')} /></div>}
+            {partFor === x.id && <div role="group" aria-label={tl('Attach a part to {label}', { label: x.label })} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setPartFor(''); } }} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '0 10px 10px' }}>
+              {stepParts.map(p => <button key={p.id} type="button" className="plain to-fg" onClick={() => { setItem(x.id, { part: p.id }); setPartFor(''); }} style={{ height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, color: 'var(--mut)' }}>{partLabel(p)}</button>)}
+              <button type="button" className="plain to-fg" onClick={() => setPartFor('')} style={{ height: 32, padding: '0 10px', fontSize: 13, color: 'var(--mut)' }}>{tl('Cancel')}</button></div>}
             </div>)}
             <input className="field" aria-label={tl('Add a step')} placeholder={tl('+ Add a step, then Enter (e.g. Torque caliper bolts | 110 Nm)')} maxLength={140} onKeyDown={e => { const v = e.currentTarget.value.trim(); if (e.key === 'Enter') { e.preventDefault(); if (v) { const [label, spec] = v.split('|').map(t => t.trim()); if (label) up({ checklist: [...cl, { id: uid(), label, result: null, ...(spec ? { spec } : {}) }] }); e.currentTarget.value = ''; } } }} style={{ height: 40 }} />
+            {both && linked.map(o => <Fragment key={o.task.id}>
+              <span className="label" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[tnum(o.task), o.task.title].filter(Boolean).join(' ')}</span>
+                <button type="button" className="plain" onClick={() => nav.open({ kind: 'card', vid, form: cardForm(o.task, o.col, o.i) })} style={{ flex: 'none', height: 32, color: 'var(--acc)', fontSize: 13, fontFamily: 'var(--sans)', letterSpacing: 0, textTransform: 'none' }}>{tl('Open ›')}</button></span>
+              {o.task.checklist!.map(x => { const p = x.part ? g.parts.find(y => y.id === x.part) : undefined; return <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4, borderRadius: 12, background: 'var(--card2)', paddingRight: 8 }}>
+                <button type="button" className="plain" aria-pressed={x.result === 'pass'} disabled={me.role === 'viewer'} onClick={() => store.update(g2 => tickStep(g2, o.task.id, x.id, me.id))} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '11px 12px' }}>
+                  <span style={{ width: 20, height: 20, flex: 'none', borderRadius: 6, border: `2px solid ${x.result === 'pass' ? 'var(--up)' : 'var(--line2)'}`, background: x.result === 'pass' ? 'var(--up)' : 'transparent', color: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{x.result === 'pass' && <Icon n="check" s={12} w={3} />}</span>
+                  <span style={{ fontSize: 14, textAlign: 'left', color: x.result === 'pass' ? 'var(--mut)' : 'var(--fg)', textDecoration: x.result === 'pass' ? 'line-through' : 'none' }}>{x.label}</span>
+                </button>
+                {x.spec && <span className="mono" style={{ flex: 'none', fontSize: 12, padding: '2px 8px', borderRadius: 6, background: 'var(--accs)', color: 'var(--acc)', whiteSpace: 'nowrap' }}>{x.spec}</span>}
+                {p && <PartChip p={p} narrow={narrow} />}
+              </div>; })}
+            </Fragment>)}
           </div>}
           <div style={{ display: showT('parts') && onL('parts') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">{tl('Parts')}</span><span className="mono" style={{ fontSize: 11 }}>{ps.filter(p => !costKind(p)).length || ''}</span>
@@ -1535,7 +1567,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <div style={{ borderRadius: 14, background: 'var(--card2)', overflow: 'hidden' }}>
               {ps.map((p, i) => { const url = p.url; return (
                 <div key={p.id} style={row(i)}>
-                  <button type="button" className="plain to-acc" onClick={() => setPm({ id: p.id, kind: costKind(p) ?? 'part', name: p.name, partNo: p.partNo || '', url: p.url || '', cost: p.cost === 0 || p.cost === '' ? '' : String(p.cost), qty: String(p.qty || 1), unit: p.unit || '', status: p.status })} title={costKind(p) ? tl('Edit cost') : tl('Edit part')} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <button type="button" className="plain to-acc" onClick={() => setPm({ id: p.id, kind: costKind(p) ?? 'part', name: p.name, partNo: p.partNo || '', url: p.url || '', cost: p.cost === 0 || p.cost === '' ? '' : String(p.cost), qty: String(p.qty || 1), unit: p.unit || '', status: p.status, single: p.single })} title={costKind(p) ? tl('Edit cost') : tl('Edit part')} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || tl('Untitled part')}</span>
                     <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[costKind(p) ? COSTNAME[costKind(p)!] : p.partNo, !costKind(p) && fmtQty(p) ? tl('Qty {replace}', { replace: fmtQty(p).replace('×', '') }) : '', url ? url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : ''].filter(Boolean).join(' · ') || tl('No link')}</span>
                   </button>
@@ -1705,6 +1737,8 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             <L label={tl('Unit')}><UnitSel value={pm.unit} onChange={v => setPm({ ...pm, unit: v })} me={me} u={calc.u} /></L>
             <L label={tl('Status')}><select className="field" style={sel} value={pm.status} onChange={e => setPm({ ...pm, status: e.target.value as PM['status'] })}>{PSTAT.filter(x => x !== 'Sold' || pm.status === 'Sold').map(x => <option key={x} value={x}>{tl(x)}</option>)}</select></L>
           </Grid>}
+          {pm.kind === 'part' && <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minHeight: 44 }}><input type="checkbox" checked={!!pm.single} onChange={e => setPm({ ...pm, single: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: '2px 0 0', flex: 'none' }} />
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}><span style={{ fontSize: 14, fontWeight: 600 }}>{tl('Single use')}</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Must be new each time. Shown on the step you attach it to.')}</span></span></label>}
           <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pm.kind === 'part' ? tl('The price × qty is added to the task estimate. With a unit, the price is per unit.') : tl('Added to the task estimate and cost. It isn’t a part, so it never goes on the shopping list or holds the job up.')}</span>
           <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{pm.id ? (pm.kind !== 'part' ? tl('Save cost') : tl('Save part')) : pm.kind !== 'part' ? tl('Add cost') : tl('Add part')}</button><Cancel onClick={() => setPm(null)} /></div>
         </form>
@@ -2021,7 +2055,7 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
     if (!ok) return;
     const cost = f.kind !== 'part', name = f.name.trim(), sold = !cost && f.status === 'Sold';
     // A cost has no part number, quantity or status; it is just an amount on a job.
-    const data = { name, partNo: cost ? '' : f.partNo, vendor: f.vendor, qty: cost ? 1 : toQty(f.qty), unit: cost ? undefined : f.unit || undefined, cost: +f.cost || 0, status: cost ? 'Installed' as const : f.status, cardId: f.cardId || null, url: f.url.trim(), kind: kindToSave(f.kind, name), sold: sold ? { price: Math.round(+f.soldPrice * 100) / 100, date: f.soldDate || today() } : undefined };
+    const data = { name, partNo: cost ? '' : f.partNo, vendor: f.vendor, qty: cost ? 1 : toQty(f.qty), unit: cost ? undefined : f.unit || undefined, cost: +f.cost || 0, status: cost ? 'Installed' as const : f.status, cardId: f.cardId || null, url: f.url.trim(), kind: kindToSave(f.kind, name), single: cost ? undefined : f.single || undefined, sold: sold ? { price: Math.round(+f.soldPrice * 100) / 100, date: f.soldDate || today() } : undefined };
     store.update(g2 => track(f.id ? { ...g2, parts: g2.parts.map(p => (p.id === f.id ? { ...p, ...data } : p)) } : { ...g2, parts: [...g2.parts, { id: uid(), vid: d.vid, ...data, by: me.id, at: new Date().toISOString() }] }, me.id, d.vid, cost ? (f.id ? tx('edited {kind} cost "{name}"', { kind: f.kind, name: data.name }) : tx('added {kind} cost "{name}"', { kind: f.kind, name: data.name })) : f.id ? tx('edited part "{name}"', { name: data.name }) : tx('added part "{name}"', { name: data.name })));
     done();
   };
@@ -2037,6 +2071,8 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
         <div role="radiogroup" aria-label={tl('Status')} style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Status')}</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {PSTAT.map(x => { const on = f.status === x; return <button key={x} type="button" role="radio" aria-checked={on} className="plain" onClick={() => up({ status: x })} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{tl(x)}</button>; })}
         </div></div>
+        <label style={{ gridColumn: '1/-1', display: 'flex', alignItems: 'flex-start', gap: 10, minHeight: 44 }}><input type="checkbox" checked={!!f.single} onChange={e => up({ single: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--acc)', margin: '2px 0 0', flex: 'none' }} />
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}><span style={{ fontSize: 14, fontWeight: 600 }}>{tl('Single use')}</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Must be new each time. Shown on the step you attach it to.')}</span></span></label>
         {selling && <>
           <L label={tl('Sold for ({cur}, all of them)', { cur: calc.cur })}><input className="field" type="number" min="0" step="0.01" required autoFocus style={mono} value={f.soldPrice} onChange={e => up({ soldPrice: e.target.value })} /></L>
           <L label={tl('Sold on')}><input className="field" type="date" value={f.soldDate || today()} onChange={e => up({ soldDate: e.target.value })} /></L>

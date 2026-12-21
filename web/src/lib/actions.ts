@@ -539,6 +539,18 @@ export function linksOf(g: Garage, id: string) {
   return [...mine, ...theirs].filter(x => x.other).map(x => ({ ...x, other: x.other! }));
 }
 
+/** Open sub-tasks and open jobs this one is blocked by, on the same car, that have steps: shown with its own in a combined checklist (#45). */
+export const linkedSteps = (g: Garage, id: string, vid: string) => linksOf(g, id)
+  .filter(x => x.other.vid === vid && x.other.col !== 'done' && x.other.task.checklist?.length && (x.l.kind === 'blockedBy' ? x.from === id : x.l.kind === 'parent' && x.from !== id))
+  .map(x => x.other);
+
+/** Ticks or unticks a step on another job, from the combined checklist. */
+export const tickStep = (g: Garage, id: string, step: string, by: string | null): Garage => patchAny(g, id, t => {
+  const s = t.checklist?.find(c => c.id === step); if (!s) return t;
+  const on = s.result !== 'pass';
+  return { ...t, checklist: t.checklist!.map(c => (c.id === step ? { ...c, result: on ? 'pass' : null } : c)), activity: [...(t.activity || []), ev(on ? `Ticked step “${s.label}”` : `Unticked step “${s.label}”`, by)] };
+});
+
 /** The open tasks this one is waiting on. */
 export const blockers = (g: Garage, id: string) => linksOf(g, id).filter(x => x.l.kind === 'blockedBy' && x.from === id && x.other.col !== 'done').map(x => x.other.task);
 

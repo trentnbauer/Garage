@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockers, deleteCard, fileInbox, fileMail, linksOf, newCardForm, numberTasks, raiseDue, saveCard, setLink } from './actions.ts';
+import { blockers, linkedSteps, tickStep, deleteCard, fileInbox, fileMail, linksOf, newCardForm, numberTasks, raiseDue, saveCard, setLink } from './actions.ts';
 import { mentions, tasks } from './mentions.ts';
 import { seed } from './seed.ts';
 import type { Garage, Task } from './model.ts';
@@ -57,6 +57,22 @@ test('linking tasks: shown from both sides, an open blocker blocks, unlinking re
   // A deleted task's link is left out.
   g = setLink(g, eng.id, gasket.id, 'parent', 'u1');
   assert.deepEqual(linksOf(deleteCard(g, 'v1', gasket.id), eng.id), []);
+});
+
+test('combined checklist: open sub-tasks and blockers with steps, ticked on their own job', () => {
+  const steps = (g: Garage, t: string) => saveCard(g, 'v1', { ...newCardForm('backlog'), title: t, checklist: [{ id: t + '1', label: 'Fit ' + t, result: null }] }, 'u1', T);
+  let g = steps(steps(steps(add(seed('u1', T), 'Brakes'), 'Hoses'), 'Shoes'), 'Wipers');
+  const [b, h, s, w] = ['Brakes', 'Hoses', 'Shoes', 'Wipers'].map(t => byTitle(g, t));
+  g = setLink(g, b.id, h.id, 'blockedBy', 'u1');
+  g = setLink(g, s.id, b.id, 'parent', 'u1'); // Shoes is a sub-task of Brakes
+  g = setLink(g, b.id, w.id, 'related', 'u1');
+  assert.deepEqual(linkedSteps(g, b.id, 'v1').map(x => x.task.title).sort(), ['Hoses', 'Shoes']);
+  assert.deepEqual(linkedSteps(g, h.id, 'v1'), [], 'the blocked job isn’t pulled into its blocker');
+  g = tickStep(g, h.id, 'Hoses1', 'u1');
+  assert.equal(byTitle(g, 'Hoses').checklist![0].result, 'pass');
+  assert.equal(byTitle(g, 'Hoses').activity!.at(-1)!.text, 'Ticked step “Fit Hoses”');
+  assert.equal(byTitle(g, 'Hoses').doneAt, undefined, 'ticking every step completes nothing');
+  assert.equal(byTitle(tickStep(g, h.id, 'Hoses1', 'u1'), 'Hoses').checklist![0].result, null, 'ticking again unticks');
 });
 
 test('emailed paperwork: to the numbered task, else the inbox, then filed from there', () => {
