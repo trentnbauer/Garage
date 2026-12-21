@@ -8,6 +8,7 @@ import { type Store, usePersisted } from '../lib/store.ts';
 import { upload } from '../lib/files.ts';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Icon, type IconName } from './icons.tsx';
+import { OdometerCamera } from './OdometerCamera.tsx';
 import { CarList, Chips, Choice, DateField, Stepped, USE } from './Stepped.tsx';
 import { DupNotes, PhotoGrid } from './PhotoGrid.tsx';
 import { placePhoto, sideLabel } from '../lib/photos.ts';
@@ -181,7 +182,7 @@ export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, c
       {step === 'what' && <>
         {titleIn(tl('What did you do?'), PAST[w.lane])}
         {two(fld(tl('Date done'), <DateField label={tl('Date done')} value={w.doneDate} onChange={x => up({ doneDate: x > calc.TODAY ? calc.TODAY : x })} />),
-          fld(tl('Odometer ({u})', { u: calc.u }), <input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u: calc.u })} placeholder={odoNow.toLocaleString(locale())} value={w.odo} onChange={e => up({ odo: e.target.value })} />))}
+          fld(tl('Odometer ({u})', { u: calc.u }), <><input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u: calc.u })} placeholder={odoNow.toLocaleString(locale())} value={w.odo} onChange={e => up({ odo: e.target.value })} /><OdometerCamera ai={store.ai} aiEnabled={!!calc.g.ai?.enabled} onReading={reading => up({ odo: reading })} /></>))}
         <span className="label">{tl('Photos & files')}</span>{grid}
         <div style={{ display: 'flex', gap: 8 }}>{fileBtn('plus', tl('Add photos'), 'image/*,video/*', fs => void addFiles(fs))}{fileBtn('camera', tl('Take photo'), 'image/*', fs => void addFiles(fs), { capture: true })}</div>{status}
       </>}
