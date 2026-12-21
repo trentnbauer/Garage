@@ -333,7 +333,17 @@ Under **Linked** in a task's details (on a phone, the Details tab), **+ Link** c
 
 ### Task links
 
-Each task has its own address, `<your address>/task/<id>`, where the id is the task's `@` number. The address bar shows it while the task is open, and **Copy link** in the task's ⋯ menu copies it. Opening the link signs you in if needed, then opens the task on its car. A link to a task or car that doesn't exist (deleted, or a typo) shows **Task not found** or **Car not found**, with **Go to Garage**.
+Each task has its own address, `<your address>/task/<id>`, where the id is the task's `@` number. The address bar shows it while the task is open, and **Copy link** in the task's ⋯ menu copies it. Opening the link signs you in if needed, then opens the task on its car. A link to a task or car that doesn't exist (deleted, or a typo) shows **Task not found** or **Car not found**, with **Go to Garage**. When the change log knows who deleted the task, it shows **Job deleted** instead, with who, when and a button to that car.
+
+### Not found and error screens
+
+Every dead end has its own screen, with the Garage name at the top to get back home:
+
+- **Page not found:** an address Garage has no page for, such as `/car/<id>/tyers`, `/admin/typo` or `/settings/x`. It offers the nearest real page (the car, Admin settings, Settings) and Garage. Before, these quietly opened Home or Overview.
+- **Admins only:** an Admin settings link opened by someone who isn't an admin.
+- **Something went wrong:** a screen that breaks shows this instead of a blank page, with **Reload**, **Go to Garage** and *Details for a bug report* (**Copy details** copies the error, Garage version and address). Saved data isn't affected.
+- **Can't reach the Garage server:** the first load got no answer and the device has no saved copy to work from. It tries again every 10 seconds; **Try now** tries at once.
+- **Deleted while you had it open:** if someone else deletes the job, part or reminder you have open, a banner says who and when (*Sam deleted this job*), the dialog turns read-only, and **Copy my changes** copies what you typed (title and description, or the part's name, number and link) before you **Close**. Deletes are now recorded in the change log for this.
 
 ### Task photos in Ask AI
 

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { cardForm, setPartStatus } from '../lib/actions.ts';
+import { cardForm, setPartStatus, track } from '../lib/actions.ts';
 import { type Col, COLNAME, costKind, COSTNAME, fdate, fmtQty, isCost, type Part, PCOL, PSTAT, tint, emptyBoard } from '../lib/model.ts';
 import { PartPrice, PartStatus } from '../ui/PartStatus.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { PartForm } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
-import { tl } from '../lib/i18n.ts';
+import { tl, tx } from '../lib/i18n.ts';
 
 export const partForm = (p?: Part, kind: PartForm['kind'] = 'part') => ({ id: p?.id, kind: (p && costKind(p)) || kind, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), unit: p?.unit || '', cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '', soldPrice: p?.sold ? String(p.sold.price) : '', soldDate: p?.sold?.date || '' });
 
@@ -59,7 +59,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
         const status = p.status === 'Sold'
           ? <button className="plain" onClick={edit} title={tl('Edit part')} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 999, background: tint(PCOL[p.status], '22'), color: PCOL[p.status] }}>{tl(p.status)}</button>
           : <PartStatus value={p.status} onPick={s => store.update(g2 => setPartStatus(g2, p.id, s, me.id).g)} />;
-        const del = !narrow && <button className="plain ghost-del" onClick={() => nav.ask({ title: tl('Delete this part?'), body: tl('{x} will be removed from the parts list.', { x: p.name || tl('This part') }), label: tl('Delete part'), fn: () => store.update(g2 => ({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) })) })} title={tl('Delete')} aria-label={tl('Delete part')} style={{ width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>;
+        const del = !narrow && <button className="plain ghost-del" onClick={() => nav.ask({ title: tl('Delete this part?'), body: tl('{x} will be removed from the parts list.', { x: p.name || tl('This part') }), label: tl('Delete part'), fn: () => store.update(g2 => track({ ...g2, parts: g2.parts.filter(x => x.id !== p.id) }, me.id, p.vid, tx('deleted part "{name}"', { name: p.name }), p.id)) })} title={tl('Delete')} aria-label={tl('Delete part')} style={{ width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="trash" s={15} /></button>;
         // Phone: one tappable row, price and status on the right.
         if (narrow) return (
           <div key={p.id} className="frow" style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>

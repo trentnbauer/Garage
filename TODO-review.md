@@ -46,7 +46,7 @@ Dropped: 23 (Log service in the Log menu), at your request.
 - [x] 🎨 21. The + button no longer covers "Open task" on the home page
 - [x] 🎨 44. "Always" doesn't break mid-word
 - [x] 🎨 50. Small banner for app updates
-- [ ] 🎨 More "not found" screens (asked for with 17): an unknown page or section in a link (such as /admin/typo or /car/E30/typo) opens Home or Overview today without saying so; a job, part or reminder deleted while someone else has it open
+- [x] 🎨 More "not found" screens, plus error screens (something went wrong, can't reach the server, admins only) (asked for with 17): an unknown page or section in a link (such as /admin/typo or /car/E30/typo) opens Home or Overview today without saying so; a job, part or reminder deleted while someone else has it open
 
 ### Logging (one mockup)
 - [x] 🎨 24. Fill-up on one screen with a Full/Partial switch

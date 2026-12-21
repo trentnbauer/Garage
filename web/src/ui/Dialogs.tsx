@@ -4,10 +4,10 @@ import { Lookup } from './Lookup.tsx';
 import { LinkText } from './LinkText.tsx';
 import { mentions, tasks } from '../lib/mentions';
 import { receiptItems, type ReceiptItem } from '../lib/receipt';
-import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, type FormEvent, lazy, type ReactNode, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
@@ -81,6 +81,8 @@ const sel = { padding: '0 10px' };
 const Grid = ({ children, cols = 'minmax(0,1fr) minmax(0,1fr)', end }: { children: ReactNode; cols?: string; end?: boolean }) => <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, alignItems: end ? 'end' : undefined }}>{children}</div>;
 const Head = ({ label, count }: { label: string; count?: string }) => <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><span className="label">{label}</span><span className="mono mut" style={{ fontSize: 11 }}>{count}</span></div>;
 
+// Set when what the open dialog shows was deleted by someone else: the banner Shell puts on top, with the dialog read-only under it.
+const Gone = createContext<ReactNode>(null);
 /** Dialog frame: Esc closes; clicking outside saves if something changed and the form is complete, else closes. */
 // bare: no padding, `head` replaces the title row and the CTA goes last, so the dialog can lay out full-bleed panes.
 function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, valid, cta, footer, children, head, bare, after, ctaOff, full, noCta, onScroll }: {
@@ -91,7 +93,8 @@ function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, val
   // Opened from a link, focus is still on the page behind: move it into the dialog so Tab starts here.
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => { if (box.current && !box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true }); }, []);
-  const submit = (e: FormEvent) => { e.preventDefault(); onSave(); };
+  const gone = useContext(Gone);
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!gone) onSave(); };
   return (
     <div onClick={() => { if (!dirty) onClose(); }} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: narrow ? 'flex-end' : 'center', justifyContent: 'center', padding: narrow ? 0 : 16 }}>
       <form ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} onSubmit={submit} onScrollCapture={onScroll}
@@ -100,13 +103,14 @@ function Shell({ title, byLine, width = 520, narrow, onClose, onSave, dirty, val
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{title}</span>{byLine && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{byLine}</span>}</div>
           <button type="button" className="plain icon-btn" onClick={onClose} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
         </div>}
-        {children}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: bare ? 0 : narrow ? -18 : -22, margin: bare ? 0 : narrow ? '0 -16px -18px' : '0 -22px -22px', padding: narrow ? '14px 16px calc(14px + env(safe-area-inset-bottom))' : '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3, ...(full ? { marginTop: 'auto' } : {}) }}>
+        {gone}
+        {gone ? <div {...{ inert: '' }} style={{ display: 'flex', flexDirection: 'column', gap: 'inherit', opacity: 0.45 }}>{children}</div> : children}
+        {!gone && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: bare ? 0 : narrow ? -18 : -22, margin: bare ? 0 : narrow ? '0 -16px -18px' : '0 -22px -22px', padding: narrow ? '14px 16px calc(14px + env(safe-area-inset-bottom))' : '14px 22px', background: 'var(--card)', borderTop: '1px solid var(--line)', zIndex: 3, ...(full ? { marginTop: 'auto' } : {}) }}>
           {!bare && <button type="submit" className="btn-p" style={{ height: 40, padding: '0 20px' }}>{cta}</button>}
           {footer}
           {bare && !noCta && <button type="submit" className={ctaOff ? 'btn' : 'btn-p'} style={{ height: 44, padding: '0 22px', fontSize: 14, boxSizing: ctaOff ? 'border-box' : undefined }}>{cta}</button>}
           {after}
-        </div>
+        </div>}
       </form>
     </div>
   );
@@ -1257,7 +1261,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const wbBtn = <button type="button" className="plain to-fg" disabled={!f.id} title={f.id ? tl('Open the whiteboard full screen') : tl('Add the task first, then draw on its whiteboard')} onClick={() => setWb(true)} style={{ marginLeft: 'auto', flex: 'none', height: 32, alignSelf: 'center', padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--mut)', opacity: f.id ? 1 : 0.5, ...(narrow ? { width: 32, padding: 0, justifyContent: 'center' } : {}) }} aria-label={tl('Whiteboard')}><Icon n="whiteboard" s={13} />{!narrow && tl('Whiteboard')}</button>; // phone: icon only, so it fits beside the four tabs
   const job = !!f.id && f.origCol !== 'done' && !pf; // an open task: Update and Complete in the footer
   const [confirm, setConfirm] = useState(''); // '' closed; ' ' open; otherwise the odometer problem
-  const delTask = () => nav.ask({ title: tl('Delete this task?'), body: tl('“{x}” and its photos and notes will be removed from the board. Service history is not affected.', { x: f.title || tl('Untitled') }), label: tl('Delete task'), fn: () => { store.update(g2 => deleteCard(g2, vid, f.id!)); close(); } });
+  const delTask = () => nav.ask({ title: tl('Delete this task?'), body: tl('“{x}” and its photos and notes will be removed from the board. Service history is not affected.', { x: f.title || tl('Untitled') }), label: tl('Delete task'), fn: () => { store.update(g2 => track(deleteCard(g2, vid, f.id!), me.id, vid, tx('deleted task "{title}"', { title: f.title || 'Untitled' }), f.id)); close(); } });
   // An entry typed but not added: ask before closing throws it away. Skipped while another confirm is up (its own Escape closes it).
   const draft = useRef('');
   // What Update job saves (notes, parts and photos save as they're added): the footer says whether any of it is unsaved (#36).
@@ -1718,7 +1722,7 @@ function ReminderDialog({ d, set, calc, store, me, nav, narrow, close, dirty }: 
   const asks = ([['cost', 'cost'], ['odo', 'odometer'], ['notes', 'notes']] as const).filter(([k]) => f.tpl[k]).map(([, l]) => l);
   const moreSub = [f.isCheck ? tl('Check') : tl('Service'), rep ? (f.repeatFrom === 'fixed' ? tl('fixed schedule') : tl('counts from when done')) : '', asks.length ? tl('asks for {join}', { join: asks.join(', ') }) : tl('asks for nothing')].filter(Boolean).join(' · ');
   const job = !!f.manual, noun = job ? tl('saved job') : 'reminder';
-  const del = () => nav.ask({ title: tl('Delete this {noun}?', { noun }), body: job ? tl('“{x}” will be removed. Tasks started from it stay.', { x: f.title || tl('This job') }) : tl('“{x}” will stop repeating and be removed. Past service entries stay.', { x: f.title || tl('This reminder') }), label: tl('Delete {noun}', { noun }), fn: () => { store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) })); close(); } });
+  const del = () => nav.ask({ title: tl('Delete this {noun}?', { noun }), body: job ? tl('“{x}” will be removed. Tasks started from it stay.', { x: f.title || tl('This job') }) : tl('“{x}” will stop repeating and be removed. Past service entries stay.', { x: f.title || tl('This reminder') }), label: tl('Delete {noun}', { noun }), fn: () => { store.update(g2 => track({ ...g2, reminders: g2.reminders.filter(x => x.id !== f.id) }, me.id, d.vid, tx('deleted reminder "{title}"', { title: f.title }), f.id)); close(); } });
   const start = () => { if (saved) { if (dirty) store.update(g2 => saveReminder(g2, d.vid, f, me.id, calc.TODAY)); startSaved(calc, store, nav, me, { ...saved, ...(dirty ? { title: f.title, notes: f.notes, labour: +f.labour || undefined, priority: f.priority, checklist: f.checklist, parts: f.parts } : {}) }); } };
   return (
     <Shell title={(f.id ? tl('Edit ') : tl('New ')) + noun} width={720} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={f.id ? tl('Save {x}', { x: (job ? 'job' : 'reminder') }) : tl('Add {x}', { x: (job ? 'job' : 'reminder') })}
@@ -2214,6 +2218,26 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
     setDlg(null);
   };
   const common = { calc, store, me, nav, narrow, close, done: () => setDlg(null), dirty };
+  // Someone else deleted the job, part or reminder this dialog has open.
+  const g = calc.g, id = 'form' in dlg && 'id' in dlg.form ? dlg.form.id : undefined;
+  const lost = !id ? null : dlg.kind === 'card' ? !tasks(g).some(t => t.task.id === id) && tl('job') : dlg.kind === 'part' ? !g.parts.some(p => p.id === id) && tl('part') : dlg.kind === 'reminder' ? !g.reminders.some(r => r.id === id) && tl('reminder') : null;
+  const body = view();
+  if (!lost) return body;
+  const d = deletedBy(g, id!), who = d?.by ? g.users.find(u => u.id === d.by)?.name : '';
+  const mine = dlg.kind === 'card' ? [dlg.form.title, dlg.form.note] : dlg.kind === 'part' ? [dlg.form.name, dlg.form.partNo, dlg.form.url] : dlg.kind === 'reminder' ? [dlg.form.title, dlg.form.notes] : [];
+  const banner = <div role="alert" style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 12, background: 'color-mix(in srgb, var(--down) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--down) 35%, transparent)' }}>
+    <span style={{ color: 'var(--down)', flex: 'none', marginTop: 1 }}><Icon n="trash" s={18} /></span>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontWeight: 600 }}>{who ? tl('{name} deleted this {what}', { name: who, what: lost }) : tl('This {what} was deleted', { what: lost })}</span>
+      <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{d ? new Date(d.at).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. ' : ''}{tl('Your unsaved changes can’t be saved to it. Copy them first if you need them.')}</span>
+      <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+        <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(mine.filter(Boolean).join('\n\n')); nav.say(tl('Copied')); }}>{tl('Copy my changes')}</button>
+        <button type="button" className="btn-p" onClick={() => setDlg(null)}>{tl('Close')}</button>
+      </div>
+    </div>
+  </div>;
+  return <Gone.Provider value={banner}>{body}</Gone.Provider>;
+  function view() {
   switch (dlg.kind) {
     case 'record': if (dlg.form.fuelMode) return <FuelDialog key="fuel" d={dlg} set={setDlg} {...common} />;
       return <RecordDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
@@ -2227,5 +2251,6 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
     case 'sell': return <SellDialog d={dlg} set={setDlg} {...common} />;
     case 'shop': return <ShopDialog d={dlg} set={setDlg} {...common} />;
     case 'inbox': return <InboxDialog d={dlg} set={setDlg} {...common} />;
+  }
   }
 }
