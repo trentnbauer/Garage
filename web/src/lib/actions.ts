@@ -187,13 +187,28 @@ export const partsTotal = (g: Garage, cardId?: string) => Math.round(g.parts.fil
 
 export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null, TODAY = today()): Garage {
   const b = structuredClone(g.boards[vid]);
-  const orig = f.id ? findCard(g, vid, f.id)?.c : null;
+  // The stored card is the truth for its column, place and feed, so an autosave and a later save don't log the same change twice.
+  const found = f.id ? findCard(g, vid, f.id) : null, orig = found?.c ?? null, oc = found ? found.k : f.origCol, oi = found ? found.i : f.origIdx;
   const id = f.id || f.pid || uid(), est = Math.round((partsTotal(g, id) + (+f.labour || 0)) * 100) / 100;
   const fields: [keyof Task, string, unknown][] = [['title', 'title', f.title], ['type', 'type', f.type], ['priority', 'priority', f.priority], ['est', 'estimate', est], ['drive', 'driving limit', f.drive], ['effort', 'effort', f.effort], ['note', 'description', f.note], ['assignee', 'assignee', f.assignee], ['due', 'target date', f.due]];
   const changed = orig ? fields.filter(([k, , v]) => String(orig[k] ?? (k === 'drive' ? 'N/A' : '')) !== String(v ?? '')).map(x => x[1]) : [];
-  let activity = [...f.activity];
+  let activity = orig ? [...new Map([...(orig.activity || []), ...f.activity].map(a => [a.id, a])).values()].sort((a, b) => (a.at || '').localeCompare(b.at || '')) : [...f.activity];
   if (!f.id) activity = [ev(tx('Task created in {x}', { x: COL_EN[f.col] }), by), ...activity];
-  else { if (changed.length) activity.push(ev(tx('Edited {join}', { join: changed.join(', ') }), by)); if (f.origCol !== f.col) activity.push(ev(tx('Moved from {x} to {x2}', { x: COL_EN[f.origCol!], x2: COL_EN[f.col] }), by)); }
+  else {
+    // Changes by the same person within a minute share one entry, so autosaving each change doesn't flood the feed.
+    const last = activity[activity.length - 1], recent = last && last.kind === 'event' && last.by === by && Date.now() - Date.parse(last.at || '') < 60_000;
+    if (changed.length) {
+      const m = recent ? /^Edited (.+)$/.exec(last.text) : null;
+      if (m) activity[activity.length - 1] = { ...last, at: now(), text: tx('Edited {join}', { join: [...new Set([...m[1].split(', '), ...changed])].join(', ') }) };
+      else activity.push(ev(tx('Edited {join}', { join: changed.join(', ') }), by));
+    }
+    if (oc !== f.col) {
+      const l2 = activity[activity.length - 1], m = l2 && l2.kind === 'event' && l2.by === by && Date.now() - Date.parse(l2.at || '') < 60_000 ? /^Moved from (.+) to .+$/.exec(l2.text) : null;
+      const start = m ? m[1] : COL_EN[oc!];
+      if (m) activity.pop();
+      if (start !== COL_EN[f.col]) activity.push(ev(tx('Moved from {x} to {x2}', { x: start, x2: COL_EN[f.col] }), by));
+    }
+  }
   let card: Task = { ...(orig || {}), id, title: f.title.trim(), type: f.type, priority: f.priority, est, labour: +f.labour || 0, notMine: f.notMine || undefined, note: f.note || '', drive: f.drive || 'N/A', effort: f.effort || undefined, assignee: f.assignee || '', due: f.due || '',
     photos: f.photos || [], files: f.files || [], activity, fault: f.fault, createdBy: f.createdBy ?? by, createdAt: f.createdAt || (f.id ? undefined : now()), logged: f.logged, autoRec: f.autoRec, doneAt: f.doneAt };
   card.lane = f.lane || laneOf(orig || card); // lane is stored now that type no longer implies it
@@ -201,7 +216,7 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
   if (f.id) (Object.keys(b) as Col[]).forEach(k => { b[k] = b[k].filter(x => x.id !== f.id); });
 
   let records = g.records, parts = g.parts.filter(p => !(p.cardId === id && !String(p.name || '').trim() && !+p.cost));
-  const from = f.id ? f.origCol! : null;
+  const from = f.id ? oc! : null;
   if (card.autoRec && f.col === 'done') records = records.map(r => (r.id === card.autoRec ? { ...r, title: card.title, cost: jobRecCost(g.parts, card), ...(!!f.notMine !== !!orig?.notMine ? { notMine: card.notMine } : {}) } : r)); // the entry's own switch stands unless the task's is flipped
   if (f.col === 'done' && from !== 'done') {
     if (!card.logged) {
@@ -216,9 +231,12 @@ export function saveCard(g: Garage, vid: string, f: CardForm, by: string | null,
     card = { ...card, logged: card.autoRec ? false : card.logged, autoRec: undefined, doneAt: undefined };
   }
   const target = b[f.col];
-  if (f.id && f.origCol === f.col) target.splice(Math.min(f.origIdx ?? 0, target.length), 0, card); else target.unshift(card);
-  const text = f.id ? (f.origCol !== f.col ? `moved "${card.title}" to ${COLNAME[f.col]}` : changed.length ? `edited ${changed.join(', ')} on "${card.title}"` : '') : `added task "${card.title}" to ${COLNAME[f.col]}`;
+  if (f.id && oc === f.col) target.splice(Math.min(oi ?? 0, target.length), 0, card); else target.unshift(card);
+  const text = f.id ? (oc !== f.col ? `moved "${card.title}" to ${COLNAME[f.col]}` : changed.length ? `edited ${changed.join(', ')} on "${card.title}"` : '') : `added task "${card.title}" to ${COLNAME[f.col]}`;
   const g2 = linkBack({ ...g, boards: { ...g.boards, [vid]: b }, records, parts }, id, [card.note, ...activity.map(a => a.text)].join('\n'), by);
+  // The change log groups quick edits to the same job too.
+  const top = g2.log[0], tail = ` on "${card.title}"`, prev = top && top.by === by && top.vid === vid && top.text.endsWith(tail) && Date.now() - Date.parse(top.at) < 60_000 ? /^edited (.+)$/.exec(top.text.slice(0, -tail.length)) : null;
+  if (prev && changed.length && oc === f.col) return track({ ...g2, log: g2.log.slice(1) }, by, vid, `edited ${[...new Set([...prev[1].split(', '), ...changed])].join(', ')}${tail}`);
   return track(g2, by, vid, text);
 }
 
