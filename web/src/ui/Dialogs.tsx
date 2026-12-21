@@ -126,7 +126,8 @@ const MoreLink = ({ onClick, children, sub }: { onClick: () => void; children: R
 type Sub = [string, () => void, string?, boolean?][];
 function Dots({ items, left, small }: { items: [string, () => void, boolean?, Sub?][]; left?: boolean; small?: boolean }) {
   const [open, setOpen0] = useState(false), [sub, setSub] = useState<[string, Sub] | null>(null), setOpen = (v: boolean) => { setOpen0(v); setSub(null); };
-  return <span style={{ position: 'relative', marginLeft: small ? undefined : 'auto', flex: 'none' }}>
+  // Escape closes just the menu, not the dialog around it.
+  return <span onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }} style={{ position: 'relative', marginLeft: small ? undefined : 'auto', flex: 'none' }}>
     <button type="button" className={small ? 'plain to-fg' : 'btn'} aria-label={tl('More actions')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} style={{ height: small ? 32 : 40, width: small ? 32 : 40, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, lineHeight: 1, borderRadius: small ? 8 : undefined, color: small ? 'var(--mut)' : undefined, background: small && open ? 'var(--card2)' : undefined }}>⋯</button>
     {open && small && <div className="scrim" onClick={() => setOpen(false)} />}
     {open && <div role="menu" style={{ position: 'absolute', [left ? 'left' : 'right']: 0, ...(small ? { top: 36 } : { bottom: 48 }), zIndex: small ? 41 : 5, minWidth: 180, padding: '6px 0', borderRadius: 12, background: 'var(--card2)', border: '1px solid var(--line2)', boxShadow: '0 12px 30px rgba(0,0,0,.5)' }}>
@@ -945,7 +946,7 @@ function Diagnosis({ f, g, car, cite, me, nav, narrow, done, waiting, patchActiv
       </div>
     </div>
   </>;
-  if (!feed) return addBtn || null;
+  if (!feed) return null; // phone: Add update only shows on the Notes tab
   return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
     {pinBox}
     {!narrow && me.role !== 'viewer' && box}
@@ -1333,15 +1334,15 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
 
   const head = (
     <div className="job-head" style={{ padding: compact ? (narrow ? '8px 16px' : '12px 22px') : narrow ? '14px 16px' : '20px 22px 16px', transition: 'padding .25s ease', display: 'flex', flexDirection: 'column', gap: compact ? 6 : 12, borderBottom: '1px solid var(--line)', boxShadow: compact ? 'var(--shadow)' : undefined, ...(narrow ? { position: 'sticky', top: 0, zIndex: 4, background: 'var(--card)' } : {}) }}>
-      {narrow && !compact && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button type="button" className="plain icon-btn" onClick={closeX} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
-        <span style={{ flex: 1 }} />
+      {narrow && !compact && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: -8 }}>
+        <span className="mono mut" style={{ flex: 1, minWidth: 0, fontSize: 11, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>
         {mans.length > 0 && <button type="button" className="plain icon-btn" onClick={() => setLook(true)} title={tl('Search this car\'s manuals')} aria-label={tl('Manual')}><Icon n="book" /></button>}
-        {!insp && g.ai?.enabled && f.title.trim() ? <button type="button" className="plain icon-btn" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')}><Icon n="sparkle" /></button> : <span style={{ width: 32 }} />}
+        {!insp && g.ai?.enabled && f.title.trim() ? <button type="button" className="plain icon-btn" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')}><Icon n="sparkle" /></button> : null}
+        <button type="button" className="plain icon-btn" onClick={closeX} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>
       </div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="mono mut" style={{ ...fold, fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>
+          {!narrow && <span className="mono mut" style={{ ...fold, fontSize: 11, whiteSpace: 'nowrap', textOverflow: 'ellipsis' }} title={kicker}>{kicker}</span>}
           {/* Desktop: status, driving limit, priority and effort go under the title, and beside it once the header shrinks; lane, area and target date fold out. Phone: they're on the Details tab. */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {narrow && compact && <button type="button" className="plain icon-btn" onClick={closeX} title={tl('Close')} aria-label={tl('Close')} style={{ flex: 'none' }}><Icon n="x" /></button>}
@@ -1369,7 +1370,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flex: 'none' }} title={tl('Parts {money} + labour {money2}', { money: calc.money(ptot, true), money2: calc.money(lb, true) })}>
           <span className="label" style={fold}>{tl('Cost so far')}</span><span className="mono" style={{ fontWeight: 700, fontSize: compact ? 16 : narrow ? 20 : 24, transition: 'font-size .25s ease' }}>{calc.money(ptot + lb, true)}</span>
         </div>
-        {!(narrow && compact) && <Assignee users={users} me={me.id} value={f.assignee || ''} onChange={id => up({ assignee: id })} />}
+        {!(narrow && compact) && <Assignee users={users} me={me.id} value={f.assignee || ''} onChange={id => up({ assignee: id })} size={narrow ? 32 : 40} />}
         {!narrow && <button type="button" className="plain icon-btn" onClick={leave} title={tl('Close')} aria-label={tl('Close')}><Icon n="x" /></button>}
       </div>
       {!narrow && more && !compact && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>{lanePill}{areaPill}{datePill}</div>}
@@ -1481,10 +1482,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               </button>
               {x.page ? <span style={{ flex: 'none', display: 'flex', alignItems: 'center', height: 30, borderRadius: 999, background: 'var(--accs)', fontSize: 13, paddingLeft: 10 }}><RefText text={x.page} mans={mans} />
                 <button type="button" className="plain" aria-label={tl('Remove page {page}', { page: x.page })} title={tl('Remove page')} onClick={() => setItem(x.id, { page: undefined })} style={{ width: 28, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--acc)' }}><Icon n="x" s={12} w={2.4} /></button></span>
-                : mans.length > 0 && <button type="button" className="plain to-fg step-x" aria-expanded={pickStep === x.id} onClick={() => setPickStep(pickStep === x.id ? '' : x.id)} title={tl('Link a manual page to this step')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}><Icon n="book" s={13} />{tl('+ page')}</button>}
+                : !narrow && mans.length > 0 && <button type="button" className="plain to-fg step-x" aria-expanded={pickStep === x.id} onClick={() => setPickStep(pickStep === x.id ? '' : x.id)} title={tl('Link a manual page to this step')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}><Icon n="book" s={13} />{tl('+ page')}</button>}
               {x.spec || specFor === x.id ? <input className="mono" autoFocus={specFor === x.id} onBlur={() => setSpecFor('')} aria-label={tl('Spec for {label}', { label: x.label })} title={tl('The figure this step needs, e.g. torque')} placeholder={tl('spec')} maxLength={60} value={x.spec || ''} onChange={e => setItem(x.id, { spec: e.target.value || undefined })} style={{ width: 96, flex: 'none', height: 28, padding: '0 8px', borderRadius: 8, border: '1px solid var(--line2)', background: 'transparent', color: x.spec ? 'var(--acc)' : 'var(--fg)', fontSize: 12, textAlign: 'right' }} />
-                : <button type="button" className="plain to-fg step-x" onClick={() => setSpecFor(x.id)} title={tl('The figure this step needs, e.g. torque')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('+ spec')}</button>}
-              <button type="button" className="plain ghost-del step-x" aria-label={tl('Remove step {label}', { label: x.label })} title={tl('Remove step')} onClick={() => up({ checklist: cl.filter(y => y.id !== x.id) })} style={{ width: 28, height: 28, flex: 'none', marginRight: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>
+                : !narrow && <button type="button" className="plain to-fg step-x" onClick={() => setSpecFor(x.id)} title={tl('The figure this step needs, e.g. torque')} style={{ flex: 'none', height: 32, padding: '0 8px', borderRadius: 8, fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{tl('+ spec')}</button>}
+              {narrow ? <Dots small items={[...(!x.spec ? [[tl('Add spec'), () => setSpecFor(x.id)] as [string, () => void]] : []), ...(!x.page && mans.length ? [[tl('Link a manual page'), () => setPickStep(x.id)] as [string, () => void]] : []), [tl('Delete step'), () => up({ checklist: cl.filter(y => y.id !== x.id) }), true]]} />
+              : <button type="button" className="plain ghost-del step-x" aria-label={tl('Remove step {label}', { label: x.label })} title={tl('Remove step')} onClick={() => up({ checklist: cl.filter(y => y.id !== x.id) })} style={{ width: 28, height: 28, flex: 'none', marginRight: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mut)' }}><Icon n="x" s={13} /></button>}
             </span>
             {pickStep === x.id && <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '0 10px 10px' }}><ManualSearch mans={mans} onCite={page => { setItem(x.id, { page }); setPickStep(''); }} onEscape={() => setPickStep('')} /></div>}
             </div>)}
