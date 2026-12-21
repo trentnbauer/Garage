@@ -7,7 +7,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { createContext, type FormEvent, lazy, type ReactNode, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, type SaveSnap, snapSave, undoSave, cardForm, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
@@ -1273,11 +1273,29 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const savedAs = useRef(keyOf(f)), unsaved = keyOf(f) !== savedAs.current;
   // Autosave: an open job saves about a second after the last change. Update job saves and closes; finishing still goes through Complete job.
   const autoOk = job && !!f.title.trim() && f.col !== 'done' && me.role !== 'viewer';
+  // Undo: for 10 seconds after an autosave the footer offers to put back what it stored (the form as it was, and the stored job).
+  const savedForm = useRef(f), [undo, setUndo] = useState<{ snap: SaveSnap; form: CardForm; what: string } | null>(null), [undone, setUndone] = useState('');
+  const FL: [keyof CardForm, string][] = [['title', tl('title')], ['type', tl('area')], ['priority', tl('priority')], ['labour', tl('labour')], ['drive', tl('driving limit')], ['effort', tl('effort')], ['note', tl('description')], ['assignee', tl('assignee')], ['due', tl('target date')], ['lane', tl('lane')], ['checklist', tl('steps')], ['col', tl('status')], ['notMine', tl('not my cost')]];
   useEffect(() => {
+    setUndo(null);
     if (!autoOk || !unsaved) return;
-    const t = window.setTimeout(() => { store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); savedAs.current = keyOf(f); }, 1000);
+    const t = window.setTimeout(() => {
+      const snap = snapSave(g, vid, f.id!), was = savedForm.current, what = FL.filter(([k]) => JSON.stringify(was[k] ?? '') !== JSON.stringify(f[k] ?? '')).map(x => x[1]).join(', ');
+      store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); savedAs.current = keyOf(f); savedForm.current = f;
+      if (snap) setUndo({ snap, form: was, what });
+    }, 1000);
     return () => window.clearTimeout(t);
   }, [keyOf(f), autoOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!undo) return; const t = window.setTimeout(() => setUndo(null), 10000); return () => window.clearTimeout(t); }, [undo]);
+  useEffect(() => { if (!undone) return; const t = window.setTimeout(() => setUndone(''), 4000); return () => window.clearTimeout(t); }, [undone]);
+  const undoIt = () => {
+    if (!undo || !f.id) return;
+    const { snap, form: was, what } = undo, keep = new Set((snap.task.activity || []).map(a => a.id));
+    store.update(g2 => undoSave(g2, vid, f.id!, snap, me.id));
+    savedAs.current = keyOf(was); savedForm.current = was;
+    up({ ...Object.fromEntries(FL.map(([k]) => [k, was[k]])), activity: f.activity.filter(a => keep.has(a.id) || !(a.kind === 'event' && a.by === me.id && Date.parse(a.at || '') >= snap.at - 1000)).map(a => (a.kind === 'event' ? (snap.task.activity || []).find(x => x.id === a.id) || a : a)) });
+    setUndo(null); setUndone(what);
+  };
   // Keep the open feed in step with what autosave (and grouping) stored, so later note edits don't write an old feed back.
   useEffect(() => {
     const st = f.id ? tasks(g).find(x => x.task.id === f.id)?.task.activity : null; if (!st) return;
@@ -1411,10 +1429,11 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />{tl('Done · log it')}</button> : undefined}
       footer={me.role === 'viewer' ? null : job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
-          <span role="status" title={unsaved && !autoOk ? tl('Update job saves these changes') : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap', color: unsaved && !autoOk ? 'var(--warn)' : 'var(--mut)' }}>
+          {undo && !unsaved && <button type="button" className="plain to-fg" onClick={undoIt} title={tl('Put back: {what}', { what: undo.what })} style={{ height: 32, padding: '0 8px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: 'var(--acc)', marginLeft: -4 }}>{tl('Undo')}</button>}
+          {undone ? <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap', color: 'var(--mut)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}><Icon n="history" s={13} />{narrow ? <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{tl('Undone: {what}', { what: undone })}</span> : tl('Undone: {what}', { what: undone })}</span> : <span role="status" title={unsaved && !autoOk ? tl('Update job saves these changes') : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap', color: unsaved && !autoOk ? 'var(--warn)' : 'var(--mut)' }}>
             {unsaved ? <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: autoOk ? 'var(--mut)' : 'var(--warn)' }} /> : <Icon n="check" s={13} w={2.4} style={{ color: 'var(--up)' }} />}
             {narrow ? <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{unsaved ? (autoOk ? tl('Saving…') : tl('Unsaved changes')) : tl('Saved')}</span> : unsaved ? (autoOk ? tl('Saving…') : tl('Unsaved changes')) : tl('Saved')}
-          </span>
+          </span>}
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')} style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && tl('Ask AI')}</button>}
           <Dots items={[...(sched ? [[tl('Snooze 7 days'), () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], [tl('Skip this time'), () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), [tl('Open the full log form'), saveDone], ...(f.id ? [[tl('Make a reminder from this'), asReminder] as [string, () => void], [tl('Save as template'), saveAsJob] as [string, () => void], [tl('Copy link'), () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say(tl('Link copied')), () => nav.say(tl('Couldn’t copy the link'))); }] as [string, () => void]] : []), ...(sched ? [] : [[tl('Delete task'), delTask, true] as [string, () => void, boolean]])]} left />
         </span>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, cardForm, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, bulkEdit, looksLike, type RecForm } from './actions.ts';
+import { addVehicle, cardForm, snapSave, undoSave, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, bulkEdit, looksLike, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { merge } from './merge.ts';
 import { areaOf, Calc, emptyBoard, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
@@ -401,4 +401,19 @@ test('saving a job again within a minute groups the edits into one feed entry an
   assert.deepEqual(feed, ['Task created in Backlog', 'Edited priority, effort']);
   assert.equal(g4.log.filter(e => e.text.includes('Squeaky belt') && e.text.startsWith('edited')).length, 1);
   assert.equal(form(g4).k, 'backlog');
+});
+
+test('undoing an autosave puts the details, column, feed and change log back, and keeps a note added since', () => {
+  const g1 = saveCard(g0, 'v1', { ...newCardForm('backlog'), title: 'Rattle' }, 'u1', T);
+  const c = g1.boards.v1.backlog[0], f0 = cardForm(c, 'backlog', 0);
+  const snap = { ...snapSave(g1, 'v1', c.id)!, at: Date.now() - 500 };
+  let g2 = saveCard(g1, 'v1', { ...f0, priority: 'High', col: 'progress' }, 'u1', T);
+  const note = { id: 'n1', at: new Date().toISOString(), kind: 'note' as const, text: 'Found it', by: 'u1' };
+  g2 = { ...g2, boards: { ...g2.boards, v1: { ...g2.boards.v1, progress: g2.boards.v1.progress.map(x => (x.id === c.id ? { ...x, activity: [...(x.activity || []), note] } : x)) } } };
+  const g3 = undoSave(g2, 'v1', c.id, snap, 'u1');
+  const back = g3.boards.v1.backlog.find(x => x.id === c.id)!;
+  assert.equal(back.priority, c.priority);
+  assert.ok(!g3.boards.v1.progress.some(x => x.id === c.id));
+  assert.deepEqual(back.activity!.map(a => a.text), [...c.activity!.map(a => a.text), 'Found it']);
+  assert.equal(g3.log[0].id, g1.log[0].id);
 });
