@@ -248,7 +248,7 @@ function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: strin
       {item('clipboard', 'var(--fg)', tl('New task'), () => nav.open({ kind: 'newtask', vid, pick: many }))}
       {item('gauge', 'var(--fg)', tl('Update odometer'), () => nav.open({ kind: 'odo', vid, form: odoForm(calc, vid), pick: many }))}
     </div>}
-    <button className="plain" onClick={() => setOpen(!open)} aria-label={open ? tl('Close') : tl('Log something')} aria-expanded={open} aria-haspopup="menu" title={tl('Log something')}
+    <button className="plain page-fab" onClick={() => setOpen(!open)} aria-label={open ? tl('Close') : tl('Log something')} aria-expanded={open} aria-haspopup="menu" title={tl('Log something')}
       style={{ position: 'fixed', right: edge, bottom: `calc(${edge}px + env(safe-area-inset-bottom))`, zIndex: 47, width: 56, height: 56, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}>
       <Icon n="plus" s={24} w={2.4} style={{ transition: 'transform .18s', transform: open ? 'rotate(45deg)' : 'none' }} />
     </button>

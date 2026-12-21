@@ -158,3 +158,12 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; } /
 /* Job notes: one row per entry, split by a line. */
 .job-feed > * { padding: 12px 0; }
 .job-feed > * + * { border-top: 1px solid var(--line); }
+/* The page's own + button hides while a dialog is open, so it doesn't show through behind it. */
+body:has([aria-modal="true"]) .page-fab { display: none !important; }
+/* Steps: "+ spec", "+ page" and × show on the row under the pointer or with focus. Touch screens keep them visible. */
+@media (hover: hover) {
+  .step-row .step-x { opacity: 0; }
+  .step-row:hover .step-x, .step-row:focus-within .step-x { opacity: 1; }
+}
+/* Job card tab row: "+ Link" and Whiteboard drop their words when the left column is narrow. */
+@container (max-width: 620px) { .tab-x-label { display: none; } }
