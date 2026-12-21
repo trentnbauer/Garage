@@ -7,7 +7,7 @@ import type { PartForm } from '../ui/Dialogs.tsx';
 import type { Tab } from './Car.tsx';
 import { tl, tx } from '../lib/i18n.ts';
 
-export const partForm = (p?: Part, kind: PartForm['kind'] = 'part') => ({ id: p?.id, kind: (p && costKind(p)) || kind, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), unit: p?.unit || '', cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '', soldPrice: p?.sold ? String(p.sold.price) : '', soldDate: p?.sold?.date || '' });
+export const partForm = (p?: Part, kind: PartForm['kind'] = 'part') => ({ id: p?.id, kind: (p && costKind(p)) || kind, name: p?.name || '', partNo: p?.partNo || '', vendor: p?.vendor || '', qty: String(p?.qty || 1), unit: p?.unit || '', cost: p && p.cost !== '' ? String(p.cost) : '', status: p?.status || 'Needed' as Part['status'], cardId: p?.cardId || '', url: p?.url || '', soldPrice: p?.sold ? String(p.sold.price) : '', soldDate: p?.sold?.date || '', single: !!p?.single });
 
 export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
   const g = calc.g, board = g.boards[car.id] || emptyBoard();
