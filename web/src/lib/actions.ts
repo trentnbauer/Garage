@@ -603,3 +603,25 @@ export function addToTask(g: Garage, vid: string, cardId: string, pick: { part: 
   return { ...g, shelf: g.shelf.flatMap(x => (x.id !== s.id ? [x] : x.qty > 1 ? [{ ...x, qty: x.qty - 1 }] : [])),
     parts: [...g.parts, { id: uid(), vid, cardId, name: s.name, partNo: s.partNo || '', vendor: 'From the shelf', qty: 1, cost: '', status: 'In stock', url: '', by: by || undefined, at: now(), fromShelf: s.id }] };
 }
+
+/** What undoSave needs: the job as it was stored before an autosave, where it sat, and the change log's top line then. */
+export type SaveSnap = { task: Task; col: Col; idx: number; logTop?: Garage['log'][number]; at: number };
+export const snapSave = (g: Garage, vid: string, id: string): SaveSnap | null => { const f = findCard(g, vid, id); return f ? { task: structuredClone(f.c), col: f.k, idx: f.i, logTop: g.log[0], at: Date.now() } : null; };
+/**
+ * Undo one autosave: the job's details, column and place go back to the snapshot, and the feed and change-log
+ * lines that save wrote come out. Notes, photos, files and parts added since stay as they are.
+ */
+export function undoSave(g: Garage, vid: string, id: string, s: SaveSnap, by: string | null): Garage {
+  const cur = findCard(g, vid, id); if (!cur) return g;
+  const p = s.task, keep = new Map((p.activity || []).map(a => [a.id, a]));
+  // Drop events this person added since the save started; put back an entry that the save merged into.
+  const activity = (cur.c.activity || []).filter(a => keep.has(a.id) || !(a.kind === 'event' && a.by === by && Date.parse(a.at || '') >= s.at - 1000)).map(a => (a.kind === 'event' && keep.has(a.id) ? keep.get(a.id)! : a));
+  const card: Task = { ...cur.c, title: p.title, type: p.type, priority: p.priority, labour: p.labour, est: Math.round((cur.c.est - (cur.c.labour || 0) + (p.labour || 0)) * 100) / 100, notMine: p.notMine, note: p.note, drive: p.drive, effort: p.effort, assignee: p.assignee, due: p.due, lane: p.lane, checklist: p.checklist, activity };
+  const b = structuredClone(g.boards[vid]);
+  b[cur.k] = b[cur.k].filter(x => x.id !== id);
+  b[s.col].splice(Math.min(s.idx, b[s.col].length), 0, card);
+  const tail = `"${cur.c.title}"`, mine = (e: Garage['log'][number]) => e.by === by && e.vid === vid && Date.parse(e.at) >= s.at - 1000 && e.text.includes(tail);
+  const log = g.log.filter(e => !mine(e));
+  if (s.logTop && !log.some(e => e.id === s.logTop!.id)) log.unshift(s.logTop);
+  return { ...g, boards: { ...g.boards, [vid]: b }, log };
+}
