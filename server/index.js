@@ -624,7 +624,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if ('log' in patch) {
         const old = db.read('log', []) || [], seen = new Set(old.map(e => e.id));
         const add = (Array.isArray(patch.log) ? patch.log : []).filter(e => e && typeof e.id === 'string' && e.id.length <= 40 && !seen.has(e.id)).slice(0, 50);
-        patch.log = [...add.map(e => ({ id: e.id, at: new Date().toISOString(), by: e.by == null ? null : me.id, vid: typeof e.vid === 'string' ? e.vid.slice(0, 40) : null, text: String(e.text || '').slice(0, 300) })), ...old].slice(0, 500);
+        patch.log = [...add.map(e => ({ id: e.id, at: new Date().toISOString(), by: e.by == null ? null : me.id, vid: typeof e.vid === 'string' ? e.vid.slice(0, 40) : null, text: String(e.text || '').slice(0, 300), ...(typeof e.ref === 'string' ? { ref: e.ref.slice(0, 40) } : {}) })), ...old].slice(0, 500);
       }
       db.write(patch);
       return send(res, 200, { version: v });

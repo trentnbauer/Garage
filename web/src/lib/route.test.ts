@@ -8,5 +8,15 @@ test('paths round-trip', () => {
   assert.equal(toPath({ view: 'car', activeId: 'v1', sec: 'board' }), '/car/v1/todo');
   assert.deepEqual(fromPath('/photos'), { view: 'car', activeId: '', sec: 'photos' });
   assert.deepEqual(fromPath('/task/ab12cd3'), { view: 'car', activeId: '', sec: 'board', task: 'ab12cd3' });
-  assert.deepEqual(fromPath('/nope'), { view: 'home' });
+  assert.deepEqual(fromPath('/nope'), { view: 'home', missing: 'page' });
+  assert.deepEqual(fromPath('/'), { view: 'home' });
+});
+
+test('unknown pages and sections are marked missing, with the nearest real page', () => {
+  assert.deepEqual(fromPath('/car/E30/tyers'), { view: 'car', activeId: 'E30', sec: 'overview', missing: 'page' });
+  assert.deepEqual(fromPath('/car/E30/todo/x'), { view: 'car', activeId: 'E30', sec: 'board', missing: 'page' });
+  assert.deepEqual(fromPath('/admin/typo'), { view: 'admin', missing: 'page' });
+  assert.deepEqual(fromPath('/admin/people'), { view: 'admin', adminTab: 'people' });
+  assert.deepEqual(fromPath('/settings/x'), { view: 'settings', missing: 'page' });
+  assert.deepEqual(fromPath('/photos/x'), { view: 'home', missing: 'page' });
 });

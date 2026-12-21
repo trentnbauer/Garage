@@ -4,7 +4,7 @@ import { Modal } from '../ui/Dialog.tsx';
 import { openSchedule, startSaved } from '../ui/Dialogs.tsx';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
-import { newRemForm, remEditForm, remForm } from '../lib/actions.ts';
+import { newRemForm, remEditForm, remForm, track } from '../lib/actions.ts';
 import { AI0, aiData, isSmall } from '../lib/ai.ts';
 import { askParts, askSchedule, askTypicalSchedule, key, type SchedJob, srcLink } from '../lib/manual.ts';
 import { tl, locale, tx } from '../lib/i18n.ts';
@@ -17,7 +17,7 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
   const done = g.reminders.filter(r => r.vid === car.id && r.done && !r.manual), jobs = g.reminders.filter(r => r.vid === car.id && r.manual);
   const have = new Set(active.map(x => x.r.title.toLowerCase()));
   const presets = TEMPLATES.filter(tp => tplApplies(tp, car) && !(tp[0] === 'Battery tender check' && have.has('storage check')));
-  const del = (id: string, title: string, body: string) => nav.ask({ title: tl('Delete this reminder?'), body: `“${title}” ${body}`, label: tl('Delete reminder'), fn: () => store.update(g2 => ({ ...g2, reminders: g2.reminders.filter(x => x.id !== id) })) });
+  const del = (id: string, title: string, body: string) => nav.ask({ title: tl('Delete this reminder?'), body: `“${title}” ${body}`, label: tl('Delete reminder'), fn: () => store.update(g2 => track({ ...g2, reminders: g2.reminders.filter(x => x.id !== id) }, me.id, car.id, tx('deleted reminder "{title}"', { title }), id)) });
 
   // Suggest with AI: the manual's schedule when it's shared, otherwise the maker's usual one from what the AI knows. The owner ticks which become reminders,
   // and AI can list each one's parts and fluids too (one request per reminder).

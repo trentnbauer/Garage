@@ -156,7 +156,7 @@ export interface Garage {
   auth: { signins: boolean; tfaTotp?: boolean; tfaPasskey?: boolean; pinAuto?: boolean; cfAccess?: boolean; tfaRequire?: 'off' | 'admins' | 'all' | 'settings'; google?: boolean; oEnforce?: boolean;
     sso?: { key: string; name: string }[]; // providers switched on and set up: one sign-in button each
     providers?: Record<string, OAuthProvider> }; // every provider's settings (admins); secrets stay on the server
-  log: { id: string; at: string; by: string | null; vid: string | null; text: string }[];
+  log: { id: string; at: string; by: string | null; vid: string | null; text: string; ref?: string }[]; // ref: the id of what a delete removed, so a link to it can say who deleted it
   /** Admin-set integrations, sent by the server. Their secrets stay there: only whether one is saved. */
   ai?: AiCfg; smtp?: SmtpCfg; tunnel?: TunCfg; crowdsec?: CsCfg; envLocked?: string[]; // variables set in the server's environment: they win again on restart
   aiUsage?: Record<string, { req: number; fail: number; inTok: number; outTok: number }>; // AI requests per month (YYYY-MM), counted by the server

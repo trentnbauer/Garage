@@ -5,7 +5,9 @@ import { locale, tx } from './i18n.ts';
 
 export const now = () => new Date().toISOString();
 export const ev = (text: string, by: string | null, kind: 'event' | 'note' = 'event'): Activity => ({ id: uid(), at: now(), kind, text, by });
-export const track = (g: Garage, by: string | null, vid: string | null, text: string): Garage => (text ? { ...g, log: [{ id: uid(), at: now(), by, vid, text }, ...g.log] } : g);
+export const track = (g: Garage, by: string | null, vid: string | null, text: string, ref?: string): Garage => (text ? { ...g, log: [{ id: uid(), at: now(), by, vid, text, ...(ref ? { ref } : {}) }, ...g.log] } : g);
+/** Who deleted id, and when, from the change log. */
+export const deletedBy = (g: Garage, id: string) => g.log.find(e => e.ref === id);
 const findCard = (g: Garage, vid: string, id: string) => {
   const b = g.boards[vid]; if (!b) return null;
   for (const k of Object.keys(b) as Col[]) { const i = b[k].findIndex(c => c.id === id); if (i > -1) return { c: b[k][i], k, i }; }
