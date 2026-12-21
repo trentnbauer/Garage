@@ -75,7 +75,7 @@ Dropped: 23 (Log service in the Log menu), at your request.
 
 ## Phase 3: to discuss
 
-- [ ] Discuss: autosave on the job card, and whether Update job (used as save and close) can go. Likely needs a process change first (from 36)
+- [x] Autosave on the job card: details save a second after each change, quick edits group in the feed and log, ×/Escape/outside never lose changes. Update job stays as save and close (from 36)
 - [ ] Discuss: 45. Linked jobs combined into one checklist, with torques and single-use parts. The mockup is liked, but it may need a process change first
 - [x] 🎨 Render the job card on a canvas with test data, on phone and desktop, to check how clean it looks, and tidy whatever looks messy
   - Done: scrolled header in words, page + hidden behind dialogs, + Link beside Whiteboard, steps progress bar, entry rows (Edit in ⋯, one-line meta, faces only with several authors, small photos).

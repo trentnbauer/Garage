@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addVehicle, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, bulkEdit, looksLike, type RecForm } from './actions.ts';
+import { addVehicle, cardForm, logForm, relinkParts, newCardForm, raiseDue, remForm, rollReminder, linkReminder, schedParts, takeFromShelf, newRemForm, saveReminder, saveCard, saveRecord, setOdometer, setPartStatus, skipCard, snoozeCard, linkBack, addToTask, partsToSettle, numberTasks, bulkEdit, looksLike, type RecForm } from './actions.ts';
 import { seed } from './seed.ts';
 import { merge } from './merge.ts';
 import { areaOf, Calc, emptyBoard, type Garage, laneOf, recTypeFor, type Reminder, remHistory } from './model.ts';
@@ -388,4 +388,17 @@ test('a loose part is suggested for a task that names it', () => {
   assert.ok(looksLike({ name: 'Something else', partNo: 'bj5521' }, text));
   assert.ok(!looksLike({ name: 'Brake pads', partNo: '' }, text));
   assert.ok(!looksLike({ name: 'Front wiper blade', partNo: '12' }, text));
+});
+
+test('saving a job again within a minute groups the edits into one feed entry and one log line', () => {
+  const g1 = saveCard(g0, 'v1', { ...newCardForm('backlog'), title: 'Squeaky belt' }, 'u1', T);
+  const c = g1.boards.v1.backlog[0], form = (g: Garage) => { const k = (Object.keys(g.boards.v1) as (keyof Garage['boards'][string])[]).find(k => g.boards.v1[k].some(x => x.id === c.id))!; const i = g.boards.v1[k].findIndex(x => x.id === c.id); return { k, i, t: g.boards.v1[k][i] }; };
+  const f0 = cardForm(c, 'backlog', 0);
+  const g2 = saveCard(g1, 'v1', { ...f0, priority: 'High' }, 'u1', T);
+  const g3 = saveCard(g2, 'v1', { ...f0, priority: 'High', effort: 'Low', col: 'progress' }, 'u1', T); // the form still has the old feed and column
+  const g4 = saveCard(g3, 'v1', { ...f0, priority: 'High', effort: 'Low', col: 'backlog' }, 'u1', T); // moved back: no move left to log
+  const feed = form(g4).t.activity!.filter(a => a.kind === 'event').map(a => a.text);
+  assert.deepEqual(feed, ['Task created in Backlog', 'Edited priority, effort']);
+  assert.equal(g4.log.filter(e => e.text.includes('Squeaky belt') && e.text.startsWith('edited')).length, 1);
+  assert.equal(form(g4).k, 'backlog');
 });

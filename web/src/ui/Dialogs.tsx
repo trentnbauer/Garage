@@ -1271,13 +1271,28 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   // What Update job saves (notes, parts and photos save as they're added): the footer says whether any of it is unsaved (#36).
   const keyOf = (x: CardForm) => JSON.stringify([x.title, x.type, x.priority, x.labour, x.drive, x.effort, x.note, x.assignee, x.due, x.lane, x.checklist, x.col, x.notMine]);
   const savedAs = useRef(keyOf(f)), unsaved = keyOf(f) !== savedAs.current;
+  // Autosave: an open job saves about a second after the last change. Update job saves and closes; finishing still goes through Complete job.
+  const autoOk = job && !!f.title.trim() && f.col !== 'done' && me.role !== 'viewer';
+  useEffect(() => {
+    if (!autoOk || !unsaved) return;
+    const t = window.setTimeout(() => { store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); savedAs.current = keyOf(f); }, 1000);
+    return () => window.clearTimeout(t);
+  }, [keyOf(f), autoOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the open feed in step with what autosave (and grouping) stored, so later note edits don't write an old feed back.
+  useEffect(() => {
+    const st = f.id ? tasks(g).find(x => x.task.id === f.id)?.task.activity : null; if (!st) return;
+    const m = new Map(f.activity.map(a => [a.id, a])); let ch = false;
+    st.forEach(a => { if (m.get(a.id)?.text !== a.text) { m.set(a.id, a); ch = true; } });
+    if (ch) up({ activity: [...m.values()].sort((a, b) => (a.at || '').localeCompare(b.at || '')) });
+  }, [g]); // eslint-disable-line react-hooks/exhaustive-deps
   const guard = (go: () => void) => () => {
     if (!draft.current) return go();
     if (document.querySelector('[role=alertdialog]')) return;
     const t = draft.current;
     nav.ask({ title: tl('Discard this note?'), body: tl('“{x}” hasn’t been added to the job.', { x: t.length > 60 ? t.slice(0, 57) + '…' : t }), label: tl('Discard'), cancel: tl('Keep writing'), fn: go });
   };
-  const closeX = guard(() => (dirty && f.title.trim() ? save() : close())), leave = guard(close);
+  // An open job: ×, Escape and clicking outside all keep what's unsaved. A new task: × saves, Escape discards.
+  const closeX = guard(() => ((f.id ? unsaved : dirty) && f.title.trim() ? save() : close())), leave = f.id ? closeX : guard(close);
   const setItem = (id: string, p: Partial<CheckItem>) => up({ checklist: cl.map(x => (x.id === id ? { ...x, ...p } : x)) });
   const finishIt = () => {
     const g2 = saveCard(g, vid, { ...f, checklist: cl, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, T), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
@@ -1390,15 +1405,15 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   );
 
   return <>
-    <Shell bare full={narrow} noCta={job} head={head} onScroll={onScroll} title={f.id ? tl('Edit task') : tl('New task')} width={1280} narrow={narrow} onClose={leave} onSave={save} dirty={dirty} valid={!!f.title.trim()} cta={insp ? tl('Save for later') : f.id ? tl('Save task') : tl('Add task')} ctaOff={insp || (sched && f.origCol !== 'done')}
+    <Shell bare full={narrow} noCta={job} head={head} onScroll={onScroll} title={f.id ? tl('Edit task') : tl('New task')} width={1280} narrow={narrow} onClose={leave} onSave={save} dirty={f.id ? false : dirty} valid={!!f.title.trim()} cta={insp ? tl('Save for later') : f.id ? tl('Save task') : tl('Add task')} ctaOff={insp || (sched && f.origCol !== 'done')}
       after={job ? undefined : steps ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />{tl('Done · log it')}</button>
         : pf ? <button type="button" className="btn-p" disabled={cl.some(x => !x.result)} title={cl.some(x => !x.result) ? tl('Mark every item pass or fail first') : undefined} onClick={() => setFinishing(true)} style={{ ...btn, opacity: cl.some(x => !x.result) ? 0.45 : 1, cursor: cl.some(x => !x.result) ? 'not-allowed' : 'pointer' }}><Icon n="check" s={16} w={2.2} />{tl('Finish inspection')}</button>
         : sched && f.origCol !== 'done' ? <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={saveDone} style={btn}><Icon n="check" s={16} w={2.2} />{tl('Done · log it')}</button> : undefined}
       footer={me.role === 'viewer' ? null : job ? <>
         <span style={{ marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexDirection: 'row-reverse' }}>
-          <span role="status" title={unsaved ? tl('Update job saves these changes') : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap', color: unsaved ? 'var(--warn)' : 'var(--mut)' }}>
-            {unsaved ? <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--warn)' }} /> : <Icon n="check" s={13} w={2.4} style={{ color: 'var(--up)' }} />}
-            {narrow ? <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{unsaved ? tl('Unsaved changes') : tl('Saved')}</span> : unsaved ? tl('Unsaved changes') : tl('Saved')}
+          <span role="status" title={unsaved && !autoOk ? tl('Update job saves these changes') : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap', color: unsaved && !autoOk ? 'var(--warn)' : 'var(--mut)' }}>
+            {unsaved ? <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: autoOk ? 'var(--mut)' : 'var(--warn)' }} /> : <Icon n="check" s={13} w={2.4} style={{ color: 'var(--up)' }} />}
+            {narrow ? <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{unsaved ? (autoOk ? tl('Saving…') : tl('Unsaved changes')) : tl('Saved')}</span> : unsaved ? (autoOk ? tl('Saving…') : tl('Unsaved changes')) : tl('Saved')}
           </span>
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')} style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && tl('Ask AI')}</button>}
           <Dots items={[...(sched ? [[tl('Snooze 7 days'), () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], [tl('Skip this time'), () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), [tl('Open the full log form'), saveDone], ...(f.id ? [[tl('Make a reminder from this'), asReminder] as [string, () => void], [tl('Save as template'), saveAsJob] as [string, () => void], [tl('Copy link'), () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say(tl('Link copied')), () => nav.say(tl('Couldn’t copy the link'))); }] as [string, () => void]] : []), ...(sched ? [] : [[tl('Delete task'), delTask, true] as [string, () => void, boolean]])]} left />

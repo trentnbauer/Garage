@@ -255,7 +255,7 @@ Automatic updates in a task's notes (moves, estimate, assignee, part status) are
 
 **Every entry** shows its date, author, **Edit** and the ⋯ menu, whatever its type (AI, inspection and test entries can't be edited). **Change type** in the ⋯ menu turns an entry into an Observation, Test, Result, Repair or Note; turning one into a Test reads its measurement again. While you write a Note, the entry box may suggest a type (*This reads like a Test*) from words such as a measurement with a unit, *replaced* or *turned out*; **Make it a …** switches it, × dismisses it.
 
-**Saved status:** the job footer shows **✓ Saved** when everything is stored, or **Unsaved changes** while the job's details (title, priority, description, steps and so on) have been changed but not yet saved with **Update job**. Notes, photos, files and the summary save as you add them. On a phone the status is an icon only.
+**Saving:** an open job saves itself about a second after each change to its details (title, status, priority, steps and so on); the footer shows **Saving…** and then **✓ Saved**. Notes, photos, files and the summary save as you add them. **Update job** saves and closes the job, leaving it open on the board; **×**, Escape and clicking outside close it too, and never lose a change. Changes you make to a job within a minute share one line in its feed and in the change log. Moving a job to Done still goes through **Complete job**, so that move waits as **Unsaved changes** until you save or close. A new task saves when you add it (Escape before then discards it). On a phone the status is an icon only.
 
 ### What's wrong
 
