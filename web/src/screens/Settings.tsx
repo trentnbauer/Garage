@@ -310,11 +310,13 @@ function Linked({ store, me, a, nav, back }: { store: Store; me: User; a: Garage
 
 /** Your API keys for the API (reads, odometer readings, fill-ups, tasks and reminders done). A new key is shown once, here, until you dismiss it. */
 function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
-  const [name, setName] = useState(''), [fresh, setFresh] = useState(''), [copied, setCopied] = useState(false), [m, setM] = useState<{ t: string; ok: boolean } | null>(null);
+  const [name, setName] = useState(''), [access, setAccess] = useState<'full' | 'readings' | 'read'>('full'), [fresh, setFresh] = useState(''), [copied, setCopied] = useState(false), [m, setM] = useState<{ t: string; ok: boolean } | null>(null);
   const ks = me.apiKeys || [], origin = location.origin;
+  const can = { full: tl('Everything'), readings: tl('Add readings'), read: tl('Read only') };
+  const hint = { full: tl('Reads everything, and adds, edits and deletes entries, tasks, reminders and parts.'), readings: tl('Reads everything, and adds only odometer readings and fill-ups. Enough for Trip.'), read: tl('Reads everything and changes nothing.') };
   const make = async (e: FormEvent) => {
     e.preventDefault(); setM(null);
-    const r = await store.api('POST', '/api/apikeys', { name: name.trim() });
+    const r = await store.api('POST', '/api/apikeys', { name: name.trim(), access });
     if (r.ok) { setFresh((r.json as { key: string }).key); setCopied(false); setName(''); } else setM({ t: r.json.error || tl('Couldn’t make the key.'), ok: false });
   };
   const remove = (k: { id: string; name: string }) => nav.ask({ title: tl('Remove this API key?'), body: tl('Anything using “{name}” stops working.', { name: k.name }), label: tl('Remove'), fn: async () => { const r = await store.api('DELETE', '/api/apikeys/' + k.id); setM(r.ok ? null : { t: r.json.error || '', ok: false }); } });
@@ -336,7 +338,11 @@ function ApiKeys({ store, me, nav }: { store: Store; me: User; nav: Nav }) {
         <input className="field" placeholder={tl('Name, e.g. Home Assistant')} aria-label={tl('API key name')} maxLength={60} value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, minWidth: 0, background: 'var(--card2)' }} />
         <button type="submit" className="btn-p" style={btnW}>{tl('Make key')}</button>
       </form>
-      {ks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>{tl('· made {fdate}{x}', { fdate: fdate(k.at.slice(0, 10)), x: k.used ? tl(' · last used {fdate}', { fdate: fdate(k.used) }) : tl(' · not used yet') })}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => remove(k)}>{tl('Remove')}</button></div>)}
+      <div role="group" aria-label={tl('What the new key can do')} style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+        <Seg value={access} opts={[['full', can.full], ['readings', can.readings], ['read', can.read]]} onPick={setAccess} />
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.5 }}>{hint[access]}</span>
+      </div>
+      {ks.map(k => <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--line)', fontSize: 13 }}><span className="mut"><Icon n="lock" s={15} /></span><span style={{ flex: 1, minWidth: 0 }}>{k.name} <span className="mut" style={{ fontSize: 12 }}>· {can[k.access || 'full']} {tl('· made {fdate}{x}', { fdate: fdate(k.at.slice(0, 10)), x: k.used ? tl(' · last used {fdate}', { fdate: fdate(k.used) }) : tl(' · not used yet') })}</span></span><button type="button" className="plain ghost-del" style={{ fontSize: 12, color: 'var(--mut)' }} onClick={() => remove(k)}>{tl('Remove')}</button></div>)}
       {msg(m)}
     </div>
   );

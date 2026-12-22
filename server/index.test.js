@@ -716,6 +716,41 @@ test('API with API keys', async t => {
   assert.equal(inRead.json.reading.odo, 1900);
   const tyres = (await call('GET', '/api/v1/cars/v1', null, K)).json.car.tyres;
   assert.deepEqual(tyres.reads.map(r => r.id), [mmRead.json.reading.id, inRead.json.reading.id]);
+  // What Garage works out: whose key it is, fuel figures, when each reminder is due, and where things open.
+  assert.deepEqual((await call('GET', '/api/v1/me', null, K)).json, { name: 'Trent', key: 'Home Assistant', access: 'full', units: { distance: 'km', volume: 'L' } });
+  assert.equal((await call('GET', '/api/v1/me')).status, 401);
+  const st0 = (await call('GET', '/api/state', null, A)).json, day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  assert.equal((await call('PUT', '/api/state', { version: st0.version, garage: { vehicles: [...st0.garage.vehicles, { id: 'v3', name: 'Fuelled', odometer: 10500 }, { id: 'v4', name: 'New' }],
+    records: [...st0.garage.records,
+      { id: 'f1', vid: 'v3', type: 'Fuel', date: '2026-01-01', odo: 10000, gallons: 30, cost: 45, title: 'E10' },
+      { id: 'f2', vid: 'v3', type: 'Fuel', date: '2026-01-08', odo: 10500, gallons: 40, cost: 80, title: 'E10' },
+      { id: 's1', vid: 'v3', type: 'Service', date: '2026-01-05', odo: 10300, title: 'Rotate' }],
+    reminders: [...st0.garage.reminders,
+      { id: 'd1', vid: 'v3', title: 'Oil', dueDate: '', dueOdo: 20500, done: false }, { id: 'd2', vid: 'v3', title: 'Rego', dueDate: day(100), dueOdo: '', done: false },
+      { id: 'd3', vid: 'v3', title: 'Rotate', dueDate: '', dueOdo: '', repeatDist: 10000, lastDone: '2026-01-05', done: false }, { id: 'd4', vid: 'v3', title: 'Saved', dueDate: '', dueOdo: '', manual: true, done: false }, { id: 'd5', vid: 'v3', title: 'Someday', dueDate: '', dueOdo: '', done: false }] } }, A)).status, 200);
+  const f = (await call('GET', '/api/v1/cars/v3', null, K)).json, due = Object.fromEntries(f.reminders.map(r => [r.id, r.due]));
+  assert.deepEqual([f.odometer, f.units, f.path], [10500, { distance: 'km', volume: 'L' }, '/car/v3']);
+  assert.deepEqual(f.fuel, { economy: { value: 8, unit: 'L/100km', fullTanks: 2, distance: 500 }, lastPrices: [{ grade: 'E10', price: 2, date: '2026-01-08' }], usualGrade: 'E10' });
+  assert.deepEqual(due.d1, { status: 'upcoming', date: null, daysLeft: null, odometer: 20500, distanceLeft: 10000 });
+  assert.deepEqual([due.d2.date, Math.abs(due.d2.daysLeft - 100) <= 1, due.d2.odometer], [day(100), true, null]);
+  assert.deepEqual([due.d3.odometer, due.d3.distanceLeft], [20300, 9800]); // no due reading saved: counted from the entry it was last done in
+  assert.deepEqual([due.d4, due.d5, f.reminders[0].path], [null, null, '/car/v3/reminders']);
+  assert.equal((await call('GET', '/api/v1/cars/v4', null, K)).json.fuel.economy, null); // a car with nothing logged
+  assert.equal((await call('GET', '/api/v1/cars/v1', null, K)).json.tasks[0].path.startsWith('/task/'), true);
+  // Keys that can only read, or only read and add readings.
+  assert.equal((await call('POST', '/api/apikeys', { name: 'x', access: 'admin' }, A)).status, 400);
+  const keyOf = async access => ({ authorization: 'Bearer ' + (await call('POST', '/api/apikeys', { name: access, access }, A)).json.key }), RO = await keyOf('read'), RD = await keyOf('readings');
+  assert.deepEqual((await call('GET', '/api/state', null, A)).json.garage.users[0].apiKeys.map(k => k.access), ['full', 'read', 'readings']);
+  for (const k of [RO, RD]) {
+    assert.equal((await call('GET', '/api/v1/cars/v3', null, k)).status, 200);
+    for (const [m, p] of [['POST', 'tasks'], ['POST', 'records'], ['POST', 'tread'], ['POST', 'tasks/t1/notes'], ['POST', 'reminders/d1/done'], ['PATCH', 'records/f1'], ['DELETE', 'records/f1'], ['DELETE', 'tasks/t1'], ['PATCH', 'parts/p1']])
+      assert.equal((await call(m, '/api/v1/cars/v3/' + p, { title: 'x', text: 'x' }, k)).status, 403, `${m} ${p}`);
+  }
+  assert.equal((await call('POST', '/api/v1/cars/v3/odometer', { odometer: 10600 }, RO)).status, 403);
+  assert.equal((await call('POST', '/api/v1/cars/v3/fuel', { odometer: 10600, volume: 5 }, RO)).status, 403);
+  assert.equal((await call('POST', '/api/v1/cars/v3/odometer', { odometer: 10600 }, RD)).json.updated, true);
+  assert.equal((await call('POST', '/api/v1/cars/v3/fuel', { odometer: 10700, volume: 5 }, RD)).status, 200);
+  for (const k of (await call('GET', '/api/state', null, A)).json.garage.users[0].apiKeys.slice(1)) await call('DELETE', '/api/apikeys/' + k.id, null, A);
   // Edit (PATCH) and delete (DELETE) saved items, as the app does.
   assert.equal((await call('GET', '/api/v1/cars/v1/records/r1', null, K)).status, 405);
   assert.equal((await call('PATCH', '/api/v1/cars/v1/records/r1', { title: 'x' })).status, 401);
