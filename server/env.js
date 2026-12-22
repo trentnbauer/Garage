@@ -6,6 +6,7 @@ const ON = /^(1|true|yes|on)$/i;
 export const VARS = [
   ['GARAGE_UNITS', 'settings', 'units', 'enum', ['km', 'mi']],
   ['GARAGE_CURRENCY', 'settings', 'currency', 'str'],
+  ['TRIP_URL', 'settings', 'tripUrl', 'str'],
   ['AUTH_SIGNINS', 'auth', 'signins', 'bool'],
   ['AUTH_TOTP', 'auth', 'tfaTotp', 'bool'],
   ['AUTH_PASSKEYS', 'auth', 'tfaPasskey', 'bool'],

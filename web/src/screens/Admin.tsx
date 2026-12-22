@@ -14,6 +14,7 @@ import { AdminData } from './AdminData.tsx';
 import { StepUp } from './StepUp.tsx';
 import { PhotoTags } from '../ui/PhotoGrid.tsx';
 import { sideLabel } from '../lib/photos.ts';
+import { tripJournal } from '../lib/route.ts';
 import { LANGS, tl, tlog, locale } from '../lib/i18n.ts';
 
 type ActivityEntry = { id: string; at: string; by: string | null; vid: string | null; text: string; source?: string; method?: string; ip?: string | null; device?: string | null };
@@ -180,12 +181,13 @@ export function Admin({ store, me, calc, nav, narrow }: { store: Store; me: User
   );
 }
 
-/** Garage-wide choices only admins make: how photo side tags read. Tags are stored as left or right, so changing this relabels them all. */
+/** Garage-wide choices only admins make: Trip's address, and how photo side tags read. Tags are stored as left or right, so changing this relabels them all. */
 function GarageTab({ store, narrow }: { store: Store; narrow: boolean }) {
   const st = store.g!.settings, dp = st.sideLabels === 'dp', setS = (p: Partial<typeof st>) => store.update(g2 => ({ ...g2, settings: { ...g2.settings, ...p } }));
   const row = (label: string, hint: string, ctl: ReactNode) => <div style={{ display: 'flex', alignItems: narrow ? 'flex-start' : 'center', flexDirection: narrow ? 'column' : 'row', justifyContent: 'space-between', gap: narrow ? 10 : 12, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
     <div style={{ minWidth: 0 }}><div style={{ fontSize: 14 }}>{label}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{hint}</div></div>{ctl}</div>;
-  return <div style={card}>
+  const [trip, setTrip] = useState(st.tripUrl || ''), badTrip = !!trip.trim() && !tripJournal(trip, 'x');
+  return <><div style={card}>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="card-t">{tl('Photo side tags')}</span>
       <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('How a photo’s side tag reads on task photos and in the photo viewer, for everyone in this garage. Changing it relabels tags already set.')}</span>
@@ -195,5 +197,15 @@ function GarageTab({ store, narrow }: { store: Store; narrow: boolean }) {
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 12, background: 'var(--card2)', fontSize: 13, color: 'var(--dim)' }}>
       {tl('Tags read:')}<PhotoTags side="left" sideName={s => `${sideLabel(st, s)}${dp ? ` (${sideLabel({}, s)})` : ''}`} /><PhotoTags side="right" sideName={s => `${sideLabel(st, s)}${dp ? ` (${sideLabel({}, s)})` : ''}`} />
     </div>
-  </div>;
+  </div>
+  <div style={card}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span className="card-t">{tl('Trip journal')}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('If you also run Trip, the road trip planner, each car’s Logbook gets a Trip journal tab that opens the trips made with it.')}</span>
+    </div>
+    <Locked g={store.g!} re={/^TRIP_URL$/} />
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Trip’s address')}</span>
+      <input className="field" type="url" placeholder="https://trip.example.com" value={trip} aria-invalid={badTrip} onChange={e => setTrip(e.target.value)} onBlur={() => { if (!badTrip && trip.trim() !== (st.tripUrl || '')) setS({ tripUrl: trip.trim() }); }} /></label>
+    <span role={badTrip ? 'alert' : undefined} style={{ fontSize: 12, color: badTrip ? 'var(--down)' : 'var(--mut)', lineHeight: 1.45 }}>{badTrip ? tl('Enter a web address, such as https://trip.example.com.') : tl('The address people open in their browser. Leave it empty to hide the tab.')}</span>
+  </div></>;
 }

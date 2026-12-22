@@ -34,6 +34,10 @@ Each person is an **Admin**, a **Member** or **View only**; pick it when you add
 
 **Admin settings → Activity log** records successful sign-ins with their authentication method, client IP and browser-supplied device details. Garage keeps the latest 500 sign-in and CrowdSec events together. The log includes CrowdSec actions issued or first observed by Garage, and recent bans and unbans from the bundled Fail2Ban sidecar. Security activity is visible only to admins. Rebuild the Fail2Ban sidecar when upgrading to enable its activity feed. IP addresses use Garage’s trusted proxy configuration.
 
+## Trip journal
+
+If you also run [Trip](https://github.com/trentnbauer/trip), the road trip planner, enter its address in **Admin settings → Garage → Trip's address** (or set `TRIP_URL`). Every car then gets a **Trip journal** tab under **Logbook**, which opens Trip in a new browser tab showing the finished trips made with that car. Use the address people open in their browser, not one only the server can reach. People sign in to Trip separately and see only the trips they can open there.
+
 ## Nightly backups
 
 Every Compose variant mounts the `garage-backups` named volume at `/backups`. Garage writes a compressed SQLite archive while the container is running, and keeps one copy of each attachment in `/backups/attachments`, shared by every archive, so manuals and photos aren't stored again each night. The default five-field CRON schedule is `0 0 * * *` (midnight). Set `TZ` in the Compose `.env` to choose the timezone. The default is UTC.

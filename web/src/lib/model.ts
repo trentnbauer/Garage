@@ -137,7 +137,7 @@ export interface User {
 
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
-  showTotals: boolean; fuelCents?: boolean; sideLabels?: 'lr' | 'dp'; driverSide?: 'left' | 'right'; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
+  showTotals: boolean; fuelCents?: boolean; sideLabels?: 'lr' | 'dp'; driverSide?: 'left' | 'right'; tripUrl?: string; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
   taskSeq?: number; // the last task number given out, so a deleted task's number isn't reused
 }
 

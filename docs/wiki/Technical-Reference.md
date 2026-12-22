@@ -15,7 +15,7 @@ Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and docum
 | `PORT` | `3000` | |
 | `DATA_DIR` | `/data` | Where `garage.db` is kept |
 | `TZ` | `UTC` | Time zone for email: digests and the monthly report go out from 7am, e.g. `Australia/Melbourne` |
-| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `AUTH_*` (including `AUTH_PASSKEYS`, `AUTH_OAUTH` and `AUTH_OAUTH_ENFORCE`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
+| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `TRIP_URL` (the address of [Trip](https://github.com/trentnbauer/trip), for the Trip journal tab), `AUTH_*` (including `AUTH_PASSKEYS`, `AUTH_OAUTH` and `AUTH_OAUTH_ENFORCE`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | | Set up and run the Cloudflare tunnel on every start |
 | `APP_HOSTNAME` | | The address the tunnel serves, e.g. `garage.example.com` |
 | `ACCESS_EMAILS` | | Comma-separated emails or `@domains` Cloudflare Access lets in. Blank means public |
