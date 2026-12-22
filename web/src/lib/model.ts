@@ -129,7 +129,7 @@ export interface User {
   id: string; name: string; email?: string; provider?: string; color: string; role: 'admin' | 'member' | 'viewer'; removed?: boolean;
   lang?: string; locale?: string; // lang: the language they picked ('' or absent: their browser's); locale: their browser's, for server text
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
-  hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string }[]; oauthLinks?: Record<string, string>; // provider → the email of the account linked in Settings → Security // PINs, TOTP secrets, passkey keys and API keys never leave the server
+  hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string; access?: 'full' | 'readings' | 'read' }[]; oauthLinks?: Record<string, string>; // provider → the email of the account linked in Settings → Security // PINs, TOTP secrets, passkey keys and API keys never leave the server
   seenTour?: boolean; // the quick tour has been shown (or skipped)
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
@@ -137,7 +137,7 @@ export interface User {
 
 export interface Settings {
   units: Units; currency: string; soonDays: number; soonDist: number; accent: string; fullWidth: boolean;
-  showTotals: boolean; fuelCents?: boolean; sideLabels?: 'lr' | 'dp'; driverSide?: 'left' | 'right'; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
+  showTotals: boolean; fuelCents?: boolean; sideLabels?: 'lr' | 'dp'; driverSide?: 'left' | 'right'; tripUrl?: string; mechanics?: Mechanic[]; defaultSec: string; showDoneCol: boolean; showNextCol?: boolean; hideDoneDays: number; compact?: boolean;
   taskSeq?: number; // the last task number given out, so a deleted task's number isn't reused
 }
 
@@ -421,7 +421,7 @@ export function carDates(was: Garage, g: Garage): Garage {
   return vehicles === g.vehicles ? g : { ...g, vehicles };
 }
 
-export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string; every: number; late: number }
+export interface RemInfo { rank: 0 | 1 | 2; color: string; status: string; due: string; short: string; sortKey: number; pct: string; every: number; late: number; dueDate: string | null; daysLeft: number | null; dueOdo: number | null; distLeft: number | null }
 
 /** The task that limits driving most: the strictest limit, then the highest priority. */
 export function driveLimit(board: Partial<Board>) {
@@ -528,7 +528,7 @@ export class Calc {
     const every = Math.min(+(r.repeatDays || 0) || (r.repeatMonths ? r.repeatMonths * 30.4 : Infinity), +(r.repeatDist || 0) ? +r.repeatDist! / kpd : Infinity);
     // late: about how many days overdue, by date or by distance at this car's usual rate.
     const late = overdue ? Math.max(dD != null && dD < 0 ? -dD : 0, odoOver ? Math.round(-left! / kpd) : 0) : 0;
-    return { rank, color: STATUS_COL[rank], status: [tl('Overdue'), tl('Due soon'), tl('Upcoming')][rank], due, short, sortKey, every, late, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
+    return { dueDate: dueDate || null, daysLeft: dD, dueOdo: hasOdo ? +dueOdo : null, distLeft: left, rank, color: STATUS_COL[rank], status: [tl('Overdue'), tl('Due soon'), tl('Upcoming')][rank], due, short, sortKey, every, late, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
   }
 
   /** Why a due reminder isn't moving: its job on the board, that job's column, and a part still Needed or Ordered. */

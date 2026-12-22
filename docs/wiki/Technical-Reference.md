@@ -15,7 +15,7 @@ Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and docum
 | `PORT` | `3000` | |
 | `DATA_DIR` | `/data` | Where `garage.db` is kept |
 | `TZ` | `UTC` | Time zone for email: digests and the monthly report go out from 7am, e.g. `Australia/Melbourne` |
-| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `AUTH_*` (including `AUTH_PASSKEYS`, `AUTH_OAUTH` and `AUTH_OAUTH_ENFORCE`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
+| Admin settings | | Every admin setting can be set in the environment: `GARAGE_UNITS`, `TRIP_URL` (the address of [Trip](https://github.com/trentnbauer/trip), for the Trip journal tab), `AUTH_*` (including `AUTH_PASSKEYS`, `AUTH_OAUTH` and `AUTH_OAUTH_ENFORCE`), `OAUTH_*`, `AI_*`, `SMTP_*`, `EMAIL_*`, `TUNNEL_ENABLED` and the rows below. Admin settings → Export .env writes the full list from the running configuration. A variable that's set wins on every start; you can change it in the app until then |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | | Set up and run the Cloudflare tunnel on every start |
 | `APP_HOSTNAME` | | The address the tunnel serves, e.g. `garage.example.com` |
 | `ACCESS_EMAILS` | | Comma-separated emails or `@domains` Cloudflare Access lets in. Blank means public |
@@ -367,12 +367,21 @@ The API uses the existing 5 MiB JSON request limit, including embedded scene ima
 
 Members and admins can make API keys in **Settings → Security → API keys** (viewers can't). A key is shown once when it's made. Garage keeps only its hash, and the list shows each key's name, when it was made and the day it was last used. Each person can have up to 10 keys. Removing a key stops it at once, and a key also stops working if its owner is removed or made a viewer. A request with a wrong or stopped key counts as a failed sign-in for CrowdSec and Fail2Ban, so guessing keys gets an IP banned. Through Garage's Cloudflare tunnel the API is public, with no Access sign-in in front of it: the key is the only lock.
 
-Send the key as `Authorization: Bearer <key>`. The API can read everything, search workshop manuals, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, mark reminders done, and edit or delete history entries, tasks, reminders and parts. Anything else gets 405.
+When you make a key, choose what it can do:
+
+- **Everything** reads, adds, edits and deletes. Keys made before this choice existed work this way.
+- **Add readings** reads everything, and adds only odometer readings and fill-ups. This is enough for [Trip](https://github.com/trentnbauer/trip).
+- **Read only** changes nothing.
+
+A request the key isn't allowed to make gets 403.
+
+Send the key as `Authorization: Bearer <key>`. With an **Everything** key the API can read everything, search workshop manuals, add odometer readings, fill-ups, history entries, tasks, task notes and tread depth readings, mark reminders done, and edit or delete history entries, tasks, reminders and parts. Anything else gets 405.
 
 | Request | Returns |
 |---|---|
+| `GET /api/v1/me` | `{ name, key, access, units }`: whose key this is, its name, what it can do (`full`, `readings` or `read`), and the garage's units (`distance` is `km` or `mi`, `volume` is `L` or `gal`) |
 | `GET /api/v1/cars` | `{ cars }`: every car's details |
-| `GET /api/v1/cars/:id` | `{ car, history, reminders, parts, notes, tasks }`. History includes fill-ups. Each task has its `column`, updates (`activity`), checklist, photos, its `parts` and its `whiteboard` scene, or null. |
+| `GET /api/v1/cars/:id` | `{ car, odometer, units, fuel, path, history, reminders, parts, notes, tasks }`. `fuel`, each reminder's `due` and each `path` are explained below. History includes fill-ups. Each task has its `column`, updates (`activity`), checklist, photos, its `parts` and its `whiteboard` scene, or null. |
 | `GET /api/files/:id` | A file that the data points to (`src: "/api/files/…"`) |
 | `GET /api/v1/cars/:id/manuals?q=` | `{ manuals }`: the car's workshop manuals, with their bookmarks. With `q`, also `{ results, truncated }`: every page matching the search, as in the Manual tab, each with `manual`, `page`, `hits`, an `excerpt` and any `bookmark`. Up to 200 results. |
 | `GET /api/v1/cars/:id/manuals/:mid/pages/:n` | `{ manual, page, text, marks }`: one page's text and its bookmarks |
@@ -390,6 +399,13 @@ Send the key as `Authorization: Bearer <key>`. The API can read everything, sear
 | `DELETE /api/v1/cars/:id/{records,tasks,reminders,parts}/:itemid` | Deletes that item. Returns `{}`. |
 
 Writes are saved as the key's owner and show in the activity log, like changes made in the app. A car's id is in `GET /api/v1/cars`, and a task's in that car's `tasks`. A car's tyre sets and tread readings are in its `car.tyres`. Distances are in the garage's units (km or miles), volumes in litres or gallons to match and tread depths in mm or 32nds to match. Garage never converts between them.
+
+**Worked out by Garage** in `GET /api/v1/cars/:id`, so another app doesn't have to:
+
+- `odometer` is the car's newest reading.
+- `fuel` is `{ economy, lastPrices, usualGrade }`. `economy` is `{ value, unit, fullTanks, distance }` with `unit` `L/100km` or `mpg`, or null until there are two full tanks. `lastPrices` has the last price paid per litre or gallon for each grade, as `{ grade, price, date }`, newest first.
+- Each reminder's `due` is `{ status, date, daysLeft, odometer, distanceLeft }`, as the app shows it. `status` is `overdue`, `soon` or `upcoming`; `daysLeft` and `distanceLeft` go below zero when it's overdue, and what isn't set is null. `due` is null for a saved job, a finished one-off, and a reminder with no date or distance.
+- The car's `path`, and each task's and reminder's, is where it opens in Garage, such as `/task/abc`. Put Garage's address in front.
 
 **Odometer** takes JSON `{ "odometer": 48210 }`. The reading is rounded to a whole number and logged like **Update odometer**, so reminders due by distance follow it. Odometers only go up: a reading at or below the car's current odometer changes nothing and returns `{ "updated": false, "odometer": <current> }`, so a device such as Home Assistant or an OBD-II adapter can send every reading it gets.
 

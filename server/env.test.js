@@ -6,7 +6,7 @@ const IMAP_PW = ['im', 3].join('-'); // built at run time so secret scanning doe
 
 test('.env round trip: export, read back, same settings; secrets are placeholders unless asked', () => {
   const docs = {
-    settings: { units: 'mi', currency: '€', other: 1 }, auth: { signins: true, tfaTotp: true, tfaPasskey: true, tfaRequire: 'admins', google: true, oEnforce: true, cfAccess: false, oProvider: 'keycloak', oName: 'Home SSO', issuer: 'https://sso.example.com/realms/home', clientId: 'garage', scopes: 'openid email profile', allowed: 'me@x.com, @fam.com', googleRole: 'member' },
+    settings: { units: 'mi', currency: '€', tripUrl: 'https://trip.x.com', other: 1 }, auth: { signins: true, tfaTotp: true, tfaPasskey: true, tfaRequire: 'admins', google: true, oEnforce: true, cfAccess: false, oProvider: 'keycloak', oName: 'Home SSO', issuer: 'https://sso.example.com/realms/home', clientId: 'garage', scopes: 'openid email profile', allowed: 'me@x.com, @fam.com', googleRole: 'member' },
     ai: { enabled: true, provider: 'openai', model: 'gpt-x', baseUrl: 'http://h:1/v1', shareSpecs: true, shareHistory: false, shareNotes: true, shareManual: false, small: 'on', ctx: 16384 },
     smtp: { enabled: true, host: 'smtp.x.com', port: 465, security: 'ssl', user: 'me', fromName: 'My Garage', fromAddr: 'g@x.com', replyTo: '', digest: 'daily', defaults: 'app', overdue: true, blockers: false, summary: true, signin: false },
     mailIn: { enabled: true, host: 'imap.x.com', port: 993, user: 'g@x.com', folder: 'Garage', address: 'receipts@x.com', useSmtp: true },
@@ -21,7 +21,7 @@ test('.env round trip: export, read back, same settings; secrets are placeholder
   assert.match(plain, /^SMTP_FROM_NAME="My Garage"$/m);
   const env = Object.fromEntries(full.split('\n').filter(l => /^[A-Z]/.test(l)).map(l => { const i = l.indexOf('='); let v = l.slice(i + 1); if (v.startsWith('"')) v = JSON.parse(v); return [l.slice(0, i), v]; }));
   const back = fromEnv(env);
-  assert.deepEqual(back.settings, { units: 'mi', currency: '€' });
+  assert.deepEqual(back.settings, { units: 'mi', currency: '€', tripUrl: 'https://trip.x.com' });
   assert.deepEqual(back.auth, docs.auth);
   assert.deepEqual(back.ai, docs.ai);
   assert.deepEqual(back.smtp, docs.smtp);

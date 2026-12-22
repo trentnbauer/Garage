@@ -28,3 +28,12 @@ export function fromPath(path: string): Route {
   const s = secOf(a);
   return s && !b ? { view: 'car', activeId: '', sec: s } : lost({ view: 'home' });
 }
+
+/** Where Trip (the road trip planner) shows the trips made with a car, or '' when its address isn't set or isn't a web address. */
+export function tripJournal(tripUrl: string | undefined, carId: string): string {
+  const s = (tripUrl || '').trim();
+  try {
+    const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(s) ? s : 'https://' + s);
+    return /^https?:$/.test(u.protocol) ? u.origin + '/journal?car=' + encodeURIComponent(carId) : '';
+  } catch { return ''; }
+}

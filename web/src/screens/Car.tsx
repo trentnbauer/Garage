@@ -23,6 +23,7 @@ import { Photos } from './Photos.tsx';
 import { Manual } from './Manual.tsx';
 import { Costs } from './Costs.tsx';
 import { tl, locale } from '../lib/i18n.ts';
+import { tripJournal } from '../lib/route.ts';
 
 export type Tab = { calc: Calc; car: Vehicle; nav: Nav; store: Store; me: User; narrow?: boolean };
 
@@ -70,12 +71,15 @@ export function Car({ store, me, calc, car, nav, narrow }: { store: Store; me: U
       <span style={{ fontSize: 12, color: 'var(--mut)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tl('Until “{title}” is fixed{x}', { title: lim.title, x: limN > 1 ? (limN > 2 ? tl(' · {x} more tasks also limit driving', { x: limN - 1 }) : tl(' · 1 more task also limits driving')) : '' })}</span>
     </button>
   );
+  const trips = tripJournal(calc.g.settings.tripUrl, car.id);
   const subTabs = grp && grp.secs.length > 1 && (
     <nav ref={strip} aria-label={tl('{label} sections', { label: grp.label })} className="noscroll drag-x" style={{ display: 'flex', gap: 8, overflowX: 'auto', ...(narrow ? { padding: '0 14px 12px' } : {}) }}>
       {grp.secs.map(k => { const on = sec === k; return (
         <button key={k} className="plain" onClick={() => nav.go({ sec: k })} aria-current={on ? 'page' : undefined} title={tl(SECS[k])}
           style={{ flex: 'none', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'var(--fg)' : 'var(--dim, #a8a8a8)', border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent' }}>{SUB[k]}</button>
       ); })}
+      {grp.k === 'logbook' && trips && <a href={trips} target="_blank" rel="noreferrer" title={tl('Opens the trips made with this car in Trip')}
+        style={{ flex: 'none', height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: 500, color: 'var(--dim, #a8a8a8)', border: '1px solid var(--line2)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6, boxSizing: 'border-box' }}>{tl('Trip journal')}<span aria-hidden="true">↗</span></a>}
     </nav>
   );
 

@@ -40,8 +40,8 @@ import { createReleases } from './releases.js';
 //   GET  /api/releases → { current, releases (newer), all, source }   (anyone signed in)
 //   GET  /api/vin/:vin → { year?, make?, model?, engine?, transmission?, fuelSystem? }   (anyone signed in; asks NHTSA's vPIC)
 //   GET  /api/recalls?make&model&year → { recalls: [{ id, title, date, summary, consequence, remedy }] }   (anyone signed in; asks NHTSA, US campaigns only)
-//   API keys (members and admins, your own): POST /api/apikeys { name } → { id, key } (shown once), DELETE /api/apikeys/:id
-//   API, Authorization: Bearer <key>: GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/v1/cars/:id/manuals?q= (search), /manuals/:mid/pages/:n; GET /api/files/:id
+//   API keys (members and admins, your own): POST /api/apikeys { name, access?: 'full' | 'readings' | 'read' } → { id, key } (shown once), DELETE /api/apikeys/:id
+//   API, Authorization: Bearer <key>: GET /api/v1/me (whose key, what it can do, units), GET /api/v1/cars, GET /api/v1/cars/:id (history, reminders, parts, notes, tasks, tyres); GET /api/v1/cars/:id/manuals?q= (search), /manuals/:mid/pages/:n; GET /api/files/:id
 //   POST /api/v1/cars/:id/{odometer,fuel,tasks,records,tread}, POST /api/v1/cars/:id/tasks/:taskId/notes, POST /api/v1/cars/:id/reminders/:id/done
 //   PATCH (only the fields sent) or DELETE /api/v1/cars/:id/{records,tasks,reminders,parts}/:itemId
 //   POST /api/ai { prompt } → { text }   (anyone signed in, while AI help is on)
@@ -258,7 +258,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!k) continue;
       const day = new Date().toISOString().slice(0, 10);
       if (k.used !== day) db.write({ ['apikeys:' + u.id]: ks.map(x => (x === k ? { ...x, used: day } : x)) }); // at most one write a day per key
-      return u;
+      return { ...u, keyName: k.name, access: k.access || 'full' }; // keys made before access levels can do everything
     }
     return null;
   };
@@ -273,7 +273,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const step2 = u => { const a = auth(); return !!((a.tfaTotp && totpOf(u.id)) || (must2(u) && a.tfaPasskey && keysOf(u.id).length)); };
   const state = () => {
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
-    g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used })) }));
+    g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used, access: k.access })) }));
     { const a = auth(); g.auth = { ...(({ legacy, ...rest }) => rest)(a), google: oauthOn(a), sso: sso(a), providers: Object.fromEntries(PROVIDER_KEYS.map(k => [k, { ...providerOf(a, k), hasSecret: !!secretOf(k) }])) }; }
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.aiUsage = db.read('aiUsage', {});
@@ -381,6 +381,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!ok.includes(req.method)) return send(res, 405, { error: wm ? 'Use POST.' : em ? 'Use PATCH to edit or DELETE to remove it.' : 'This address is read only.' }, { allow: ok.join(', ') });
       const who = apiUser(req);
       if (!who) return send(res, 401, { error: 'Send an API key: Authorization: Bearer <key>. Make one in Settings → API keys.' }, { 'www-authenticate': 'Bearer' });
+      if ((wm || em) && who.access !== 'full' && !(who.access === 'readings' && ['odometer', 'fuel'].includes(wm?.[2]))) {
+        return send(res, 403, { error: who.access === 'read' ? 'This API key can only read.' : 'This API key can only read, and add odometer readings and fill-ups.' });
+      }
       const cars = db.read('vehicles', []) || [];
       if (wm || em) {
         const vid = uri((wm || em)[1]);
@@ -547,6 +550,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const id = r.g.records[0].id, out = save(r.g);
         return send(res, 200, { record: out.records.find(x => x.id === id), reminder: out.reminders.find(x => x.id === rem.id) });
       }
+      const units = state().settings?.units === 'mi' ? 'mi' : 'km', volume = units === 'mi' ? 'gal' : 'L';
+      if (path === '/api/v1/me') return send(res, 200, { name: who.name, key: who.keyName, access: who.access, units: { distance: units, volume } });
       if (path === '/api/v1/cars') return send(res, 200, { cars });
       // A car's workshop manuals: search every page and your bookmarks (?q=, "quoted phrases" stay whole), or read one page's text.
       const mm = path.match(/^\/api\/v1\/cars\/([^/]{1,128})\/manuals(?:\/([^/]{1,128})\/pages\/(\d{1,6}))?$/);
@@ -574,7 +579,18 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const tasks = Object.entries(db.read('boards', {})?.[car.id] || {}).flatMap(([column, l]) => (Array.isArray(l) ? l : []).map(t => ({
         ...t, column, parts: parts.filter(p => p.cardId === t.id), whiteboard: db.read('whiteboard:' + JSON.stringify([car.id, t.id]), null)?.scene || null,
       })));
-      return send(res, 200, { car, history: of('records'), reminders: of('reminders'), parts, notes: db.read('notes', {})?.[car.id] || '', tasks });
+      // What Garage works out itself, so another app doesn't have to: when each reminder is due, the car's fuel figures, and where each thing opens.
+      const calc = new Calc(state()), st = calc.stats(calc.g.vehicles.find(c => c.id === car.id)), carPath = '/car/' + encodeURIComponent(car.id);
+      const reminders = of('reminders').map(r => {
+        if (r.done || r.manual) return { ...r, due: null, path: carPath + '/reminders' };
+        const i = calc.remInfo(r, st.odo), set = i.dueDate || i.dueOdo != null;
+        return { ...r, due: set ? { status: ['overdue', 'soon', 'upcoming'][i.rank], date: i.dueDate, daysLeft: i.daysLeft, odometer: i.dueOdo, distanceLeft: i.distLeft } : null, path: carPath + '/reminders' };
+      });
+      const prices = {};
+      for (const r of of('records').filter(r => r.type === 'Fuel' && +r.gallons > 0 && +r.cost > 0).sort((a, b) => String(b.date).localeCompare(String(a.date)) || +b.odo - +a.odo))
+        prices[r.title] ??= { grade: r.title, price: Math.round((+r.cost / +r.gallons) * 10000) / 10000, date: r.date };
+      const fuel = { economy: st.econ ? { value: Math.round((units === 'km' ? 100 / st.econ : st.econ) * 100) / 100, unit: units === 'km' ? 'L/100km' : 'mpg', fullTanks: st.fulls, distance: st.econDist } : null, lastPrices: Object.values(prices), usualGrade: lastGrade(calc.g, car.id) || null };
+      return send(res, 200, { car, odometer: st.odo, units: { distance: units, volume }, fuel, path: carPath, history: of('records'), reminders, parts, notes: db.read('notes', {})?.[car.id] || '', tasks: tasks.map(t => ({ ...t, path: '/task/' + encodeURIComponent(t.id) })) });
     }
 
     // Your API keys. Viewers can't make them: the general view-only check below refuses the POST.
@@ -584,10 +600,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (me.role === 'viewer') return send(res, 403, { error: 'You have view-only access, so you can’t make API keys.' });
       const ks = apiKeysOf(me.id), dm = path.match(/^\/api\/apikeys\/([0-9a-f]{12})$/);
       if (path === '/api/apikeys' && req.method === 'POST') {
-        const b = await body(req), name = String(b?.name ?? '').trim().slice(0, 60) || 'API key';
+        const b = await body(req), name = String(b?.name ?? '').trim().slice(0, 60) || 'API key', access = b?.access ?? 'full';
+        if (!['full', 'readings', 'read'].includes(access)) return send(res, 400, { error: 'Choose what the key can do: full, readings or read.' });
         if (ks.length >= 10) return send(res, 400, { error: 'You can have up to 10 API keys. Remove one first.' });
         const key = 'garage_' + randomBytes(32).toString('hex'), id = randomBytes(6).toString('hex');
-        db.write({ ['apikeys:' + me.id]: [...ks, { id, name, at: new Date().toISOString(), hash: sha(key) }], version: version() + 1 });
+        db.write({ ['apikeys:' + me.id]: [...ks, { id, name, at: new Date().toISOString(), hash: sha(key), access }], version: version() + 1 });
         log(me.id, tx('made an API key ({name})', { name }));
         return send(res, 200, { id, key });
       }
