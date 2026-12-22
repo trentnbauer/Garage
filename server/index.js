@@ -97,7 +97,7 @@ const DATA_DIR = resolve(process.env.DATA_DIR || join(here, '..', 'data'));
 const STATIC_DIR = resolve(process.env.STATIC_DIR || join(here, '..', 'web', 'dist'));
 const MAX_BODY = 5 * 1024 * 1024;
 const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: tx('an admin'), member: tx('a member'), viewer: tx('view-only') };
-const MAX_FILE = 500 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
+const MAX_FILE = 1024 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
 const MAX_SHARE = 100 * 1024 * 1024; // a shared pack with its receipts and photos inlined
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf|video\/(mp4|webm|quicktime|ogg)|audio\/(mpeg|mp4|x-m4a|aac|webm|ogg|wav))$/; // shown in the browser; video and audio play from range requests
@@ -1624,7 +1624,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   }
   // The reader's language: theirs if signed in, else what their browser asks for.
   const langFor = req => { const u = userOf(req); if (u) return langOf(u); const al = String(req.headers['accept-language'] || '').split(',').map(x => x.split(';')[0].trim()).filter(Boolean).slice(0, 10); const l = resolveLang(undefined, al); return [l, localeFor(l, al)]; };
-  return createServer((req, res) => { const [l, l2] = langFor(req); return inLang(l, l2, () => handle(req, res)); });
+  // An hour per request: Node's own 5 minutes cuts off a 1 GB upload on anything slower than about 29 Mbit/s.
+  return createServer({ requestTimeout: 60 * 60_000 }, (req, res) => { const [l, l2] = langFor(req); return inLang(l, l2, () => handle(req, res)); });
   async function handle(req, res) {
     let path;
     try { path = new URL(req.url || '/', 'http://x').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }

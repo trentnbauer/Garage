@@ -213,9 +213,9 @@ test('sign-in, saving and PIN rules', async t => {
     assert.equal(response.status, 200);
     assert.equal(await response.text(), '0123456789');
   }
-  const big = await up(new Uint8Array(501 * 1024 * 1024), 'application/pdf', 'big.pdf', login.cookie); // a reply, not a cut-off connection
+  const big = await up(new Uint8Array(1025 * 1024 * 1024), 'application/pdf', 'big.pdf', login.cookie); // a reply, not a cut-off connection
   assert.equal(big.status, 413);
-  assert.match((await big.json()).error, /up to 500 MB\. This one is 501 MB/);
+  assert.match((await big.json()).error, /up to 1024 MB\. This one is 1025 MB/);
 
   // Admin routes are admins only; the last admin can't be demoted; sign-ins need your own PIN first.
   const alex = await call('POST', '/api/login', { userId: alexId, pin: '5555' });

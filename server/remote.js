@@ -55,7 +55,7 @@ export function passPdf(src, res, name, max) {
     src.on('data', c => {
       size += c.length;
       if (size > max) { src.destroy(); if (started) res.destroy(); return done(started ? '' : `That file is over ${Math.round(max / 1048576)} MB.`); }
-      if (started) return void res.write(c);
+      if (started) { if (!res.write(c)) { src.pause(); res.once('drain', () => src.resume()); } return; } // wait for a slow browser rather than hold the file in memory
       head = Buffer.concat([head, c]);
       if (head.length < 5) return;
       if (head.subarray(0, 5).toString('latin1') !== '%PDF-') { src.destroy(); return done('That link didn’t give a PDF. Check it points at the file and is shared so anyone with the link can view it.'); }
