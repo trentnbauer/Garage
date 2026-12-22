@@ -22,7 +22,7 @@ test('share links become the file’s own address', () => {
 });
 
 test('importing a manual from a link: sign-in, PDFs only, and no private addresses', async t => {
-  const pdf = Buffer.from('%PDF-1.4\n%test\n');
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n%test\n'), Buffer.alloc(8 * 1024 * 1024, 7)]); // big enough to pause and resume
   const files = createServer((req, res) => {
     if (req.url === '/m.pdf') { res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="Workshop manual.pdf"' }); return res.end(pdf); }
     if (req.url === '/moved') { res.writeHead(302, { location: '/m.pdf' }); return res.end(); }
