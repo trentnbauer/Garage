@@ -12,12 +12,12 @@ import { tl } from '../lib/i18n.ts';
 // Part units for the chosen system, plus the count units (each, pair, set, kit).
 export const partUnits = (sys: string) => UNITS.filter(x => x.u && (x.sys === 'count' || sys === 'both' || x.sys === sys)).map(x => x.u);
 
-const STEPS: [string, string][] = [[tl('Admin account'), tl('You, with a PIN. Admins manage people and settings.')], [tl('Your garage'), tl('Units, currency, fuel price and accent colour.')], [tl('First car'), tl('Add one now, or import from LubeLogger.')]];
+const STEPS: [string, string][] = [[tl('Admin account'), tl('You, with a PIN. Admins manage people and settings.')], [tl('Your garage'), tl('Units, currency, fuel price, driver’s side and accent colour.')], [tl('First car'), tl('Add one now, or import from LubeLogger.')]];
 const vars = (hex: string) => { const t = accentTheme(hex); return { '--acc': t.acc, '--accs': t.accs, '--accfg': t.fg } as CSSProperties; };
 
 export function Onboarding({ store, onDone }: { store: Store; onDone: () => void }) {
   const [step, setStep] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const [f, setF] = useState({ name: '', pin: '', pin2: '', color: UCOLORS[0], email: '', units: 'km', currency: '$', accent: '', fuelCents: false, parts: '' });
+  const [f, setF] = useState({ name: '', pin: '', pin2: '', color: UCOLORS[0], email: '', units: 'km', currency: '$', accent: '', fuelCents: false, driverSide: 'right' as 'left' | 'right', parts: '' });
   const up = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setErr(''); };
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 8);
   const match = f.pin.length >= 4 && f.pin === f.pin2;
@@ -31,7 +31,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
   };
   const finish = async () => {
     setBusy(true); onDone();
-    const r = await store.setup({ name: f.name.trim(), pin: f.pin, color: f.color, email: f.email.trim(), settings: { units: f.units, currency: f.currency, accent: f.accent, fuelCents: f.fuelCents }, partUnits: partUnits(f.parts || (f.units === 'mi' ? 'imperial' : 'metric')) });
+    const r = await store.setup({ name: f.name.trim(), pin: f.pin, color: f.color, email: f.email.trim(), settings: { units: f.units, currency: f.currency, accent: f.accent, fuelCents: f.fuelCents, driverSide: f.driverSide }, partUnits: partUnits(f.parts || (f.units === 'mi' ? 'imperial' : 'metric')) });
     setBusy(false); if (r) setErr(r);
   };
   const lab = { display: 'flex', flexDirection: 'column' as const, gap: 6 };
@@ -96,6 +96,7 @@ export function Onboarding({ store, onDone }: { store: Store; onDone: () => void
                 ['Currency', tl('Costs and totals'), <Seg mono value={f.currency} opts={[['$', '$'], ['€', '€'], ['£', '£']]} onPick={v => up({ currency: v })} />],
                 [tl('Fuel price'), tl('Per {x}, in dollars or cents', { x: f.units === 'mi' ? 'gallon' : 'litre' }), <Seg mono value={f.fuelCents ? 'c' : 'd'} opts={[['d', f.currency + '1.899'], ['c', '189.9¢']]} onPick={v => up({ fuelCents: v === 'c' })} />],
                 [tl('Part units'), tl('For quantities on parts lists. Change per person in Settings'), <Seg value={f.parts || (f.units === 'mi' ? 'imperial' : 'metric')} opts={[['metric', tl('Metric')], ['imperial', tl('Imperial')], ['both', tl('Both')]]} onPick={v => up({ parts: v })} />],
+                [tl('The driver sits on the'), tl('For most of your cars. Each car can set its own'), <Seg value={f.driverSide} opts={[['right', tl('Right')], ['left', tl('Left')]]} onPick={v => up({ driverSide: v })} />],
                 [tl('Accent colour'), tl('Previewed on this page'), <div role="radiogroup" aria-label={tl('Accent colour')} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{ACC.map(([n, c]) => <button key={n} type="button" role="radio" aria-checked={f.accent === c} aria-label={n} title={n} className="plain" onClick={() => up({ accent: c })} style={{ width: 26, height: 26, borderRadius: '50%', background: c || '#ececec', boxShadow: f.accent === c ? '0 0 0 2px var(--card), 0 0 0 4px var(--fg)' : 'none' }} />)}</div>]] as [string, string, JSX.Element][]).map(([t, h, ctl]) => (
                 <div key={t} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div><div style={{ fontSize: 14 }}>{t}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{h}</div></div>{ctl}</div>
               ))}

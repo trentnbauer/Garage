@@ -13,7 +13,7 @@ import { createReleases } from './releases.js';
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
 //   POST /api/logout
-//   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent, fuelCents }, partUnits? } first admin (only while nobody is set up)
+//   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent, fuelCents, driverSide }, partUnits? } first admin (only while nobody is set up)
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
 //   Shared paperwork packs: POST /api/shares?vid=… raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
@@ -678,7 +678,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits for the PIN.' });
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
       const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: 'admin', ...(email ? { email } : {}), ...(Array.isArray(b.partUnits) ? { partUnits: cleanUnits(b.partUnits) } : {}) };
-      const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', fuelCents: st.fuelCents === true, ...envSet.settings };
+      const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', fuelCents: st.fuelCents === true, driverSide: st.driverSide === 'left' ? 'left' : 'right', ...envSet.settings };
       const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], consumables: [], tools: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
       db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
       savePin(u.id, b.pin); log(u.id, tx('set up the garage'));

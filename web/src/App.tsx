@@ -22,7 +22,6 @@ import { type Dlg, Dialogs } from './ui/Dialogs.tsx';
 import { Releases } from './ui/Releases.tsx';
 import { Search } from './ui/Search.tsx';
 import { Lightbox, type Shot } from './ui/Lightbox.tsx';
-import { sideLabel } from './lib/photos.ts';
 import { lang, locale, resolveLang, setLang, tl } from './lib/i18n.ts';
 import { Crashed, ErrorScreen, Offline, Path } from './ui/ErrorScreen.tsx';
 
@@ -138,7 +137,7 @@ export function App() {
       <JobPills sec={ui.view === 'car' ? ui.sec : undefined} vid={ui.activeId} />
       {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {file && <FilePreview file={file} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setFile(null); }} />}
-      {photo && <Lightbox src={photo} video={isVid} set={shots} narrow={narrow} sideName={s => sideLabel(g?.settings || {}, s)} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
+      {photo && <Lightbox src={photo} video={isVid} set={shots} narrow={narrow} onClose={() => { if (window.history.state?.garagePhoto) window.history.back(); else setPhoto(''); }} />}
       {(toast || store.error) && <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 60, background: 'var(--card)', border: '1px solid var(--line2)', borderRadius: 999, padding: '10px 18px', fontSize: 13, boxShadow: 'var(--shadow)', color: store.error ? 'var(--down)' : 'var(--fg)' }}>{store.error || toast}</div>}
     </div>
   );

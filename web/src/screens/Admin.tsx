@@ -193,7 +193,7 @@ function GarageTab({ store, narrow }: { store: Store; narrow: boolean }) {
       <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('How a photo’s side tag reads on task photos and in the photo viewer, for everyone in this garage. Changing it relabels tags already set.')}</span>
     </div>
     {row(tl('Label sides as'), tl('As you stand behind the car, facing forward'), <Seg value={dp ? 'dp' : 'lr'} opts={[['lr', tl('Left / Right')], ['dp', tl('Driver / Passenger')]]} onPick={v => setS({ sideLabels: v })} />)}
-    {dp && row(tl('The driver sits on the'), tl('Right in Australia, New Zealand, the UK and Japan'), <Seg value={st.driverSide || 'right'} opts={[['right', tl('Right')], ['left', tl('Left')]]} onPick={v => setS({ driverSide: v })} />)}
+    {row(tl('The driver sits on the'), tl('Right in Australia, New Zealand, the UK and Japan. Used by Driver / Passenger labels; a car can set its own under Details → Mechanical.'), <Seg value={st.driverSide || 'right'} opts={[['right', tl('Right')], ['left', tl('Left')]]} onPick={v => setS({ driverSide: v })} />)}
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 12, background: 'var(--card2)', fontSize: 13, color: 'var(--dim)' }}>
       {tl('Tags read:')}<PhotoTags side="left" sideName={s => `${sideLabel(st, s)}${dp ? ` (${sideLabel({}, s)})` : ''}`} /><PhotoTags side="right" sideName={s => `${sideLabel(st, s)}${dp ? ` (${sideLabel({}, s)})` : ''}`} />
     </div>
