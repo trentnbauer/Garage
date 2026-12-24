@@ -42,7 +42,7 @@ export function PhotoGrid({ photos, files = [], set, setFiles, title, sideName =
     document.addEventListener('pointerdown', out); window.addEventListener('keydown', esc, true);
     return () => { document.removeEventListener('pointerdown', out); window.removeEventListener('keydown', esc, true); };
   }, [open]);
-  const shots: Shot[] = [...photos.map(p => ({ src: p.src, phase: p.phase, side: p.side, title })), ...files.filter(f => isVideo(f.type)).map(f => ({ src: f.src, video: true, title, meta: f.name }))];
+  const shots: Shot[] = [...photos.map(p => ({ src: p.src, phase: p.phase, side: p.side, sideName: p.side && sideName(p.side), title })), ...files.filter(f => isVideo(f.type)).map(f => ({ src: f.src, video: true, title, meta: f.name }))];
   const tag = (p: Photo, k: 'phase' | 'side', v: string) => set(photos.map(x => (x.id === p.id ? { ...x, [k]: x[k] === v ? undefined : v } : x)));
   const seg = (p: Photo, k: 'phase' | 'side', label: string, opts: [string, string][]) => <>
     <span className="label">{label}</span>

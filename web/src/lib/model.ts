@@ -19,6 +19,7 @@ export interface Vehicle {
   id: string; year: number | ''; make: string; model: string; nickname?: string; plate?: string; vin?: string;
   chassisCode?: string; colour?: string; usage?: 'daily' | 'weekend' | 'track' | 'storage';
   odometer: number | ''; odoAt?: string; engine?: string; transmission?: string; fuelType?: string; fuelSystem?: string;
+  driverSide?: 'left' | 'right' | ''; // blank follows the garage's setting
   purchaseDate?: string; purchasePrice?: number | ''; purchaseOdo?: number | ''; estValue?: number | '' | null;
   regoExpiry?: string; regoTerm?: 3 | 6 | 12; insurer?: string; policyNo?: string; insuranceRenewal?: string; claimsPhone?: string;
   coverType?: string; agreedValue?: number | ''; premium?: number | ''; boughtFrom?: string;

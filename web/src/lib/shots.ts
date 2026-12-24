@@ -1,5 +1,5 @@
-/** One photo or video in the viewer, with what its caption shows. */
-export type Shot = { src: string; video?: boolean; phase?: 'before' | 'after'; side?: 'left' | 'right'; title?: string; meta?: string };
+/** One photo or video in the viewer, with what its caption shows. sideName: how the side tag reads for the photo's car. */
+export type Shot = { src: string; video?: boolean; phase?: 'before' | 'after'; side?: 'left' | 'right'; sideName?: string; title?: string; meta?: string };
 
 /** The Before shown beside the After at the same place in its list (or the other way round), for Compare. */
 export function comparePair(set: Shot[], i: number): [Shot, Shot] | null {

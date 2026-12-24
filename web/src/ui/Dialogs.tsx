@@ -1600,7 +1600,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <div style={{ display: (narrow ? mtab === 'photos' : ltab === 'photos') ? 'flex' : 'none', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="label">{tl('Photos and files')}</span><span className="mono" style={{ fontSize: 11 }}>{photos.length + (f.files?.length || 0) || ''}</span></div>
             <DupNotes notes={dups} onDismiss={() => setDups([])} />
-            <PhotoGrid photos={photos} files={f.files || []} title={f.title} sideName={s => sideLabel(g.settings, s)} onView={nav.view} onOpen={nav.preview} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
+            <PhotoGrid photos={photos} files={f.files || []} title={f.title} sideName={s => sideLabel(g.settings, s, g.vehicles.find(x => x.id === vid))} onView={nav.view} onOpen={nav.preview} onDraw={f.id ? drawOn : undefined} onAdd={fs => void addPhotos(fs)} busy={photoBusy}
               set={nx => { if (nx.length < photos.length) nav.ask({ title: tl('Delete this photo?'), body: tl('The photo will be removed from the task.'), label: tl('Delete photo'), fn: () => patchCard({ photos: nx }) }); else patchCard({ photos: nx }); }}
               setFiles={nx => nav.ask({ title: tl('Remove attachment?'), body: (f.files || []).find(x => !nx.includes(x))?.name || '', label: tl('Remove'), fn: () => patchCard({ files: nx }) })} />
           </div>

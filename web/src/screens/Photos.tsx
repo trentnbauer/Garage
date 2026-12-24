@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { cardForm } from '../lib/actions.ts';
 import { upload } from '../lib/files.ts';
-import { placePhoto } from '../lib/photos.ts';
+import { placePhoto, sideLabel } from '../lib/photos.ts';
 import { DupNotes } from '../ui/PhotoGrid.tsx';
 import { COLS, fdate, type Task } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
@@ -51,7 +51,7 @@ export function Photos({ calc, car, nav, store }: Tab) {
     const d = c.doneAt || (c.createdAt || '').slice(0, 10);
     const groups = [['Before', ph.filter(p => p.phase === 'before')], ['After', ph.filter(p => p.phase === 'after')], [ph.some(p => p.phase) ? tl('Other') : tl('Photos'), ph.filter(p => !p.phase)]] as const;
     const gs = groups.filter(g => g[1].length), meta = [car.nickname || car.model, d ? fdate(d) : ''].filter(Boolean).join(' · ');
-    return { c, k, idx, d, name, dot, groups: gs, set: gs.flatMap(g => g[1]).map(p => ({ src: p.src, phase: p.phase, side: p.side, title: c.title, meta })) };
+    return { c, k, idx, d, name, dot, groups: gs, set: gs.flatMap(g => g[1]).map(p => ({ src: p.src, phase: p.phase, side: p.side, sideName: p.side && sideLabel(calc.g.settings, p.side, car), title: c.title, meta })) };
   })).filter(x => !!x).sort((a, z) => (z!.d || '').localeCompare(a!.d || ''));
   if (!items.length) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{addBtn}<DupNotes notes={dups} onDismiss={() => setDups([])} />{carPhotos || <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: '40px 20px', textAlign: 'center', color: 'var(--mut)', fontSize: 14, lineHeight: 1.6 }}>{tl('No photos yet. Add photos of the car here, or add them to a task on the board and tag them Before or After.')}</div>}</div>;
   return (

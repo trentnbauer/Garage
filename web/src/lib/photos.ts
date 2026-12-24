@@ -1,4 +1,4 @@
-import { fdate, type Garage, type Settings, uid } from './model.ts';
+import { fdate, type Garage, type Settings, uid, type Vehicle } from './model.ts';
 import { tl } from './i18n.ts';
 
 /** SHA-256 of a file's bytes, to spot the same photo picked twice. None where the browser has no crypto.subtle (plain http off localhost). */
@@ -18,10 +18,10 @@ export function findPhoto(g: Garage, vid: string, hash: string): { src: string; 
   return p ? { src: p.src, where: tl('Car photos'), at: p.at } : null;
 }
 
-/** How a side tag reads, by the garage's setting: Left / Right, or Driver / Passenger with the driver on the right unless set otherwise. */
-export function sideLabel(s: Pick<Settings, 'sideLabels' | 'driverSide'>, side: 'left' | 'right') {
+/** How a side tag reads, by the garage's setting: Left / Right, or Driver / Passenger with the driver on the side set on the car, else the garage's, else the right. */
+export function sideLabel(s: Pick<Settings, 'sideLabels' | 'driverSide'>, side: 'left' | 'right', car?: Pick<Vehicle, 'driverSide'>) {
   if (s.sideLabels !== 'dp') return side === 'left' ? tl('Left') : tl('Right');
-  return side === (s.driverSide || 'right') ? tl('Driver') : tl('Passenger');
+  return side === (car?.driverSide || s.driverSide || 'right') ? tl('Driver') : tl('Passenger');
 }
 
 type Placed = { id: string; src: string; hash?: string; at: string };

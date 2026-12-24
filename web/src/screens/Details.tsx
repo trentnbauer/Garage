@@ -154,7 +154,8 @@ export function Details({ calc, car, nav, store, me }: Tab) {
       : { title: tl('Insurance'), note: tl('Just the basics for now. More fields (policy number, cover, premium) appear once you add the insurer.'), fields: [{ label: tl('Insurer'), k: 'insurer', ph: tl('e.g. Shannons'), wide: true }] },
     { title: tl('Mechanical'), note: tl('Oil, tyres, torque settings and part numbers live in Specs.'), fields: [
       { label: tl('Engine'), k: 'engine' }, { label: tl('Transmission'), k: 'transmission' }, { label: tl('Fuel system'), k: 'fuelSystem', options: ['Carburettor', 'Fuel injection', 'Diesel', 'Electric'], ph: looks ? tl('Looks like {toLowerCase}', { toLowerCase: looks.toLowerCase() }) : '' },
-      { label: tl('Fuel type'), k: 'fuelType', options: [...FUELS, 'Electric', 'Hybrid'] }] },
+      { label: tl('Fuel type'), k: 'fuelType', options: [...FUELS, 'Electric', 'Hybrid'] },
+      { label: tl('Driver sits on the'), k: 'driverSide', noBlank: true, options: [['', g.settings.driverSide === 'left' ? tl('Left (garage default)') : tl('Right (garage default)')], ['right', tl('Right')], ['left', tl('Left')]] }] },
     { title: tl('Ownership'), note: tl('Odometer reads {toLocaleString} {u}, the highest of your logs ({toLocaleString2}) and odometer updates. Enter a reading only if the car shows more.', { toLocaleString: calc.stats(car).odo.toLocaleString(locale()), u, toLocaleString2: logOdo.toLocaleString(locale()) }), fields: [
       { label: tl('Purchase date'), k: 'purchaseDate', type: 'date' }, { label: tl('Purchase price'), k: 'purchasePrice', num: true }, { label: tl('Odometer at purchase'), k: 'purchaseOdo', num: true, ph: tl('For cost per {u}', { u }) },
       { label: tl('Estimated value today'), k: 'estValue', num: true, ph: tl('Optional') }, { label: tl('Bought from'), k: 'boughtFrom', wide: true }, { label: tl('Odometer reading ({u})', { u }), k: 'odometer', num: true, ph: tl('Full reading, if higher') }] },
@@ -187,7 +188,7 @@ export function Details({ calc, car, nav, store, me }: Tab) {
             {gr.fields.map(f => { const v = (car[f.k] as string | number | undefined) ?? f.def ?? ''; if (!on) {
               // Read mode: plain text, so nothing changes by accident and long values wrap.
               const opt = f.options?.map(o => (Array.isArray(o) ? o : [o, o])).find(o => String(o[0]) === String(v));
-              const shown = v === '' ? '' : opt ? opt[1] : f.type === 'date' ? fdate(String(v)) : f.num && f.k !== 'year' ? Number(v).toLocaleString(locale()) : String(v);
+              const shown = opt ? opt[1] : v === '' ? '' : f.type === 'date' ? fdate(String(v)) : f.num && f.k !== 'year' ? Number(v).toLocaleString(locale()) : String(v);
               return <div key={String(f.k)} style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: f.wide ? '1 / -1' : 'auto', minWidth: 0 }}><span className="label">{f.label}</span><span className={f.mono || f.num ? 'mono' : undefined} style={{ fontSize: 14, color: shown ? 'var(--fg)' : 'var(--mut)', overflowWrap: 'anywhere' }}>{shown || '—'}</span></div>;
             } return (
               <label key={String(f.k)} style={{ display: 'flex', flexDirection: 'column', gap: 6, gridColumn: f.wide ? '1 / -1' : 'auto' }}>

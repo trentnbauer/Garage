@@ -22,4 +22,8 @@ test('side labels follow the garage setting', () => {
   assert.deepEqual([sideLabel({}, 'left'), sideLabel({}, 'right')], ['Left', 'Right']);
   assert.deepEqual([sideLabel({ sideLabels: 'dp' }, 'left'), sideLabel({ sideLabels: 'dp' }, 'right')], ['Passenger', 'Driver']);
   assert.equal(sideLabel({ sideLabels: 'dp', driverSide: 'left' }, 'left'), 'Driver');
+  // A car's own side wins over the garage's; blank follows the garage. Left / Right labels ignore both.
+  assert.equal(sideLabel({ sideLabels: 'dp', driverSide: 'right' }, 'left', { driverSide: 'left' }), 'Driver');
+  assert.equal(sideLabel({ sideLabels: 'dp', driverSide: 'left' }, 'left', { driverSide: '' }), 'Driver');
+  assert.equal(sideLabel({ driverSide: 'right' }, 'left', { driverSide: 'left' }), 'Left');
 });

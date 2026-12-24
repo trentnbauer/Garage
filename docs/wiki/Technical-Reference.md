@@ -36,7 +36,7 @@ LubeLogger's distances and fuel have to be in the same units as the garage (kilo
 
 ### First run and the quick tour
 
-The first admin sets up their account and the garage, then adds a first car (or imports one). After that, and the first time anyone else signs in, Garage asks for **your driving defaults**: the car you drive most (it becomes the daily driver, which Fill-up and the quick-log menu start on from Home) and your part units. A six-slide **quick tour** follows. It shows once per person, is marked seen even when skipped, and can be replayed from **Settings → App → Help**. Its last slide offers to install Garage as an app: Chrome and Edge show their install prompt, iPhone and iPad need Share → Add to Home Screen, and other browsers can bookmark it.
+The first admin sets up their account and the garage (units, currency, fuel price, part units, which side the driver sits on and accent colour), then adds a first car (or imports one). After that, and the first time anyone else signs in, Garage asks for **your driving defaults**: the car you drive most (it becomes the daily driver, which Fill-up and the quick-log menu start on from Home) and your part units. A six-slide **quick tour** follows. It shows once per person, is marked seen even when skipped, and can be replayed from **Settings → App → Help**. Its last slide offers to install Garage as an app: Chrome and Edge show their install prompt, iPhone and iPad need Share → Add to Home Screen, and other browsers can bookmark it.
 
 ### Theme
 
@@ -155,7 +155,7 @@ Garage reads the wear pattern on each tyre, measured from the first reading sinc
 
 ### Photo tags and repeat photos
 
-Under each task photo, the tag button opens **When** (Before or After) and **Side**; tap a selected choice again to clear it. Sides read **Left / Right** or **Driver / Passenger**, as an admin sets in **Admin settings → Garage → Photo side tags**, with which side the driver sits on (right by default, as in Australia, New Zealand, the UK and Japan). Tags are stored as left or right, so changing the setting relabels every tag. The photo viewer shows the tags, and Compare pairs a Before with an After from the same side first.
+Under each task photo, the tag button opens **When** (Before or After) and **Side**; tap a selected choice again to clear it. Sides read **Left / Right** or **Driver / Passenger**, as an admin sets in **Admin settings → Garage → Photo side tags**, with which side the driver sits on (right by default, as in Australia, New Zealand, the UK and Japan). A car with the seat on the other side can set its own: **Driver sits on the** under **Mechanical** in the car's **Details**. Tags are stored as left or right, so changing either setting relabels the tags already set. The photo viewer shows the tags, and Compare pairs a Before with an After from the same side first.
 
 When you add a photo that's already on the car (the same file, in another task or the car's photos), Garage links the existing one instead of uploading a second copy and says where it was. If it's already on this task, it isn't added again. Garage spots repeats by a fingerprint of the file taken when it's added, so photos added before this check, and resized or edited copies, aren't matched.
 
