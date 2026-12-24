@@ -78,11 +78,6 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
         sub={x => { const l = lastFill(x.id); return [USE[x.usage || 'weekend'], l ? tl('last fill {date}', { date: sdate(l.date) }) : tl('no fill-ups yet')].join(' · '); }} />}
 
       {at === 2 && <>
-        <label className="plain" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, borderRadius: 999, border: '1px dashed var(--line2)', fontSize: 14, color: 'var(--mut)', cursor: scan?.busy ? 'progress' : 'pointer' }}>
-          <Icon n="camera" s={16} />{scan?.busy ? tl('Reading…') : tl('Scan pump or receipt')}
-          <input type="file" accept="image/*" capture="environment" disabled={scan?.busy} onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) void scanPhoto(fl); }} style={{ display: 'none' }} />
-        </label>
-        {scan && <span role="status" style={{ fontSize: 12, lineHeight: 1.45, color: scan.busy ? 'var(--mut)' : scan.ok ? 'var(--up)' : 'var(--down)' }}>{scan.msg}</span>}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Date')}</span><DateField label={tl('Date')} value={f.date} onChange={x => up({ date: x })} /></label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Odometer ({u})', { u })}</span>
@@ -90,6 +85,13 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
               <input className="field mono" type="number" inputMode="numeric" aria-label={tl('Odometer ({u})', { u })} placeholder={odo.toLocaleString(locale())} aria-invalid={oc.kind === 'red'} aria-describedby="fill-odo" value={f.odo} style={{ borderColor: noteLine(oc.kind), paddingRight: 44 }} onChange={e => up({ odo: e.target.value, odoErr: '' } as Partial<RecForm>)} />
             </OdometerCamera></div>
           <FieldNote id="fill-odo" c={oc} />
+          <div style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label className="plain" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, borderRadius: 999, border: '1px solid var(--fuel)', background: 'color-mix(in srgb, var(--fuel) 16%, transparent)', fontSize: 14, fontWeight: 600, color: 'var(--fg)', cursor: scan?.busy ? 'progress' : 'pointer' }}>
+              <Icon n="camera" s={18} />{scan?.busy ? tl('Reading…') : tl('Scan pump or receipt')}
+              <input type="file" accept="image/*" capture="environment" disabled={scan?.busy} onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) void scanPhoto(fl); }} style={{ display: 'none' }} />
+            </label>
+            {scan && <span role="status" style={{ fontSize: 12, lineHeight: 1.45, color: scan.busy ? 'var(--mut)' : scan.ok ? 'var(--up)' : 'var(--down)' }}>{scan.msg}</span>}
+          </div>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label" style={{ height: 24, display: 'flex', alignItems: 'center' }}>{tl('Cost')}</span>
             <input className="field mono" type="number" inputMode="decimal" step="0.01" aria-label={tl('Cost')} placeholder={calc.cur + ' 0.00'} value={f.cost} onChange={e => up({ cost: e.target.value })} /></label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
