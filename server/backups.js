@@ -314,6 +314,14 @@ export async function backupManager(db, dataDir, dir, { start = true } = {}) {
     }, Math.min(wait, 2_147_000_000)).unref();
   }
 
+  async function restore(name) {
+    if (restoring) throw BAD_REQUEST('A restore is already in progress.');
+    const safety = await stageRestore(db, dataDir, dir, name);
+    restoring = true;
+    clearTimeout(timer);
+    return safety;
+  }
+
   schedule();
   return {
     async list() {
@@ -364,13 +372,23 @@ export async function backupManager(db, dataDir, dir, { start = true } = {}) {
       });
     },
     download: name => serialize(() => downloadArchive(dir, name)),
-    restore(name) {
+    restore: name => serialize(() => restore(name)),
+    /** Restore a downloaded backup. save(path) writes it; an archive Garage can't restore isn't kept. */
+    restoreFile(save) {
       return serialize(async () => {
-        if (restoring) throw BAD_REQUEST('A restore is already in progress.');
-        const safety = await stageRestore(db, dataDir, dir, name);
-        restoring = true;
-        clearTimeout(timer);
-        return safety;
+        const name = archiveName(new Date(), 'manual'), path = join(dir, name);
+        const partial = await mkdtemp(join(dir, '.backup-'));
+        try {
+          await save(join(partial, name));
+          await chmod(join(partial, name), 0o600);
+          await rename(join(partial, name), path);
+          return await restore(name);
+        } catch (error) {
+          await rm(path, { force: true });
+          throw typeof error.code === 'number' || error.syscall ? error : BAD_REQUEST('The archive is not a valid Garage backup.');
+        } finally {
+          await rm(partial, { recursive: true, force: true });
+        }
       });
     },
   };

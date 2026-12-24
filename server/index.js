@@ -13,7 +13,10 @@ import { createReleases } from './releases.js';
 //   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
 //   POST /api/logout
-//   POST /api/setup          { name, pin, color, email?, settings: { units, currency, accent, fuelCents, driverSide }, partUnits? } first admin (only while nobody is set up)
+//   POST /api/setup          { name, pin, color, email?, signins?, settings: { units, currency, accent, fuelCents, driverSide }, partUnits? } first admin (only while nobody is set up). signins: false leaves the garage open to anyone who can reach it
+//   GET  /api/setup          the data folder and the backups found (only while nobody is set up)
+//   POST /api/setup/restore  { name } a backup from the list, or a raw application/gzip body → restores it and restarts (only while nobody is set up)
+//   POST /api/invite         { userId, setupCode } → { by, returning } who sent an invite link, while it still works
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
 //   Shared paperwork packs: POST /api/shares?vid=… raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
@@ -98,6 +101,7 @@ const STATIC_DIR = resolve(process.env.STATIC_DIR || join(here, '..', 'web', 'di
 const MAX_BODY = 5 * 1024 * 1024;
 const ROLES = ['admin', 'member', 'viewer'], ROLE_NAME = { admin: tx('an admin'), member: tx('a member'), viewer: tx('view-only') };
 const MAX_FILE = 1024 * 1024 * 1024; // workshop manuals run large (one here was 177 MB)
+const MAX_RESTORE = 50 * 1024 * 1024 * 1024; // a downloaded backup, which carries every attachment
 const MAX_SHARE = 100 * 1024 * 1024; // a shared pack with its receipts and photos inlined
 // Served inline; anything else downloads, so an uploaded HTML or SVG file can never run as a page.
 const INLINE = /^(image\/(jpeg|png|gif|webp)|application\/pdf|video\/(mp4|webm|quicktime|ogg)|audio\/(mpeg|mp4|x-m4a|aac|webm|ogg|wav))$/; // shown in the browser; video and audio play from range requests
@@ -264,8 +268,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
   const pk = createPasskeys({ keys: keysOf, setKeys: (id, l) => db.write({ ['passkeys:' + id]: l }), allKeys: () => db.read('users', []).filter(u => !u.removed).flatMap(u => keysOf(u.id).map(k => [u.id, k])) });
   // One-time setup codes: 8 letters and digits (no 0/O/1/I), hashed like a PIN, good for a week.
-  const newSetupCode = id => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = [...randomBytes(8)].map(x => A[x % 32]).join(''); db.write({ ['setup:' + id]: { hash: hashPin(c), at: Date.now() } }); return c.slice(0, 4) + '-' + c.slice(4); };
-  const setupOk = (id, code) => { const s = db.read('setup:' + id, null); return !!s && Date.now() - s.at < 7 * 86_400_000 && checkPin(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), s.hash); };
+  const newSetupCode = (id, by) => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = [...randomBytes(8)].map(x => A[x % 32]).join(''); db.write({ ['setup:' + id]: { hash: hashPin(c), at: Date.now(), by } }); return c.slice(0, 4) + '-' + c.slice(4); };
+  const SETUP_LIFE = 7 * 86_400_000;
+  const setupOk = (id, code) => { const s = db.read('setup:' + id, null); return !!s && Date.now() - s.at < SETUP_LIFE && checkPin(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), s.hash); };
   // After a PIN or OAuth2: a second step for an authenticator app, and for a passkey only where two-factor is required (by an admin, or by the person in Settings).
   // Otherwise a passkey is its own way in, so the PIN alone is enough.
   // tfaRequire 'settings': nobody needs a second step to sign in, but admins confirm one before Admin settings open (see adminCheck).
@@ -273,7 +278,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const step2 = u => { const a = auth(); return !!((a.tfaTotp && totpOf(u.id)) || (must2(u) && a.tfaPasskey && keysOf(u.id).length)); };
   const state = () => {
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
-    g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used, access: k.access })) }));
+    g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), ...(s => (s && !u.removed ? { inviteUntil: new Date(s.at + SETUP_LIFE).toISOString() } : {}))(db.read('setup:' + u.id, null)), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used, access: k.access })) }));
     { const a = auth(); g.auth = { ...(({ legacy, ...rest }) => rest)(a), google: oauthOn(a), sso: sso(a), providers: Object.fromEntries(PROVIDER_KEYS.map(k => [k, { ...providerOf(a, k), hasSecret: !!secretOf(k) }])) }; }
     g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
     g.aiUsage = db.read('aiUsage', {});
@@ -668,7 +673,20 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       return send(res, 200, saved);
     }
 
-    // First run (#16): the first admin, their PIN and the garage's units, currency and accent. Only while nobody is set up.
+    // First run (#16). Only while nobody is set up: until then whoever reaches the server could make themselves its admin anyway.
+    if (path === '/api/setup' || path === '/api/setup/restore') {
+      if ((db.read('users', null) || []).some(u => !u.removed)) return send(res, 403, { error: 'This garage is already set up.' });
+    }
+    if (path === '/api/setup' && req.method === 'GET') return send(res, 200, { dataDir, backups: backups ? (await backups.list()).files : null, canRestore: !!(backups && restartForRestore) });
+    if (path === '/api/setup/restore' && req.method === 'POST') {
+      if (!backups || !restartForRestore) return send(res, 503, { error: 'This server cannot restart to apply a restore.' });
+      if (/^application\/gzip\b/i.test(req.headers['content-type'] || '')) await backups.restoreFile(dest => saveTo(req, dest, MAX_RESTORE));
+      else await backups.restore(String((await body(req)).name || ''));
+      send(res, 202, {});
+      setImmediate(restartForRestore);
+      return;
+    }
+    // The first admin, their PIN and the garage's settings.
     if (path === '/api/setup' && req.method === 'POST') {
       const b = await body(req);
       const users = db.read('users', null) || [];
@@ -677,12 +695,23 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!name) return send(res, 400, { error: 'Enter your name.' });
       if (!validPin(b.pin)) return send(res, 400, { error: 'Use 4–8 digits for the PIN.' });
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
-      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: 'admin', ...(email ? { email } : {}), ...(Array.isArray(b.partUnits) ? { partUnits: cleanUnits(b.partUnits) } : {}) };
+      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: 'admin', start: true, seenTour: true, ...(email ? { email } : {}), ...(Array.isArray(b.partUnits) ? { partUnits: cleanUnits(b.partUnits) } : {}) };
       const settings = { ...(db.read('settings', null) || {}), units: st.units === 'mi' ? 'mi' : 'km', currency: ['$', '€', '£'].includes(st.currency) ? st.currency : '$', accent: /^#[0-9a-f]{6}$/i.test(st.accent || '') ? st.accent : '', fuelCents: st.fuelCents === true, driverSide: st.driverSide === 'left' ? 'left' : 'right', ...envSet.settings };
-      const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], consumables: [], tools: [], log: [], auth: { signins: false, ...envSet.auth } } : {};
-      db.write({ ...fresh, settings, users: [...users, u], version: version() + 1 });
+      const fresh = db.read('users', null) == null ? { vehicles: [], records: [], reminders: [], parts: [], boards: {}, notes: {}, shelf: [], consumables: [], tools: [], log: [] } : {};
+      // Everyone signs in unless the admin chose an open garage: with sign-ins off, a profile without a PIN opens for anyone.
+      db.write({ ...fresh, auth: { ...db.read('auth', null), signins: b.signins !== false, ...envSet.auth }, settings, users: [...users, u], version: version() + 1 });
       savePin(u.id, b.pin); log(u.id, tx('set up the garage'));
       return send(res, 200, { me: u.id }, startSession(u.id, req, 'PIN setup'));
+    }
+
+    // An invite link, before a PIN is chosen: who sent it. A wrong, used or expired code counts as a failed try, like at sign-in.
+    if (path === '/api/invite' && req.method === 'POST') {
+      const b = await body(req), users = db.read('users', []), u = users.find(x => x.id === b.userId && !x.removed);
+      if (u && locked(u.id)) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
+      if (!u) return send(res, 404, { error: 'No such person.' });
+      if (db.hasPin(u.id) || oauthMode(auth())) return send(res, 410, { error: 'This invite has already been used.' }); // 410: opening an old link isn't a failed sign-in
+      if (!setupOk(u.id, b.setupCode)) { failed(u.id); return send(res, 401, { error: 'That setup code didn’t match or has expired. Ask an admin for a new one.' }); }
+      return send(res, 200, { by: users.find(x => x.id === db.read('setup:' + u.id).by)?.name || '', returning: !!u.seenTour });
     }
 
     if (path === '/api/login' && req.method === 'POST') {
@@ -706,7 +735,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           failed(u.id); return send(res, 401, { error: secret && !must2(u) ? 'Wrong PIN or code' : 'Wrong PIN' });
         }
         if (!db.read('pinLen:' + u.id, 0)) db.write({ ['pinLen:' + u.id]: b.pin.length }); // PINs set before lengths were kept
-      } else if (u.role === 'admin' || a.signins) {
+      } else if (u.role === 'admin' || a.signins || b.setupCode) {
         // A profile that needs a PIN and has none sets it with an admin's one-time setup code, so nobody else can claim it.
         // The one exception: while no profile has a PIN at all, the first admin sets theirs.
         if (!validPin(b.newPin)) return send(res, 400, { error: 'Use 4–8 digits' });
@@ -717,7 +746,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         savePin(u.id, b.newPin); db.write({ ['setup:' + u.id]: null });
       }
       fails.delete(u.id);
-      const method = stored || u.role === 'admin' || a.signins ? 'PIN' : 'Profile selection';
+      const method = stored || u.role === 'admin' || a.signins || b.setupCode ? 'PIN' : 'Profile selection';
       if (step2(u)) { const t = issueTicket(u.id, method); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
       return send(res, 200, { me: u.id }, startSession(u.id, req, method));
     }
@@ -781,7 +810,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         // Your own provider with a blank list: it already decides who's in. Google, Microsoft and GitHub need the list.
         const open = !['google', 'microsoft', 'github'].includes(current.oProvider) && !String(current.allowed || '').trim();
         if (users.some(x => x.removed && mine(x)) || !(open || allowedBy(current.allowed, who.email))) return go('/?oauth=' + encodeURIComponent(`${who.email} isn’t allowed into this garage. Ask an admin to add you.`));
-        u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: current.googleRole === 'admin' ? 'admin' : 'member' };
+        u = { id: 'u' + randomBytes(5).toString('hex'), name: String(who.name).slice(0, 60), email: who.email, provider: 'oauth', color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: current.googleRole === 'admin' ? 'admin' : 'member', start: true };
         users = [...users, u]; db.write({ users, version: version() + 1 }); log(u.id, tx('joined through {oName}', { oName: current.oName }));
       }
       const method = `OAuth2 (${current.oName})`;
@@ -843,6 +872,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         // Units offered for parts: short unit names only; absent or null means the default set.
         if (Array.isArray(b.partUnits)) patch.partUnits = cleanUnits(b.partUnits);
         if (typeof b.seenTour === 'boolean') patch.seenTour = b.seenTour; // the quick tour shows once per person
+        if (typeof b.start === 'boolean') patch.start = b.start; // the getting-started list on Home, until it's hidden
+        if (typeof b.mainCar === 'string') { if (b.mainCar && !(db.read('vehicles', []) || []).some(v => v.id === b.mainCar)) return send(res, 400, { error: 'No car with that id.' }); patch.mainCar = b.mainCar; } // '' asks each time
         if (typeof b.lang === 'string') { if (b.lang && !LANGS[b.lang]) return send(res, 400, { error: 'Garage isn’t in that language yet.' }); patch.lang = b.lang; } // '' follows their browser
         if (typeof b.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/.test(b.locale)) patch.locale = b.locale;
         setMe(patch); return send(res, 200, {});
@@ -940,6 +971,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
           const info = await handle.stat().catch(async error => { await handle.close(); throw error; });
           const stream = handle.createReadStream();
           res.once('close', () => stream.destroy());
+          if (!me.savedBackup) db.write({ users: db.read('users', []).map(x => (x.id === me.id ? { ...x, savedBackup: true } : x)), version: version() + 1 }); // ticks off "Keep a backup somewhere else" on Home
           res.writeHead(200, { 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="${bm[1]}"`, 'content-length': info.size, 'cache-control': 'no-store' });
           return stream.on('error', () => res.destroy()).pipe(res);
         }
@@ -997,10 +1029,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const email = String(b.email || '').trim().toLowerCase();
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(res, 400, { error: 'That email doesn’t look right.' });
         if (email && users.some(x => !x.removed && x.email === email)) return send(res, 400, { error: 'Someone already has that email.' });
-        const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', ...(email ? { email } : {}), ...(b.lang && LANGS[b.lang] ? { lang: b.lang } : {}) };
+        const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: ['#5b84ff', '#3fcf8e', '#e8b04b', '#f2685f', '#b48cff', '#4fc3d9'][users.length % 6], role: ROLES.includes(b.role) ? b.role : 'member', start: true, ...(email ? { email } : {}), ...(b.lang && LANGS[b.lang] ? { lang: b.lang } : {}) };
         db.write({ users: [...users, u], version: version() + 1 }); log(me.id, tx('added {name} as {x}', { name, x: ROLE_NAME[u.role] }));
         if (email) await allowSync(email);
-        const code = !oauthMode(a) ? newSetupCode(u.id) : '', s = smtpCfg();
+        const code = !oauthMode(a) ? newSetupCode(u.id, me.id) : '', s = smtpCfg();
         // With an email and email set up, the invite goes to them too. The link is the one Copy invite link gives.
         const origin = tunCfg().appUrl || (/^https?:\/\/[\w.:[\]-]+$/i.test(req.headers.origin || '') ? req.headers.origin : '');
         let emailed = false;
@@ -1040,7 +1072,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (b.removed) await allowSync('', u.email);
         else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
         if (b.setupCode && !b.resetPin && db.hasPin(u.id)) return send(res, 400, { error: tl('{x} already has a PIN. Reset their sign-in first.', { x: u.name }) });
-        const code = !oauthMode(a) && !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id) : undefined;
+        const code = !oauthMode(a) && !b.removed && (b.resetPin || b.setupCode) ? newSetupCode(u.id, me.id) : undefined;
         log(me.id, b.removed ? tx('removed {name}', { name: u.name }) : b.resetPin ? (oauthMode(a) ? tx('reset {name}’s two-factor', { name: u.name }) : tx('reset {name}’s PIN and two-factor', { name: u.name })) : b.setupCode ? tx('made a setup code for {name}', { name: u.name }) : 'email' in patch && !patch.role ? tx('set {name}’s email', { name: u.name }) : tx('made {name} {x}', { name: u.name, x: ROLE_NAME[patch.role || u.role] }));
         return send(res, 200, code ? { code } : {});
       }
@@ -1445,7 +1477,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const name = String(b.name || '').trim().slice(0, 60);
       if (!name) return send(res, 400, { error: 'Enter a name.' });
       if (b.pin && !validPin(b.pin)) return send(res, 400, { error: 'PINs need at least 4 digits' });
-      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: users.some(x => x.role === 'admin' && !x.removed) ? 'member' : 'admin' };
+      const u = { id: 'u' + randomBytes(5).toString('hex'), name, color: /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#5b84ff', role: users.some(x => x.role === 'admin' && !x.removed) ? 'member' : 'admin', start: true };
       if (u.role === 'admin' && !validPin(b.pin)) return send(res, 400, { error: 'Admins need a PIN.' });
       db.write({ users: [...users, u], version: version() + 1 });
       if (b.pin) savePin(u.id, b.pin);
@@ -1676,7 +1708,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       else if (decision !== 'outage') security.stuck(ip).then(logBan).catch(e => console.warn('Garage CrowdSec:', e.message));
       return send(res, 403, { error: 'Confirm you’re a person first.', challenge: req.challenge });
     }
-    const authRoute = ['/api/login', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
+    const authRoute = ['/api/login', '/api/invite', '/api/login/totp', '/api/passkey/login', '/api/oauth/callback'].includes(path);
     if (authRoute && localDecision?.status === 'passed') {
       if (localDecision.busy) return send(res, 429, { error: 'A sign-in request is already in progress.' });
       localDecision.busy = true;

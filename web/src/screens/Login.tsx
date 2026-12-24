@@ -2,6 +2,7 @@ import { type CSSProperties, type FormEvent, useEffect, useState } from 'react';
 import { ssoNames, UCOLORS } from '../lib/model.ts';
 import { DEMO, type Store } from '../lib/store.ts';
 import { passkeySignIn, pkError } from '../lib/passkey.ts';
+import { Join } from './FirstVisit.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { tl } from '../lib/i18n.ts';
 
@@ -12,20 +13,19 @@ const FEATURES: [IconName, string, string][] = [
   ['file', tl('Ready to sell'), tl('Export a paperwork pack for the next owner in one click.')],
 ];
 
-export function Login({ store }: { store: Store }) {
+export function Login({ store, narrow }: { store: Store; narrow: boolean }) {
   const g = store.g!, on = g.auth.signins;
   const oauth = on && !!g.auth.google, only = oauth && g.auth.oEnforce !== false; // only: OAuth2 is enforced, so no profiles
   const users = only ? [] : g.users.filter(u => !u.removed);
   const [pinFor, setPinFor] = useState<string | null>(null);
   const [pin, setPin] = useState(''), [err, setErr] = useState(''), [setupCode, setSetupCode] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false), [invite, setInvite] = useState<{ id: string; code: string } | null>(null);
   const [tfa, setTfa] = useState<{ ticket: string; name: string; totp?: boolean; passkey?: boolean } | null>(null), [code, setCode] = useState('');
   const pkOn = g.auth.tfaPasskey !== false && !DEMO;
   // Back from the OAuth2 provider: an error to show, or the second step to finish.
   useEffect(() => {
     const q = new URLSearchParams(location.search), e = q.get('oauth'), t = q.get('tfa'), iu = q.get('user'), ic = q.get('setup');
-    // An invite link: open that profile with its setup code filled in.
-    if (iu && ic && users.some(u => u.id === iu)) { setPinFor(iu); setSetupCode(ic.toUpperCase().slice(0, 12)); }
+    if (iu && ic && !only) setInvite({ id: iu, code: ic.toUpperCase().slice(0, 12) });
     if (!e && !t && !(iu || ic)) return;
     if (e) setErr(e);
     if (t) setTfa({ ticket: t, name: q.get('name') || '', totp: q.get('totp') === '1', passkey: q.get('passkey') === '1' });
@@ -56,6 +56,7 @@ export function Login({ store }: { store: Store }) {
     const r = await store.addUser(name, nu.color, nu.pin); if (r) setErr(r);
   };
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 8);
+  if (invite) return <Join store={store} u={users.find(u => u.id === invite.id)} code={invite.code} narrow={narrow} onSignIn={() => setInvite(null)} signedIn={(r, name) => { setInvite(null); result(r, name); }} />;
 
   return (
     <div className="frame" style={{ display: 'flex', flexDirection: 'row-reverse', flexWrap: 'wrap', alignContent: 'stretch' }}>{/* sign-in first: on top on phones, on the right on desktop. wrap-reverse here opened phones scrolled to the hero, the top cut off */}

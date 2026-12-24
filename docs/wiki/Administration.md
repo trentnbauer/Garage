@@ -8,9 +8,18 @@ docker compose logs --tail=100 app
 docker compose restart app
 ```
 
+## Who can get in
+
+Setup asks **Who can get in?** and you can change it later in **Admin settings → Sign-in**.
+
+- **Everyone signs in** (the default): each person has a PIN, and only an admin can add people.
+- **Open on my home network**: anyone who can reach the address picks a name and goes straight in, or adds their own. Only admins need a PIN. Don't use this on a server that can be reached from the internet.
+
+Garages set up before this question existed keep the setting they had. Many of those have sign-ins off, so check **Admin settings → Sign-in** if yours is reachable from outside your home.
+
 ## Inviting people
 
-In **Admin settings → People**, add a person by name (and optionally an email address). Unless OAuth2 sign-in is on, Garage shows a one-time setup code that they use to create their PIN. The code works once and expires after 7 days. **Copy invite link** copies a link that opens the sign-in screen on their profile with the code already filled in, so they only choose a PIN. Send it to them privately: anyone who has the link can set that profile's PIN. **Setup code** and **Reset sign-in** on a person show a new code and link the same way.
+In **Admin settings → People**, add a person by name (and optionally an email address). Unless OAuth2 sign-in is on, Garage shows a one-time setup code that they use to create their PIN. The code works once and expires after 7 days. **Copy invite link** copies a link that opens a page saying who added them, where they choose a PIN and a colour. Once the link is used or has expired, it says so and leads to the sign-in screen. Send it to them privately: anyone who has the link can set that profile's PIN. **Setup code** and **Reset sign-in** on a person show a new code and link the same way.
 
 ### Roles
 
@@ -70,6 +79,8 @@ tar -tzf backups/garage-data.tar.gz | head
 Check each command succeeds, retain dated copies off-host, and test restoration. Back up .env separately and securely.
 
 ## Restore
+
+Moving to a new server? The first setup screen can restore a backup you downloaded (see [First run](Technical-Reference.md#first-run)). To restore by hand instead:
 
 Stop Garage, preserve the existing volume as a rollback copy, and restore into an empty /data volume. With a fresh Compose volume:
 

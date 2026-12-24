@@ -23,7 +23,7 @@ export type Store = {
   api: (method: string, path: string, body?: unknown) => Promise<{ ok: boolean; json: Record<string, unknown> & { error?: string } }>;
   addUser: (name: string, color: string, pin: string) => Promise<string>;
   /** First run: create the first admin and the garage's basics, and sign in. '' on success, else the reason. */
-  setup: (d: { name: string; pin: string; color: string; email: string; settings: { units: string; currency: string; accent: string; fuelCents: boolean; driverSide: 'left' | 'right' }; partUnits: string[] }) => Promise<string>;
+  setup: (d: { name: string; pin: string; color: string; email: string; signins: boolean; settings: { units: string; currency: string; accent: string; fuelCents: boolean; driverSide: 'left' | 'right' }; partUnits: string[] }) => Promise<string>;
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
   ai: (req: string | AiReq, onText?: (t: string) => void) => Promise<{ text?: string; error?: string }>;
   logout: () => void;

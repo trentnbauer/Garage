@@ -7,7 +7,7 @@ import { receiptItems, type ReceiptItem } from '../lib/receipt';
 import { createContext, Fragment, type FormEvent, lazy, type ReactNode, Suspense, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import {
-  type PaperKind, type SaveSnap, snapSave, undoSave, cardForm, linkedSteps, tickStep, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
+  type PaperKind, type SaveSnap, snapSave, undoSave, cardForm, linkedSteps, tickStep, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, type LastSvcs, seedServices, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
 import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
@@ -38,7 +38,8 @@ export type Dlg =
   | { kind: 'newtask'; vid: string; pick?: boolean; rem?: string; title?: string } // pick: ask which car first. rem: a due reminder being marked done. title: text to start from
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm; pick?: boolean }
-  | { kind: 'vehicle'; form: VehForm }
+  | { kind: 'vehicle'; form: VehForm; then?: 'book' | 'file' } // then: the import to open once it's added
+  | { kind: 'services'; vid: string; last?: LastSvcs }
   | { kind: 'entry'; vid: string; id: string; edit?: boolean }
   | { kind: 'part'; vid: string; form: PartForm }
   | { kind: 'sell'; vid: string; form: { date: string; price: string; to: string } }
@@ -65,10 +66,10 @@ export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?
   nav.open({ kind: 'card', vid, form: cardForm(hit.c, hit.k, hit.i) });
 }
 export const fuelRecord = (calc: Calc, vid: string): RecForm => blankRecord(calc, vid, { type: 'Fuel', title: lastGrade(calc.g, vid), fuelMode: true, partial: false, odo: '' });
-/** For Add fill-up from Home: the daily driver, else the car fuelled most recently. Sold cars are left out. */
-export const fuelCar = (calc: Calc) => {
+/** For Add fill-up from Home: the person's main car, else the daily driver (unless they said they have no main car), else the car fuelled most recently. Sold cars are left out. */
+export const fuelCar = (calc: Calc, me?: User) => {
   const live = calc.g.vehicles.filter(v => !v.sold), last = calc.g.records.filter(r => r.type === 'Fuel' && live.some(v => v.id === r.vid)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  return (live.find(v => v.usage === 'daily') || live.find(v => v.id === last?.vid) || live[0])?.id;
+  return (live.find(v => v.id === me?.mainCar) || (me?.mainCar === '' ? undefined : live.find(v => v.usage === 'daily')) || live.find(v => v.id === last?.vid) || live[0])?.id;
 };
 export const odoForm = (calc: Calc, vid: string): OdoForm => ({ cur: calc.stats(calc.g.vehicles.find(v => v.id === vid)!).odo, add: '', reading: '', fix: false });
 export const vehicleForm = newVehForm;
@@ -1964,10 +1965,8 @@ function OdoDialog({ d, set, calc, store, me, narrow, close, dirty }: P<Extract<
 }
 
 // ---------- Add vehicle ----------
-function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
-  const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
-  const [step, setStep] = useState(1), [then, setThen] = useState<'' | 'book' | 'schedule' | 'file'>('');
-  const valid = !!(f.year && f.make.trim() && f.model.trim());
+/** VIN with Look up, which fills in what it finds. */
+export function VinField({ f, up, store }: { f: VehForm; up: (p: Partial<VehForm>) => void; store: Store }) {
   const [vinMsg, setVinMsg] = useState<{ ok: boolean; t: string } | null>(null), [vinBusy, setVinBusy] = useState(false);
   const lookup = async () => {
     setVinBusy(true); setVinMsg(null);
@@ -1978,6 +1977,44 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
     up({ ...(x.year ? { year: String(x.year) } : {}), ...(x.make ? { make: x.make } : {}), ...(x.model ? { model: x.model } : {}), engine: x.engine || f.engine, transmission: x.transmission || f.transmission, fuelSystem: x.fuelSystem || f.fuelSystem });
     setVinMsg({ ok: true, t: [tl('Filled in from the VIN. Check them, as the lookup knows some markets better than others.'), x.engine && tl('Engine: {x}', { x: x.engine })].filter(Boolean).join(' ') });
   };
+  return <>
+        <L label={tl('VIN (optional)')} full><span style={{ display: 'flex', gap: 8 }}>
+          <input className="field" placeholder={tl('17 letters and digits, to fill in the rest')} style={{ ...mono, flex: 1, minWidth: 0 }} maxLength={17} value={f.vin || ''} onChange={e => { up({ vin: e.target.value }); setVinMsg(null); }} onKeyDown={e => { if (e.key === 'Enter' && vinOk(f.vin)) { e.preventDefault(); void lookup(); } }} />
+          <button type="button" className="btn" disabled={!vinOk(f.vin) || vinBusy} onClick={lookup} style={{ flex: 'none' }}>{vinBusy ? tl('Looking up…') : tl('Look up')}</button>
+        </span></L>
+        {vinMsg && <span role={vinMsg.ok ? 'status' : 'alert'} style={{ gridColumn: '1 / -1', fontSize: 12, lineHeight: 1.45, color: vinMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{vinMsg.t}</span>}
+  </>;
+}
+
+/** When each usual service was last done. */
+function LastServices({ last, set, TODAY }: { last?: LastSvcs; set: (l: LastSvcs) => void; TODAY: string }) {
+  const svc: [(typeof SVC_TPL)[number], string][] = [['Oil change', 'Engine oil'], ['Air filter', 'Air filter'], ['Brake fluid change', 'Brake fluid']];
+  return <>
+        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('When were these last done? “Not sure” starts the reminder from today instead of showing years overdue.')}</span>
+        {svc.map(([k, l]) => { const s = last?.[k] || { date: '', unsure: false }, put = (x: Partial<typeof s>) => set({ ...last, [k]: { ...s, ...x } }); return (
+          <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span className="label">{tl('{l} · last changed', { l })}</span>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <span style={{ flex: 1, minWidth: 0 }}>{s.unsure ? <span className="field" style={{ display: 'flex', alignItems: 'center', boxSizing: 'border-box', color: 'var(--mut)' }}>{tl('Not sure')}</span> : <DateField label={tl('{l} last changed', { l })} value={s.date} onChange={x => put({ date: x > TODAY ? TODAY : x, unsure: false })} placeholder={tl('Skip')} />}</span>
+              <button type="button" className="plain" aria-pressed={s.unsure} onClick={() => put({ unsure: !s.unsure, date: '' })} style={{ height: 40, padding: '0 12px', borderRadius: 10, fontSize: 13, border: `1px solid ${s.unsure ? 'var(--fg)' : 'var(--line2)'}`, color: s.unsure ? 'var(--fg)' : 'var(--mut)' }}>{tl('Not sure')}</button>
+            </div>
+          </div>); })}
+  </>;
+}
+
+/** Last-service dates for a car added without them (Finish setting up, on Home). */
+function ServicesDialog({ d, set, calc, store, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'services' }>>) {
+  const v = calc.g.vehicles.find(x => x.id === d.vid);
+  return <Shell title={tl('Last services')} byLine={v && (v.nickname || v.model)} narrow={narrow} onClose={close} dirty={dirty} valid cta={tl('Save')} footer={<Cancel onClick={close} />}
+    onSave={() => { store.update(g => seedServices(g, d.vid, d.last, calc.TODAY)); done(); }}>
+    <LastServices last={d.last} set={last => set({ ...d, last })} TODAY={calc.TODAY} />
+  </Shell>;
+}
+
+function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extract<Dlg, { kind: 'vehicle' }>>) {
+  const f = d.form, u = calc.u, up = (p: Partial<VehForm>) => set({ ...d, form: { ...f, ...p } });
+  const [step, setStep] = useState(1), [then, setThen] = useState<'' | 'book' | 'schedule' | 'file'>(d.then || '');
+  const valid = !!(f.year && f.make.trim() && f.model.trim());
   const save = () => {
     // The first car in the garage is the daily driver unless someone says otherwise.
     const r = addVehicle(calc.g, { ...f, usage: calc.g.vehicles.some(v => !v.sold) ? f.usage : 'daily' }, me.id, calc.TODAY);
@@ -1987,16 +2024,11 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
     close(); nav.go(then ? { view: 'car', activeId: r.id, sec: 'history', importOpen: then } : seeded ? { view: 'car', activeId: r.id } : { view: 'car', activeId: r.id, sec: 'reminders', tplOpen: true });
   };
   const fld = (label: string, input: ReactNode, full?: boolean) => <L label={label} full={full}>{input}</L>;
-  const svc: [(typeof SVC_TPL)[number], string][] = [['Oil change', 'Engine oil'], ['Air filter', 'Air filter'], ['Brake fluid change', 'Brake fluid']];
   return (
     <Stepped kicker={tl('Add a car')} step={step} steps={3} title={[tl('Identity'), tl('Registration'), tl('Last services')][step - 1]} narrow={narrow} onClose={close} onBack={step > 1 ? () => setStep(step - 1) : undefined}
       next={step === 3 ? tl('Add car') : tl('Next')} final={step === 3} nextOff={step === 1 && !valid} onNext={() => (step === 3 ? save() : setStep(step + 1))}>
       {step === 1 && <Grid>
-        <L label={tl('VIN (optional)')} full><span style={{ display: 'flex', gap: 8 }}>
-          <input className="field" placeholder={tl('17 letters and digits, to fill in the rest')} style={{ ...mono, flex: 1, minWidth: 0 }} maxLength={17} value={f.vin || ''} onChange={e => { up({ vin: e.target.value }); setVinMsg(null); }} onKeyDown={e => { if (e.key === 'Enter' && vinOk(f.vin)) { e.preventDefault(); void lookup(); } }} />
-          <button type="button" className="btn" disabled={!vinOk(f.vin) || vinBusy} onClick={lookup} style={{ flex: 'none' }}>{vinBusy ? tl('Looking up…') : tl('Look up')}</button>
-        </span></L>
-        {vinMsg && <span role={vinMsg.ok ? 'status' : 'alert'} style={{ gridColumn: '1 / -1', fontSize: 12, lineHeight: 1.45, color: vinMsg.ok ? 'var(--mut)' : 'var(--down)' }}>{vinMsg.t}</span>}
+        <VinField f={f} up={up} store={store} />
         {fld(tl('Nickname'), <input className="field" placeholder={tl('Optional')} value={f.nickname} onChange={e => up({ nickname: e.target.value })} />, true)}
         {fld(tl('Make'), <input className="field" required placeholder={tl('Mazda')} value={f.make} onChange={e => up({ make: e.target.value })} />)}
         {fld(tl('Model'), <input className="field" required placeholder={tl('MX-5')} value={f.model} onChange={e => up({ model: e.target.value })} />)}
@@ -2012,15 +2044,7 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
         <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('These set your rego and insurance reminders, and stay in step with them.')}</span>
       </>}
       {step === 3 && <>
-        <span style={{ fontSize: 13, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('When were these last done? “Not sure” starts the reminder from today instead of showing years overdue.')}</span>
-        {svc.map(([k, l]) => { const s = f.last?.[k] || { date: '', unsure: false }, put = (x: Partial<typeof s>) => up({ last: { ...f.last, [k]: { ...s, ...x } } }); return (
-          <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span className="label">{tl('{l} · last changed', { l })}</span>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <span style={{ flex: 1, minWidth: 0 }}>{s.unsure ? <span className="field" style={{ display: 'flex', alignItems: 'center', boxSizing: 'border-box', color: 'var(--mut)' }}>{tl('Not sure')}</span> : <DateField label={tl('{l} last changed', { l })} value={s.date} onChange={x => put({ date: x > calc.TODAY ? calc.TODAY : x, unsure: false })} placeholder={tl('Skip')} />}</span>
-              <button type="button" className="plain" aria-pressed={s.unsure} onClick={() => put({ unsure: !s.unsure, date: '' })} style={{ height: 40, padding: '0 12px', borderRadius: 10, fontSize: 13, border: `1px solid ${s.unsure ? 'var(--fg)' : 'var(--line2)'}`, color: s.unsure ? 'var(--fg)' : 'var(--mut)' }}>{tl('Not sure')}</button>
-            </div>
-          </div>); })}
+        <LastServices last={f.last} set={last => up({ last })} TODAY={calc.TODAY} />
         <span className="label" style={{ marginTop: 6 }}>{tl('Got the paperwork?')}</span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {([['book', tl('Import service book'), 'camera'], ['schedule', tl('Import service schedule'), 'file'], ['file', tl('Import another app’s CSV'), 'file']] as const).map(([k, l, ic]) => (
@@ -2331,6 +2355,7 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
     case 'reminder': return <ReminderDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'odo': return <OdoDialog d={dlg} set={setDlg} {...common} />;
     case 'vehicle': return <VehicleDialog d={dlg} set={setDlg} {...common} />;
+    case 'services': return <ServicesDialog d={dlg} set={setDlg} {...common} />;
     case 'part': return <PartDialog d={dlg} set={setDlg} {...common} />;
     case 'sell': return <SellDialog d={dlg} set={setDlg} {...common} />;
     case 'shop': return <ShopDialog d={dlg} set={setDlg} {...common} />;

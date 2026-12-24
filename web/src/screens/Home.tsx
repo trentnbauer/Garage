@@ -8,6 +8,10 @@ import { DEMO, type Store } from '../lib/store.ts';
 import { AccountMenu } from '../ui/AccountMenu.tsx';
 import { UpdateBanner } from '../ui/Releases.tsx';
 import { ago, Bell } from '../ui/Notifications.tsx';
+import { GettingStarted } from '../ui/GettingStarted.tsx';
+import { Modal } from '../ui/Dialog.tsx';
+import { Migrate } from '../ui/Migrate.tsx';
+import { type Bring, ImportChoice } from './Onboarding.tsx';
 import { fuelCar, fuelRecord, odoForm, openSchedule, vehicleForm } from '../ui/Dialogs.tsx';
 import { DueRows } from '../ui/DueRows.tsx';
 import { OfflinePill } from '../ui/Search.tsx';
@@ -19,6 +23,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
   const g = calc.g;
   const [scrolled, setScrolled] = useState(false);
   const [soldOpen, setSoldOpen] = useState(false);
+  const [importing, setImporting] = useState<'' | 'pick' | 'lube'>(''), [src, setSrc] = useState<Bring>('lube');
   const open = (v: Vehicle) => nav.go({ view: 'car', activeId: v.id, sec: (g.settings.defaultSec as Nav['ui']['sec']) || 'overview' });
   const live = g.vehicles.filter(v => !v.sold), sold = g.vehicles.filter(v => v.sold);
   const hr = new Date().getHours();
@@ -33,7 +38,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
 
   const due = calc.dueFor(live, false);
   const nBlk = due.filter(x => x.kind === 'task' && x.blk).length, nOver = due.filter(x => x.rank === 0 && !(x.kind === 'task' && x.blk)).length, nSoon = due.filter(x => x.rank === 1).length;
-  const fv = fuelCar(calc);
+  const fv = fuelCar(calc, me);
   const act = (icon: IconName, label: string, n: number, go: () => void, title = label) => narrow
     ? <button className="plain hov" onClick={go} title={title} aria-label={n ? `${label}, ${n}` : label} style={{ position: 'relative', flex: 'none', width: 44, height: 44, borderRadius: '50%', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Icon n={icon} s={18} />{n > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 999, background: 'var(--acc)', color: 'var(--accfg)', fontSize: 10, fontWeight: 700, lineHeight: '18px', textAlign: 'center' }}>{n}</span>}
@@ -54,7 +59,7 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
         <div style={{ position: 'sticky', top: 0, zIndex: 30, display: 'flex', alignItems: narrow ? 'center' : 'flex-start', justifyContent: 'space-between', gap: narrow ? 8 : 16, padding: `${narrow ? 16 : 40}px 0 16px`, marginBottom: narrow ? -32 : -16, background: g.settings.fullWidth || narrow ? 'var(--bg)' : 'var(--frame)', borderBottom: `1px solid ${scrolled ? 'var(--line)' : 'transparent'}` }}>
           {narrow ? <div className="title" style={{ fontSize: 26, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tl('Garage')}</div> : <div>
             <div className="kicker">{(hr < 12 ? tl('Good morning') : hr < 18 ? tl('Good afternoon') : tl('Good evening')) + ', ' + me.name}</div>
-            <div className="title" style={{ marginTop: 6 }}>{tl('Which car today?')}</div>
+            <div className="title" style={{ marginTop: 6 }}>{live.length ? tl('Which car today?') : tl('Your garage')}</div>
           </div>}
           <div style={{ display: 'flex', gap: narrow ? 6 : 8, flex: narrow ? 'none' : '0 1 auto', minWidth: 0, alignItems: 'center' }}>
             <OfflinePill nav={nav} narrow={narrow} />
@@ -67,12 +72,30 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
         {me.role === 'admin' && !DEMO && <UpdateBanner />}
         <LastJob calc={calc} me={me} nav={nav} narrow={narrow} fab={fab} />
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
+        {me.role === 'viewer' && <GettingStarted store={store} me={me} calc={calc} nav={nav} />}
+        {!live.length && <div className="card" style={{ alignItems: 'center', textAlign: 'center', gap: 12, padding: narrow ? '40px 20px' : '56px 20px' }}>
+          <Icon n="car" s={36} w={1.5} style={{ color: 'var(--mut)' }} />
+          <h2 style={{ margin: 0, fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{tl('Nothing parked here yet')}</h2>
+          <span style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>{me.role === 'viewer' ? tl('Cars show up here once someone adds one.') : tl('Add a car to start logging fill-ups, services and jobs.')}</span>
+          {me.role !== 'viewer' && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
+            <button type="button" className="btn-p" onClick={() => nav.open({ kind: 'vehicle', form: vehicleForm() })} style={{ height: 38 }}><Icon n="plus" />{tl('Add a car')}</button>
+            <button type="button" className="btn" onClick={() => setImporting('pick')}><Icon n="download" />{tl('Import')}</button>
+          </div>}
+        </div>}
+        {importing === 'pick' && <Modal title={tl('What are you bringing across?')} sub={tl('Choose where your records are now.')} width={560} onClose={() => setImporting('')}>
+          <ImportChoice value={src} onPick={setSrc} />
+          {src !== 'lube' && <span role="status" style={{ fontSize: 13, color: 'var(--mut)' }}>{tl('You’ll add the car first, then the import opens.')}</span>}
+          <button type="button" className="btn-p" onClick={() => { if (src === 'lube') return setImporting('lube'); setImporting(''); nav.open({ kind: 'vehicle', form: vehicleForm(), then: src }); }} style={{ alignSelf: 'flex-end' }}>{tl('Continue')}</button>
+        </Modal>}
+        {importing === 'lube' && <Migrate calc={calc} store={store} me={me} onClose={() => setImporting('')} />}
+
+        {live.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,320px),1fr))', gap: 16 }}>
           {cars.map(({ v, n, lim }) => {
             const urgent = n && n.i.rank < 2;
             return (
               <div key={v.id} className="car-card">
                 <div className="car-img" onClick={() => open(v)} title={tl('Open car')}>
+                  {live.length > 1 && me.mainCar === v.id && <span style={{ ...pill, right: 'auto', left: 10, background: 'var(--card)', color: 'var(--fg)' }}>{tl('Your main car')}</span>}
                   {urgent
                     ? <button className="plain car-pill" title={tl('Open the job card')} onClick={e => { e.stopPropagation(); openSchedule(g, nav, v.id, n.r, store.update); }} style={{ ...pill, background: n.i.color }}>
                         {`${n.i.rank === 0 ? tl('Overdue') : tl('Due')} · ${n.r.title}`}
@@ -106,7 +129,9 @@ export function Home({ store, me, calc, nav, narrow }: { store: Store; me: User;
               </div>
             );
           })}
-        </div>
+        </div>}
+
+        {me.role !== 'viewer' && <GettingStarted store={store} me={me} calc={calc} nav={nav} />}
 
         {due.length > 0 && (
           <div className="card" style={{ gap: 4 }}>

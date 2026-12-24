@@ -7,8 +7,9 @@ import { rememberOpened } from './lib/lastjob.ts';
 import { tasks } from './lib/mentions.ts';
 import { DEMO, usePersisted, useStore } from './lib/store.ts';
 import { fromPath, toPath } from './lib/route.ts';
-import { Onboarding, Welcome } from './screens/Onboarding.tsx';
+import { AfterSetup, type Bring, Onboarding } from './screens/Onboarding.tsx';
 import { Login } from './screens/Login.tsx';
+import { Questions } from './screens/FirstVisit.tsx';
 import { Tour } from './screens/Tour.tsx';
 import { Challenge } from './ui/Challenge.tsx';
 import { Home } from './screens/Home.tsx';
@@ -25,7 +26,7 @@ import { Lightbox, type Shot } from './ui/Lightbox.tsx';
 import { lang, locale, resolveLang, setLang, tl } from './lib/i18n.ts';
 import { Crashed, ErrorScreen, Offline, Path } from './ui/ErrorScreen.tsx';
 
-export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule' | 'file'; welcome?: boolean; tour?: boolean; adminTab?: string; task?: string; missing?: 'task' | 'page'; gone?: string }; // gone: the id a missing task link named
+export type Ui = { view: 'home' | 'car' | 'settings' | 'admin' | 'mechanics'; activeId: string; sec: Sec; tplOpen?: boolean; importOpen?: 'book' | 'schedule' | 'file'; welcome?: 'car' | 'import' | 'people'; bring?: Bring; setTab?: 'security'; tour?: boolean; adminTab?: string; task?: string; missing?: 'task' | 'page'; gone?: string }; // gone: the id a missing task link named
 export type Theme = 'dark' | 'light' | 'system';
 export type Nav = { ui: Ui; theme: Theme; setTheme: (t: Theme) => void; go: (p: Partial<Ui>) => void; soon: () => void; say: (msg: string) => void; ask: (a: Ask) => void; open: (d: Dlg) => void; view: (src: string, video?: boolean, set?: Shot[]) => void; preview: (f: FileRef) => void; search: () => void; sync: { offline: boolean; pending: number } };
 
@@ -111,17 +112,18 @@ export function App() {
   // Two-factor required but not set up: a prompt over the app until it is.
   const nag = !!meU && !g.sessionMfa && (g.auth.tfaTotp !== false || g.auth.tfaPasskey !== false) && !has2fa(meU, g.auth) && (g.auth.tfaRequire === 'all' || (g.auth.tfaRequire === 'admins' && meU.role === 'admin'));
   const car = g.vehicles.find(v => v.id === ui.activeId) || g.vehicles[0];
-  // The tour waits for setup's first-car screen and any open dialog (Add a car) to finish.
-  const tour = !!meU && !DEMO && !ui.welcome && (!!ui.tour || (!meU.seenTour && !dlg));
+  // Someone new answers two questions first. The tour only opens from Settings.
+  const asking = !!meU && !DEMO && !ui.welcome && !meU.seenTour && meU.role !== 'viewer', tour = !!meU && !DEMO && !ui.welcome && !!ui.tour;
 
   return (
     <div className={cls} style={rootStyle}>
       {/* inert: the page under the two-factor prompt can't be clicked or tabbed to */}
       <div style={{ display: 'contents' }} {...(nag ? { inert: '' } : {})}>
-      {!DEMO && !g.users.some(u => !u.removed) ? <Onboarding store={store} onDone={() => nav.go({ view: 'home', welcome: true })} />
-        : !meU ? <Login store={store} />
-        : tour ? <Tour store={store} me={meU} calc={calc} nav={nav} narrow={narrow} replay={!!meU.seenTour} />
-        : ui.welcome ? <Welcome store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
+      {!DEMO && !g.users.some(u => !u.removed) ? <Onboarding store={store} narrow={narrow} onDone={bring => nav.go({ view: 'home', welcome: 'car', bring })} />
+        : !meU ? <Login store={store} narrow={narrow} />
+        : asking ? <Questions store={store} me={meU} calc={calc} narrow={narrow} />
+        : tour ? <Tour nav={nav} narrow={narrow} />
+        : ui.welcome ? <AfterSetup store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : ui.view === 'settings' ? <Settings store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
         : <Crashed where={toPath(ui) + (ui.missing || '')} onHome={home}>{ui.missing || (ui.view === 'car' && ui.activeId && !g.vehicles.some(v => v.id === ui.activeId)) || (ui.view === 'admin' && meU.role !== 'admin') ? <NotFound ui={ui} g={g} admin={meU.role === 'admin'} nav={nav} onHome={home} />
         : ui.view === 'admin' ? <Admin store={store} me={meU} calc={calc} nav={nav} narrow={narrow} />
@@ -131,7 +133,7 @@ export function App() {
       </div>
       {nag && <TwoFactorGate store={store} me={meU} a={g.auth} nav={nav} />}
       {dlg && meU && <Dialogs dlg={dlg} setDlg={setDlg} calc={calc} store={store} me={meU} nav={nav} narrow={narrow} />}
-      {meU && !DEMO && !ui.welcome && !tour && <Releases />}
+      {meU && !DEMO && !ui.welcome && !tour && !asking && <Releases />}
       {store.challenge && !DEMO && <Challenge store={store} />}
       {finding && meU && !nag && <Search calc={calc} nav={nav} narrow={narrow} close={() => setFinding(false)} />}
       <JobPills sec={ui.view === 'car' ? ui.sec : undefined} vid={ui.activeId} />

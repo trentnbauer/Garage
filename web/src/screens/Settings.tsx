@@ -49,7 +49,8 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
   const showSec = a.tfaTotp !== false || a.tfaPasskey !== false || me.role !== 'viewer' || !!a.google;
   // Back from linking an account (Settings → Security): open that tab and say how it went.
   const [linkMsg] = useState(() => { const m = new URLSearchParams(location.search).get('oauthLink'); if (m !== null) history.replaceState(history.state, '', location.pathname); return m; });
-  const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>(linkMsg !== null ? 'security' : 'app');
+  const [tab, setTab] = useState<'app' | 'profile' | 'security' | 'notify'>(linkMsg !== null ? 'security' : nav.ui.setTab || 'app');
+  useEffect(() => { if (nav.ui.setTab) nav.go({ setTab: undefined }); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- a link that opened one tab, used once
   const tabs = ([['app', tl('App settings'), tl('App'), 'gear'], ['profile', tl('Profile'), 'Profile', 'users'], ['security', tl('Security'), 'Security', 'shield'], ['notify', tl('Notifications'), tl('Alerts'), 'bell']] as const).filter(t => t[0] !== 'security' || showSec);
   const saved = <span className="mono" style={{ fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mut)', ...(narrow ? { textAlign: 'center' } : { marginLeft: 'auto' }) }}>{tl('Saved automatically')}</span>;
   const lock = (k: 'units' | 'currency') => (g.envLocked?.includes(k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY') ? `Set by ${k === 'units' ? 'GARAGE_UNITS' : 'GARAGE_CURRENCY'} in .env: a restart puts that value back` : '');
@@ -74,6 +75,15 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
         <input type="number" min="0" aria-label={tl('Hide done tasks after (days)')} value={set.hideDoneDays} onChange={num('hideDoneDays')} style={{ height: 36, width: 80, borderRadius: 10, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '0 12px', fontSize: 14, fontFamily: 'var(--mono)' }} />
       </Row>
     </div>
+    {me.role !== 'viewer' && g.vehicles.filter(v => !v.sold).length > 1 && <div style={card}>
+      <Row first narrow={narrow} label={tl('Your main car')} hint={tl('Add fill-up and the + on Home start on it. Just for you.')}>
+        <select className="field" aria-label={tl('Your main car')} style={{ padding: '0 10px', width: 'auto' }} value={me.mainCar ?? 'daily'} onChange={e => store.api('POST', '/api/me', { mainCar: e.target.value })}>
+          {me.mainCar == null && <option value="daily" disabled>{tl('The garage’s daily driver')}</option>}
+          <option value="">{tl('No main car')}</option>
+          {g.vehicles.filter(v => !v.sold).map(v => <option key={v.id} value={v.id}>{v.nickname || v.model}</option>)}
+        </select>
+      </Row>
+    </div>}
     <CalendarFeed calc={calc} />
     <div style={card}>
       <Row first narrow={narrow} label={tl('Theme')} hint={tl('On this device only. System follows your device’s light or dark setting.')}><Seg value={nav.theme} opts={[['dark', tl('Dark')], ['light', tl('Light')], ['system', tl('System')]]} onPick={v => nav.setTheme(v as Theme)} /></Row>
