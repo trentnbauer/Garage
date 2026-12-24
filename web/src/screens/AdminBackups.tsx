@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import type { Store } from '../lib/store.ts';
 import { card, lab } from './AdminMail.tsx';
+import { reloadWhen } from '../lib/setup.ts';
 import { tl, locale } from '../lib/i18n.ts';
 
 type Backup = { name: string; size: number; createdAt: string };
@@ -81,11 +82,7 @@ export function AdminBackups({ store, nav }: { store: Store; nav: Nav }) {
           const result = await response.json();
           if (!response.ok) throw Error(result.error || tl('Couldn’t restore the backup.'));
           setStatus(tl('Current data backed up to {safety}. Garage is restarting…', { safety: result.safety }));
-          for (let n = 0; n < 60; n++) {
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            const state = await fetch('/api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
-            if (state && state.me === null) { window.location.reload(); return; }
-          }
+          if (await reloadWhen(s => s.me === null)) return;
           setStatus(tl('Restore accepted. Reload Garage once it is back online.'));
         } catch (error) {
           setError(error instanceof Error ? error.message : tl('Couldn’t restore the backup.'));

@@ -131,7 +131,11 @@ export interface User {
   lang?: string; locale?: string; // lang: the language they picked ('' or absent: their browser's); locale: their browser's, for server text
   mfa?: boolean; must2?: boolean; pinLen?: number; // mfa: the person always wants a second step after their PIN; must2 (sign-in list): they, or an admin, require one
   hasPin?: boolean; hasTotp?: boolean; passkeys?: { id: string; name: string; at: string }[]; apiKeys?: { id: string; name: string; at: string; used?: string; access?: 'full' | 'readings' | 'read' }[]; oauthLinks?: Record<string, string>; // provider → the email of the account linked in Settings → Security // PINs, TOTP secrets, passkey keys and API keys never leave the server
-  seenTour?: boolean; // the quick tour has been shown (or skipped)
+  seenTour?: boolean; // the first-visit questions have been answered (or skipped)
+  start?: boolean; // show the getting-started list on Home, until it's hidden
+  mainCar?: string; // the car they drive most, for Add fill-up on Home; '' = no main car, absent = the garage's daily driver
+  savedBackup?: boolean; // has downloaded a backup
+  inviteUntil?: string; // an unused invite or setup code runs out then
   partUnits?: string[]; // units offered when adding parts, set in Settings; absent = counted plus this garage's system
   notify?: { app?: Record<string, boolean>; email?: Record<string, boolean>; digest?: 'off' | 'daily' | 'weekly'; quiet?: [string, string] }; // set in Settings › Notifications
 }

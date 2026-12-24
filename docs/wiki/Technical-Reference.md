@@ -6,7 +6,7 @@
 docker run -d --name garage -p 3000:3000 -v garage-data:/data ghcr.io/trentnbauer/garage:latest
 ```
 
-Then open http://localhost:3000. On first run Garage starts empty, and the admin profile **You** asks you to create a PIN.
+Then open http://localhost:3000. On first run Garage starts empty and walks you through [setup](#first-run).
 
 Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and documents). Back up that volume. The AI API key, SMTP password and Cloudflare tokens are kept in `garage.db` and are never sent to the browser.
 
@@ -34,9 +34,21 @@ Admins open Admin settings → Data → Migrate from another app. Garage shows w
 
 LubeLogger's distances and fuel have to be in the same units as the garage (kilometres and litres, or miles and gallons). Garage doesn't convert, so if they differ the import waits until the garage's units match.
 
-### First run and the quick tour
+### First run
 
-The first admin sets up their account and the garage (units, currency, fuel price, part units, which side the driver sits on and accent colour), then adds a first car (or imports one). After that, and the first time anyone else signs in, Garage asks for **your driving defaults**: the car you drive most (it becomes the daily driver, which Fill-up and the quick-log menu start on from Home) and your part units. A six-slide **quick tour** follows. It shows once per person, is marked seen even when skipped, and can be replayed from **Settings → App → Help**. Its last slide offers to install Garage as an app: Chrome and Edge show their install prompt, iPhone and iPad need Share → Add to Home Screen, and other browsers can bookmark it.
+On a server with no people yet, Garage offers three ways to start:
+
+- **Start a new garage**: five steps. **Garage** picks a place and fills in the driver's side, distance, currency, fuel price and part units, which can each be changed. **Access** chooses whether everyone signs in or the garage is open on your home network (see [Administration](Administration.md#who-can-get-in)). **You** makes the admin account. **First car** and **People** can be skipped.
+- **Restore a Garage backup**: pick one from the backup folder or upload one you downloaded. Garage restarts, then everyone signs in with the PIN they had before. This needs `BACKUP_DIR`, which the Docker image sets, and only works until someone has set the garage up.
+- **Import**: from LubeLogger, another app's CSV or a paper service book. The setup steps come first. LubeLogger then takes the place of adding a first car; the other two open once a car is added. The service book needs AI help turned on.
+
+Until the first account is made, anyone who can reach the server can set it up or restore a backup onto it, so do this before opening it to a wider network.
+
+### Getting started
+
+Home then shows a short list of what's left. Admins get **Finish setting up** (invites, last-service dates, a second sign-in step, reminder emails, and downloading a backup) and members get **Start here**. View-only people get a note instead. Each person can hide theirs, and it goes away by itself once everything is done.
+
+A new person who can make changes is also asked which car they drive most and which part units they use. The main car is personal: Add fill-up and the + on Home start on it, and it can be changed in **Settings → App → Your main car**. The six-slide **quick tour** no longer opens by itself; replay it from **Settings → App → Help**.
 
 ### Theme
 

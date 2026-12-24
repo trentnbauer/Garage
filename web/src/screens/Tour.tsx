@@ -1,12 +1,7 @@
-// Shown once per person after sign-in (and after first-time setup): their driving defaults, then six quick slides.
-// Replay from Settings › App › Help. Finishing or skipping marks it seen (User.seenTour).
+// Six quick slides, replayed from Settings › App › Help. New people get the getting-started list on Home instead.
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { type Calc, type User } from '../lib/model.ts';
-import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
-import { Chips, Choice, USE } from '../ui/Stepped.tsx';
-import { partUnits } from './Onboarding.tsx';
 import { tl } from '../lib/i18n.ts';
 
 type BIP = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -30,12 +25,12 @@ const tag = (c: string, t: string) => <span style={{ flex: 'none', minWidth: 72,
 const line = (a: ReactNode, b: ReactNode) => <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>{a}<div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>{b}</div></div>;
 const sub = (t: ReactNode) => <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.4 }}>{t}</span>;
 
-type Slide = { kicker?: string; title: string; body: string; points: string[]; visual: ReactNode };
+type Slide = { title: string; body: string; points: string[]; visual: ReactNode };
 const SLIDES = (install: ReactNode): Slide[] => [
   { title: tl('Everything starts with the +'), body: tl('Fill-ups, jobs you’ve just done and odometer updates are one tap from anywhere.'), points: [tl('Tap + on Home or any car page'), tl('Opened inside a car, it uses that car'), tl('“Already done — log it” skips the board')],
     visual: <div style={box}>
       {([['fuel', tl('Fill-up'), tl('Three taps: car, fuel, full or partial')], ['check', tl('New task'), tl('To do, or already done')], ['gauge', tl('Update odometer'), tl('Keeps reminders accurate')]] as const).map(([i, t, d]) => line(<span style={{ flex: 'none', color: i === 'fuel' ? 'var(--warn)' : 'var(--mut)', display: 'flex' }}><Icon n={i} s={18} /></span>, <><b style={{ fontWeight: 600 }}>{t}</b>{sub(d)}</>))}
-      <span style={{ alignSelf: 'flex-end', width: 52, height: 52, borderRadius: '50%', background: 'var(--warn)', color: '#111', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={20} /></span>
+      <span style={{ alignSelf: 'flex-end', width: 52, height: 52, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="plus" s={20} /></span>
     </div> },
   { title: tl('What needs attention, and can you drive it?'), body: tl('Due rows say what’s wrong and why it’s stuck. Limit tags tell you what the car can safely do.'), points: [tl('Done is one tap on every row'), tl('Part ordered means a job is waiting on a part'), tl('Very old records ask for a last service date')],
     visual: <div style={box}>
@@ -73,24 +68,12 @@ const SLIDES = (install: ReactNode): Slide[] => [
   { title: tl('Install Garage as an app'), body: tl('Install it so Garage opens in its own window, one tap from your home screen, dock or taskbar.'), points: [tl('Chrome and Edge show an install prompt'), tl('iPhone: Share, then Add to Home Screen'), tl('You can skip this and do it later')], visual: install },
 ];
 
-export function Tour({ store, me, calc, nav, narrow, replay }: { store: Store; me: User; calc: Calc; nav: Nav; narrow: boolean; replay: boolean }) {
-  const g = calc.g, live = g.vehicles.filter(v => !v.sold);
-  // Replaying skips the defaults step: those live in Settings.
-  const [i, setI] = useState(replay ? 0 : -1);
-  const [daily, setDaily] = useState(() => (live.find(v => v.usage === 'daily') || live[0])?.id || '');
-  const units0 = me.partUnits ? (me.partUnits.includes('qt') ? (me.partUnits.includes('L') ? 'both' : 'imperial') : 'metric') : g.settings.units === 'mi' ? 'imperial' : 'metric';
-  const [units, setUnits] = useState<'metric' | 'imperial' | 'both'>(units0);
+export function Tour({ nav, narrow }: { nav: Nav; narrow: boolean }) {
+  const [i, setI] = useState(0);
   const [canPrompt, setCanPrompt] = useState(!!bip), [msg, setMsg] = useState('');
   useEffect(() => { const h = () => setCanPrompt(true); window.addEventListener('beforeinstallprompt', h); return () => window.removeEventListener('beforeinstallprompt', h); }, []);
 
-  const done = () => { if (!me.seenTour) void store.api('POST', '/api/me', { seenTour: true }); nav.go({ tour: false }); };
-  const pickCar = live.length > 0 && me.role !== 'viewer'; // a view-only person can't change which car is the daily
-  const saveDefaults = () => {
-    if (pickCar && daily && live.find(v => v.id === daily)?.usage !== 'daily')
-      store.update(g2 => ({ ...g2, vehicles: g2.vehicles.map(v => (v.id === daily ? { ...v, usage: 'daily' } : v.usage === 'daily' && !v.sold ? { ...v, usage: 'weekend' } : v)) }));
-    if (units !== units0 || !me.partUnits) void store.api('POST', '/api/me', { partUnits: partUnits(units) });
-    setI(0);
-  };
+  const done = () => nav.go({ tour: false });
   const install = async () => {
     const r = await promptInstall(); setCanPrompt(false);
     if (r === 'accepted') done(); else setMsg(tl('No problem. You can install it later from the browser menu.'));
@@ -111,29 +94,16 @@ export function Tour({ store, me, calc, nav, narrow, replay }: { store: Store; m
   </div>;
 
   const slides = SLIDES(installVisual), last = i === slides.length - 1;
-  const s: Slide = i < 0 ? {
-    kicker: tl('Your preferences'), ...(pickCar ? { title: live.length > 1 ? tl('Which car do you drive most?') : tl('Your driving defaults'), body: tl('Sets which car Fill-up and quick-log start on when you’re on Home, and your part units.') } : { title: tl('Your part units'), body: tl('How part sizes and quantities are shown to you.') }), points: [tl('Change any time in Settings'), tl('Asked of every new person, admin or invited'), tl('Cars you add later can be set as daily')],
-    visual: <div style={box}>
-      {pickCar && <>
-        <span className="label">{tl('Which car do you drive most?')}</span>
-        <div role="radiogroup" aria-label={tl('Car you drive most')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {live.map(v => <Choice key={v.id} on={daily === v.id} onClick={() => setDaily(v.id)} title={<span style={{ fontFamily: 'var(--serif)', fontSize: 18 }}>{v.nickname || v.model}</span>} sub={daily === v.id ? tl('Daily') : USE[v.usage || 'weekend'] || tl('Weekend')} right={daily === v.id ? <Icon n="check" s={16} style={{ color: 'var(--up)' }} /> : undefined} />)}
-        </div>
-        {sub(tl('Fill-up and quick-log start on this car when you’re on Home.'))}
-      </>}
-      <span className="label">{tl('Part units')}</span>
-      <Chips label={tl('Part units')} value={units} opts={[['metric', tl('Metric')], ['imperial', tl('Imperial')], ['both', tl('Both')]]} onPick={setUnits} />
-    </div>,
-  } : slides[i];
+  const s = slides[i];
 
-  const next = i < 0 ? saveDefaults : last ? (canPrompt && !installed() ? install : done) : () => setI(i + 1);
-  const nextLabel = i < 0 ? tl('Continue') : last ? (canPrompt && !installed() ? tl('Install Garage') : tl('Finish')) : tl('Next');
-  const skipLabel = i < 0 ? '' : last ? tl('Not now') : tl('Skip tour');
-  const dots = i >= 0 && <div aria-label={tl('Slide {x} of {length}', { x: i + 1, length: slides.length })} style={{ display: 'flex', gap: 6 }}>{slides.map((_, k) => <span key={k} style={{ width: k === i ? 22 : 7, height: 7, borderRadius: 4, background: k === i ? 'var(--fg)' : 'var(--line2)' }} />)}</div>;
+  const next = last ? (canPrompt && !installed() ? install : done) : () => setI(i + 1);
+  const nextLabel = last ? (canPrompt && !installed() ? tl('Install Garage') : tl('Finish')) : tl('Next');
+  const skipLabel = last ? tl('Not now') : tl('Skip tour');
+  const dots = <div aria-label={tl('Slide {x} of {length}', { x: i + 1, length: slides.length })} style={{ display: 'flex', gap: 6 }}>{slides.map((_, k) => <span key={k} style={{ width: k === i ? 22 : 7, height: 7, borderRadius: 4, background: k === i ? 'var(--fg)' : 'var(--line2)' }} />)}</div>;
   const logo = <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--fg)', color: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>G</span><span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24 }}>{tl('Garage')}</span></div>;
   const copy = <>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span className="label" style={{ letterSpacing: '.14em' }}>{s.kicker || tl('Quick tour · {x} of {length}', { x: i + 1, length: slides.length })}</span>
+      <span className="label" style={{ letterSpacing: '.14em' }}>{tl('Quick tour · {x} of {length}', { x: i + 1, length: slides.length })}</span>
       <h1 style={{ margin: 0, fontFamily: 'var(--serif)', fontWeight: 600, fontSize: narrow ? 30 : 40, lineHeight: 1.1, textWrap: 'balance' } as CSSProperties}>{s.title}</h1>
       <p style={{ margin: 0, fontSize: 15, color: 'var(--mut)', lineHeight: 1.6 }}>{s.body}</p>
     </div>
@@ -142,7 +112,7 @@ export function Tour({ store, me, calc, nav, narrow, replay }: { store: Store; m
     {s.points.map(p => <li key={p} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.45 }}><Icon n="check" s={14} style={{ flex: 'none', marginTop: 3, color: 'var(--up)' }} /><span>{p}</span></li>)}
   </ul>;
   const btns = <>
-    {skipLabel ? <button type="button" className={narrow ? 'btn' : 'plain to-fg'} onClick={done} style={narrow ? { height: 44, flex: 1, justifyContent: 'center' } : { fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{skipLabel}</button> : null}
+    <button type="button" className={narrow ? 'btn' : 'plain to-fg'} onClick={done} style={narrow ? { height: 44, flex: 1, justifyContent: 'center' } : { fontSize: 13, color: 'var(--mut)', whiteSpace: 'nowrap' }}>{skipLabel}</button>
     <button type="button" className="btn-p" onClick={next} style={{ height: 44, padding: '0 22px', flex: narrow ? 1 : 'none', justifyContent: 'center', whiteSpace: 'nowrap', marginLeft: narrow ? undefined : 'auto' }}>{nextLabel}</button>
   </>;
 

@@ -987,3 +987,60 @@ test('a manual uploaded unread is read a page at a time by several browsers', as
   assert.equal((await call('POST', `/api/manuals/${id}/claim`, {}, A)).status, 404);
   assert.deepEqual(db.keys(`ocr:${id}:`), []);
 });
+
+test('setup: sign-ins on by default, invites, and restoring a backup before anyone is set up', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'garage-')), { backupManager } = await import('./backups.js');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const boot = async (name, opts = {}) => {
+    const dir = join(root, name), db = openDb(dir), app = createApp(db, dir, { mail: false, ...(opts.backups ? { backups: await backupManager(db, dir, opts.backups, { start: false }), restartForRestore: opts.restart } : {}) });
+    await new Promise(r => app.listen(0, r));
+    t.after(() => { app.close(); db.close(); });
+    const call = async (method, path, body, cookie, type = 'application/json') => {
+      const r = await fetch(`http://localhost:${app.address().port}${path}`, { method, headers: { ...(body ? { 'content-type': type } : {}), ...(cookie ? { cookie } : {}) }, body: body ? (type === 'application/json' ? JSON.stringify(body) : body) : undefined });
+      return { status: r.status, bytes: r.headers.get('content-type') === 'application/gzip' ? Buffer.from(await r.arrayBuffer()) : null, json: r.headers.get('content-type') === 'application/json' ? await r.json() : null, cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+    };
+    return { db, dir, call };
+  };
+
+  const a = await boot('a', { backups: join(root, 'backups-a'), restart() {} });
+  assert.deepEqual((await a.call('GET', '/api/setup')).json, { dataDir: a.dir, backups: [], canRestore: true });
+  const sam = await a.call('POST', '/api/setup', { name: 'Sam', pin: '123456' });
+  assert.equal(a.db.read('auth').signins, true);
+  assert.deepEqual(a.db.read('users').map(u => [u.start, u.seenTour]), [[true, true]]);
+  for (const [m, p, b] of [['GET', '/api/setup'], ['POST', '/api/setup/restore', { name: 'x' }]]) assert.equal((await a.call(m, p, b)).status, 403); // set up now
+
+  // An invited person can't be opened without their code, and the link says who sent it.
+  const kim = (await a.call('POST', '/api/admin/users', { name: 'Kim' }, sam.cookie)).json;
+  assert.equal((await a.call('POST', '/api/login', { userId: kim.id })).status, 400);
+  assert.ok((await a.call('GET', '/api/state', null, sam.cookie)).json.garage.users.find(u => u.id === kim.id).inviteUntil > new Date().toISOString());
+  assert.deepEqual((await a.call('POST', '/api/invite', { userId: kim.id, setupCode: kim.code })).json, { by: 'Sam', returning: false });
+  assert.equal((await a.call('POST', '/api/invite', { userId: kim.id, setupCode: 'WRONG' })).status, 401);
+  const joined = await a.call('POST', '/api/login', { userId: kim.id, newPin: '2468', setupCode: kim.code });
+  assert.equal(joined.status, 200);
+  assert.equal((await a.call('POST', '/api/invite', { userId: kim.id, setupCode: kim.code })).status, 410);
+  assert.equal((await a.call('POST', '/api/me', { mainCar: 'nope' }, joined.cookie)).status, 400);
+  assert.equal((await a.call('POST', '/api/me', { mainCar: '', start: false }, joined.cookie)).status, 200);
+  assert.deepEqual(a.db.read('users').filter(u => u.id === kim.id).map(u => [u.mainCar, u.start]), [['', false]]);
+
+  // Downloading a backup marks it done; that file restores on a new server, once, before anyone is set up.
+  const { name } = (await a.call('POST', '/api/admin/backups', null, sam.cookie)).json;
+  const { bytes } = await a.call('GET', '/api/admin/backups/' + name, null, sam.cookie);
+  assert.equal(a.db.read('users').find(u => u.name === 'Sam').savedBackup, true);
+  let restarts = 0;
+  const b = await boot('b', { backups: join(root, 'backups-b'), restart() { restarts++; } });
+  assert.equal((await b.call('POST', '/api/setup/restore', Buffer.from('not a backup'), null, 'application/gzip')).status, 400);
+  assert.deepEqual((await b.call('GET', '/api/setup')).json.backups, []); // a bad file isn't kept
+  assert.equal((await b.call('POST', '/api/setup/restore', { name: '../../etc/passwd' })).status, 404);
+  assert.equal(restarts, 0);
+  assert.equal((await b.call('POST', '/api/setup/restore', bytes, null, 'application/gzip')).status, 202);
+  await new Promise(r => setImmediate(r));
+  assert.equal(restarts, 1);
+
+  // An open garage: no PIN needed, except where an invite link is used to choose one.
+  const c = await boot('c'), pat = await c.call('POST', '/api/setup', { name: 'Pat', pin: '123456', signins: false });
+  assert.equal(c.db.read('auth').signins, false);
+  assert.equal((await c.call('GET', '/api/state')).json.garage.auth.signins, false);
+  const jo = (await c.call('POST', '/api/admin/users', { name: 'Jo' }, pat.cookie)).json;
+  assert.equal((await c.call('POST', '/api/login', { userId: jo.id, newPin: '2468', setupCode: jo.code })).status, 200);
+  assert.equal(c.db.hasPin(jo.id), true);
+});

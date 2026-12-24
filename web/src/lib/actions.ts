@@ -319,21 +319,26 @@ export function setOdometer(g: Garage, vid: string, cur: number, add: string, re
 /** last: when each usual service was last done ('' = not given, skipped). unsure: start that reminder from today. */
 export type LastSvc = { date: string; unsure: boolean };
 export const SVC_TPL = ['Oil change', 'Air filter', 'Brake fluid change'] as const;
-export type VehForm = { year: string; make: string; model: string; nickname: string; usage: Vehicle['usage']; plate: string; regoExpiry: string; insuranceRenewal?: string; odometer: string; purchasePrice: string; vin?: string; engine?: string; transmission?: string; fuelSystem?: string; last?: Partial<Record<(typeof SVC_TPL)[number], LastSvc>> };
+export type VehForm = { year: string; make: string; model: string; nickname: string; usage: Vehicle['usage']; plate: string; regoExpiry: string; insuranceRenewal?: string; odometer: string; purchasePrice: string; vin?: string; engine?: string; transmission?: string; fuelSystem?: string; driverSide?: Vehicle['driverSide']; last?: LastSvcs };
+export type LastSvcs = Partial<Record<(typeof SVC_TPL)[number], LastSvc>>;
 export const newVehForm = (): VehForm => ({ year: '', make: '', model: '', nickname: '', usage: 'weekend', plate: '', regoExpiry: '', insuranceRenewal: '', odometer: '', purchasePrice: '', last: {} });
-export function addVehicle(g: Garage, f: VehForm, by: string | null, TODAY = today()): { g: Garage; id: string } {
-  const id = 'v' + uid();
-  const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12, ...(f.insuranceRenewal ? { insuranceRenewal: f.insuranceRenewal } : {}),
-    ...Object.fromEntries((['vin', 'engine', 'transmission', 'fuelSystem'] as const).filter(k => f[k]?.trim()).map(k => [k, k === 'vin' ? f[k]!.trim().toUpperCase() : f[k]!.trim()])) };
-  const vehicles = [...g.vehicles, v];
-  // Each last-service date seeds its reminder from that date; "Not sure" starts it from today, so it never shows years overdue.
+/** Each last-service date seeds its reminder from that date; "Not sure" starts it from today, so it never shows years overdue. */
+export function seedServices(g: Garage, vid: string, last: LastSvcs | undefined, TODAY = today()): Garage {
+  const odo = +(g.vehicles.find(v => v.id === vid)?.odometer || 0);
   const seeded = SVC_TPL.flatMap(t => {
-    const l = f.last?.[t], tp = TEMPLATES.find(x => x[0] === t);
+    const l = last?.[t], tp = TEMPLATES.find(x => x[0] === t);
     if (!tp || !l || (!l.unsure && !l.date)) return [];
     const from = l.unsure ? TODAY : l.date;
-    return [{ ...templateRem(tp, id, v.odometer as number, g.settings.units, [], from), lastDone: from }];
+    return [{ ...templateRem(tp, vid, odo, g.settings.units, [], from), lastDone: from }];
   });
-  return { id, g: track({ ...g, vehicles, reminders: [...syncRego(vehicles, g.reminders), ...seeded], boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, tx('added {year} {make} {model} to the garage', { year: v.year, make: v.make, model: v.model })) };
+  return { ...g, reminders: [...g.reminders, ...seeded] };
+}
+export function addVehicle(g: Garage, f: VehForm, by: string | null, TODAY = today()): { g: Garage; id: string } {
+  const id = 'v' + uid();
+  const v: Vehicle = { id, year: +f.year, make: f.make.trim(), model: f.model.trim(), nickname: f.nickname.trim(), usage: f.usage || 'weekend', odometer: +f.odometer || 0, purchasePrice: +f.purchasePrice || 0, plate: f.plate.trim().toUpperCase(), regoExpiry: f.regoExpiry || '', regoTerm: 12, ...(f.insuranceRenewal ? { insuranceRenewal: f.insuranceRenewal } : {}), ...(f.driverSide ? { driverSide: f.driverSide } : {}),
+    ...Object.fromEntries((['vin', 'engine', 'transmission', 'fuelSystem'] as const).filter(k => f[k]?.trim()).map(k => [k, k === 'vin' ? f[k]!.trim().toUpperCase() : f[k]!.trim()])) };
+  const vehicles = [...g.vehicles, v];
+  return { id, g: track({ ...seedServices({ ...g, vehicles, reminders: syncRego(vehicles, g.reminders) }, id, f.last, TODAY), boards: { ...g.boards, [id]: emptyBoard() }, notes: { ...g.notes, [id]: '' } }, by, id, tx('added {year} {make} {model} to the garage', { year: v.year, make: v.make, model: v.model })) };
 }
 
 // ---------- saved jobs ----------
