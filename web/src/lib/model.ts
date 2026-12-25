@@ -545,7 +545,7 @@ export class Calc {
     const every = Math.min(+(r.repeatDays || 0) || (r.repeatMonths ? r.repeatMonths * 30.4 : Infinity), +(r.repeatDist || 0) ? +r.repeatDist! / kpd : Infinity);
     // late: about how many days overdue, by date or by distance at this car's usual rate.
     const late = overdue ? Math.max(dD != null && dD < 0 ? -dD : 0, odoOver ? Math.round(-left! / kpd) : 0) : 0;
-    return { dueDate: dueDate || null, daysLeft: dD, dueOdo: hasOdo ? +dueOdo : null, distLeft: left, rank, color: STATUS_COL[rank], status: [tl('Overdue'), tl('Due soon'), tl('Upcoming')][rank], due, short, sortKey, every, late, pct: Math.round(Math.max(pct, 0.04) * 100) + '%' };
+    return { dueDate: dueDate || null, daysLeft: dD, dueOdo: hasOdo ? +dueOdo : null, distLeft: left, rank, color: STATUS_COL[rank], status: [tl('Overdue'), tl('Due soon'), tl('Upcoming')][rank], due, short, sortKey, every, late, pct: Math.round(pct * 100) + '%' };
   }
 
   /** Why a due reminder isn't moving: its job on the board, that job's column, and a part still Needed or Ordered. */
