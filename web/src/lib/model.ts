@@ -39,10 +39,12 @@ export type Specs = Record<string, any>;
 
 /** What an entry adds to your totals: nothing when it's marked as not your cost (work paid for before you owned the car). */
 export const counted = (r: { cost?: unknown; notMine?: boolean }) => (r.notMine ? 0 : +((r.cost as number) || 0));
+/** How the car was driven since the fill-up before this one; unset on older entries. */
+export type Driving = 'town' | 'combined' | 'highway';
 export interface Rec {
   id: string; vid: string; type: RecType; date: string; odo: number | ''; title: string; cost: number | null; labour?: number; notMine?: boolean;
   notes: string; where?: 'diy' | 'shop'; by?: string | null; files?: FileRef[]; checks?: { text: string; done: boolean }[];
-  cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; src?: string; remId?: string; remIds?: string[]; // remId: the reminder it completed; remIds: more ticked off with it
+  cardId?: string; gallons?: number; partial?: boolean; missed?: boolean; driving?: Driving; src?: string; remId?: string; remIds?: string[]; // remId: the reminder it completed; remIds: more ticked off with it
   actions?: string[]; // what was done: the task's Repair diagnosis entries
 }
 
@@ -317,18 +319,28 @@ export function fuelPerDist(recs: Rec[]) {
   const d = fl.length > 1 ? +fl[fl.length - 1].odo - +fl[0].odo : 0;
   return d > 0 ? fl.slice(1).reduce((a, r) => a + +(r.cost || 0), 0) / d : null;
 }
+export const drivingName = (d?: Driving) => (d === 'town' ? tl('In town') : d === 'highway' ? tl('Highway') : d === 'combined' ? tl('Combined') : '');
 export function econSeries(fl: Rec[]) {
-  let lastFull: Rec | null = null, acc = 0, d0 = 0, gal = 0;
+  let lastFull: Rec | null = null, acc = 0, d0 = 0, gal = 0, uses = new Set<Driving | undefined>();
+  const by: Record<Driving, { d: number; gal: number }> = { town: { d: 0, gal: 0 }, combined: { d: 0, gal: 0 }, highway: { d: 0, gal: 0 } };
   const rows: { r: Rec; d: number | null; e: number | null }[] = [];
   fl.forEach((r, i) => {
     const prev = i ? fl[i - 1] : null, d = prev ? +r.odo - +prev.odo : null;
     let e: number | null = null;
-    if (r.missed) { lastFull = r.partial ? null : r; acc = 0; rows.push({ r, d, e }); return; }
-    if (lastFull) { acc += +(r.gallons || 0); if (!r.partial && acc > 0) { const dd = +r.odo - +lastFull.odo; e = dd / acc; d0 += dd; gal += acc; } }
-    if (!r.partial) { lastFull = r; acc = 0; }
+    if (r.missed) { lastFull = r.partial ? null : r; acc = 0; uses.clear(); rows.push({ r, d, e }); return; }
+    if (lastFull) {
+      acc += +(r.gallons || 0); uses.add(r.driving);
+      if (!r.partial && acc > 0) {
+        const dd = +r.odo - +lastFull.odo; e = dd / acc; d0 += dd; gal += acc;
+        // Town and highway count only when every fill-up in the stretch says so; a mix is combined, and one with an unset fill-up isn't counted.
+        if (!uses.has(undefined)) { const b = by[uses.size > 1 ? 'combined' : [...uses][0]!]; b.d += dd; b.gal += acc; }
+      }
+    }
+    if (!r.partial) { lastFull = r; acc = 0; uses.clear(); }
     rows.push({ r, d, e });
   });
-  return { rows, avg: gal ? d0 / gal : null, dist: d0 };
+  const of = (k: Driving) => (by[k].gal ? by[k].d / by[k].gal : null);
+  return { rows, avg: gal ? d0 / gal : null, dist: d0, by: { town: of('town'), combined: of('combined'), highway: of('highway') } };
 }
 
 /** The Fuel tank row of Specs › Fluids, always first (added blank when missing). */

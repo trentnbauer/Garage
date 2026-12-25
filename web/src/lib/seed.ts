@@ -81,10 +81,10 @@ export function seed(by: string | null = 'u1', TODAY = today()): Garage {
   ];
   const checks = (failed: string[] = []) => INSPECTION.map(text => ({ text, done: !failed.includes(text) }));
   const records: Rec[] = [
-    rec('v1', '2026-11-02', 'Fuel', 128250, '91 octane', 48.8, { gallons: 23.8 }),
+    rec('v1', '2026-11-02', 'Fuel', 128250, '91 octane', 48.8, { gallons: 23.8, driving: 'highway' }),
     rec('v1', '2026-10-18', 'Upgrade', 128210, 'Front sway bar', 289),
     rec('v1', '2026-10-18', 'Service', 128210, 'Oil & filter — 5W-30, Wix 51358', 46.5),
-    rec('v1', '2026-10-05', 'Fuel', 127970, '91 octane', 50.0, { gallons: 24.4 }),
+    rec('v1', '2026-10-05', 'Fuel', 127970, '91 octane', 50.0, { gallons: 24.4, driving: 'town' }),
     rec('v1', '2026-09-14', 'Repair', 127820, 'Replace clutch master cylinder', 138),
     rec('v1', '2026-09-01', 'Fuel', 127700, '91 octane', 47.6, { gallons: 23.2 }),
     rec('v1', '2026-08-20', 'Upgrade', 127540, 'Bilstein B6 shocks + springs', 1120),

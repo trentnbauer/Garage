@@ -4,7 +4,7 @@ import { type Calc, sdate, fillCheck, FUELS, lastGrade, type User, odoCheck, fue
 import type { Store } from '../lib/store.ts';
 import { dataUrl, shrink } from '../lib/files.ts';
 import type { Nav } from '../App.tsx';
-import { CarList, Chips, DateField, Stepped, USE } from './Stepped.tsx';
+import { CarList, Chips, DateField, DrivingChips, Stepped, USE } from './Stepped.tsx';
 import { Icon } from './icons.tsx';
 import { OdometerCamera } from './OdometerCamera.tsx';
 import { tl, locale } from '../lib/i18n.ts';
@@ -124,6 +124,7 @@ export function FuelDialog({ d, set, calc, store, me, narrow, close }: { d: Fuel
           <span style={{ display: 'flex', gap: 8 }}><Icon n="alert" s={16} w={2.2} style={{ flex: 'none', marginTop: 1 }} />{tl('{dist} since the last fill-up is more than one tank usually gets. Was one not logged?', { dist: calc.dist(chk.gap) })}</span>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 24, cursor: 'pointer' }}><input type="checkbox" checked={fillAs === 'missed'} onChange={e => up({ fillAs: e.target.checked ? 'missed' : 'full' })} style={{ accentColor: 'var(--warn)' }} />{tl('I missed logging a fill-up')}</label>
         </div>}
+        <DrivingChips value={f.driving} onPick={driving => up({ driving })} />
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Notes')}</span>
           <input className="field" placeholder={tl('Optional')} value={f.notes} onChange={e => up({ notes: e.target.value })} /></label>
       </>}

@@ -46,8 +46,8 @@ test('fill-ups need an odometer at or above the last reading', () => {
   const f: RecForm = { type: 'Fuel', fuelMode: true, date: T, title: '91 octane', odo: '128000', cost: '50', gallons: '24', notes: '' };
   assert.ok('odoErr' in saveRecord(g0, 'v1', f, 'u1', T));
   assert.ok('odoErr' in saveRecord(g0, 'v1', { ...f, odo: '' }, 'u1', T));
-  const g = ok(saveRecord(g0, 'v1', { ...f, odo: '128700', fuelBy: 'ppu', ppu: '2' }, 'u1', T));
-  assert.deepEqual([g.records[0].gallons, g.records[0].cost], [25, 50]);
+  const g = ok(saveRecord(g0, 'v1', { ...f, odo: '128700', fuelBy: 'ppu', ppu: '2', driving: 'highway' }, 'u1', T));
+  assert.deepEqual([g.records[0].gallons, g.records[0].cost, g.records[0].driving], [25, 50, 'highway']);
 });
 
 test('linking a service to a task moves the task to Done and installs its parts', () => {

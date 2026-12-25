@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { fdate, type Vehicle } from '../lib/model.ts';
+import { type Driving, drivingName, fdate, type Vehicle } from '../lib/model.ts';
 import { Icon } from './icons.tsx';
 import { tl } from '../lib/i18n.ts';
 
@@ -63,6 +63,15 @@ export function Chips<T extends string>({ value, opts, onPick, label }: { value:
     {opts.map(o => { const [k, l] = Array.isArray(o) ? o : [o, tl(o)]; const on = k === value; return (
       <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => onPick(k)}
         style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 13, fontWeight: on ? 600 : 400, border: `1px solid ${on ? 'var(--fg)' : 'var(--line2)'}`, background: on ? 'var(--card2)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{l}</button>); })}
+  </div>;
+}
+
+/** In town, combined or highway, for the fuel a fill-up replaces. */
+export function DrivingChips({ value, onPick }: { value?: Driving; onPick: (v: Driving) => void }) {
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <span className="label">{tl('Driving since the last fill-up')}</span>
+    <Chips<Driving | ''> label={tl('Driving since the last fill-up')} value={value || ''} onPick={v => v && onPick(v)} opts={(['town', 'combined', 'highway'] as const).map(k => [k, drivingName(k)] as [Driving, string])} />
+    <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('Used to work out town and highway economy.')}</span>
   </div>;
 }
 
