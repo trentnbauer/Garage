@@ -179,6 +179,13 @@ test('a distance repeat with no due reading counts from the entry it was last do
   assert.match(c.remInfo(unknown, 150001).due, /No date or distance set · distance not tracked/);
 });
 
+test('a reminder just done shows 0% of its interval used, and small percentages are not rounded up', () => {
+  const T = '2026-12-26', c = new Calc(seed('u1', T), T);
+  const rem = { id: 'r', vid: 'v1', title: 'Engine Oil Change', dueDate: '2027-12-26', dueOdo: 107500, repeatDays: 365, repeatDist: 7500, lastDone: T, done: false };
+  assert.equal(c.remInfo(rem, 100000).pct, '0%');
+  assert.equal(c.remInfo(rem, 100150).pct, '2%');
+});
+
 test('history search finds an entry by the parts used on it, its own or its task’s', async () => {
   const { recMatch } = await import('./model.ts');
   const r = { id: 'r1', vid: 'v', type: 'Repair', date: '2025-12-31', odo: 0, title: 'Running on 1 cylinder', cost: 155.97, notes: '', cardId: 't1', files: [{ name: 'oil.pdf' }], checks: [{ text: 'Check rotor', done: true }] };
