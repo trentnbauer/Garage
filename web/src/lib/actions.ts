@@ -1,5 +1,5 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
-import { type Activity, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, COL_EN, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, jobRecCost, TEMPLATES, templateRem, stepText } from './model.ts';
+import { type Activity, type Driving, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, COL_EN, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, jobRecCost, TEMPLATES, templateRem, stepText } from './model.ts';
 import { mentions, tasks } from './mentions.ts';
 import { locale, tx } from './i18n.ts';
 
@@ -25,7 +25,7 @@ export function cardEvent(g: Garage, vid: string, cardId: string | null | undefi
 export type Check = { text: string; done?: boolean; state?: 'pass' | 'fail'; note?: string };
 export type RecForm = {
   type: RecType; date: string; title: string; odo: string; cost: string; notes: string; where?: 'diy' | 'shop'; by?: string; // by: a mechanic who did it, instead of whoever logs it
-  gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed';
+  gallons?: string; ppu?: string; fuelBy?: 'vol' | 'ppu'; fuelMode?: boolean; partial?: boolean; missed?: boolean; fillAs?: 'full' | 'partial' | 'missed'; driving?: Driving;
   fromReminder?: string; linkTask?: string; fromCard?: string; labour?: string; costTouched?: boolean; notMine?: boolean;
   actions?: string[]; usedParts?: string[]; newParts?: { id: string; name: string; cost: string }[];
   isCheck?: boolean; result?: 'pass' | 'fail'; passTitle?: string; checks?: Check[];
@@ -124,7 +124,7 @@ export function saveRecord(g: Garage, vid: string, f: RecForm, by: string | null
   if (f.isCheck) { rec.title = f.passTitle || f.title; const fn = (f.checks || []).filter(x => x.note?.trim()).map(x => `${x.text}: ${x.note!.trim()}`); if (fn.length) rec.notes = [rec.notes, ...fn].filter(Boolean).join('\n'); }
   if (f.type !== 'Fuel') rec.where = f.where || 'diy';
   else {
-    rec.partial = !!f.partial; if (f.missed) rec.missed = true;
+    rec.partial = !!f.partial; if (f.missed) rec.missed = true; if (f.driving) rec.driving = f.driving;
     rec.gallons = f.fuelBy === 'ppu' ? (+(f.ppu || 0) ? Math.round(((+f.cost || 0) / +f.ppu!) * 100) / 100 : 0) : +(f.gallons || 0);
   }
 

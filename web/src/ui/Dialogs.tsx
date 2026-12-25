@@ -9,7 +9,7 @@ import type { Nav } from '../App.tsx';
 import {
   type PaperKind, type SaveSnap, snapSave, undoSave, cardForm, linkedSteps, tickStep, remFormFromTask, addVehicle, relinkParts, type CardForm, setLink, linksOf, linkReminder, schedParts, takeFromShelf, newRemForm, remEditForm, rollReminder, deleteCard, ev, logCost, logForm, schedCard, skipCard, snoozeCard, newVehForm, partsTotal, partsToSettle, withFates, addToTask, deletedBy, looksLike, type Fate, type RecForm, type RemForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, setLastDone, remForm, TPL0, track, type VehForm, type LastSvcs, seedServices, linkBack, SVC_TPL, fileInbox, startJob, jobFromTask,
 } from '../lib/actions.ts';
-import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
+import { type Manual, type Tool, COSTNAME, costKind, type CostKind, people, person, type Activity, addMonths, AREAS, areaOf, type Calc, type CheckItem, fmtEvery, fmtMonths, type Garage, type Lane, laneOf, type Task, type DType, type Fault, parseTest, type Col, COLNAME, COLS, days, dist as fmtDist, type Reminder, type RemPart, remHistory, fmtQty, toQty, UNITS, unitsOn, DRIVE, type Drive, drivingName, fdate, sdate, fillCheck, isCost, fluidRows, FUELS, lastGrade, nextDue, type Part, PRIO, PSTAT, partSale, type Rec, type RecType, recRems, RTYPES, syncRego, TCOL, tint, today, uid, unusedTotal, type User, type Vehicle, manualName, emptyBoard, OPEN, LINKS, type LinkKind, tnum, type FileRef, type InboxItem, inHand, odoCheck, suggestType } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
@@ -24,7 +24,7 @@ import { FieldNote, FuelDialog, noteLine } from './FuelDialog.tsx';
 import { OdometerCamera } from './OdometerCamera.tsx';
 import { DupNotes, PhotoGrid, VideoThumb } from './PhotoGrid.tsx';
 import { placePhoto, sideLabel } from '../lib/photos.ts';
-import { DateField, Stepped } from './Stepped.tsx';
+import { DateField, DrivingChips, Stepped } from './Stepped.tsx';
 import { LANES, laneName } from '../screens/Lanes.tsx';
 import { Seg, Toggle } from '../screens/Settings.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -65,7 +65,7 @@ export function openSchedule(g: Garage, nav: Nav, vid: string, r: Reminder, add?
   nav.go({ view: 'car', activeId: vid, sec: 'board' });
   nav.open({ kind: 'card', vid, form: cardForm(hit.c, hit.k, hit.i) });
 }
-export const fuelRecord = (calc: Calc, vid: string): RecForm => blankRecord(calc, vid, { type: 'Fuel', title: lastGrade(calc.g, vid), fuelMode: true, partial: false, odo: '' });
+export const fuelRecord = (calc: Calc, vid: string): RecForm => blankRecord(calc, vid, { type: 'Fuel', title: lastGrade(calc.g, vid), fuelMode: true, partial: false, driving: 'combined', odo: '' });
 /** For Add fill-up from Home: the person's main car, else the daily driver (unless they said they have no main car), else the car fuelled most recently. Sold cars are left out. */
 export const fuelCar = (calc: Calc, me?: User) => {
   const live = calc.g.vehicles.filter(v => !v.sold), last = calc.g.records.filter(r => r.type === 'Fuel' && live.some(v => v.id === r.vid)).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -513,7 +513,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
     cost: rec.cost == null ? '' : String(rec.cost), where: rec.where || '', notes: rec.notes || '',
     actions: rec.actions || [], usedParts: g.parts.filter(p => p.recId === rec.id).map(p => p.id),
     newParts: [] as NonNullable<RecForm['newParts']>, gallons: rec.gallons == null ? '' : String(rec.gallons),
-    partial: !!rec.partial, missed: !!rec.missed, notMine: !!rec.notMine,
+    partial: !!rec.partial, missed: !!rec.missed, driving: rec.driving, notMine: !!rec.notMine,
   });
   const [ed, setEd] = useState(() => d.edit && r ? editForm(r) : null);
   const [opened, setOpened] = useState<Record<string, boolean>>({}); // the edit form's folded sections that have been opened
@@ -543,7 +543,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
       ...g2,
       parts: fuel ? g2.parts : relinkParts(g2, r, ed.usedParts, ed.newParts, me.id),
       records: g2.records.map(x => x.id !== r.id ? x : fuel
-        ? { ...x, ...patch, gallons: ed.gallons === '' ? undefined : +ed.gallons, partial: ed.partial, missed: ed.missed }
+        ? { ...x, ...patch, gallons: ed.gallons === '' ? undefined : +ed.gallons, partial: ed.partial, missed: ed.missed, driving: ed.driving }
         : { ...x, ...patch, notMine: ed.notMine || undefined, actions: actions.length ? actions : undefined }),
     }, me.id, r.vid, fuel ? tx('edited a fill-up') : tx('edited "{title}" in service history', { title: patch.title })));
     stopEdit();
@@ -572,6 +572,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
           <Toggle on={!ed.partial} label={tl('Full tank')} onClick={() => setEd({ ...ed, partial: !ed.partial })} />
         </div>
         <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--mut)' }}><input type="checkbox" checked={ed.missed} onChange={e => setEd({ ...ed, missed: e.target.checked })} />{tl('Missed a fill-up before this one')}</label>
+        <div style={{ gridColumn: '1 / -1' }}><DrivingChips value={ed.driving} onPick={driving => setEd({ ...ed, driving })} /></div>
       </Grid> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
         <L label={tl('Date')}><input className="field" type="date" required value={ed.date} onChange={e => setEd({ ...ed, date: e.target.value })} style={{ padding: '0 8px', fontSize: 13 }} /></L>
         <L label={tl('Odometer ({u})', { u: calc.u })}><input className="field" type="number" min="0" placeholder={tl('Unknown')} aria-describedby="ed-odo" style={{ ...mono, borderColor: noteLine(eoc.kind) }} value={ed.odo} onChange={e => setEd({ ...ed, odo: e.target.value })} /></L>
@@ -593,7 +594,7 @@ function EntryDialog({ d, calc, store, me, nav, narrow, close }: P<Extract<Dlg, 
   const cks = r.checks || [], pf = r.type === 'Inspection', by = person(g, r.by);
   const rems = recRems(r).map(id => g.reminders.find(x => x.id === id)).filter((x): x is Reminder => !!x), odoNow = calc.stats(g.vehicles.find(v => v.id === r.vid)!).odo;
   const openRems = g.reminders.filter(x => x.vid === r.vid && !x.done && !x.auto && !x.manual && !rems.includes(x)).sort((a, b) => (b.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) - (a.title.toLowerCase() === r.title.toLowerCase() ? 1 : 0) || a.title.localeCompare(b.title)); // rego/insurance also move the car's dates, so they're ticked off by logging
-  const facts = [{ k: tl('Date'), v: fdate(r.date) }, { k: tl('Odometer'), v: calc.dist(r.odo) }, { k: r.notMine ? tl('Cost (not mine)') : tl('Cost'), v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: tl('Fuel'), v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : [])];
+  const facts = [{ k: tl('Date'), v: fdate(r.date) }, { k: tl('Odometer'), v: calc.dist(r.odo) }, { k: r.notMine ? tl('Cost (not mine)') : tl('Cost'), v: calc.money(r.cost, true) }, ...(r.type === 'Fuel' && r.gallons ? [{ k: tl('Fuel'), v: r.gallons + ' ' + (calc.u === 'km' ? 'L' : 'gal') }] : []), ...(r.driving ? [{ k: tl('Driving'), v: drivingName(r.driving) }] : [])];
   const line = (p: typeof own[0]) => <div key={p.id} className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13, padding: '6px 0' }}><span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || tl('Untitled part')} <span className="mono mut" style={{ fontSize: 11 }}>{[p.partNo, fmtQty(p)].filter(Boolean).join(' ')}</span></span><span className="mono" style={{ fontSize: 12 }}>{+p.cost ? calc.money(+p.cost * (p.qty || 1), true) : '—'}</span></div>;
   return (
     <Shell title={r.title} byLine={[fdate(r.date), by ? tl('logged by {name}', { name: by.name }) : ''].filter(Boolean).join(' · ')} narrow={narrow} onClose={close} onSave={close} dirty={false} valid cta={tl('Close')} footer={<><button type="button" className="btn" onClick={startEdit} style={{ height: 40 }}><Icon n="pencil" s={14} />{tl('Edit')}</button>{linked && <button type="button" className="btn" onClick={reopen}>{tl('Move back to To-do')}</button>}<DelLink onClick={del}>{tl('Delete entry')}</DelLink></>}>

@@ -41,6 +41,15 @@ test('economy skips partial fills and rolls them into the next full tank', () =>
   assert.equal(es.avg, 500 / 40);
 });
 
+test('town and highway economy count only stretches driven one way', () => {
+  const r = (odo: number, gallons: number, driving?: Rec['driving'], extra: Partial<Rec> = {}): Rec => ({ id: String(odo), vid: 'v', type: 'Fuel', date: '', odo, title: '', cost: 0, notes: '', gallons, driving, ...extra });
+  const es = econSeries([r(0, 40, 'highway'), r(400, 40, 'town'), r(600, 10, 'highway', { partial: true }), r(1000, 30, 'highway'), // the first fill only sets the baseline
+    r(1200, 10, 'town', { partial: true }), r(1500, 40, 'highway'), // mixed: combined
+    r(1600, 50), r(1700, 5, 'town', { missed: true }), r(2300, 60, 'town')]); // unset and missed: not counted
+  assert.deepEqual(es.by, { town: 1000 / 100, highway: 600 / 40, combined: 500 / 50 });
+  assert.equal(econSeries([r(0, 40), r(500, 40)]).by.combined, null);
+});
+
 test('yearly repeats use calendar years', () => {
   assert.equal(nextDue('2024-02-29', 365), '2025-03-01');
   assert.equal(nextDue('2026-06-01', 730), '2028-06-01');

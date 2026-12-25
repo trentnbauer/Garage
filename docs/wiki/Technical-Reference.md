@@ -136,7 +136,9 @@ When the car has sold parts, a **Sold parts** card lists each one with what it c
 
 ### Fuel economy
 
-Add fill-up is one screen: date, odometer, cost, fuel (or price per litre), grade, **Full tank** or **Partial**, and notes. It's a full tank unless you pick **Partial**; for a full tank it shows the distance since the last full tank, the economy and the price per litre as you type. When the car has more than one, Garage first asks which car, on its own screen.
+Add fill-up is one screen: date, odometer, cost, fuel (or price per litre), grade, **Full tank** or **Partial**, how the car was driven, and notes. It's a full tank unless you pick **Partial**; for a full tank it shows the distance since the last full tank, the economy and the price per litre as you type. When the car has more than one, Garage first asks which car, on its own screen.
+
+**Town and highway economy.** **Driving since the last fill-up** is **In town**, **Combined** (the default) or **Highway**, for the fuel you've just used, not the fuel going in. Once a fill-up is marked In town or Highway, the Fuel log shows **By driving**: the economy for each, worked out between full tanks. When partial fills in between were marked differently, that stretch counts as Combined. Fill-ups logged before this, or added by an import or the API, have none set and are left out of these figures; set it with the pencil in the Fuel log. The average economy still counts every fill-up.
 
 ### Odometer and fuel checks
 
@@ -177,7 +179,7 @@ Choosing a photo opens it full screen with a **close** button (or press Esc). Wh
 
 ### Editing a fill-up
 
-Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes and fill status, or delete it. Garage updates the existing record and recalculates fuel-log totals and economy.
+Open a car’s **Fuel log** and choose the pencil next to the fill-up. You can edit the date, odometer, grade, volume, cost, notes, fill status and driving, or delete it. Garage updates the existing record and recalculates fuel-log totals and economy.
 
 ### Service history search
 
