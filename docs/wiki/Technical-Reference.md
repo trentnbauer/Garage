@@ -547,6 +547,8 @@ Every pull request needs exactly one label: `release: fix`, `release: minor`, `r
 
 A reminder with a distance interval but no due odometer counts from the odometer of the history entry it was last done in. If there's none, it shows **distance not tracked**.
 
+On the Reminders list, **Due soon** appears once 85% of the interval is used, or earlier if the reminder is within the **Due soon** windows in Settings. Home, notifications, emails and the API use only those windows, so a yearly job isn't announced weeks ahead.
+
 Changing a reminder's interval moves its next due by the difference (a 60,000 km interval changed to 30,000 km is due 30,000 km sooner), unless you change the due date or odometer in the same edit. A reminder that repeats by distance only is judged by distance: a new one with no due set is due at today's odometer, and any date left on it is ignored once it has a due odometer.
 
 Changing the date of a **Rego renewal** or **Insurance renewal** reminder also changes the rego expiry or insurance renewal date in Car details, so the two always match.

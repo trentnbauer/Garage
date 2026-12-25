@@ -62,16 +62,14 @@ export function Reminders({ calc, car, nav, store, me, narrow }: Tab) {
         const edit = () => nav.open({ kind: 'reminder', vid: car.id, form: remEditForm(r) }), stuck = calc.stuck(car.id, r.id);
         // Done goes through New task's "What did you do?" with this reminder picked; rego, insurance and checks keep their own forms.
         const done = () => (r.auto || r.isCheck ? nav.open({ kind: 'record', vid: car.id, form: remForm(r, odo, calc.TODAY) }) : nav.open({ kind: 'newtask', vid: car.id, rem: r.id }));
+        // A warning on this list only: Home, notifications and emails keep to the Due soon windows in Settings.
+        const dueSoon = i.rank === 1 || (i.rank === 2 && parseInt(i.pct) >= 85);
         return (
           <div key={r.id} className="trow" role="button" tabIndex={0} title={tl('Edit reminder')} onClick={edit} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && edit()}
             style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr) auto' : 'minmax(0,1.4fr) minmax(0,1fr) auto auto', gap: narrow ? '10px 16px' : 16, alignItems: 'center', padding: narrow ? '14px 16px' : '12px 18px', borderTop: n ? '1px solid var(--line)' : undefined, cursor: 'pointer' }}>
-            <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{repeat}</div></div>
+            <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 15 }}>{r.title}{dueSoon && <span className="pill" style={{ display: 'inline-block', marginLeft: 8, verticalAlign: 'middle', background: 'color-mix(in srgb, var(--warn) 16%, transparent)', color: 'var(--warn)' }}>{tl('Due soon')}</span>}</div><div style={{ fontSize: 12, color: 'var(--mut)' }}>{repeat}</div></div>
             <span title={i.due} style={{ fontSize: 13, color: i.rank === 0 ? 'var(--down)' : 'var(--mut)', minWidth: 0, alignSelf: narrow ? 'start' : undefined, textAlign: narrow ? 'right' : undefined }}>{calc.stale(i) ? tl('~{round} yrs overdue · probably a stale record', { round: Math.round(i.late / 365) }) : i.short}{stuck?.text && <span style={{ color: 'var(--warn)' }}> · {stuck.text}</span>}</span>
-            <div title={tl('Interval used since last done')} style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <div style={{ width: narrow ? undefined : 120, flex: narrow ? 1 : 'none', height: 5, borderRadius: 3, background: 'var(--card2)' }}><div style={{ height: '100%', borderRadius: 3, width: i.pct, background: i.rank === 0 ? i.color : i.rank === 1 ? i.color : '#4a4a4a' }} /></div>
-              <span className="mono mut" style={{ fontSize: 11, width: 36, textAlign: 'right' }}>{i.pct}</span>
-              {!narrow && <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', width: 120 }}>{ld ? tl('Last {date}', { date: fdate(ld) }) : ''}</span>}
-            </div>
+            {!narrow && <span className="mono mut" style={{ fontSize: 11, whiteSpace: 'nowrap', width: 120 }}>{ld ? tl('Last {date}', { date: fdate(ld) }) : ''}</span>}
             <span style={{ display: 'flex', gap: 8, gridColumn: narrow ? '1 / -1' : undefined }}>
               <button className="btn-p" onClick={e => { e.stopPropagation(); done(); }} title={tl('Log it as done')} style={{ height: 34, padding: '0 14px', fontSize: 13 }}><Icon n="check" s={14} w={2.4} />{tl('Done')}</button>
               <button className="btn" onClick={e => { e.stopPropagation(); openSchedule(g, nav, car.id, r, store.update); }} title={tl('Open this job\'s card on To-do')} style={{ height: 34, padding: '0 14px', fontSize: 13 }}>{tl('Open task')}<Icon n="arrow" s={14} /></button>
