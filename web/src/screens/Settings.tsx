@@ -66,7 +66,7 @@ export function Settings({ store, me, calc, nav, narrow }: { store: Store; me: U
     </div>
     <PartUnitsCard store={store} me={me} calc={calc} />
     <div style={card}>
-      {head(tl('Due soon'), tl('A reminder turns amber when it’s within either window, red once it’s passed.'))}
+      {head(tl('Due soon'), tl('A reminder turns amber when it’s within either window, red once it’s passed. The Reminders list also shows Due soon from 85% of the interval.'))}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Within (days)')}</span><input className="field" type="number" value={set.soonDays} onChange={num('soonDays')} style={{ fontFamily: 'var(--mono)' }} /></label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Within ({u})', { u: calc.u })}</span><input className="field" type="number" value={set.soonDist} onChange={num('soonDist')} style={{ fontFamily: 'var(--mono)' }} /></label>
