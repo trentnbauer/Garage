@@ -8,7 +8,7 @@ docker run -d --name garage -p 3000:3000 -v garage-data:/data ghcr.io/trentnbaue
 
 Then open http://localhost:3000. On first run Garage starts empty and walks you through [setup](#first-run).
 
-Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and documents). Back up that volume. The AI API key, SMTP password and Cloudflare tokens are kept in `garage.db` and are never sent to the browser.
+Everything lives in `/data`: `garage.db` (SQLite) and `files/` (photos and documents). Back up that volume. The AI API keys, SMTP password and Cloudflare tokens are kept in `garage.db` and are never sent to the browser.
 
 | Variable | Default | |
 |---|---|---|

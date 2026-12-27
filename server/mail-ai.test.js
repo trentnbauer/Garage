@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { sendMail } from './smtp.js';
-import { askAI } from './ai.js';
+import { askAI, askInOrder } from './ai.js';
 
 // A fake SMTP server that records what it is sent. failAt: a command to reject.
 function fakeSmtp(failAt) {
@@ -169,4 +169,27 @@ test('AI: a photo goes with the last turn in each provider’s shape', async () 
   await askAI({ provider: 'openai' }, 'k', chat, { fetch }, { images });
   assert.deepEqual(bodies[3].messages.at(-1).images, ['QUJD', 'REVG']);
   assert.deepEqual(bodies[4].messages.at(-1).content.map(part => part.image_url?.url || part.text), ['Compare these', image, second]);
+});
+
+test('AI: the next helper is asked when one errors, goes quiet, sends nothing or breaks off', async () => {
+  const H = (...m) => m.map(model => ({ id: model, key: '', cfg: { provider: 'ollama', model } })), asked = [];
+  const fetch = async (url, o) => {
+    const { model } = JSON.parse(o.body); asked.push(model);
+    if (model === 'down') throw new Error('ECONNREFUSED');
+    if (model === 'hangs') return new Promise((ok, no) => o.signal.addEventListener('abort', () => no(o.signal.reason)));
+    if (model === 'breaks') return { ok: true, body: stream(['{"message":{"content":"Half an"}}\n', '{"error":"out of memory"}\n']) };
+    const content = model === 'empty' ? '' : 'from ' + model;
+    return { ok: true, body: stream([JSON.stringify({ message: { content } }) + '\n']), json: async () => ({ message: { content } }) };
+  };
+  const went = [], opts = { onHelper: (id, error) => went.push([id, !!error]) };
+  assert.equal(await askInOrder(H('a', 'b'), 'q', { fetch }, opts), 'from a');
+  assert.deepEqual([asked, went], [['a'], [['a', false]]]); // the second is left alone
+  assert.equal(await askInOrder(H('down', 'hangs', 'empty', 'b'), 'q', { fetch, waitMs: 20 }, opts), 'from b');
+  assert.deepEqual(went.slice(1), [['down', true], ['hangs', true], ['empty', true], ['b', false]]);
+  // Streamed: what the failed one had written is marked to be dropped.
+  const got = [];
+  assert.equal(await askInOrder(H('breaks', 'b'), 'q', { fetch }, { onText: (t, fresh) => got.push([t, fresh]) }), 'from b');
+  assert.deepEqual(got, [['Half an', false], ['from b', true]]);
+  await assert.rejects(askInOrder(H('down'), 'q', { fetch }), /^Error: Couldn’t reach/);
+  await assert.rejects(askInOrder(H('down', 'down'), 'q', { fetch }), /None of the AI helpers replied\. AI 1: .* AI 2: /);
 });

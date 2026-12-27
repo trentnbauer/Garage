@@ -25,7 +25,7 @@ export type Store = {
   /** First run: create the first admin and the garage's basics, and sign in. '' on success, else the reason. */
   setup: (d: { name: string; pin: string; color: string; email: string; signins: boolean; settings: { units: string; currency: string; accent: string; fuelCents: boolean; driverSide: 'left' | 'right' }; partUnits: string[] }) => Promise<string>;
   /** Ask the admin-configured AI. Nothing in the garage changes, so nothing reloads. */
-  ai: (req: string | AiReq, onText?: (t: string) => void) => Promise<{ text?: string; error?: string }>;
+  ai: (req: string | AiReq, onText?: (t: string, fresh?: boolean) => void) => Promise<{ text?: string; error?: string }>;
   logout: () => void;
   /** Fetch the garage again, after the server changed it. */
   reload: () => Promise<void>;
@@ -202,8 +202,8 @@ export function useStore(): Store {
     return '';
   }, [load]);
 
-  // A prompt, or a chat with options. With onText the reply streams in as it's written.
-  const ai = useCallback(async (req: string | AiReq, onText?: (t: string) => void): Promise<{ text?: string; error?: string }> => {
+  // A prompt, or a chat with options. With onText the reply streams in as it's written; fresh means another helper took over and the reply starts again.
+  const ai = useCallback(async (req: string | AiReq, onText?: (t: string, fresh?: boolean) => void): Promise<{ text?: string; error?: string }> => {
     if (DEMO) return { error: tl('The demo can’t reach an AI provider. On your own server an admin sets one up in Admin settings → AI help.') };
     const b = typeof req === 'string' ? { prompt: req } : req;
     if (!onText) {
@@ -222,7 +222,7 @@ export function useStore(): Store {
         for (const l of ls) {
           if (!l.trim()) continue;
           const j = JSON.parse(l);
-          if (typeof j.t === 'string') onText(j.t);
+          if (typeof j.t === 'string') onText(j.t, !!j.fresh);
           else if ('error' in j) return { error: String(j.error) };
           else if ('text' in j) return { text: String(j.text) };
         }

@@ -36,7 +36,8 @@ import { createReleases } from './releases.js';
 //   PUT  /api/admin/auth { signins?, google? (OAuth2 on), tfaTotp?, tfaPasskey?, tfaRequire? }; POST /api/admin/users { name, role };
 //   PATCH /api/admin/users/:id { role?, removed?, resetPin?, setupCode? } → { code? }   (admins only; POST /api/admin/users also → { id, code })
 //   A profile with no PIN needs a one-time setup code from an admin to create one (POST /api/login { newPin, setupCode }).
-//   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test
+//   PUT  /api/admin/ai {…, apiKey?: string|null}; POST /api/admin/ai/test   (AI 1)
+//   POST /api/admin/ai/more; PUT|DELETE /api/admin/ai/more/:id {provider?, model?, baseUrl?, ctx?, apiKey?: string|null, up?: true}; POST /api/admin/ai/more/:id/test   (AI 2 and on)
 //   PUT  /api/admin/smtp {…, pass?: string|null}; POST /api/admin/smtp/test { to }
 //   POST /api/admin/push { type }; PUT|DELETE /api/admin/push/:id {name?, enabled?, events?, lang?, url?, token?: string|null}; POST /api/admin/push/:id/test
 //   PUT  /api/admin/mailin { enabled?, host?, port?, user?, folder?, address?, pass?: string|null }; POST /api/admin/mailin/check → { n } (email-in)
@@ -66,7 +67,7 @@ import { fileURLToPath } from 'node:url';
 import { applyPendingRestore, backupManager } from './backups.js';
 import { openDb, SESSION_SECONDS } from './db.js';
 import { newSecret, verify as totpOk } from './totp.js';
-import { askAI } from './ai.js';
+import { askAI, askInOrder } from './ai.js';
 import { sendMail } from './smtp.js';
 import { filesOf, parse as parseMail, poll as pollMail, senderOf, taskNum } from './inbox.js';
 import { applyTunnel, hostOf, runner } from './tunnel.js';
@@ -163,6 +164,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     db.write({ aiUsage: Object.fromEntries(Object.entries({ ...all, [m]: x }).sort().slice(-12)) });
   };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
+  // The helpers in the order they're asked: AI 1 is the 'ai' settings, the rest are in 'aiMore' with their keys in 'secret:aiKeys' by id.
+  const aiMore = () => db.read('aiMore', []) || [], aiKeys = () => db.read('secret:aiKeys', {}) || {};
+  const aiHelpers = () => { const keys = aiKeys(); return [{ id: 'main', cfg: aiCfg(), key: db.read('secret:aiKey', '') }, ...aiMore().map(h => ({ id: h.id, cfg: h, key: keys[h.id] || '' }))]; };
+  // Why each helper's last request failed, for Admin › AI help, since the next one answering hides it. Kept until a restart.
+  const aiErrs = new Map(), aiNote = (id, error) => { if (error) { aiErrs.set(id, error); console.warn('Garage AI:', error); } else aiErrs.delete(id); };
+  const askHelpers = (input, opts) => askInOrder(aiHelpers(), input, {}, { ...opts, onHelper: aiNote });
   const mailOut = mailSend || ((to, subject, text, html) => { const c = smtpCfg(); return sendMail({ ...c, pass: db.read('secret:smtpPass', '') }, { fromName: c.fromName, from: c.fromAddr, replyTo: c.replyTo, to, subject, text, html }); });
   // Email-in: the mailbox Garage reads for forwarded receipts. Its password is secret:imapPass.
   const IN0 = { enabled: false, host: '', port: 993, user: '', folder: 'INBOX', address: '', useSmtp: false }; // useSmtp: sign in with the SMTP username and password
@@ -242,6 +249,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   // Fields set by environment variables can be changed in the app, but the environment wins again on the next start.
   const envSet = fromEnv(env, w => console.warn('Garage:', w));
   const pick = (b, base) => Object.fromEntries(Object.keys(base).filter(k => k in b && typeof b[k] === typeof base[k]).map(k => [k, typeof b[k] === 'string' ? b[k].slice(0, 500) : b[k]]));
+  const aiBad = (c, b) => !['anthropic', 'openai', 'ollama'].includes(c.provider) ? 'Unknown provider.' : 'ctx' in b && (!Number.isInteger(c.ctx) || c.ctx < 2048 || c.ctx > 262144) ? 'Context size should be between 2,048 and 262,144 tokens.' : '';
   const auth = () => withProviders({ ...AUTH0, ...db.read('auth', {}) });
   const saveAuth = a => db.write({ auth: (({ legacy, ...rest }) => rest)(a) });
   // TOTP secrets live under their own keys, never in the state sent to browsers.
@@ -280,7 +288,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const g = Object.fromEntries(DATA_KEYS.map(k => [k, db.read(k, null)]));
     g.users = db.read('users', []).map(u => ({ ...u, hasPin: db.hasPin(u.id), ...(s => (s && !u.removed ? { inviteUntil: new Date(s.at + SETUP_LIFE).toISOString() } : {}))(db.read('setup:' + u.id, null)), hasTotp: !!totpOf(u.id), passkeys: keysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at })), apiKeys: apiKeysOf(u.id).map(k => ({ id: k.id, name: k.name, at: k.at, used: k.used, access: k.access })) }));
     { const a = auth(); g.auth = { ...(({ legacy, ...rest }) => rest)(a), google: oauthOn(a), sso: sso(a), providers: Object.fromEntries(PROVIDER_KEYS.map(k => [k, { ...providerOf(a, k), hasSecret: !!secretOf(k) }])) }; }
-    g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', '') };
+    g.ai = { ...aiCfg(), hasKey: !!db.read('secret:aiKey', ''), error: aiErrs.get('main') || '', more: (keys => aiMore().map(h => ({ ...h, hasKey: !!keys[h.id], error: aiErrs.get(h.id) || '' })))(aiKeys()) };
     g.aiUsage = db.read('aiUsage', {});
     g.smtp = { ...smtpCfg(), hasPass: !!db.read('secret:smtpPass', '') };
     g.mailIn = { ...inCfg(), hasPass: !!db.read('secret:imapPass', ''), ...db.read('mailInRun', {}) };
@@ -1078,17 +1086,52 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
       if (path === '/api/admin/ai' && req.method === 'PUT') {
         const nx = { ...aiCfg(), ...pick(b, AI0) };
-        if (!['anthropic', 'openai', 'ollama'].includes(nx.provider)) return send(res, 400, { error: 'Unknown provider.' });
+        const bad = aiBad(nx, b); if (bad) return send(res, 400, { error: bad });
         if ('small' in b && !['auto', 'on', 'off'].includes(nx.small)) return send(res, 400, { error: 'Small model mode is auto, on or off.' });
-        if ('ctx' in b && (!Number.isInteger(nx.ctx) || nx.ctx < 2048 || nx.ctx > 262144)) return send(res, 400, { error: 'Context size should be between 2,048 and 262,144 tokens.' });
         db.write({ ai: nx, ...(typeof b.apiKey === 'string' ? { 'secret:aiKey': b.apiKey.trim() } : b.apiKey === null ? { 'secret:aiKey': '' } : {}) });
         if ('enabled' in b) log(me.id, (nx.enabled ? tx('turned on AI help') : tx('turned off AI help')));
         if ('apiKey' in b) log(me.id, b.apiKey ? tx('saved the AI API key') : tx('removed the AI API key'));
         return send(res, 200, {});
       }
-      if (path === '/api/admin/ai/test' && req.method === 'POST') {
-        try { const text = await askAI(aiCfg(), db.read('secret:aiKey', ''), 'Reply with the single word: ready'); return send(res, 200, { text }); }
-        catch (e) { return send(res, 400, { error: e.message }); }
+      if (path === '/api/admin/ai/more' && req.method === 'POST') {
+        const list = aiMore();
+        if (list.length >= 4) return send(res, 400, { error: 'Garage can use 5 AI helpers at most. Remove one first.' });
+        const { provider, model, baseUrl, ctx } = AI0, h = { id: randomBytes(6).toString('hex'), provider, model, baseUrl, ctx };
+        db.write({ aiMore: [...list, h] }); log(me.id, tx('added AI {n}', { n: list.length + 2 }));
+        return send(res, 200, { id: h.id });
+      }
+      const am = path.match(/^\/api\/admin\/ai(?:\/more\/([0-9a-f]{12}))?(\/test)?$/);
+      if (am?.[2] && req.method === 'POST') {
+        const h = aiHelpers().find(x => x.id === (am[1] || 'main'));
+        if (!h) return send(res, 404, { error: 'That AI helper was removed.' });
+        try { const text = await askAI(h.cfg, h.key, 'Reply with the single word: ready'); aiNote(h.id, ''); return send(res, 200, { text }); }
+        catch (e) { aiNote(h.id, e.message); return send(res, 400, { error: e.message }); }
+      }
+      if (am?.[1] && !am[2]) {
+        const list = aiMore(), i = list.findIndex(x => x.id === am[1]), h = list[i], keys = aiKeys(), n = i + 2;
+        if (!h) return send(res, 404, { error: 'That AI helper was removed.' });
+        if (req.method === 'DELETE') {
+          const { [h.id]: _, ...rest } = keys;
+          db.write({ aiMore: list.filter(x => x !== h), 'secret:aiKeys': rest }); aiErrs.delete(h.id);
+          log(me.id, tx('removed AI {n}', { n })); return send(res, 200, {});
+        }
+        if (req.method !== 'PUT') return send(res, 405, { error: 'Use PUT, DELETE or POST /test.' });
+        if (b.up === true) {
+          if (i > 0) db.write({ aiMore: list.with(i - 1, h).with(i, list[i - 1]) });
+          else {
+            // Trading places with AI 1, whose settings may come from the environment: a restart would put those back over this one.
+            if (lockedVars(env).some(v => /^AI_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/.test(v))) return send(res, 400, { error: 'AI 1 is set in .env, so it stays first. Change it there.' });
+            const c = aiCfg(), own = ({ provider, model, baseUrl, ctx }) => ({ provider, model, baseUrl, ctx });
+            db.write({ ai: { ...c, ...own(h) }, aiMore: list.with(0, { id: h.id, ...own(c) }), 'secret:aiKey': keys[h.id] || '', 'secret:aiKeys': { ...keys, [h.id]: db.read('secret:aiKey', '') } });
+            aiErrs.delete('main'); aiErrs.delete(h.id);
+          }
+          log(me.id, tx('moved AI {n} up', { n })); return send(res, 200, {});
+        }
+        const nx = { ...h, ...pick(b, { provider: '', model: '', baseUrl: '', ctx: 0 }) }, bad = aiBad(nx, b);
+        if (bad) return send(res, 400, { error: bad });
+        db.write({ aiMore: list.with(i, nx), ...('apiKey' in b ? { 'secret:aiKeys': { ...keys, [h.id]: typeof b.apiKey === 'string' ? b.apiKey.trim() : '' } } : {}) });
+        if ('apiKey' in b) log(me.id, b.apiKey ? tx('saved the API key for AI {n}', { n }) : tx('removed the API key for AI {n}', { n }));
+        return send(res, 200, {});
       }
       if (path === '/api/admin/smtp' && req.method === 'PUT') {
         const nx = { ...smtpCfg(), ...pick(b, SMTP0) };
@@ -1295,16 +1338,15 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         return send(res, 400, { error: 'Send up to eight JPEG, PNG or WebP photos totalling less than 3 MB.' });
       }
       const opts = { json: b.json === true, ...(images.length ? { images } : {}), ...(typeof b.temperature === 'number' ? { temperature: Math.min(1, Math.max(0, b.temperature)) } : {}), tools: Array.isArray(b.tools) ? [...new Set(b.tools.filter(t => ['specs', 'history', 'notes', 'manual', 'workshop'].includes(t)))] : [] };
-      const key = db.read('secret:aiKey', '');
       let use; opts.onUsage = u => { use = u; };
       if (!b.stream) {
-        try { const text = await askAI(c, key, msgs, {}, opts); aiCount(use); return send(res, 200, { text }); }
+        try { const text = await askHelpers(msgs, opts); aiCount(use); return send(res, 200, { text }); }
         catch (e) { aiCount(use, false); return send(res, 502, { error: e.message }); }
       }
-      // Streamed: one JSON object per line, { t } as the text arrives, then { text } or { error }.
+      // Streamed: one JSON object per line, { t } as the text arrives (fresh: another helper took over, so start again), then { text } or { error }.
       res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
       const out = o => res.write(JSON.stringify(o) + '\n');
-      try { out({ text: await askAI(c, key, msgs, {}, { ...opts, onText: t => out({ t }) }) }); aiCount(use); }
+      try { out({ text: await askHelpers(msgs, { ...opts, onText: (t, fresh) => out(fresh ? { t, fresh } : { t }) }) }); aiCount(use); }
       catch (e) { aiCount(use, false); out({ error: e.message }); }
       return res.end();
     }
@@ -1598,7 +1640,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (!c.enabled) return;
     for (const ch of idleChats(state())) {
       let use; const asker = (db.read('users', []) || []).find(u => u.id === ch.by); // the summary is in the asker's language
-      const text = await inLang(...langOf(asker), () => askAI(c, db.read('secret:aiKey', ''), aiSummaryPrompt(ch.title, ch.chat, ch.who), {}, { onUsage: u => { use = u; } })).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
+      const text = await inLang(...langOf(asker), () => askHelpers(aiSummaryPrompt(ch.title, ch.chat, ch.who), { onUsage: u => { use = u; } })).then(t => (aiCount(use), String(t || '').replace(/\*\*/g, '').trim()), e => (aiCount(use, false), console.warn('Garage AI summary:', e.message), ''));
       if (!text) return; // provider trouble: try again next round
       const g = state(), out = putSummary(g, ch, text);
       if (out !== g) db.write({ boards: out.boards, version: version() + 1 });

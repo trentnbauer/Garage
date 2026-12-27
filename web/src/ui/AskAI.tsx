@@ -42,7 +42,7 @@ async function taskImages(sources: string[]) {
 /** form: the task asked about; none when asked from the Manual tab, about the car. onSave keeps the chat on the task. */
 /** onApply: adds the changes the owner approved from an answer to the task. */
 export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onApply?: (acts: AiAction[]) => void; onClose: () => void; me?: string }) {
-  const g = calc.g, cfg = { ...AI0, ...g.ai }, pv = AI_PROV[cfg.provider], v = g.vehicles.find(x => x.id === vid)!;
+  const g = calc.g, cfg = { ...AI0, ...g.ai }, ais = [cfg, ...(cfg.more || [])], v = g.vehicles.find(x => x.id === vid)!;
   const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
   const [photoSources] = useState(() => [...new Set([
     ...(form?.photos || []).map(photo => photo.src),
@@ -77,7 +77,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
       const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)) : [];
       setStage(tl('Thinking')); setLive('');
       let got = '';
-      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d, who: g.users.find(u => u.id === me)?.name }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, t => { got += t; setLive(got); });
+      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d, who: g.users.find(u => u.id === me)?.name }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, (t, fresh) => { got = fresh ? t : got + t; setLive(got); });
       setLive('');
       if (r.error) { setBusy(false); setErr(r.error); return; }
       text = (r.text || '').replace(/\*\*/g, '').trim();
@@ -111,7 +111,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
             <span style={{ width: 36, height: 36, flex: 'none', borderRadius: 10, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="sparkle" s={18} /></span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
               <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, lineHeight: 1.15 }}>{form?.title || tl('Ask about this car')}</span>
-              <span style={{ fontSize: 12, color: 'var(--mut)' }}>{v.nickname || v.model} · {pv.label}{cfg.model ? ' · ' + cfg.model : ''}</span>
+              <span style={{ fontSize: 12, color: 'var(--mut)' }}>{v.nickname || v.model} · {ais.map(a => AI_PROV[a.provider].label + (a.model ? ' · ' + a.model : '')).join(' → ')}</span>
               <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}><Icon n="book" s={13} style={{ flex: 'none' }} />{manual}</span>
             </div>
           </div>
@@ -120,7 +120,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button type="button" className="plain to-fg" aria-expanded={showCtx} onClick={() => setShowCtx(x => !x)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}>{info}{showCtx ? tl('Hide what gets sent') : tl('What gets sent')} <span className="mono" style={{ fontSize: 11 }}>{tl('{length} lines', { length: ctx.split('\n').filter(Boolean).length })}</span></button>
           {photoSources.length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)' }}>
-            {images === null ? tl('Up to {min} task photos will be sent to {label} with your question.', { min: Math.min(photoSources.length, MAX_TASK_PHOTOS), label: pv.label })
+            {images === null ? tl('Up to {min} task photos will be sent to {label} with your question.', { min: Math.min(photoSources.length, MAX_TASK_PHOTOS), label: [...new Set(ais.map(a => AI_PROV[a.provider].label))].join(' / ') })
               : tl('{length} of {length2} task photos included.', { length: images.length, length2: photoSources.length })}
           </span>}
           {showCtx && <pre style={{ margin: 0, fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.55, background: 'var(--card2)', borderRadius: 12, padding: '12px 14px', maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--mut)' }}>{[ctx, ...data.map(([k, t]) => `\n${k.toUpperCase()} (fetched by the AI)\n${t}`), pages.length ? '\n' + refsLine(pages).replace('From the manual', 'Manual pages sent') : '', menuNow.length ? tl('\nThe AI can also ask for:\n{join}', { join: menuNow.map(([k]) => '- ' + k).join('\n') }) : ''].filter(Boolean).join('\n')}</pre>}
