@@ -70,7 +70,7 @@ export function useStore(): Store {
 
   const fetchState = useCallback(async (ifChanged = false) => {
     if (DEMO) { const garage = raiseDue(withDemo(seed())); setS({ garage, me: garage.users[0].id }); return; } // the demo opens already signed in; Sign out still shows the picker
-    const r = await call('GET', '/api/state').catch(() => null);
+    const r = await call('GET', '/api/state' + (ifChanged && meRef.current ? `?have=${version.current}&me=${encodeURIComponent(meRef.current)}` : '')).catch(() => null);
     if (!r) { // no answer at all: work from this device's copy
       setOffline(true);
       if (ifChanged || mine.current) return;
@@ -114,7 +114,8 @@ export function useStore(): Store {
     persist(); // before sending, so an edit made with no signal survives closing the app
     dirty.current = false;
     const sent = pending.current;
-    const r = await call('PUT', '/api/state', { version: version.current, garage: g }).catch(() => null);
+    const b = base.current, garage = Object.fromEntries(Object.entries(g).filter(([k, v]) => v !== b?.[k as keyof Garage])); // only the collections that changed: a whole garage can be megabytes
+    const r = await call('PUT', '/api/state', { version: version.current, garage }).catch(() => null);
     if (r?.ok) { version.current = r.json.version; base.current = g; pending.current = Math.max(0, pending.current - sent); setPendingN(pending.current); setError(''); setOffline(false); persist(); chan?.postMessage({ version: version.current, me: meRef.current }); return; }
     dirty.current = true; // kept, and tried again with the next change
     if (!r) { setOffline(true); return; } // sent again when the server answers

@@ -9,8 +9,8 @@ import { ocr } from './ocr.js';
 import { createReleases } from './releases.js';
 // Garage server: serves the web app and a small JSON API backed by SQLite.
 //   GET|PUT|DELETE /api/vehicles/:vehicleId/tasks/:taskId/whiteboard  one Excalidraw scene per task
-//   GET  /api/state          the garage (PINs left out) and who this browser is signed in as; signed out, only the sign-in screen's view
-//   PUT  /api/state          save garage data; needs a session; users and auth are not taken from here
+//   GET  /api/state          the garage (PINs left out) and who this browser is signed in as; signed out, only the sign-in screen's view. ?have=<version>&me=<id>: just { version, me } when that's still current
+//   PUT  /api/state          save garage data (only the collections sent); needs a session; users and auth are not taken from here
 //   POST /api/login          { userId, pin?, newPin? } → session cookie
 //   POST /api/logout
 //   POST /api/setup          { name, pin, color, email?, signins?, settings: { units, currency, accent, fuelCents, driverSide }, partUnits? } first admin (only while nobody is set up). signins: false leaves the garage open to anyone who can reach it
@@ -126,13 +126,13 @@ export function checkPin(pin, stored) {
   const a = scryptSync(String(pin), Buffer.from(salt, 'hex'), 32), b = Buffer.from(hash, 'hex');
   return a.length === b.length && timingSafeEqual(a, b);
 }
-/** Compresses a response body the browser accepts (brotli, else gzip), skipping small ones. key: cache it, for built files that never change. */
+/** Compresses a response body the browser accepts (brotli, else gzip), skipping small ones. key: cache it, for built files that never change. Brotli 9, not 11: it blocks every other request, and 11 takes 20 times as long to save another 8%. */
 const zcache = new Map();
 export function squeeze(req, buf, key = '') {
   const a = String(req?.headers?.['accept-encoding'] || ''), e = /\bbr\b/.test(a) ? 'br' : /\bgzip\b/.test(a) ? 'gzip' : '';
   if (!e || buf.length < 1024) return [buf, buf.length < 1024 ? {} : { vary: 'accept-encoding' }];
   const k = key && e + ':' + key, hit = k && zcache.get(k);
-  const out = hit || (e === 'br' ? brotliCompressSync(buf, { params: { [zc.BROTLI_PARAM_QUALITY]: key ? 11 : 4, [zc.BROTLI_PARAM_SIZE_HINT]: buf.length } }) : gzipSync(buf, { level: key ? 9 : 6 }));
+  const out = hit || (e === 'br' ? brotliCompressSync(buf, { params: { [zc.BROTLI_PARAM_QUALITY]: key ? 9 : 4, [zc.BROTLI_PARAM_SIZE_HINT]: buf.length } }) : gzipSync(buf, { level: key ? 9 : 6 }));
   if (k && !hit) zcache.set(k, out);
   return [out, { 'content-encoding': e, vary: 'accept-encoding' }];
 }
@@ -389,7 +389,11 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
-    if (path === '/api/state' && req.method === 'GET') { const me = req.unverifiedClient ? null : userOf(req); return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/'), sessionMfa: !!db.sessionMfa(token(req)) } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) }); }
+    if (path === '/api/state' && req.method === 'GET') {
+      const me = req.unverifiedClient ? null : userOf(req), q = new URL(req.url, 'http://x').searchParams;
+      if (me && q.get('me') === me.id && q.get('have') === String(version())) return send(res, 200, { version: version(), me: me.id }); // this browser already has it
+      return send(res, 200, { garage: me ? { ...state(), stepUp: me.role === 'admin' && !!adminCheck(me, req, '/api/admin/'), sessionMfa: !!db.sessionMfa(token(req)) } : signInView(), appVersion: process.env.GARAGE_VERSION || 'dev', version: version(), me: me ? me.id : null, empty: db.read('users', null) == null, ...(req.challenge ? { challenge: req.challenge } : {}) });
+    }
 
     // ---- the API, with an API key: reads, plus odometer readings, fill-ups, history entries, tasks and task notes, tread depth and reminders done ----
     if (path === '/api/v1' || path.startsWith('/api/v1/')) {

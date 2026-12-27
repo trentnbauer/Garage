@@ -282,8 +282,16 @@ export const addMonths = (d: string, n: number) => { const x = new Date(d + 'T00
 export const realDay = (d: unknown) => { const t = typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + 'T00:00:00Z') : NaN; return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === d; };
 // Yearly repeats use calendar years so a leap day doesn't drift.
 export const nextDue = (d: string, n: number) => (n && n % 365 === 0 ? addMonths(d, (n / 365) * 12) : addDays(d, n));
-export const fdate = (d?: string) => (d ? new Date(d + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-export const sdate = (d?: string) => (d ? new Date(d + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '—');
+// Making a formatter is slow and lists show hundreds of dates, so each is made once. In UTC, so a kept one stays right when the device changes time zone.
+const fmts = new Map<string, Intl.DateTimeFormat>();
+function dfmt(d: string, year?: 'numeric') {
+  const k = locale() + (year || ''), x = new Date(d + 'T00:00Z');
+  if (Number.isNaN(+x)) return 'Invalid Date';
+  if (!fmts.has(k)) fmts.set(k, new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year, timeZone: 'UTC' }));
+  return fmts.get(k)!.format(x);
+}
+export const fdate = (d?: string) => (d ? dfmt(d, 'numeric') : '—');
+export const sdate = (d?: string) => (d ? dfmt(d) : '—');
 export const uid = () => Math.random().toString(36).slice(2, 9);
 export const tint = (hex: string, a: string) => hex + a;
 

@@ -1,7 +1,8 @@
 // Checks the logic against the figures shown in the design screenshots (taken on 27 Nov 2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accentTheme, addMonths, Calc, econSeries, fillCheck, parseTest, fluidRows, nextDue, ownedFor, realDay, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
+import { accentTheme, addMonths, Calc, econSeries, fdate, fillCheck, parseTest, fluidRows, nextDue, ownedFor, realDay, sdate, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
+import { locale } from './i18n.ts';
 import { seed } from './seed.ts';
 
 const T = '2026-11-27';
@@ -232,4 +233,18 @@ test('a sold part adds its loss to the car costs, or takes the sale off when its
   const st = new Calc(g2, T).stats(mx5);
   assert.deepEqual(st.sold.map(x => [x.p.id, x.paid, x.got, x.net, x.spend]), [['s1', 300, 200, -100, 100], ['s2', 50, 80, 30, -80]]);
   assert.equal(st.total, Math.round((2984.9 + 100 - 80) * 100) / 100);
+});
+
+test('dates read as the calendar day in any time zone, and a bad one does not throw', () => {
+  const tz = process.env.TZ;
+  try {
+    for (const z of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Australia/Sydney']) {
+      process.env.TZ = z;
+      const x = new Date('2026-10-04T00:00');
+      assert.equal(fdate('2026-10-04'), x.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }));
+      assert.equal(sdate('2026-10-04'), x.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }));
+    }
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+  assert.equal(fdate(''), '—');
+  assert.equal(fdate('nope'), 'Invalid Date');
 });
