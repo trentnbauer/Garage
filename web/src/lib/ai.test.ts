@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newCardForm } from './actions.ts';
-import { aiContext, aiData, aiGuess, aiMenu, aiMessages, aiSummaryPrompt, idleChats, isSmall, parseActions, parseFetch, putSummary } from './ai.ts';
+import { jobFromAi, newCardForm } from './actions.ts';
+import { aiContext, aiData, aiGuess, aiMenu, aiMessages, aiSummaryPrompt, idleChats, isSmall, parseActions, parseFetch, parseJobs, putSummary, withJobs } from './ai.ts';
 import { Calc } from './model.ts';
 import { seed } from './seed.ts';
 
@@ -137,4 +137,29 @@ test('parseActions reads SET lines for the task\'s priority, effort and driving 
   const r = parseActions('Worse than it looks.\nSET priority: high\n- SET effort: **Medium**\nSET drive: Not road-safe\nSET drive: Around the block\nSET effort: impossible');
   assert.equal(r.text, 'Worse than it looks.');
   assert.deepEqual(r.acts, [{ k: 'field', field: 'priority', text: 'High' }, { k: 'field', field: 'effort', text: 'Medium' }, { k: 'field', field: 'drive', text: 'Moving in garage' }, { k: 'field', field: 'drive', text: 'Around the block' }]);
+});
+
+test('asked about the car, the AI can recommend a job, and sees the open ones so it does not repeat them', () => {
+  const g = seed('u1', '2026-11-27'), calc = new Calc(g, '2026-11-27'), ctx = aiContext(calc, 'v1');
+  assert.ok(ctx.includes(`- ${g.boards.v1.backlog[0].title} (Backlog)`));
+  assert.ok(!g.boards.v1.done.some(t => ctx.includes(`- ${t.title} (`)));
+  assert.match(aiMessages(ctx, [], 'q').at(-1)!.content, /ADD job: <title/);
+  assert.doesNotMatch(aiMessages('Task: x', [], 'q').at(-1)!.content, /ADD job/);
+
+  const r = parseJobs('The rubber is cracked through.\n\n**ADD job:** Replace front control arm bushings | Repairs | High | Cracked in the photo. Check for play, then press in new ones.');
+  assert.equal(r.text, 'The rubber is cracked through.');
+  assert.deepEqual(r.jobs, [{ title: 'Replace front control arm bushings', lane: 'repairs', priority: 'High', note: 'Cracked in the photo. Check for play, then press in new ones.' }]);
+  assert.deepEqual(parseJobs('ADD job: Look underneath').jobs, [{ title: 'Look underneath', lane: 'repairs', priority: 'Medium', note: '' }]);
+  assert.deepEqual(parseJobs('It looks fine. No job needed.\nADD job:'), { text: 'It looks fine. No job needed.', jobs: [] });
+  assert.match(withJobs([{ role: 'ai', text: 'Worn.', jobs: [{ ...r.jobs[0], id: 't1' }] }])[0].text, /already suggested and created: Replace front control arm bushings/);
+});
+
+test('a job created from Ask AI goes to Backlog with its photos and chat, never to a hidden lane', () => {
+  const g = seed('u1', '2026-11-27'), chat = [{ role: 'user' as const, text: 'Is this bushing gone?' }, { role: 'ai' as const, text: 'Yes.' }];
+  const j = { title: 'Replace front control arm bushings', lane: 'repairs' as const, priority: 'High' as const, note: 'Cracked' }, photos = [{ id: 'p', src: '/api/files/x' }];
+  const t = jobFromAi(g, 'v1', 'new1', j, photos, chat, 'u1', '2026-11-27').boards.v1.backlog.find(x => x.id === 'new1')!;
+  assert.deepEqual([t.title, t.lane, t.type, t.priority, t.note, t.photos], [j.title, 'repairs', 'Suspension & steering', 'High', 'Cracked', photos]);
+  assert.deepEqual(t.activity!.find(a => a.dtype === 'ai')!.chat, chat);
+  g.vehicles[0].lanes = { repairs: { hidden: true } };
+  assert.equal(jobFromAi(g, 'v1', 'new2', j, [], chat, 'u1', '2026-11-27').boards.v1.backlog.find(x => x.id === 'new2')!.lane, 'maintenance');
 });

@@ -26,7 +26,11 @@ Uploading a workshop manual while AI help is on also reads its spec pages and fi
 **Checking answers.** In Ask AI answers, figures with units (torque, capacities, pressures) whose numbers aren't in anything Garage sent are underlined: the AI gave them from memory, so check them. So is a manual citation such as (Manual p.40) for a page Garage didn't send, and a figure in a sentence citing a page that doesn't have that figure. Under each answer, **This was wrong** lets you say what was wrong. Corrections are kept per car and sent with every later question about it; see or remove them on the Manual tab.
 
 **Elsewhere.** With AI help on:
-- **Manual tab → Ask AI about this car**: ask about the car without a task. These chats aren't saved.
+- **+ (Log) → Ask AI**, or **Manual tab → Ask AI about this car**: ask about the car without a task, such as "Does my suspension bushing need replacing?". From Home with several cars, pick the car at the top of the panel.
+  - **Take photo** or **Add photos** sends up to 8 photos per chat (the AI needs to be a model that can see images). They're sent again with each follow-up question in the chat.
+  - The AI is sent the titles and statuses of the car's open tasks, so it can point to one instead of suggesting it again.
+  - When the AI thinks work is needed it suggests a job, with a title, type, priority and description. Nothing is created until you press **Create job**, which adds it to Backlog with the photos and the chat so far. **Open job** then opens it.
+  - A chat that doesn't become a job isn't saved.
 - **Reminders → Suggest with AI**: AI lists the car's maintenance intervals, and you tick which to add as reminders.
   - With a workshop manual uploaded and **Workshop manual** ticked in what Admin settings → AI help shares, AI reads the manual's maintenance schedule. Intervals whose numbers aren't in the manual pages are skipped.
   - Without one, AI suggests the maker's usual schedule from the car's year, make, model, engine, transmission and fuel. Nothing checks these figures, so compare them with the owner's manual or service book. Each reminder's notes say it came from AI.

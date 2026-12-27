@@ -1,6 +1,6 @@
 // AI help on tasks: what gets sent, and the canned questions. The server holds the key and talks to the provider.
 import type { CardForm } from './actions.ts';
-import { type Activity, type AiCfg, type Calc, COLNAME, type Garage, manualName, SPEC_DEF, type SpecRow, stepText } from './model.ts';
+import { type Activity, type AiCfg, type Calc, COLNAME, type Garage, type Lane, manualName, OPEN, SPEC_DEF, type SpecRow, stepText, type Task } from './model.ts';
 import { locale } from './i18n.ts';
 
 export const AI_PROV: Record<AiCfg['provider'], { label: string; key?: boolean; base?: boolean; model: string; basePh?: string; hint: string }> = {
@@ -35,7 +35,11 @@ export function aiContext(calc: Calc, vid: string, f?: CardForm): string {
   L.push(`Odometer: ${st.odo.toLocaleString(locale())} ${u}`, `Use: ${v.usage || 'weekend'}`);
   // The owner's "this was wrong" notes on earlier answers, so the same mistake isn't made again.
   if (v.aiFixes?.length) { L.push('Owner corrections to earlier AI answers (trust these):'); v.aiFixes.forEach(x => L.push(`- ${x.text}`)); }
-  if (!f) return L.join('\n'); // asked from the Manual tab: the car alone
+  if (!f) { // asked about the car, with no task: its open jobs, so the AI doesn't suggest one that's already there
+    const open = OPEN.flatMap(k => (g.boards[vid]?.[k] || []).map(t => `- ${t.title} (${COLNAME[k]})`));
+    if (open.length) L.push('Open jobs on this car:', ...open.slice(0, 60));
+    return L.join('\n');
+  }
   const cid = f.id || f.pid;
   L.push('', `Task: ${f.title}`, `Area: ${f.type} · Priority: ${f.priority} · Status: ${COLNAME[f.col]}`);
   if (f.drive && f.drive !== 'N/A') L.push(`Drivability until fixed: ${f.drive}`);
@@ -96,7 +100,7 @@ export function aiGuess(q: string): AiFetch[] {
 
 /** What goes to /api/ai: a prompt or the chat, plus JSON mode, temperature (local models) and what the AI may fetch. */
 export type AiReq = { prompt?: string; messages?: { role: 'user' | 'assistant'; content: string }[]; json?: boolean; temperature?: number; tools?: AiFetch[]; image?: string; images?: string[] }; // image: a data: URL, for models that can see
-export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[]; acts?: AiAction[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
+export type AiMsg = { role: 'user' | 'ai'; text: string; refs?: string; pages?: { name: string; page: number }[]; flags?: string[]; acts?: AiAction[]; imgs?: string[]; jobs?: AiJob[] }; // pages: the manual pages an answer was given; flags: figures not in them (unchecked)
 export type AiAction = { k: 'note' | 'step' | 'set' | 'part' | 'tool' | 'field'; text: string; qty?: number; spec?: string; field?: AiField }; // set: a step of a new list that replaces the task's steps; field: a new value (text) for one of the task's details
 export type AiField = 'priority' | 'drive' | 'effort';
 // The values the AI may give each detail, by their wording without case or punctuation; drive takes the labels the owner sees too.
@@ -120,6 +124,20 @@ export function parseActions(answer: string): { text: string; acts: AiAction[] }
   }).join('\n').trim();
   return { text, acts: acts.slice(0, 30) };
 }
+export type AiJob = { title: string; lane: Lane; priority: Task['priority']; note: string; id?: string }; // id: the task, once it's created
+/** Jobs the AI recommends when asked about the car, as "ADD job: title | lane | priority | description" lines taken out of the answer. */
+export function parseJobs(answer: string): { text: string; jobs: AiJob[] } {
+  const jobs: AiJob[] = [];
+  const text = answer.split('\n').filter(l => {
+    const m = l.replace(/[`*]/g, '').trim().match(/^(?:[-•]\s*)?ADD job\s*:(.*)$/i); if (!m) return true;
+    const [title, lane = '', pri = '', ...note] = m[1].split('|').map(x => x.trim());
+    if (title) jobs.push({ title: title.slice(0, 60), lane: /^main/i.test(lane) ? 'maintenance' : /^mod/i.test(lane) ? 'mods' : 'repairs', priority: /^high/i.test(pri) ? 'High' : /^low/i.test(pri) ? 'Low' : 'Medium', note: note.join(' | ').slice(0, 1000) });
+    return false;
+  }).join('\n').trim();
+  return { text, jobs: jobs.slice(0, 5) };
+}
+/** Earlier answers with the jobs they suggested put back in words, so a follow-up doesn't suggest them again. */
+export const withJobs = (thread: AiMsg[]) => thread.map(m => (m.jobs?.length ? { ...m, text: `${m.text}\n\n${m.jobs.map(j => `(Job already suggested${j.id ? ' and created' : ''}: ${j.title})`).join('\n')}` } : m));
 /** Asks for the short summary that stands for an Ask AI chat in the task's notes. */
 export const aiSummaryPrompt = (title: string, thread: AiMsg[], who = 'Owner') =>
   `Write a short note for the car task "${title}" that keeps the useful information from this conversation, so the owner can work from the note without reopening the chat. Give the answer itself, not a description of the conversation: never write "the owner asked", "the assistant said" or "the guide covers". Steps become a shortened numbered list, one short line each; keep every figure as given (torque specs, part numbers, capacities, sizes); likely causes become a short list, most likely first. At most 8 lines. Plain text: no headings, no bold, no introduction.\n\n${thread.map(m => (m.role === 'user' ? who + ': ' : 'Assistant: ') + m.text).join('\n\n')}\n\nSummary:`;
@@ -152,7 +170,7 @@ export function aiMessages(ctx: string, thread: AiMsg[], q: string, manual: { na
   if (more.who) B.push(`You are talking to ${more.who}. Call them ${more.who} or "you", never "the owner".`);
   B.push(task
     ? `RULES\n1. The task's description and updates are the main evidence. Start from them.\n2. Don't repeat tests the updates say were done, unless you say why.\n3. Use specs, history and manual pages only where they fit this task. Cite manual pages like (Manual p.12).\n4. Never make up a spec. If you aren't sure of a value, say to check the manual.\n5. A part bought for the task isn't proof of the fault.\n6. If something you need is missing, say what.\n7. If it helps, propose changes to the task at the end of your answer, one per line, exactly like: "ADD note: <a diagnosis step or finding>", "ADD step: <a step of the job> | <its figure, e.g. 25 Nm, if it has one>" , "ADD part: <qty> x <part name>" or "ADD tool: <a tool the job needs, with its size or capacity>". To rewrite the task's steps instead, give the whole new list in order as "SET step: <step> | <figure>" lines: they replace its steps. To change the task's details, use "SET priority: High|Medium|Low", "SET effort: High|Medium|Low" (how hard the job is) or "SET drive: No limits|Around town|Not road-safe" (what the car is good for until it's fixed). ${more.who || 'They'} approve${more.who ? 's' : ''} each before anything changes. Only propose what the question calls for.${(more.data || []).some(([k]) => k === 'workshop') ? `\n8. WORKSHOP is what ${more.who || 'the owner'} already has. For each tool and consumable the job needs, say whether they have it (and where it's kept, or who it's lent to) or need to get it. Check a tool is up to the job from its specs, such as an impact wrench's torque against the fastener's, and say if it may not be. Say if a consumable in stock is too little for the job. Propose ADD tool only for tools they don't have.` : ''}\nAnswer only about "${task}".\n\nQuestion: ${q}`
-    : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\nAnswer about this car.\n\nQuestion: ${q}`);
+    : `RULES\n1. Answer from the manual pages, specs and history where they fit. Cite manual pages like (Manual p.12).\n2. Never make up a spec. If you aren't sure of a value, say to check the manual.\n3. If something you need is missing, say what.\n4. If photos are attached, say what you can see in them and what a photo can't show, and give the check that would settle it.\n5. If the car needs work, or a check worth tracking, recommend a job: say why in your answer, then end with one line exactly like "ADD job: <title, up to 60 characters> | <Repairs, Maintenance or Mods> | <High, Medium or Low> | <what was seen or reported, and what to do>". ${more.who || 'The owner'} chooses whether to create it. Don't add that line when nothing needs doing, when you already suggested the job, or when an open job covers it: name that job instead.\nAnswer about this car.\n\nQuestion: ${q}`);
   return [...thread.map(m => ({ role: m.role === 'user' ? 'user' as const : 'assistant' as const, content: m.text })), { role: 'user' as const, content: B.join('\n\n') }];
 }
 

@@ -255,13 +255,13 @@ function LastJob({ calc, me, nav, narrow, fab }: { calc: Calc; me: User; nav: Na
   );
 }
 
-/** The floating + on Home: Fill-up, New task and Update odometer, each asking which car first (default: the daily driver). */
+/** The floating + on Home: Fill-up, New task, Update odometer and Ask AI, each asking which car first (default: the daily driver). */
 function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: string; narrow: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
   const pick = (f: () => void) => { setOpen(false); f(); };
   const many = calc.g.vehicles.filter(v => !v.sold).length > 1, edge = narrow ? 18 : 40;
-  const item = (ic: 'fuel' | 'clipboard' | 'gauge', color: string, label: string, fn: () => void) =>
+  const item = (ic: 'fuel' | 'clipboard' | 'gauge' | 'sparkle', color: string, label: string, fn: () => void) =>
     <button className="menu-i" role="menuitem" onClick={() => pick(fn)} style={{ height: 48, gap: 14, fontSize: 15 }}><Icon n={ic} s={18} style={{ color }} />{label}</button>;
   // Phone: the same + button and Log sheet as a car's.
   const car = calc.g.vehicles.find(v => v.id === vid);
@@ -272,6 +272,7 @@ function QuickLog({ calc, nav, vid, narrow }: { calc: Calc; nav: Nav; vid: strin
       {item('fuel', 'var(--warn)', tl('Fill-up'), () => nav.open({ kind: 'record', vid, form: fuelRecord(calc, vid), pick: many }))}
       {item('clipboard', 'var(--fg)', tl('New task'), () => nav.open({ kind: 'newtask', vid, pick: many }))}
       {item('gauge', 'var(--fg)', tl('Update odometer'), () => nav.open({ kind: 'odo', vid, form: odoForm(calc, vid), pick: many }))}
+      {calc.g.ai?.enabled && item('sparkle', 'var(--acc)', tl('Ask AI'), () => nav.open({ kind: 'ask', vid, pick: many }))}
     </div>}
     <button className="plain page-fab" onClick={() => setOpen(!open)} aria-label={open ? tl('Close') : tl('Log something')} aria-expanded={open} aria-haspopup="menu" title={tl('Log something')}
       style={{ position: 'fixed', right: edge, bottom: `calc(${edge}px + env(safe-area-inset-bottom))`, zIndex: 47, width: 56, height: 56, borderRadius: '50%', background: 'var(--acc)', color: 'var(--accfg)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 'var(--shadow)' }}>

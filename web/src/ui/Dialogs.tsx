@@ -36,6 +36,7 @@ export type Dlg =
   | { kind: 'record'; vid: string; form: RecForm; pick?: boolean }
   | { kind: 'card'; vid: string; form: CardForm; receipt?: FileRef } // receipt: an attached file to read for parts as the task opens
   | { kind: 'newtask'; vid: string; pick?: boolean; rem?: string; title?: string } // pick: ask which car first. rem: a due reminder being marked done. title: text to start from
+  | { kind: 'ask'; vid: string; pick?: boolean } // Ask AI about a car, with no task. pick: offer the other cars
   | { kind: 'reminder'; vid: string; form: RemForm }
   | { kind: 'odo'; vid: string; form: OdoForm; pick?: boolean }
   | { kind: 'vehicle'; form: VehForm; then?: 'book' | 'file' } // then: the import to open once it's added
@@ -2352,6 +2353,8 @@ export function Dialogs({ dlg, setDlg, calc, store, me, nav, narrow }: { dlg: Dl
       return <RecordDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'entry': return <EntryDialog d={dlg} set={setDlg} {...common} />;
     case 'newtask': return <NewTask key={kindKey} vid={dlg.vid} pick={dlg.pick} rem={dlg.rem} title={dlg.title} calc={calc} store={store} me={me} nav={nav} narrow={narrow} close={close} />;
+    case 'ask': return <AskAI calc={calc} store={store} vid={dlg.vid} me={me.id} onPick={dlg.pick ? vid => setDlg({ ...dlg, vid }) : undefined} onClose={close}
+      onOpen={id => { const x = tasks(g).find(y => y.task.id === id); if (x) nav.open({ kind: 'card', vid: x.vid, form: cardForm(x.task, x.col, x.i) }); }} />;
     case 'card': return <CardDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'reminder': return <ReminderDialog key={kindKey} d={dlg} set={setDlg} {...common} />;
     case 'odo': return <OdoDialog d={dlg} set={setDlg} {...common} />;

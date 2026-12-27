@@ -208,7 +208,7 @@ const lastFuel = (calc: Calc, car: Vehicle) => {
   return last ? tl('Last {date}', { date: (last.date.slice(0, 4) === calc.TODAY.slice(0, 4) ? sdate : fdate)(last.date) }) + (last.title ? ' · ' + last.title : '') : tl('First fill-up');
 };
 
-/** Desktop: the Log ▾ menu, the same three things as the phone's + sheet. */
+/** Desktop: the Log ▾ menu, the same things as the phone's + sheet. */
 function LogMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav; close: () => void }) {
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [close]);
   const pick = (f: () => void) => { close(); f(); };
@@ -220,6 +220,7 @@ function LogMenu({ calc, car, nav, close }: { calc: Calc; car: Vehicle; nav: Nav
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'record', vid: car.id, form: fuelRecord(calc, car.id), pick: calc.g.vehicles.filter(v => !v.sold).length > 1 }))}><span style={tile('var(--fuel)', 'var(--fuelfg)')}><Icon n="fuel" s={18} /></span>{two(tl('Fill-up'), lastFuel(calc, car))}</button>
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'newtask', vid: car.id }))}><span style={tile('var(--acc)', 'var(--accfg)')}><Icon n="wrench" s={18} /></span>{two(tl('New task'), tl('Service, repair, upgrade…'))}</button>
       <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id) }))}><span style={tile('var(--card2)', 'var(--fg)')}><Icon n="gauge" s={18} /></span>{two(tl('Update odometer'), `${Number(calc.stats(car).odo).toLocaleString(locale())} ${calc.u}`)}</button>
+      {calc.g.ai?.enabled && <button className="menu-i" role="menuitem" onClick={() => pick(() => nav.open({ kind: 'ask', vid: car.id }))}><span style={tile('var(--accs)', 'var(--acc)')}><Icon n="sparkle" s={18} /></span>{two(tl('Ask AI'), tl('A question or a photo, no job needed'))}</button>}
     </div>
   </>;
 }
@@ -257,9 +258,12 @@ export function LogSheet({ calc, car, nav, close, pick: many }: { calc: Calc; ca
             <Icon n="wrench" s={26} /><span><span style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>{tl('New task')}</span><span style={{ display: 'block', fontSize: 12, opacity: 0.75, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tl('Service, repair, upgrade…')}</span></span>
           </button>
         </div>
-        <button className="plain hov" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id), pick: many }))} style={{ height: 52, padding: '0 16px', borderRadius: 14, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
-          <Icon n="gauge" s={18} /><span style={{ flex: 1 }}>{tl('Update odometer')}</span>{!many && <span className="mono mut" style={{ fontWeight: 500 }}>{Number(calc.stats(car).odo).toLocaleString(locale())} {calc.u}</span>}
-        </button>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="plain hov" onClick={() => pick(() => nav.open({ kind: 'odo', vid: car.id, form: odoForm(calc, car.id), pick: many }))} style={{ flex: 1, minWidth: 0, height: 56, padding: '0 16px', borderRadius: 14, border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}>
+            <Icon n="gauge" s={18} /><span style={{ minWidth: 0 }}><span style={{ display: 'block', fontWeight: 600 }}>{tl('Update odometer')}</span>{!many && <span className="mono mut" style={{ display: 'block', fontSize: 12 }}>{Number(calc.stats(car).odo).toLocaleString(locale())} {calc.u}</span>}</span>
+          </button>
+          {calc.g.ai?.enabled && <button className="plain dim" onClick={() => pick(() => nav.open({ kind: 'ask', vid: car.id, pick: many }))} style={{ flex: 'none', height: 56, padding: '0 20px', borderRadius: 14, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}><Icon n="sparkle" s={18} />{tl('Ask AI')}</button>}
+        </div>
       </div>
     </div>
   );
