@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { cardForm } from '../lib/actions.ts';
 import { upload } from '../lib/files.ts';
 import { placePhoto, sideLabel } from '../lib/photos.ts';
-import { DupNotes } from '../ui/PhotoGrid.tsx';
+import { DupNotes, Thumb } from '../ui/PhotoGrid.tsx';
 import { COLS, fdate, type Task } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
 import type { Tab } from './Car.tsx';
@@ -39,7 +39,7 @@ export function Photos({ calc, car, nav, store }: Tab) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(120px,1fr))', gap: 8 }}>
         {gallery.map((p, i) => (
           <div key={p.id} style={{ position: 'relative', height: 120 }}>
-            <button type="button" className="plain" aria-label={tl('Car photo {x}', { x: i + 1 })} onClick={() => nav.view(p.src, false, gallerySet)} style={{ width: '100%', height: '100%', borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
+            <button type="button" className="plain" aria-label={tl('Car photo {x}', { x: i + 1 })} onClick={() => nav.view(p.src, false, gallerySet)} style={{ width: '100%', height: '100%', cursor: 'zoom-in' }}><Thumb src={p.src} /></button>
             <button type="button" className="plain" title={tl('Delete photo')} aria-label={tl('Delete car photo {x}', { x: i + 1 })} onClick={() => nav.ask({ title: tl('Delete this photo?'), body: tl('It will be removed from this car.'), label: tl('Delete photo'), fn: () => setGallery(l => l.filter(x => x.id !== p.id)) })} style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button>
           </div>
         ))}
@@ -67,7 +67,7 @@ export function Photos({ calc, car, nav, store }: Tab) {
                 <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span className="label">{tl(label)}</span>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(96px,1fr))', gap: 6 }}>
-                    {ps.map(p => <button key={p.id} type="button" className="plain" aria-label={tl('{label} photo, {title}', { label: tl(label), title: t.c.title })} onClick={() => nav.view(p.src, false, t.set)} style={{ height: 96, borderRadius: 10, backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />)}
+                    {ps.map(p => <button key={p.id} type="button" className="plain" aria-label={tl('{label} photo, {title}', { label: tl(label), title: t.c.title })} onClick={() => nav.view(p.src, false, t.set)} style={{ height: 96, cursor: 'zoom-in' }}><Thumb src={p.src} /></button>)}
                   </div>
                 </div>
               ))}

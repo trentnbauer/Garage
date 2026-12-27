@@ -69,6 +69,12 @@ test('sign-in, saving and PIN rules', async t => {
   const save = await call('PUT', '/api/state', { version: st.json.version, garage: { vehicles: [{ id: 'v2' }], users: [{ id: 'u1', role: 'admin' }, { id: 'x', role: 'admin' }], auth: { signins: true } } }, login.cookie);
   assert.equal(save.status, 200);
   assert.equal((await call('PUT', '/api/state', { version: st.json.version, garage: {} }, login.cookie)).status, 409);
+  // A browser that already has this version gets no garage back; an older version, or someone else's copy, gets the lot.
+  const v2 = save.json.version, had = (v, me) => call('GET', `/api/state?have=${v}&me=${me}`, undefined, login.cookie);
+  assert.deepEqual((await had(v2, 'u1')).json, { version: v2, me: 'u1' });
+  assert.ok((await had(v2 - 1, 'u1')).json.garage);
+  assert.ok((await had(v2, 'x')).json.garage);
+  assert.equal((await call('GET', `/api/state?have=${v2}&me=u1`)).json.me, null);
   const after = (await call('GET', '/api/state', null, login.cookie)).json.garage;
   // CrowdSec in Admin: exact proxy IPs only, the key stays on the server, and Test asks the LAPI.
   assert.match((await call('PUT', '/api/admin/crowdsec', { proxies: '10.0.0.0/8' }, login.cookie)).json.error, /isn’t an IP/);

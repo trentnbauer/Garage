@@ -12,6 +12,9 @@ export const VideoThumb = ({ src }: { src: string }) => <>
   <span aria-hidden="true" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 28, height: 28, borderRadius: '50%', background: 'rgba(0,0,0,.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, paddingLeft: 2, boxSizing: 'border-box', pointerEvents: 'none' }}>▶</span>
 </>;
 
+/** A photo filling its tile. An <img>, not a background, so tiles off the screen aren't downloaded until they're scrolled to. */
+export const Thumb = ({ src }: { src: string }) => <img src={src} alt="" loading="lazy" decoding="async" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10, display: 'block' }} />;
+
 type Photo = NonNullable<Task['photos']>[number];
 const tint = (v: string) => ({ background: `color-mix(in srgb, var(${v}) 16%, transparent)`, color: `var(${v})` });
 const pill = { padding: '2px 7px', borderRadius: 999, fontFamily: 'var(--mono)', fontSize: 10, fontWeight: 600, letterSpacing: '.08em', textTransform: 'uppercase' } as const;
@@ -56,7 +59,7 @@ export function PhotoGrid({ photos, files = [], set, setFiles, title, sideName =
       {photos.map((p, i) => (
         <div key={p.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ position: 'relative', height: three ? 104 : 96, borderRadius: 10, overflow: 'hidden', background: 'var(--card2)' }}>
-            <button type="button" className="plain" aria-label={tl('View photo {x}', { x: i + 1 })} onClick={() => onView(p.src, false, shots)} style={{ width: '100%', height: '100%', backgroundImage: `url("${p.src}")`, backgroundSize: 'cover', backgroundPosition: 'center', cursor: 'zoom-in' }} />
+            <button type="button" className="plain" aria-label={tl('View photo {x}', { x: i + 1 })} onClick={() => onView(p.src, false, shots)} style={{ width: '100%', height: '100%', cursor: 'zoom-in' }}><Thumb src={p.src} /></button>
             {onDraw && <button type="button" className="plain" title={tl('Draw on this photo in the whiteboard')} aria-label={tl('Draw on photo {x}', { x: i + 1 })} onClick={() => onDraw(p.src)} style={{ ...dot, right: 4, bottom: 4 }}><Icon n="whiteboard" s={11} /></button>}
             <button type="button" className="plain" title={tl('Remove photo')} aria-label={tl('Remove photo {x}', { x: i + 1 })} onClick={() => set(photos.filter(x => x.id !== p.id))} style={{ ...dot, top: 4, right: 4 }}><Icon n="x" s={12} /></button>
           </div>
