@@ -82,7 +82,7 @@ import { createPasskeys, site } from './passkeys.js';
 import { allowedBy, createOAuth, PROVIDER_KEYS, providerKey, providerOf, withProviders } from './oauth.js';
 import { NROWS } from '../web/src/lib/notify.ts';
 import { cardEvent, cardForm, deleteCard, fileMail, newCardForm, raiseDue, remEditForm, remForm, saveCard, saveRecord, saveReminder, setOdometer, setPartStatus, track } from '../web/src/lib/actions.ts';
-import { buildIcs, Calc, emptyBoard, lastGrade, OPEN, today, uid } from '../web/src/lib/model.ts';
+import { buildIcs, Calc, emptyBoard, lastGrade, OPEN, realDay, today, uid } from '../web/src/lib/model.ts';
 import { inLang, langContext, langOf, LANGS, localeFor, resolveLang, tl, tlog, tx } from '../web/src/lib/i18n.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -112,6 +112,11 @@ const TICKET_LIFETIME = 300_000;
 const SCAN = /(^|\/)(\.env|\.git|\.aws|\.ssh|\.svn|\.DS_Store|\.htaccess|wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|cgi-bin|vendor\/phpunit|actuator|HNAP1|boaform)(\/|$|\.)|\.(php\d?|aspx?|jsp|cgi)$/i;
 // Collections the browser may save. Users and auth change only through their own routes.
 const DATA_KEYS = ['vehicles', 'records', 'reminders', 'parts', 'boards', 'notes', 'shelf', 'consumables', 'tools', 'settings', 'log', 'inbox'];
+const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+/** Whether a saved collection has the shape everything that reads it expects. One wrong save would break Garage for everyone. */
+const shapeOk = (k, v) => v == null || (['boards', 'notes', 'settings'].includes(k) ? isObj(v) && (k !== 'boards' || Object.values(v).every(b => isObj(b) && Object.values(b).every(l => Array.isArray(l) && l.every(isObj)))) : Array.isArray(v) && v.every(isObj));
+/** A file's address goes in links, where a javascript: one would run as whoever clicks it: those are blanked. Browsers skip spaces and control characters in the scheme. */
+const safeSrc = v => JSON.parse(JSON.stringify(v), (k, x) => (k === 'src' && typeof x === 'string' && /^javascript:/i.test(x.replace(/[\x00-\x20]/g, '')) ? '' : x));
 const cleanUnits = a => [...new Set(a.filter(u => typeof u === 'string' && u && u.length <= 8))].slice(0, 30);
 
 export function hashPin(pin) { const salt = randomBytes(16); return salt.toString('hex') + ':' + scryptSync(pin, salt, 32).toString('hex'); }
@@ -215,9 +220,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     if (!c.accountId || !tok) return '';
     try {
       const r = await applyTunnel({ ...c, prevUrl, service: `http://localhost:${PORT}` }, tok, cfFetch);
-      db.write({ tunnel: { ...c, appliedAt: new Date().toISOString(), error: null, accessAud: r.access.aud, accessDomain: r.access.authDomain }, 'secret:tunnelRun': r.runToken });
+      db.write({ tunnel: { ...tunCfg(), appliedAt: new Date().toISOString(), error: null, accessAud: r.access.aud, accessDomain: r.access.authDomain }, 'secret:tunnelRun': r.runToken });
       return '';
-    } catch (e) { db.write({ tunnel: { ...c, error: e.message } }); return e.message; }
+    } catch (e) { db.write({ tunnel: { ...tunCfg(), error: e.message } }); return e.message; }
   };
   // People follow the App URL's allowed list: added when an admin adds them or sets their email, taken off when removed.
   // Only while the tunnel runs with a list: a blank list means the App URL is open, and one address would lock everyone else out.
@@ -404,9 +409,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const b = (await body(req)) || {}, g = state(), cur = new Calc(g).stats(g.vehicles.find(c => c.id === vid)).odo, bad = error => send(res, 400, { error });
         const text = (x, n) => String(x ?? '').trim().slice(0, n);
         // Saved as the app saves it, by the key's owner, and then any schedules now due go on the board (and done ones come off it).
-        const save = out => { out = raiseDue(out); db.write({ vehicles: out.vehicles, records: out.records, reminders: out.reminders, parts: out.parts, boards: out.boards, settings: out.settings, log: out.log.slice(0, 500), version: version() + 1 }); return out; };
+        const save = out => { out = raiseDue(out); db.write({ vehicles: out.vehicles, records: out.records, reminders: out.reminders, parts: out.parts, shelf: out.shelf, boards: out.boards, settings: out.settings, log: out.log.slice(0, 500), version: version() + 1 }); return out; };
         const odoOf = () => { const n = Math.round(Number(b.odometer)); return n > 0 && n < 1e8 ? n : null; };
-        const dateOf = () => { const d = b.date == null ? today() : String(b.date); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today() ? d : null; };
+        const dateOf = () => { const d = b.date == null ? today() : String(b.date); return realDay(d) && d <= today() ? d : null; };
         const costOk = b.cost == null || (Number.isFinite(Number(b.cost)) && Number(b.cost) >= 0), cost = b.cost == null ? '' : String(Number(b.cost));
         const DATE = 'Send date as YYYY-MM-DD, not in the future, or leave it out for today.', COST = 'Send cost as a number, or leave it out.';
         if (em) { // edit (PATCH, only the fields sent) or delete (DELETE) a saved item, as the app does
@@ -446,7 +451,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
             if (del) { save({ ...g, reminders: g.reminders.filter(x => x !== rem) }); return send(res, 200, {}); }
             const f = remEditForm(rem), dist = k => (b[k] == null || b[k] === '' ? '' : String(Math.round(Number(b[k]))));
             if (has('title') && !text(b.title, 120)) return bad('Send title: the reminder’s name.');
-            if (has('dueDate') && b.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(b.dueDate)) return bad('Send dueDate as YYYY-MM-DD, or null to clear it.');
+            if (has('dueDate') && b.dueDate && !realDay(b.dueDate)) return bad('Send dueDate as YYYY-MM-DD, or null to clear it.');
             for (const k of ['dueOdo', 'repeatDays', 'repeatDist']) if (has(k) && Number.isNaN(num(b[k], 1e8))) return bad(`Send ${k} as a number, or null to clear it.`);
             const out = save(saveReminder(g, vid, { ...f, ...(has('title') ? { title: text(b.title, 120) } : {}), ...(has('dueDate') ? { dueDate: b.dueDate || '' } : {}), ...(has('notes') ? { notes: text(b.notes, 2000) } : {}),
               ...Object.fromEntries(['dueOdo', 'repeatDays', 'repeatDist'].filter(has).map(k => [k, dist(k)])) }, who.id));
@@ -651,7 +656,10 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
       if (b.version !== version()) return send(res, 409, { error: 'Someone else saved changes. Reloading.', version: version() });
       const me = userOf(req), v = version() + 1, patch = { version: v };
-      for (const k of DATA_KEYS) if (b.garage && k in b.garage) patch[k] = b.garage[k];
+      for (const k of DATA_KEYS) if (b.garage && k in b.garage) {
+        if (k !== 'log' && !shapeOk(k, b.garage[k])) return send(res, 400, { error: 'That save wasn’t in a form Garage can read, so nothing was changed.' });
+        patch[k] = safeSrc(b.garage[k]);
+      }
       // The activity log only grows: a save adds its new entries, as the person saving (or the app, for automatic ones),
       // and can't change or drop what's there.
       if ('log' in patch) {
@@ -753,9 +761,9 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         }
         savePin(u.id, b.newPin); db.write({ ['setup:' + u.id]: null });
       }
-      fails.delete(u.id);
       const method = stored || u.role === 'admin' || a.signins || b.setupCode ? 'PIN' : 'Profile selection';
       if (step2(u)) { const t = issueTicket(u.id, method); return send(res, 200, { tfa: true, ticket: t, totp: !!secret, passkey: !!(a.tfaPasskey && keysOf(u.id).length) }); }
+      fails.delete(u.id); // only once fully signed in: a known PIN must not wipe the count of wrong codes
       return send(res, 200, { me: u.id }, startSession(u.id, req, method));
     }
 
@@ -883,7 +891,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         if (typeof b.start === 'boolean') patch.start = b.start; // the getting-started list on Home, until it's hidden
         if (typeof b.mainCar === 'string') { if (b.mainCar && !(db.read('vehicles', []) || []).some(v => v.id === b.mainCar)) return send(res, 400, { error: 'No car with that id.' }); patch.mainCar = b.mainCar; } // '' asks each time
         if (typeof b.lang === 'string') { if (b.lang && !LANGS[b.lang]) return send(res, 400, { error: 'Garage isn’t in that language yet.' }); patch.lang = b.lang; } // '' follows their browser
-        if (typeof b.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/.test(b.locale)) patch.locale = b.locale;
+        if (typeof b.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/.test(b.locale)) try { patch.locale = Intl.getCanonicalLocales(b.locale)[0]; } catch { /* right shape, but no such locale: dates in their emails would fail */ }
         setMe(patch); return send(res, 200, {});
       }
       // The jobs this person opened last, newest first, for Home's recent jobs on all their devices. Kept apart from the garage so an open doesn't make everyone reload it.
@@ -1075,7 +1083,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         }
         if (b.setupCode && oauthMode(a)) return send(res, 403, { error: 'PIN setup codes are unavailable while OAuth2 sign-in is enabled.' });
         if (b.resetPin || b.removed) { revokeTickets(u.id); db.dropSessions(u.id); }
-        if (b.resetPin) { if (!oauthMode(a)) db.clearPin(u.id); db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [] }); }
+        if (b.resetPin) {
+          if (!oauthMode(a)) db.clearPin(u.id);
+          // Every other way in goes too, so a reset shuts out whoever got into the account. Enforced OAuth2 keeps linked accounts: they may be the only way in.
+          db.write({ ['totp:' + u.id]: '', ['passkeys:' + u.id]: [], ['apikeys:' + u.id]: [], calfeeds: db.read('calfeeds', []).filter(x => x.by !== u.id) });
+          if (!oauthMode(a)) patch.oauthLinks = {};
+        }
         if (Object.keys(patch).length) db.write({ users: users.map(x => (x.id === u.id ? { ...x, ...patch } : x)), version: version() + 1 });
         if (b.removed) await allowSync('', u.email);
         else if ('email' in patch && patch.email !== (u.email || '')) await allowSync(patch.email, u.email);
@@ -1433,7 +1446,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const size = await saveTo(req, join(filesDir, id), MAX_SHARE);
         const at = new Date().toISOString();
         db.addFile({ id, name: 'shared-pack.html', type: 'text/html', size, at, by: me.id });
-        db.write({ shares: [...shares, { token, vid, file: id, at, by: me.id, size }] });
+        db.write({ shares: [...db.read('shares', []), { token, vid, file: id, at, by: me.id, size }] });
         return send(res, 200, { token });
       }
       const sm = path.match(/^\/api\/shares\/([\w-]{32})$/);
@@ -1529,7 +1542,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
     const vm = path.match(/^\/api\/vin\/([^/]+)$/);
     if (vm && req.method === 'GET') {
       if (!userOf(req)) return send(res, 401, { error: 'Sign in first.' });
-      const vin = decodeURIComponent(vm[1]).trim().toUpperCase();
+      const vin = uri(vm[1]).trim().toUpperCase();
       // Inline check (same as vinOk) so CodeQL sees the URL can only get 17 safe characters.
       if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return send(res, 400, { error: 'A VIN has 17 letters and digits. Older chassis numbers can’t be looked up.' });
       try {
@@ -1602,7 +1615,12 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const pusher = createPusher({ read: db.read, write: db.write, garage: state, list: pushList, secrets: pushSecrets, base: () => tunCfg().appUrl, log: m => console.warn('Garage push:', m) });
   if (mail) { setTimeout(() => pusher.tick().catch(e => console.error(e)), 75_000).unref(); setInterval(() => pusher.tick().catch(e => console.error(e)), 5 * 60_000).unref(); }
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
-  const raise = () => { const g = state(), out = raiseDue(g); if (out !== g) db.write({ boards: out.boards, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); }; // settings: the task number counter
+  const raise = () => {
+    try {
+      const g = state(), out = raiseDue(g);
+      if (out !== g) db.write({ boards: out.boards, parts: out.parts, shelf: out.shelf, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); // parts, shelf: what the new cards need; settings: the task number counter
+    } catch (e) { console.error('Garage reminders:', e); } // on a timer, so a throw would stop the server
+  };
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
   // Email-in: every 5 minutes, unread mail from people in the garage is filed (see inbox.js). One check at a time.
   const takeMail = async raw => {
@@ -1616,8 +1634,8 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       await writeFile(join(filesDir, rec.id), f.data); db.addFile(rec);
       refs.push({ id: rec.id, name: rec.name, type: rec.type, size: rec.size, at: rec.at, src: '/api/files/' + rec.id });
     }
-    const subject = String(m.subject || '').replace(/\s+/g, ' ').trim().slice(0, 200), g = state(), out = fileMail(g, { by: who.user.id, subject, files: refs }, taskNum(subject));
-    db.write({ boards: out.boards, inbox: out.inbox || [], version: version() + 1 });
+    const subject = String(m.subject || '').replace(/\s+/g, ' ').trim().slice(0, 200), st = state(), g = { ...st, vehicles: st.vehicles || [], records: st.records || [], log: st.log || [] }, out = fileMail(g, { by: who.user.id, subject, files: refs }, taskNum(subject));
+    db.write({ boards: out.boards, vehicles: out.vehicles, records: out.records, log: out.log.slice(0, 500), inbox: out.inbox || [], version: version() + 1 }); // tagged paperwork (#rego) goes on the car and in its history
   };
   let mailBusy = false;
   const checkMail = async (force = false) => {

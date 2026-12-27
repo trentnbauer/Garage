@@ -19,7 +19,7 @@ Garages set up before this question existed keep the setting they had. Many of t
 
 ## Inviting people
 
-In **Admin settings → People**, add a person by name (and optionally an email address). Unless OAuth2 sign-in is on, Garage shows a one-time setup code that they use to create their PIN. The code works once and expires after 7 days. **Copy invite link** copies a link that opens a page saying who added them, where they choose a PIN and a colour. Once the link is used or has expired, it says so and leads to the sign-in screen. Send it to them privately: anyone who has the link can set that profile's PIN. **Setup code** and **Reset sign-in** on a person show a new code and link the same way.
+In **Admin settings → People**, add a person by name (and optionally an email address). Unless OAuth2 sign-in is on, Garage shows a one-time setup code that they use to create their PIN. The code works once and expires after 7 days. **Copy invite link** copies a link that opens a page saying who added them, where they choose a PIN and a colour. Once the link is used or has expired, it says so and leads to the sign-in screen. Send it to them privately: anyone who has the link can set that profile's PIN. **Setup code** and **Reset sign-in** on a person show a new code and link the same way. **Reset sign-in** also signs them out everywhere and clears their authenticator app, passkeys, linked accounts, API keys and calendar link, so use it if someone else may have got into their account. With OAuth2 enforced there is no new code, and linked accounts stay.
 
 ### Roles
 

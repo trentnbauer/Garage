@@ -25,7 +25,13 @@ test('the task number in a subject', () => {
 
 test('only the provider’s own Authentication-Results counts', () => {
   assert.equal(authOk([{ key: 'authentication-results', value: PASS }]), true);
-  assert.equal(authOk([{ key: 'authentication-results', value: 'mx; spf=pass; dkim=none' }]), true);
+  const ok = (value, from = 'sam@example.com') => authOk([{ key: 'authentication-results', value }], from);
+  assert.equal(ok('mx; spf=pass smtp.mailfrom=sam@example.com; dkim=none'), true);
+  assert.equal(ok('mx; dkim=pass header.i=@mail.example.com; dmarc=none'), true);
+  // Anyone can pass for a domain of their own, or put "pass" in an address.
+  assert.equal(ok('mx; dkim=pass header.d=evil.test; spf=pass smtp.mailfrom=x@evil.test; dmarc=none'), false);
+  assert.equal(ok('mx; spf=pass (domain of "a) dmarc=pass ("@evil.test) smtp.mailfrom="a) dmarc=pass ("@evil.test; dmarc=none'), false);
+  assert.equal(ok('mx; spf=pass; dkim=none'), false);
   assert.equal(authOk([{ key: 'authentication-results', value: 'mx; dkim=pass; dmarc=fail' }]), false);
   assert.equal(authOk([{ key: 'authentication-results', value: 'mx; spf=fail; dkim=none' }]), false);
   assert.equal(authOk([]), false);
@@ -81,7 +87,7 @@ test('poll marks each message read, even one that fails', async () => {
 
 test('email-in files to the numbered task or the paperwork inbox', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'garage-')), db = openDb(dir), seen = [];
-  const msgs = [eml({ subject: 'Pads for #3' }), eml({ subject: 'Fuel receipt' }), eml({ from: 'eve@evil.com', subject: '#3 hi' })];
+  const msgs = [eml({ subject: 'Pads for #3' }), eml({ subject: 'Fuel receipt' }), eml({ from: 'eve@evil.com', subject: '#3 hi' }), eml({ subject: '#rego renewed' })];
   const app = createApp(db, dir, { mail: false, imap: fakeImap(msgs, seen) });
   await new Promise(r => app.listen(0, r));
   t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -95,11 +101,12 @@ test('email-in files to the numbered task or the paperwork inbox', async t => {
   assert.equal((await call('PUT', '/api/admin/mailin', { host: 'imap.example.com', user: 'garage@example.com', pass: PW, address: 'not an address' }, me)).status, 400);
   assert.equal((await call('PUT', '/api/admin/mailin', { host: 'imap.example.com', user: 'garage@example.com', pass: PW }, me)).status, 200);
   const r = await call('POST', '/api/admin/mailin/check', {}, me);
-  assert.deepEqual([r.status, r.json.n, seen], [200, 3, [1, 2, 3]]);
+  assert.deepEqual([r.status, r.json.n, seen], [200, 4, [1, 2, 3, 4]]);
   const g = (await call('GET', '/api/state', null, me)).json.garage, c = g.boards.v1.todo[0];
   assert.deepEqual([c.files.map(f => f.name), c.activity.map(a => a.text)], [['receipt.pdf'], ['Emailed in: Pads for #3']]);
   assert.deepEqual(g.inbox.map(x => [x.subject, x.by, x.files.length]), [['Fuel receipt', 'u1', 1]]);
   assert.equal(await (await fetch(base + c.files[0].src, { headers: { cookie: me } })).text(), '%PDF-1.4 fake');
+  assert.deepEqual([g.vehicles[0].docs.map(d => d.kind), g.records.length], [['rego'], 1]); // #rego: on the car and in its history
   // The password is write-only.
   assert.equal(JSON.stringify(g).includes(PW), false);
   assert.deepEqual([g.mailIn.hasPass, g.mailIn.error], [true, null]);

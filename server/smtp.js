@@ -53,6 +53,7 @@ export function sendMail(cfg, msg, { timeout = 20000, rejectUnauthorized = true 
         if (!/STARTTLS/i.test(ehlo)) throw new Error(tx('{host} doesn’t offer STARTTLS. Try SSL / TLS or another port.', { host }));
         await cmd('STARTTLS', [220]);
         sock.removeAllListeners('data'); sock.removeAllListeners('error');
+        buf = ''; replies.length = 0; // anything sent before encryption started isn't from the server we're about to verify
         sock = tls.connect({ socket: sock, servername: host, rejectUnauthorized });
         listen(sock);
         await new Promise((ok, no) => { sock.once('secureConnect', ok); sock.once('error', no); });

@@ -1,5 +1,5 @@
 // History from another app's export (CSV, TSV, semicolon files): AI or the owner matches its columns to Garage's fields, the owner checks the rows, then they're added.
-import { type Garage, type Rec, type RecType, uid } from './model.ts';
+import { type Garage, realDay, type Rec, type RecType, uid } from './model.ts';
 import { track } from './actions.ts';
 import { tl, tx } from './i18n.ts';
 
@@ -52,7 +52,6 @@ export function guessDates(ds: string[]): ImportMap['dates'] {
   return 'dmy';
 }
 
-const realDay = (d: string) => { const t = Date.parse(d + 'T00:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === d; };
 /** YYYY-MM-DD from a date in the file's order, or '' if it isn't a real day. A time after the date is ignored. */
 export function toDate(s: string, order: ImportMap['dates']): string {
   const p = s.trim().match(/^(\d{1,4})[-/. ](\d{1,2})[-/. ](\d{1,4})/); if (!p) return '';

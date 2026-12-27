@@ -18,6 +18,7 @@ test('nightly archives restore live SQLite data and only committed attachments',
   await writeFile(join(data, 'files', 'unfinished'), 'partial write');
   db.write({ vehicles: [{ id: 'car' }] });
   db.setPin('admin', 'pin-hash');
+  db.addSession('live-token', 'admin');
   db.addFile({ id, name: 'file.txt', type: 'text/plain', size: 10, at: '2026-12-07', by: 'admin' });
 
   const day = new Date(2026, 11, 7);
@@ -40,6 +41,9 @@ test('nightly archives restore live SQLite data and only committed attachments',
 
   await mkdir(restored);
   execFileSync('tar', ['-xzf', full, '-C', restored]);
+  // Nobody can be signed in with a copy of a backup, and making one signs nobody out.
+  assert.equal((await readFile(join(restored, 'garage.db'))).includes('live-token'), false);
+  assert.ok(db.session('live-token'));
   assert.deepEqual(await readdir(restored), ['files', 'garage.db']);
   assert.deepEqual(await readdir(join(restored, 'files')), [id]);
   assert.equal(await readFile(join(restored, 'files', id), 'utf8'), 'attachment');

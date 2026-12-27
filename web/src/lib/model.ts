@@ -276,7 +276,10 @@ export function ownedFor(from: string, to: string) {
   return [y ? `${y} year${y > 1 ? 's' : ''}` : '', m || !y ? `${m} month${m === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
 }
 export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() + n); return liso(x); };
-export const addMonths = (d: string, n: number) => { const x = new Date(d + 'T00:00'); x.setMonth(x.getMonth() + n); return liso(x); };
+/** The same day n months on, or the month's last day when it has no such day (31 Aug + 6 months is 28 Feb, not 3 Mar). */
+export const addMonths = (d: string, n: number) => { const x = new Date(d + 'T00:00'), day = x.getDate(); x.setMonth(x.getMonth() + n); if (x.getDate() !== day) x.setDate(0); return liso(x); };
+/** Whether text is a real day written YYYY-MM-DD: not 2026-02-31. */
+export const realDay = (d: unknown) => { const t = typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + 'T00:00:00Z') : NaN; return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === d; };
 // Yearly repeats use calendar years so a leap day doesn't drift.
 export const nextDue = (d: string, n: number) => (n && n % 365 === 0 ? addMonths(d, (n / 365) * 12) : addDays(d, n));
 export const fdate = (d?: string) => (d ? new Date(d + 'T00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
