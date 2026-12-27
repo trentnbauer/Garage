@@ -1077,3 +1077,67 @@ test('setup: sign-ins on by default, invites, and restoring a backup before anyo
   assert.equal((await c.call('POST', '/api/login', { userId: jo.id, newPin: '2468', setupCode: jo.code })).status, 200);
   assert.equal(c.db.hasPin(jo.id), true);
 });
+
+/** A garage with an admin signed in, for one test. */
+async function started(t, garage = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'garage-hard-')), db = openDb(dir), app = createApp(db, dir, { env: {}, mail: false });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => { app.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const call = async (method, path, body, headers = {}) => { const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0] }; };
+  const s = await call('POST', '/api/setup', { name: 'Admin', pin: '123456' }), admin = { cookie: s.cookie };
+  const save = async g => call('PUT', '/api/state', { version: (await call('GET', '/api/state', null, admin)).json.version, garage: g }, admin);
+  if (Object.keys(garage).length) assert.equal((await save(garage)).status, 200);
+  return { db, base, call, save, admin, me: s.json.me, garage: async () => (await call('GET', '/api/state', null, admin)).json.garage };
+}
+
+test('knowing a PIN doesn’t give endless guesses at the second step', async t => {
+  const s = await started(t), { secret } = (await s.call('POST', '/api/totp/start', {}, s.admin)).json;
+  const good = () => codeAt(secret, Date.now() / 1000), wrong = () => String((+good() + 500000) % 1000000).padStart(6, '0');
+  assert.equal((await s.call('POST', '/api/totp/verify', { code: good() }, s.admin)).status, 200);
+  s.db.write({ auth: { signins: true, tfaRequire: 'all' } });
+  let tries = 0, last;
+  for (; tries < 20; tries++) {
+    last = await s.call('POST', '/api/login', { userId: s.me, pin: '123456' });
+    if (last.status !== 200) break;
+    await s.call('POST', '/api/login/totp', { ticket: last.json.ticket, code: wrong() });
+  }
+  assert.deepEqual([tries, last.status], [5, 429]);
+});
+
+test('resetting someone’s sign-in also ends their API keys and calendar link', async t => {
+  const s = await started(t), bob = (await s.call('POST', '/api/admin/users', { name: 'Bob', role: 'member' }, s.admin)).json;
+  const mine = { cookie: (await s.call('POST', '/api/login', { userId: bob.id, newPin: '1111', setupCode: bob.code })).cookie };
+  const key = { authorization: 'Bearer ' + (await s.call('POST', '/api/apikeys', { name: 'x' }, mine)).json.key }, { token } = (await s.call('POST', '/api/calendar-feed', {}, mine)).json;
+  const both = async () => [(await s.call('GET', '/api/v1/me', null, key)).status, (await fetch(`${s.base}/p/cal/${token}.ics`)).status];
+  assert.deepEqual(await both(), [200, 200]);
+  assert.ok((await s.call('PATCH', '/api/admin/users/' + bob.id, { resetPin: true }, s.admin)).json.code);
+  assert.deepEqual(await both(), [401, 404]);
+});
+
+test('a save Garage couldn’t read back is refused, and a script address in a file is dropped', async t => {
+  const s = await started(t, { vehicles: [{ id: 'v1' }] });
+  for (const g of [{ reminders: 5 }, { vehicles: [null] }, { boards: { v1: { backlog: 'x' } } }, { boards: { v1: null } }, { settings: [] }]) assert.equal((await s.save(g)).status, 400, JSON.stringify(g));
+  const file = src => ({ id: 'f', name: 'a', type: 'image/png', size: 1, src });
+  assert.equal((await s.save({ records: [{ id: 'r1', vid: 'v1', files: [file(' java\tscript:alert(1)'), file('/api/files/' + 'a'.repeat(24)), file('data:image/png;base64,QQ==')] }] })).status, 200);
+  const g = await s.garage();
+  assert.deepEqual(g.records[0].files.map(f => f.src), ['', '/api/files/' + 'a'.repeat(24), 'data:image/png;base64,QQ==']);
+  assert.deepEqual(g.vehicles.map(v => v.id), ['v1']);
+});
+
+test('API: impossible dates are refused, and a raised job takes its parts off the shelf', async t => {
+  const board = { backlog: [], next: [], parts: [], progress: [], done: [] }, rem = { id: 'r1', vid: 'v1', title: 'Oil', dueDate: '2099-01-01', dueOdo: '', repeatDays: 365, done: false, parts: [{ name: 'Filter', partNo: 'Z1', qty: 1 }] };
+  const s = await started(t, { vehicles: [{ id: 'v1', year: 2000, make: 'A', model: 'B', odometer: 1000 }], records: [], reminders: [rem], parts: [], boards: { v1: board }, shelf: [{ id: 's1', name: 'Filter', partNo: 'Z1', qty: 2, fits: '', at: '' }] });
+  const key = { authorization: 'Bearer ' + (await s.call('POST', '/api/apikeys', { name: 'x' }, s.admin)).json.key };
+  assert.equal((await s.call('POST', '/api/v1/cars/v1/records', { title: 'x', date: '2025-13-45' }, key)).status, 400);
+  assert.equal((await s.call('PATCH', '/api/v1/cars/v1/reminders/r1', { dueDate: '2026-02-31' }, key)).status, 400);
+  assert.equal((await s.call('PATCH', '/api/v1/cars/v1/reminders/r1', { dueDate: '2020-01-01' }, key)).status, 200);
+  const g = await s.garage();
+  assert.deepEqual([g.boards.v1.backlog.length, g.parts.length, g.shelf.reduce((n, x) => n + x.qty, 0)], [1, 1, 1]);
+});
+
+test('a made-up language is not saved: dates in emails would fail', async t => {
+  const s = await started(t), loc = () => s.db.read('users').find(u => u.id === s.me).locale;
+  await s.call('POST', '/api/me', { locale: 'en-AU' }, s.admin); assert.equal(loc(), 'en-AU');
+  await s.call('POST', '/api/me', { locale: 'en-a' }, s.admin); assert.equal(loc(), 'en-AU');
+});

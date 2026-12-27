@@ -1,7 +1,7 @@
 // Checks the logic against the figures shown in the design screenshots (taken on 27 Nov 2026).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accentTheme, Calc, econSeries, fdate, fillCheck, sdate, parseTest, fluidRows, nextDue, ownedFor, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
+import { accentTheme, addMonths, Calc, econSeries, fdate, fillCheck, parseTest, fluidRows, nextDue, ownedFor, realDay, sdate, tankSize, type Garage, type Rec, fmtQty, toQty, unitsOn } from './model.ts';
 import { locale } from './i18n.ts';
 import { seed } from './seed.ts';
 
@@ -52,8 +52,15 @@ test('town and highway economy count only stretches driven one way', () => {
 });
 
 test('yearly repeats use calendar years', () => {
-  assert.equal(nextDue('2024-02-29', 365), '2025-03-01');
+  assert.equal(nextDue('2024-02-29', 365), '2025-02-28');
   assert.equal(nextDue('2026-06-01', 730), '2028-06-01');
+});
+
+test('months on from a month’s last day stay in the month they land in', () => {
+  assert.equal(addMonths('2026-08-31', 6), '2027-02-28');
+  assert.equal(addMonths('2026-12-31', 12), '2027-12-31');
+  assert.equal(addMonths('2026-11-15', 3), '2027-02-15');
+  assert.deepEqual(['2026-02-28', '2026-02-31', '2025-13-45', '2026-2-3', null].map(realDay), [true, false, false, false, false]);
 });
 
 test('moving a task to Done logs it and installs its parts; moving it back undoes the entry', async () => {

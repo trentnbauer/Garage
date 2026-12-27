@@ -14,13 +14,21 @@ export const taskNum = s => { const m = /(?:^|[^\w#&])#(\d{1,6})(?!\w)/.exec(Str
 /**
  * Whether the mail server that received this message vouched for its sender.
  * Only the topmost Authentication-Results header counts: it's the one our provider added. A sender can put fake ones further down.
+ * A DKIM or SPF pass is for the domain it names, which can be anyone's: it has to be the sender's own (from), so a pass that names none doesn't count.
  */
-export function authOk(headers) {
+export function authOk(headers, from = '') {
   const h = (headers || []).find(x => x.key === 'authentication-results');
   if (!h) return false;
-  const v = String(h.value).toLowerCase();
+  const v = String(h.value).toLowerCase().replace(/"[^"]*"/g, '').replace(/\([^()]*\)/g, ''); // quoted text and comments can hold the sender's own words
   if (/\bdmarc=fail\b/.test(v)) return false;
-  return /\b(dkim|dmarc)=pass\b/.test(v) || (/\bspf=pass\b/.test(v) && !/\bdkim=fail\b/.test(v));
+  if (/\bdmarc=pass\b/.test(v)) return true;
+  const own = from.toLowerCase().split('@').pop();
+  const pass = (method, named) => v.split(';').some(s => {
+    if (!new RegExp(`\\b${method}=pass\\b`).test(s)) return false;
+    const d = s.match(named)?.[1].split('@').pop();
+    return !!d && !!own && (d === own || d.endsWith('.' + own) || own.endsWith('.' + d));
+  });
+  return pass('dkim', /\bheader\.[di]=(\S+)/) || (pass('spf', /\bsmtp\.mailfrom=(\S+)/) && !/\bdkim=fail\b/.test(v));
 }
 
 /** The person who sent it ({ user }), or why it's skipped ({ why }). Viewers and removed people can't file paperwork. */
@@ -29,7 +37,7 @@ export function senderOf(mail, users) {
   if (!from) return { why: 'no sender' };
   const u = users.find(x => !x.removed && x.role !== 'viewer' && ((x.email || '').toLowerCase() === from || Object.values(x.oauthLinks || {}).some(e => String(e).toLowerCase() === from)));
   if (!u) return { why: `${from} isn’t anyone in the garage` };
-  if (!authOk(mail.headers)) return { why: `the mail server didn’t confirm it came from ${from}` };
+  if (!authOk(mail.headers, from)) return { why: `the mail server didn’t confirm it came from ${from}` };
   return { user: u };
 }
 
