@@ -1,12 +1,14 @@
 // The "Ask AI" panel over a task. It sits above the task dialog; the chat is kept in the task's notes as one AI entry, shown as a summary.
-import { type CSSProperties, useEffect, useState } from 'react';
-import type { CardForm } from '../lib/actions.ts';
+import { type CSSProperties, useEffect, useMemo, useState } from 'react';
+import { type CardForm, jobFromAi } from '../lib/actions.ts';
 import { toolFor } from '../lib/workshop.ts';
-import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, aiMenu, aiMessages, type AiMsg, parseActions, isSmall, parseFetch, unchecked, badCites } from '../lib/ai.ts';
-import { type Calc, DRIVE, type Drive, type Manual, manualName, type Tool, uid } from '../lib/model.ts';
+import { AI0, AI_PROV, AI_QUICK, AI_QUICK_CAR, aiContext, aiData, type AiFetch, aiGuess, type AiAction, type AiJob, aiMenu, aiMessages, type AiMsg, parseActions, parseJobs, withJobs, isSmall, parseFetch, unchecked, badCites } from '../lib/ai.ts';
+import { type Calc, DRIVE, type Drive, type Manual, manualName, type Task, type Tool, uid } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { type Excerpt, excerpts, refsLine } from '../lib/manual.ts';
-import { dataUrl, shrink } from '../lib/files.ts';
+import { dataUrl, shrink, upload } from '../lib/files.ts';
+import { placePhoto } from '../lib/photos.ts';
+import { laneName } from '../screens/Lanes.tsx';
 import { Icon } from './icons.tsx';
 import { tl } from '../lib/i18n.ts';
 
@@ -14,7 +16,7 @@ const info = <svg className="i" viewBox="0 0 24 24" width={14} height={14} aria-
 const LOOK: Record<Exclude<AiFetch, 'manual'>, string> = { specs: tl('Reading the car’s specs'), history: tl('Reading the service history'), notes: tl('Reading your notes on the car'), workshop: tl('Checking your workshop') };
 const chip: CSSProperties = { boxSizing: 'content-box', height: 30, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 12, display: 'flex', alignItems: 'center' };
 
-const MAX_TASK_PHOTOS = 8;
+const MAX_TASK_PHOTOS = 8, MAX_CHARS = 3_800_000; // what /api/ai takes in one go
 
 /** Load only Garage attachments or inline images from the task, with a bounded upload size. */
 async function taskImages(sources: string[]) {
@@ -31,7 +33,7 @@ async function taskImages(sources: string[]) {
       const blob = await response.blob();
       const photo = await shrink(new File([blob], 'task-photo', { type: blob.type }), 1100, 0.75);
       const image = await dataUrl(photo);
-      if (chars + image.length >= 3_800_000) continue;
+      if (chars + image.length >= MAX_CHARS) continue;
       chars += image.length;
       images.push(image);
     } catch { /* The panel reports how many photos could not be included. */ }
@@ -39,11 +41,12 @@ async function taskImages(sources: string[]) {
   return images;
 }
 
-/** form: the task asked about; none when asked from the Manual tab, about the car. onSave keeps the chat on the task. */
+/** form: the task asked about; none when asked about the car, where photos can be added and the AI can suggest a job. onSave keeps the chat on the task. */
+/** onPick: lets the owner change the car before the first question. onOpen: opens a job created here. */
 /** onApply: adds the changes the owner approved from an answer to the task. */
-export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onApply?: (acts: AiAction[]) => void; onClose: () => void; me?: string }) {
+export function AskAI({ calc, store, vid, form, onSave, onApply, onPick, onOpen, onClose, me }: { calc: Calc; store: Store; vid: string; form?: CardForm; onSave?: (id: string, summary: string, chat: AiMsg[]) => void; onApply?: (acts: AiAction[]) => void; onPick?: (vid: string) => void; onOpen?: (id: string) => void; onClose: () => void; me?: string }) {
   const g = calc.g, cfg = { ...AI0, ...g.ai }, ais = [cfg, ...(cfg.more || [])], v = g.vehicles.find(x => x.id === vid)!;
-  const [ctx] = useState(() => aiContext(calc, vid, form)); // what was sent stays fixed while the panel is open
+  const ctx = useMemo(() => aiContext(calc, vid, form), [vid]); // eslint-disable-line react-hooks/exhaustive-deps -- what was sent stays fixed while the panel is open
   const [photoSources] = useState(() => [...new Set([
     ...(form?.photos || []).map(photo => photo.src),
     ...(form?.activity || []).filter(entry => entry.kind === 'note').flatMap(entry => (entry.photos || []).filter(photo => !photo.video && !photo.audio).map(photo => photo.src)),
@@ -51,16 +54,42 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
   const [images, setImages] = useState<string[] | null>(null);
   const [thread, setThread] = useState<AiMsg[]>([]), [sid] = useState(uid);
   const [prompt, setPrompt] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [showCtx, setShowCtx] = useState(false);
+  // Photos added to a question about the car: the picked file for a job, and the smaller copy the AI is sent.
+  const [shots, setShots] = useState<{ file: File; url: string }[]>([]), [adding, setAdding] = useState(false), pending = shots.filter(s => !thread.some(m => m.imgs?.includes(s.url)));
+  const addShots = async (files: File[]) => {
+    setAdding(true); setErr('');
+    const all = [...shots];
+    for (const file of files) {
+      try {
+        const url = await dataUrl(await shrink(file, 1100, 0.75));
+        if (all.some(s => s.url === url)) continue;
+        if (all.length >= MAX_TASK_PHOTOS || all.reduce((n, s) => n + s.url.length, url.length) >= MAX_CHARS) { setErr(tl('That’s as many photos as one chat can send. Start a new chat for more.')); break; }
+        all.push({ file, url });
+      } catch (e) { setErr((e as Error).message); }
+    }
+    setShots(all); setAdding(false);
+  };
+  const [making, setMaking] = useState(false);
+  const createJob = async (mi: number, ji: number, j: AiJob) => {
+    setMaking(true); setErr('');
+    try {
+      const photos: NonNullable<Task['photos']> = [], id = uid(), at = new Date().toISOString();
+      for (const s of shots.filter(x => thread.slice(0, mi).some(m => m.imgs?.includes(x.url)))) { const { photo } = await placePhoto(g, vid, s.file, photos, () => upload(s.file, 1400), at); if (photo) photos.push(photo); }
+      store.update(g2 => jobFromAi(g2, vid, id, j, photos, thread.slice(0, mi + 1).map(({ role, text }) => ({ role, text })), me || '', calc.TODAY));
+      setThread(t => t.map((m, i) => (i === mi ? { ...m, jobs: m.jobs!.map((x, k) => (k === ji ? { ...x, id } : x)) } : m)));
+    } catch (e) { setErr((e as Error).message); }
+    setMaking(false);
+  };
   // Esc closes this panel only, not the task under it.
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true); }, [onClose]);
   // What the AI fetched stays for the rest of the chat, so follow-ups don't fetch it again.
   const [data, setData] = useState<[string, string][]>([]), [pages, setPages] = useState<Excerpt[]>([]), [stage, setStage] = useState(''), [live, setLive] = useState('');
   const ask = async (q0?: string) => {
-    const q = (q0 ?? prompt).trim(); if (!q || busy) return;
-    const before = thread;
-    setThread([...before, { role: 'user', text: q }]); setPrompt(''); setBusy(true); setErr(''); setStage('');
+    const q = (q0 ?? prompt).trim() || (pending.length ? tl('What can you see here, and does it need work?') : ''); if (!q || busy || adding) return;
+    const before = thread, asked: AiMsg = { role: 'user', text: q, ...(pending.length ? { imgs: pending.map(s => s.url) } : {}) };
+    setThread([...before, asked]); setPrompt(''); setBusy(true); setErr(''); setStage('');
     const small = isSmall(cfg), size = small ? 1200 : undefined, d = [...data], seen = (e: Excerpt) => pages.concat(ex).some(x => x.name === e.name && x.page === e.page);
-    let photos = images;
+    let photos = form ? images : shots.map(s => s.url); // a chat's photos all go with each question: only the last turn carries images
     if (photos === null && photoSources.length) {
       setStage(tl('Preparing task photos'));
       photos = await taskImages(photoSources);
@@ -77,7 +106,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
       const menu = round < 2 ? aiMenu(calc, vid).filter(([k]) => k === 'manual' || !d.some(([dk]) => dk === k)) : [];
       setStage(tl('Thinking')); setLive('');
       let got = '';
-      const r = await store.ai({ messages: aiMessages(ctx, before, q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d, who: g.users.find(u => u.id === me)?.name }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, (t, fresh) => { got = fresh ? t : got + t; setLive(got); });
+      const r = await store.ai({ messages: aiMessages(ctx, withJobs(before), q, [...pages, ...ex], { menu: menu.map(([, l]) => l), data: d, who: g.users.find(u => u.id === me)?.name }), tools: menu.map(([k]) => k), ...(photos?.length ? { images: photos } : {}) }, (t, fresh) => { got = fresh ? t : got + t; setLive(got); });
       setLive('');
       if (r.error) { setBusy(false); setErr(r.error); return; }
       text = (r.text || '').replace(/\*\*/g, '').trim();
@@ -92,16 +121,18 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
     if (!text || parseFetch(text).length) { setErr(tl('The AI didn’t give an answer. Try asking again.')); return; }
     const pa = parseActions(text), acts = onApply ? pa.acts : [];
     text = pa.text || text;
+    const pj = form ? { text, jobs: [] } : parseJobs(text);
+    text = pj.text || tl('I’d make this a job:');
     const got = [...new Set(d.map(([k]) => k))].filter(k => !data.some(([dk]) => dk === k));
     // Figures not in anything sent are from the model's memory: marked in the answer to check.
-    const flags = [...new Set([...unchecked(text, [ctx, ...d.map(([, t]) => t), ...[...pages, ...ex].map(x => x.text)].join('\n')), ...badCites(text, [...pages, ...ex])])]; // and page citations that don't hold up
-    const chat = [...before, { role: 'user' as const, text: q }, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? tl('Looked up: {join}', { join: got.join(', ') }) : '', flags, ...(acts.length ? { acts } : {}) }];
+    const flags = [...new Set([...unchecked([text, ...pj.jobs.map(j => j.note)].join('\n'), [ctx, ...d.map(([, t]) => t), ...[...pages, ...ex].map(x => x.text)].join('\n')), ...badCites(text, [...pages, ...ex])])]; // and page citations that don't hold up
+    const chat: AiMsg[] = [...before, asked, { role: 'ai' as const, text, pages: ex.map(({ name, page }) => ({ name, page })), refs: got.length ? tl('Looked up: {join}', { join: got.join(', ') }) : '', flags, ...(acts.length ? { acts } : {}), ...(pj.jobs.length ? { jobs: pj.jobs } : {}) }];
     setThread(chat);
     // One entry per chat. The first question stands for it until the server summarises it, an hour after the last message.
     onSave?.(sid, chat[0].text, chat.map(({ role, text: t }) => ({ role, text: t })));
   };
   const ms = v.manuals || [], manual = !cfg.shareManual ? tl('Workshop manual lookup is off in Admin settings') : ms.length ? tl('Checks {join} first', { join: ms.map(manualName).join(', ') }) : tl('No workshop manual for this car yet — add one in Car details and AI will use it first');
-  const can = !!prompt.trim() && !busy, menuNow = aiMenu(calc, vid).filter(([k]) => k === 'manual' || !data.some(([dk]) => dk === k));
+  const can = (!!prompt.trim() || pending.length > 0) && !busy && !adding, menuNow = aiMenu(calc, vid).filter(([k]) => k === 'manual' || !data.some(([dk]) => dk === k));
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 55, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -111,6 +142,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
             <span style={{ width: 36, height: 36, flex: 'none', borderRadius: 10, background: 'var(--accs)', color: 'var(--acc)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="sparkle" s={18} /></span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
               <span style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: 24, lineHeight: 1.15 }}>{form?.title || tl('Ask about this car')}</span>
+              {onPick && !thread.length ? <select className="field" aria-label={tl('Which car?')} value={vid} onChange={e => onPick(e.target.value)} style={{ padding: '0 10px', margin: '4px 0' }}>{g.vehicles.filter(x => !x.sold || x.id === vid).map(x => <option key={x.id} value={x.id}>{x.nickname || x.model}</option>)}</select> : null}
               <span style={{ fontSize: 12, color: 'var(--mut)' }}>{v.nickname || v.model} · {ais.map(a => AI_PROV[a.provider].label + (a.model ? ' · ' + a.model : '')).join(' → ')}</span>
               <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}><Icon n="book" s={13} style={{ flex: 'none' }} />{manual}</span>
             </div>
@@ -123,34 +155,57 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
             {images === null ? tl('Up to {min} task photos will be sent to {label} with your question.', { min: Math.min(photoSources.length, MAX_TASK_PHOTOS), label: [...new Set(ais.map(a => AI_PROV[a.provider].label))].join(' / ') })
               : tl('{length} of {length2} task photos included.', { length: images.length, length2: photoSources.length })}
           </span>}
+          {!form && shots.length > 0 && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Your photos are sent to {label} with each question in this chat.', { label: [...new Set(ais.map(a => AI_PROV[a.provider].label))].join(' / ') })}</span>}
           {showCtx && <pre style={{ margin: 0, fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.55, background: 'var(--card2)', borderRadius: 12, padding: '12px 14px', maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', color: 'var(--mut)' }}>{[ctx, ...data.map(([k, t]) => `\n${k.toUpperCase()} (fetched by the AI)\n${t}`), pages.length ? '\n' + refsLine(pages).replace('From the manual', 'Manual pages sent') : '', menuNow.length ? tl('\nThe AI can also ask for:\n{join}', { join: menuNow.map(([k]) => '- ' + k).join('\n') }) : ''].filter(Boolean).join('\n')}</pre>}
         </div>
         {thread.map((m, i) => m.role === 'user'
-          ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--accs)', borderRadius: '14px 14px 4px 14px', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{m.text}</div>
+          ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--accs)', borderRadius: '14px 14px 4px 14px', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{!!m.imgs?.length && <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{m.imgs.map(u => <img key={u} src={u} alt={tl('Photo you sent')} style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 10 }} />)}</span>}{m.text}</div>
           : <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Flagged text={m.text} flags={m.flags || []} /></div>
               {!!m.flags?.length && <span style={{ fontSize: 12, color: 'var(--mut)' }}><span style={flagStyle}>{tl('Underlined')}</span> {tl('figures aren\'t in your manual pages or data: AI gave them from memory, so check them.')}</span>}
               {(!!m.pages?.length || m.refs) && <span className="mono mut" style={{ fontSize: 11, lineHeight: 1.6 }}>{m.pages?.length ? <PageLinks pages={m.pages} manuals={v.manuals || []} /> : null}{m.pages?.length && m.refs ? ' · ' : ''}{m.refs}</span>}
               {!!m.acts?.length && onApply && <Proposals acts={m.acts} onApply={onApply} tools={calc.g.tools} />}
+              {m.jobs?.map((j, k) => <JobCard key={k} job={j} flags={m.flags || []} lane={laneName(v, j.lane)} busy={making} onCreate={() => void createJob(i, k, j)} onOpen={onOpen} />)}
               <Wrong store={store} vid={vid} me={me} q={thread[i - 1]?.text || ''} />
             </div>)}
         {busy && (live && !/^\s*`?FETCH/i.test(live)
           ? <div aria-live="off" style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
-              <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{live.replace(/\*\*/g, '')}</div>
+              <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{(form ? live : parseJobs(live).text).replace(/\*\*/g, '')}</div>
               <span className="ai-dots" role="status" aria-label={tl('Still writing')}><i /><i /><i /></span>
             </div>
           : <Thinking stage={stage} />)}
         {thread.length > 0 && !busy && onSave && <span role="status" style={{ fontSize: 12, color: 'var(--up)' }}>{tl('Saved to the task notes · summarised after an hour without questions')}</span>}
         {err && <div role="alert" style={{ fontSize: 13, color: 'var(--down)', padding: '10px 12px', borderRadius: 10, background: 'rgba(242,104,95,.1)' }}>{err}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{(form ? AI_QUICK : AI_QUICK_CAR).map(([l, q]) => <button key={l} type="button" className="plain hov" style={chip} onClick={() => ask(q)}>{l}</button>)}</div>
+        {!form && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {pending.map(s => <span key={s.url} style={{ position: 'relative', display: 'flex' }}><img src={s.url} alt={tl('Photo to send')} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 10 }} />
+            <button type="button" className="plain" aria-label={tl('Remove photo')} title={tl('Remove photo')} onClick={() => setShots(shots.filter(x => x !== s))} style={{ position: 'absolute', top: -6, right: -6, width: 24, height: 24, borderRadius: '50%', background: 'var(--card)', border: '1px solid var(--line2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon n="x" s={12} /></button></span>)}
+          {([['camera', tl('Take photo'), true], ['image', tl('Add photos'), false]] as const).map(([ic, label, cam]) => <label key={ic} className="btn" style={{ boxSizing: 'border-box', cursor: adding || busy ? 'wait' : 'pointer' }}><Icon n={ic} s={15} />{label}
+            <input type="file" accept="image/*" disabled={adding || busy} {...(cam ? { capture: 'environment' as const } : { multiple: true })} onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) void addShots(fs); }} style={{ display: 'none' }} /></label>)}
+          {adding && <span role="status" style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Adding photos…')}</span>}
+        </div>}
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <textarea aria-label={tl('Your question')} placeholder={form ? tl('Describe the symptoms, what you\'ve tried, or what you\'re unsure about') : tl('Ask anything about this car: a spec, a procedure, where something is')} value={prompt} onChange={e => setPrompt(e.target.value)}
+          <textarea aria-label={tl('Your question')} placeholder={form ? tl('Describe the symptoms, what you\'ve tried, or what you\'re unsure about') : tl('Ask anything about this car, like “Does my suspension bushing need replacing?”')} value={prompt} onChange={e => setPrompt(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask(); } }}
             style={{ flex: 1, minWidth: 0, minHeight: 64, borderRadius: 12, border: '1px solid var(--line2)', background: 'var(--card2)', color: 'var(--fg)', padding: '10px 12px', fontSize: 14, resize: 'vertical', fontFamily: 'inherit' }} />
           <button type="button" className="plain" onClick={() => ask()} style={{ height: 40, padding: '0 18px', borderRadius: 999, background: can ? 'var(--acc)' : 'var(--card2)', color: can ? 'var(--accfg)' : 'var(--mut)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center' }}>{tl('Ask')}</button>
         </div>
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('AI can be wrong. Check torque specs and anything safety-critical against a workshop manual. Ctrl / ⌘ + Enter sends.')}</span>
       </div>
+    </div>
+  );
+}
+
+/** A job the AI recommends. Nothing is created until the owner presses the button. */
+function JobCard({ job, flags, lane, busy, onCreate, onOpen }: { job: AiJob; flags: string[]; lane: string; busy: boolean; onCreate: () => void; onOpen?: (id: string) => void }) {
+  return (
+    <div role="group" aria-label={tl('Job AI suggests')} style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>{job.id ? tl('Job created in Backlog, with this chat and its photos') : tl('AI suggests a job')}</span>
+      <span style={{ fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>{job.title}</span>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>{lane} · {tl('{priority} priority', { priority: tl(job.priority) })}</span>
+      {job.note && <span style={{ fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere' }}><Flagged text={job.note} flags={flags} /></span>}
+      {job.id ? onOpen && <button type="button" className="btn" onClick={() => onOpen(job.id!)} style={{ alignSelf: 'flex-start' }}>{tl('Open job')}</button>
+        : <button type="button" className="btn-p" disabled={busy} onClick={onCreate} style={{ alignSelf: 'flex-start' }}>{busy ? tl('Creating…') : tl('Create job')}</button>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // New task as short steps: done or to do, kind, which maintenance, then the few fields that path needs. Desktop is a centred dialog, phone a bottom sheet (see Stepped).
 import { type ReactNode, useState } from 'react';
 import type { Nav } from '../App.tsx';
-import { partsToSettle, applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
+import { areaFor, partsToSettle, applyJob, cardForm, logForm, newCardForm, saveCard, saveRecord } from '../lib/actions.ts';
 import { people, AREAS, type Calc, type Col, COLS, DRIVE, type Drive, type FileRef, type Garage, type Lane, type Part, PCOL, PCYCLE, type Task, TEMPLATES, tint, type User, OPEN, uid, fdate } from '../lib/model.ts';
 import { PartPrice, PartStatus } from './PartStatus.tsx';
 import { type Store, usePersisted } from '../lib/store.ts';
@@ -268,7 +268,3 @@ export function NewTask({ vid, pick, rem, title, calc, store, me, nav, narrow, c
     </Stepped>
   );
 }
-
-// shortcut: keyword match from a schedule's title to an area; falls back to General.
-const AREA_KW: [RegExp, string][] = [[/brake/i, 'Brakes'], [/tyre|tire|wheel|rotat|align/i, 'Wheels & tyres'], [/coolant|radiator|thermostat/i, 'Cooling'], [/oil|filter|spark|belt|engine/i, 'Engine'], [/fuel|intake|air filter/i, 'Fuel & intake'], [/clutch|gearbox|diff|transmission/i, 'Drivetrain'], [/batter|light|electr/i, 'Electrical'], [/exhaust/i, 'Exhaust'], [/suspension|steer|shock/i, 'Suspension & steering']];
-const areaFor = (t: string) => AREA_KW.find(([re]) => re.test(t))?.[1] || 'General';

@@ -1,5 +1,6 @@
 // What each dialog does when saved. Pure: take the garage, return the new garage (or an error to show).
 import { type Activity, type Driving, type FileRef, addDays, addMonths, Calc, type Col, COLNAME, COL_EN, areaOf, type CheckItem, type Garage, isCost, type Lane, laneOf, nextDue, type Part, type Rec, type ShelfItem, type RecType, recTypeFor, type Reminder, type RemPart, syncRego, toQty, type Task, type LinkKind, LINKS, tnum, today, uid, type Vehicle, withRem, emptyBoard, OPEN, isMech, jobRecCost, TEMPLATES, templateRem, stepText } from './model.ts';
+import type { AiJob } from './ai.ts';
 import { mentions, tasks } from './mentions.ts';
 import { locale, tx } from './i18n.ts';
 
@@ -641,4 +642,16 @@ export function undoSave(g: Garage, vid: string, id: string, s: SaveSnap, by: st
   const log = g.log.filter(e => !mine(e));
   if (s.logTop && !log.some(e => e.id === s.logTop!.id)) log.unshift(s.logTop);
   return { ...g, boards: { ...g.boards, [vid]: b }, log };
+}
+
+// shortcut: keyword match from a schedule's title to an area; falls back to General.
+const AREA_KW: [RegExp, string][] = [[/brake/i, 'Brakes'], [/tyre|tire|wheel|rotat|align/i, 'Wheels & tyres'], [/coolant|radiator|thermostat/i, 'Cooling'], [/oil|filter|spark|belt|engine/i, 'Engine'], [/fuel|intake|air filter/i, 'Fuel & intake'], [/clutch|gearbox|diff|transmission/i, 'Drivetrain'], [/batter|light|electr/i, 'Electrical'], [/exhaust/i, 'Exhaust'], [/suspension|steer|shock|bushing|control arm/i, 'Suspension & steering']];
+export const areaFor = (t: string) => AREA_KW.find(([re]) => re.test(t))?.[1] || 'General';
+
+/** Adds a job Ask AI suggested to Backlog, with the photos it was asked about and the chat as its first entry. id: the new task's. */
+export function jobFromAi(g: Garage, vid: string, id: string, j: AiJob, photos: NonNullable<Task['photos']>, chat: NonNullable<Activity['chat']>, by: string, TODAY = today()): Garage {
+  // A lane hidden on this car's board would hide the job too.
+  const lanes = g.vehicles.find(v => v.id === vid)?.lanes, lane = [j.lane, 'repairs', 'maintenance', 'mods'].find(l => !lanes?.[l as Lane]?.hidden) as Lane | undefined;
+  const entry: Activity = { ...ev(chat[0]?.text || '', by, 'note'), dtype: 'ai', chat, chatAt: now(), summed: false };
+  return saveCard(g, vid, { ...newCardForm('backlog'), pid: id, title: j.title, lane: lane || j.lane, type: areaFor(j.title), priority: j.priority, note: j.note, assignee: by, photos, activity: [entry] }, by, TODAY);
 }

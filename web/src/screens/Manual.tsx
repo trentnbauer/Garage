@@ -5,7 +5,6 @@ import { jobSay, runJob } from '../lib/background.ts';
 import { useJobs } from '../ui/Jobs.tsx';
 import { manualName } from '../lib/model.ts';
 import { Icon } from '../ui/icons.tsx';
-import { AskAI } from '../ui/AskAI.tsx';
 import type { Tab } from './Car.tsx';
 import { tl } from '../lib/i18n.ts';
 
@@ -18,7 +17,7 @@ const iconBtn = { width: 32, height: 32, borderRadius: 9 };
 
 export function Manual({ car, nav, calc, store, me }: Tab) {
   const ms = car.manuals || [], ai = !!calc.g.ai?.enabled, fixes = car.aiFixes || [];
-  const [asking, setAsking] = useState(false), [showFix, setShowFix] = useState(false);
+  const [showFix, setShowFix] = useState(false);
   const [id, setId] = useState(ms[0]?.id || ''), m = ms.find(x => x.id === id) || ms[0];
   const [drawn, setDrawn] = useState(''); // the manual whose page is on the canvas: until it's this one, the old manual isn't shown
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [zoom, setZoom] = useState(1), [err, setErr] = useState('');
@@ -109,7 +108,7 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px,320px) minmax(0,1fr)', gap: 12, alignItems: 'start', height: 'calc(100vh - 110px)' }}>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
-        {ai && <button type="button" className="plain" onClick={() => setAsking(true)} style={{ height: 38, borderRadius: 10, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><Icon n="sparkle" s={15} />{tl('Ask AI about this car')}</button>}
+        {ai && <button type="button" className="plain" onClick={() => nav.open({ kind: 'ask', vid: car.id })} style={{ height: 38, borderRadius: 10, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><Icon n="sparkle" s={15} />{tl('Ask AI about this car')}</button>}
         {ai && fixes.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <button type="button" className="plain to-fg" aria-expanded={showFix} onClick={() => setShowFix(x => !x)} style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--mut)' }}>{tl('{x} corrections AI is told ({length})', { x: showFix ? tl('Hide') : tl('Show'), length: fixes.length })}</button>
           {showFix && fixes.map(x => <div key={x.id} style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>
@@ -117,7 +116,6 @@ export function Manual({ car, nav, calc, store, me }: Tab) {
             <button type="button" className="plain ghost-del" title={tl('Remove this correction')} aria-label={tl('Remove this correction')} onClick={() => store.update(g => ({ ...g, vehicles: g.vehicles.map(v => (v.id === car.id ? { ...v, aiFixes: (v.aiFixes || []).filter(f => f.id !== x.id) } : v)) }))} style={{ flex: 'none', display: 'flex', padding: 2 }}><Icon n="x" s={12} /></button>
           </div>)}
         </div>}
-        {asking && <AskAI calc={calc} store={store} vid={car.id} me={me.id} onClose={() => setAsking(false)} />}
         {ms.length > 1 && <select className="field" aria-label={tl('Manual')} value={m.id} onChange={e => setId(e.target.value)} style={{ padding: '0 10px', fontSize: 13 }}>{ms.map(x => <option key={x.id} value={x.id}>{manualName(x)}</option>)}</select>}
         <div style={{ position: 'relative' }}>
           <input className="field" type="search" aria-label={ms.length > 1 ? tl('Search the manuals') : tl('Search the manual')} title={tl('Every word must be on the page. Put a phrase in quotes to find it as written.')} placeholder={ms.length > 1 ? tl('Search all manuals') : tl('Search the manual')} value={q} onChange={e => setQ(e.target.value)} style={{ paddingRight: 34 }} />
