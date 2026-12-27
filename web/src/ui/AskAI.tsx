@@ -129,7 +129,7 @@ export function AskAI({ calc, store, vid, form, onSave, onApply, onClose, me }: 
           ? <div key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--accs)', borderRadius: '14px 14px 4px 14px', padding: '10px 14px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{m.text}</div>
           : <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--card2)', border: '1px solid var(--line)', borderRadius: '4px 14px 14px 14px', padding: '12px 14px' }}>
               <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Flagged text={m.text} flags={m.flags || []} /></div>
-              {!!m.flags?.length && <span style={{ fontSize: 12, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 6 }}><span style={flagStyle}>{tl('Underlined')}</span> {tl('figures aren\'t in your manual pages or data: AI gave them from memory, so check them.')}</span>}
+              {!!m.flags?.length && <span style={{ fontSize: 12, color: 'var(--mut)' }}><span style={flagStyle}>{tl('Underlined')}</span> {tl('figures aren\'t in your manual pages or data: AI gave them from memory, so check them.')}</span>}
               {(!!m.pages?.length || m.refs) && <span className="mono mut" style={{ fontSize: 11, lineHeight: 1.6 }}>{m.pages?.length ? <PageLinks pages={m.pages} manuals={v.manuals || []} /> : null}{m.pages?.length && m.refs ? ' · ' : ''}{m.refs}</span>}
               {!!m.acts?.length && onApply && <Proposals acts={m.acts} onApply={onApply} tools={calc.g.tools} />}
               <Wrong store={store} vid={vid} me={me} q={thread[i - 1]?.text || ''} />
