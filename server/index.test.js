@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb } from './db.js';
@@ -294,6 +295,32 @@ test('sign-in, saving and PIN rules', async t => {
   assert.equal((await call('POST', '/api/ai', { prompt: 'q' }, sam.cookie)).status, 502);
   assert.equal((await call('POST', '/api/ai', { prompt: 'q', image: 'data:text/html;base64,AAAA' }, sam.cookie)).status, 400); // only photos
   assert.deepEqual(Object.values((await call('GET', '/api/state', null, sam.cookie)).json.garage.aiUsage), [{ req: 1, fail: 1, inTok: 0, outTok: 0 }]);
+  // A second AI answers when the first doesn't; its key stays on the server, and moving it up trades places with the first.
+  {
+    const ai = async () => (await call('GET', '/api/state', null, alexAdmin.cookie)).json.garage.ai, auths = [];
+    const llm = createServer((q, r) => { auths.push(q.headers.authorization); q.resume(); r.end(JSON.stringify({ message: { content: 'hello' } })); });
+    await new Promise(r => llm.listen(0, '127.0.0.1', r));
+    assert.equal((await call('POST', '/api/admin/ai/more', {}, sam.cookie)).status, 403);
+    const { id } = (await call('POST', '/api/admin/ai/more', {}, alexAdmin.cookie)).json, P = '/api/admin/ai/more/' + id, baseUrl = `http://127.0.0.1:${llm.address().port}`;
+    assert.equal((await call('PUT', P, { provider: 'nope' }, alexAdmin.cookie)).status, 400);
+    assert.equal((await call('PUT', P, { provider: 'ollama', baseUrl, apiKey: 'second-key-789' }, alexAdmin.cookie)).status, 200);
+    assert.deepEqual((await call('POST', '/api/ai', { prompt: 'q' }, sam.cookie)).json, { text: 'hello' });
+    assert.deepEqual(auths, ['Bearer second-key-789']);
+    let a = await ai();
+    assert.match(a.error, /Couldn’t reach/);
+    assert.deepEqual(a.more, [{ id, provider: 'ollama', model: '', baseUrl, ctx: 8192, hasKey: true, error: '' }]);
+    assert.equal(JSON.stringify((await call('GET', '/api/state', null, alexAdmin.cookie)).json).includes('second-key-789'), false);
+    assert.equal((await call('PUT', P, { up: true }, alexAdmin.cookie)).status, 200);
+    a = await ai();
+    assert.deepEqual([a.baseUrl, a.enabled, a.small, a.more[0].baseUrl, a.more[0].ctx], [baseUrl, true, 'on', 'http://127.0.0.1:9', 16384]);
+    assert.equal((await call('POST', '/api/admin/ai/test', {}, alexAdmin.cookie)).status, 200);
+    assert.equal(auths.at(-1), 'Bearer second-key-789'); // the key moved with it
+    assert.equal((await call('POST', P + '/test', {}, alexAdmin.cookie)).status, 400);
+    await call('PUT', P, { up: true }, alexAdmin.cookie); // and back
+    assert.equal((await call('DELETE', P, null, alexAdmin.cookie)).status, 200);
+    assert.deepEqual((await ai()).more, []);
+    llm.close();
+  }
   assert.equal((await call('PUT', '/api/admin/ai', { provider: 'anthropic', baseUrl: '' }, alexAdmin.cookie)).status, 200);
 
   // Cloudflare tunnel: admins only, checks input, keeps the token out of state, starts and stops cloudflared.

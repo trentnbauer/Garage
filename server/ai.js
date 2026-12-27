@@ -30,7 +30,7 @@ async function* lines(body) {
  * Ask the configured provider. Throws an Error whose message is fit to show the user.
  * input: a prompt, or the chat as [{ role: 'user' | 'assistant', content }], ending with the owner's turn.
  * opts: json (reply must be JSON), temperature (local and OpenAI-compatible models only), tools (what the AI may fetch; calls come back as FETCH lines), onText (stream the reply),
- * onUsage ({ in, out } tokens, when the provider reports them), images (data URLs sent with the last turn), or image for a single image.
+ * onUsage ({ in, out } tokens, when the provider reports them), signal (gives up on the request), images (data URLs sent with the last turn), or image for a single image.
  */
 export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   const pv = PROVIDERS[cfg.provider];
@@ -55,8 +55,8 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
     const api = CURRENT.has(model) ? client.beta.messages : client.messages, extra = CURRENT.has(model) ? { output_config: { effort: 'medium' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {};
     let res;
     try {
-      if (onText) { const st = api.stream({ ...params, ...extra }); st.on('text', onText); res = await st.finalMessage(); }
-      else res = await api.create({ ...params, ...extra });
+      if (onText) { const st = api.stream({ ...params, ...extra }, { signal: opts.signal }); st.on('text', onText); res = await st.finalMessage(); }
+      else res = await api.create({ ...params, ...extra }, { signal: opts.signal });
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError) throw new Error(tx('Anthropic rejected the API key. Check it in Admin settings → AI help.'));
       if (e instanceof Anthropic.NotFoundError) throw new Error(tx('Anthropic doesn’t know the model “{model}”.', { model }));
@@ -78,7 +78,7 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
     // Ollama reads only 2–4k tokens unless asked, and cuts the start of a longer prompt without saying so: that's the car and the task.
     ? { model, stream: !!onText, messages: [{ role: 'system', content: system() }, ...msgs], options: { num_ctx: cfg.ctx || 8192, temperature }, ...(!plain && opts.json ? { format: 'json' } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) }
     : { model, stream: !!onText, messages: [{ role: 'system', content: system() }, ...msgs], temperature, ...(!plain && opts.json ? { response_format: { type: 'json_object' } } : {}), ...(!plain && tool ? { tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.schema } }] } : {}) });
-  const post = plain => doFetch(base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) }, body: body(plain) });
+  const post = plain => doFetch(base + (ollama ? '/api/chat' : '/chat/completions'), { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { authorization: 'Bearer ' + key } : {}) }, body: body(plain), signal: opts.signal });
   let r;
   try {
     r = await post(false);
@@ -113,4 +113,28 @@ export async function askAI(cfg, key, input, deps = {}, opts = {}) {
   }
   opts.onUsage?.(use);
   return calls.length ? asFetch(calls) : text.trim();
+}
+
+/**
+ * Ask the helpers in order until one replies: [{ id, cfg, key }]. An error, an empty reply or too long a silence moves on to the next; the last one has no time limit of Garage's.
+ * opts as askAI, except onText(text, fresh): fresh means an earlier helper failed, so drop what it had written. onHelper(id, error) says how each one asked went.
+ */
+export async function askInOrder(helpers, input, deps = {}, opts = {}) {
+  const errs = [];
+  for (const [i, h] of helpers.entries()) {
+    const last = i === helpers.length - 1, stop = new AbortController(), mins = opts.onText ? 2 : 5; // a streamed reply only has to start in time
+    const timer = last ? null : setTimeout(() => stop.abort(), deps.waitMs ?? mins * 60_000);
+    let fresh = i > 0;
+    const onText = opts.onText && (t => { clearTimeout(timer); opts.onText(t, fresh); fresh = false; });
+    try {
+      const text = await askAI(h.cfg, h.key, input, deps, { ...opts, onText, signal: stop.signal });
+      if (!text && !last) throw new Error(tx('The AI sent an empty reply.'));
+      opts.onHelper?.(h.id, '');
+      return text;
+    } catch (e) {
+      const error = stop.signal.aborted ? tx('No reply after {mins} minutes.', { mins }) : e.message;
+      opts.onHelper?.(h.id, error); errs.push(error);
+    } finally { clearTimeout(timer); }
+  }
+  throw new Error(errs.length === 1 ? errs[0] : tx('None of the AI helpers replied. {list}', { list: errs.map((x, i) => `AI ${i + 1}: ${x}`).join(' ') }));
 }

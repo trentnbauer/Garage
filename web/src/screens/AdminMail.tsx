@@ -2,7 +2,7 @@
 import { type CSSProperties, useState } from 'react';
 import type { Nav } from '../App.tsx';
 import { AI0, AI_PROV, isSmall } from '../lib/ai.ts';
-import type { AiCfg, Garage, MailInCfg, PushDest, SmtpCfg, User } from '../lib/model.ts';
+import type { AiCfg, AiHelper, Garage, MailInCfg, PushDest, SmtpCfg, User } from '../lib/model.ts';
 import type { Store } from '../lib/store.ts';
 import { Icon } from '../ui/icons.tsx';
 import { Seg, Toggle } from './Settings.tsx';
@@ -20,7 +20,7 @@ const SMTP_PRE: [string, string, number, SmtpCfg['security'], string][] = [
 ];
 
 /** Badge for the Admin side menu and each card's header: [text, colour]. */
-export const aiStatus = (g: Garage): [string, string] => { const a = { ...AI0, ...g.ai }; return !a.enabled ? ['Off', '#8d9099'] : AI_PROV[a.provider]?.key && !a.hasKey ? [tl('Needs API key'), '#e8b04b'] : ['Ready', '#3fcf8e']; };
+export const aiStatus = (g: Garage): [string, string] => { const a = { ...AI0, ...g.ai }; return !a.enabled ? ['Off', '#8d9099'] : [a, ...(a.more || [])].some(x => AI_PROV[x.provider]?.key && !x.hasKey) ? [tl('Needs API key'), '#e8b04b'] : ['Ready', '#3fcf8e']; };
 export const smtpStatus = (g: Garage): [string, string] => { const s = { ...SMTP0, ...g.smtp }; return !s.enabled ? ['Off', '#8d9099'] : s.host && s.port && s.fromAddr && (!s.user || s.hasPass) ? ['Ready', '#3fcf8e'] : [tl('Needs setup'), '#e8b04b']; };
 
 export const card: CSSProperties = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 20, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 };
@@ -68,14 +68,9 @@ type Res = { ok: boolean; text: string } | null;
 const Msg = ({ r }: { r: Res }) => (r ? <span role={r.ok ? 'status' : 'alert'} style={{ fontSize: 12, color: r.ok ? 'var(--up)' : 'var(--down)' }}>{r.text}</span> : null);
 
 export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) {
-  const a = { ...AI0, ...g.ai }, pv = AI_PROV[a.provider];
-  const [res, setRes] = useState<Res>(null), [busy, setBusy] = useState(false);
-  const put = async (p: Partial<AiCfg> & { apiKey?: string | null }) => { setRes(null); const r = await store.api('PUT', '/api/admin/ai', p); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t save.') }); return r.ok; };
-  const test = async () => {
-    if (busy) return; setBusy(true); setRes(null);
-    const r = await store.api('POST', '/api/admin/ai/test');
-    setBusy(false); setRes(r.ok ? { ok: true, text: tl('Connected · replied “{slice}”', { slice: String(r.json.text || '').trim().slice(0, 40) }) } : { ok: false, text: r.json.error || tl('Couldn’t reach the AI provider.') });
-  };
+  const a = { ...AI0, ...g.ai }, more = a.more || [], [res, setRes] = useState<Res>(null);
+  const put = async (p: Partial<AiCfg>) => { setRes(null); const r = await store.api('PUT', '/api/admin/ai', p); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t save.') }); return r.ok; };
+  const add = async () => { setRes(null); const r = await store.api('POST', '/api/admin/ai/more'); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t add it.') }); };
   const share: [keyof AiCfg, string, boolean?][] = [['shareManual', g.vehicles.some(v => (v.manuals || []).length) ? tl('Workshop manual') : tl('Workshop manual · none uploaded'), !g.vehicles.some(v => (v.manuals || []).length)], ['shareSpecs', tl('Car specs')], ['shareHistory', tl('Service history')], ['shareNotes', tl('Owner notes')]];
   return (
     <div style={card}>
@@ -84,20 +79,16 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
       <Line label={tl('Turn on AI help')} hint={tl('Shows an AI button on every task card, for everyone in the garage')} on={a.enabled} flip={() => put({ enabled: !a.enabled })} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,340px),1fr))', gap: '16px 24px', alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <label style={lab}><span className="label">{tl('Provider')}</span>
-            <select className="field" style={{ padding: '0 10px' }} value={a.provider} onChange={e => put({ provider: e.target.value as AiCfg['provider'], model: '', baseUrl: '' })}>{Object.entries(AI_PROV).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</select>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pv.hint}</span></label>
-          {(pv.key || a.provider === 'ollama') && <Secret label={tl('API key')} saved={a.hasKey} ph={a.provider === 'ollama' ? tl('Optional API key') : tl('Paste the API key')} keep={tl('Kept on this server only, never shown again, and left out of backups.')} onSave={v => put({ apiKey: v.trim() })}
-            onRemove={() => nav.ask({ title: tl('Remove the API key?'), body: tl('Requests will no longer use the saved key.'), label: tl('Remove key'), fn: () => { put({ apiKey: null }); } })} />}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 }}>
-            <label style={lab}><span className="label">{tl('Model')}</span><Field value={a.model} placeholder={tl('Default: {model}', { model: pv.model })} style={mono} onSave={v => put({ model: v.trim() })} /></label>
-            {pv.base && <label style={lab}><span className="label">{tl('Base URL')}</span><Field value={a.baseUrl} placeholder={pv.basePh} style={mono} onSave={v => put({ baseUrl: v.trim() })} /></label>}
+          <AiRow a={a} n={1} store={store} nav={nav} />
+          {more.map((h, i) => <AiRow key={h.id} a={h} id={h.id} n={i + 2} store={store} nav={nav} />)}
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            {more.length < 4 && <button type="button" className="plain hov" onClick={add} style={{ ...outline, height: 34, gap: 6 }}><Icon n="plus" s={14} />{tl('Add another AI')}</button>}
+            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45, flex: '1 1 200px' }}>{tl('Garage asks AI 1 first. If it fails or doesn’t reply, Garage asks the next one down.')}</span>
           </div>
+          <Msg r={res} />
           <div style={lab}><span className="label">{tl('Small-model mode')}</span>
             <Seg value={a.small} opts={[['auto', tl('Auto')], ['on', tl('On')], ['off', tl('Off')]]} onPick={v => put({ small: v })} />
             <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('For models under about 30B: shorter manual pages, Garage adds the specs or history a question needs instead of waiting to be asked, and specs are read from the manual one group at a time. Auto turns it on for Ollama{x}.', { x: isSmall(a) ? tl(' — on now') : '' })}</span></div>
-          {a.provider === 'ollama' && <label style={lab}><span className="label">{tl('Context size (tokens)')}</span><Field value={String(a.ctx)} type="number" style={mono} onSave={v => put({ ctx: Math.round(+v) || AI0.ctx })} />
-            <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('How much Ollama reads per request. Ollama\'s own default is 2,048–4,096, which cuts off the start of a request: the car and the task. Lower it only if the model runs out of memory.')}</span></label>}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -107,10 +98,44 @@ export function AiTab({ store, g, nav }: { store: Store; g: Garage; nav: Nav }) 
             </div>
             <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('The task, its updates, linked parts and the car\'s make, model and odometer are always sent. Nothing else leaves Garage.')}</span>
           </div>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="plain hov" onClick={test} style={{ ...outline, height: 36 }}>{busy ? tl('Testing…') : tl('Test connection')}</button><Msg r={res} /></div>
           <Usage u={g.aiUsage || {}} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One AI in the order they're asked. AI 1 has no id: it's the garage's main AI settings. */
+function AiRow({ a, id, n, store, nav }: { a: AiHelper; id?: string; n: number; store: Store; nav: Nav }) {
+  const pv = AI_PROV[a.provider], path = '/api/admin/ai' + (id ? '/more/' + id : ''), name = tl('AI {n}', { n });
+  const [res, setRes] = useState<Res>(null), [busy, setBusy] = useState(false);
+  const send = async (method: string, p?: Partial<AiHelper> & { apiKey?: string | null; up?: true }) => { setRes(null); const r = await store.api(method, path, p); if (!r.ok) setRes({ ok: false, text: r.json.error || tl('Couldn’t save.') }); return r.ok; };
+  const put = (p: Parameters<typeof send>[1]) => send('PUT', p);
+  const test = async () => {
+    if (busy) return; setBusy(true); setRes(null);
+    const r = await store.api('POST', path + '/test');
+    setBusy(false); setRes(r.ok ? { ok: true, text: tl('Connected · replied “{slice}”', { slice: String(r.json.text || '').trim().slice(0, 40) }) } : { ok: false, text: r.json.error || tl('Couldn’t reach the AI provider.') });
+  };
+  return (
+    <div role="group" aria-label={name} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, borderRadius: 14, background: 'var(--card2)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 20 }}>
+        <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{name}</span>
+        {id && <button type="button" className="plain to-fg" aria-label={tl('Move AI {n} up', { n })} onClick={() => put({ up: true })} style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Move up')}</button>}
+        {id && <button type="button" className="plain ghost-del" aria-label={tl('Remove AI {n}', { n })} onClick={() => nav.ask({ title: tl('Remove AI {n}?', { n }), body: tl('Garage stops asking it, and its saved key is deleted.'), label: tl('Remove'), fn: () => { send('DELETE'); } })} style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Remove')}</button>}
+      </div>
+      <label style={lab}><span className="label">{tl('Provider')}</span>
+        <select className="field" style={{ padding: '0 10px' }} value={a.provider} onChange={e => put({ provider: e.target.value as AiCfg['provider'], model: '', baseUrl: '' })}>{Object.entries(AI_PROV).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</select>
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>{pv.hint}</span></label>
+      {(pv.key || a.provider === 'ollama') && <Secret label={tl('API key')} saved={a.hasKey} ph={a.provider === 'ollama' ? tl('Optional API key') : tl('Paste the API key')} keep={tl('Kept on this server only, never shown again, and left out of backups.')} onSave={v => put({ apiKey: v.trim() })}
+        onRemove={() => nav.ask({ title: tl('Remove the API key?'), body: tl('Requests will no longer use the saved key.'), label: tl('Remove key'), fn: () => { put({ apiKey: null }); } })} />}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 }}>
+        <label style={lab}><span className="label">{tl('Model')}</span><Field value={a.model} placeholder={tl('Default: {model}', { model: pv.model })} style={mono} onSave={v => put({ model: v.trim() })} /></label>
+        {pv.base && <label style={lab}><span className="label">{tl('Base URL')}</span><Field value={a.baseUrl} placeholder={pv.basePh} style={mono} onSave={v => put({ baseUrl: v.trim() })} /></label>}
+      </div>
+      {a.provider === 'ollama' && <label style={lab}><span className="label">{tl('Context size (tokens)')}</span><Field value={String(a.ctx)} type="number" style={mono} onSave={v => put({ ctx: Math.round(+v) || AI0.ctx })} />
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.45 }}>{tl('How much Ollama reads per request. Ollama\'s own default is 2,048–4,096, which cuts off the start of a request: the car and the task. Lower it only if the model runs out of memory.')}</span></label>}
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="plain hov" onClick={test} style={{ ...outline, height: 34 }}>{busy ? tl('Testing…') : tl('Test connection')}</button>
+        {res ? <Msg r={res} /> : a.error && <span style={{ fontSize: 12, color: 'var(--down)' }}>{tl('Last request failed: {error}', { error: a.error })}</span>}</div>
     </div>
   );
 }
