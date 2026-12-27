@@ -26,6 +26,7 @@ test('importing a manual from a link: sign-in, PDFs only, and no private address
   const files = createServer((req, res) => {
     if (req.url === '/m.pdf') { res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="Workshop manual.pdf"' }); return res.end(pdf); }
     if (req.url === '/moved') { res.writeHead(302, { location: '/m.pdf' }); return res.end(); }
+    if (req.url === '/bad') { res.writeHead(302, { location: 'http://[' }); return res.end(); }
     if (req.url === '/page') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<html>Sign in to Drive</html>'); }
     res.writeHead(404); res.end();
   });
@@ -54,5 +55,6 @@ test('importing a manual from a link: sign-in, PDFs only, and no private address
   assert.deepEqual(Buffer.from(await ok.arrayBuffer()), pdf);
   const html = await any(at + '/page');
   assert.equal(html.status, 400); assert.match((await html.json()).error, /didn’t give a PDF/);
+  assert.match((await (await any(at + '/bad')).json()).error, /redirects somewhere else/);
   assert.match((await (await any(at + '/gone')).json()).error, /Nothing is at that link/);
 });

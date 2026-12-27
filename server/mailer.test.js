@@ -5,14 +5,14 @@ import { seed } from '../web/src/lib/seed.ts';
 
 const T = '2026-11-27';
 function setup(smtp = {}, people = [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com', notify: { digest: 'daily' } }], base = '') {
-  const store = {}, sent = [];
+  const store = {}, sent = [], s = { sent, store, set: fn => { g = fn(g); }, down: false };
   let g = seed('u1', T);
   const m = createMailer({
     read: (k, d) => (k in store ? store[k] : d), write: p => Object.assign(store, p), garage: () => g,
     smtp: () => ({ enabled: true, host: 'smtp.x', summary: true, ...smtp }),
-    users: () => people, base: () => base, send: async (to, subject, text, html) => { sent.push({ to, subject, text, html }); },
+    users: () => people, base: () => base, send: async (to, subject, text, html) => { if (s.down) throw new Error('down'); sent.push({ to, subject, text, html }); },
   });
-  return { m, sent, store, set: fn => { g = fn(g); } };
+  return Object.assign(s, { m });
 }
 const at = (d, h) => new Date(`${d}T${String(h).padStart(2, '0')}:00:00`);
 const addOverdue = g => ({ ...g, reminders: [...g.reminders, { id: 'rX', vid: g.vehicles[0].id, title: 'Brake fluid', dueDate: '2026-11-01', dueOdo: '', repeatDays: '', repeatDist: '', isCheck: false, checklist: [], done: false }] });
@@ -43,6 +43,14 @@ test('notifications: existing ones are only recorded, new ones are sent once, by
   assert.match(s.sent[0].text, /Brake fluid is overdue/); assert.match(s.sent[0].text, /is now Not road-safe/);
   await s.m.tick(at('2026-11-28', 8));
   assert.deepEqual(s.sent.slice(1).map(x => [x.to[0], x.subject]), [['sam@x.com', 'Mariner is now Not road-safe']]); // no overdue for Sam
+});
+
+test('a notification whose email fails is sent at the next check', async () => {
+  const s = setup({ summary: false }, [{ id: 'u1', name: 'You', role: 'admin', email: 'me@x.com', notify: { digest: 'off' } }]);
+  await s.m.tick(at(T, 9)); s.set(addOverdue);
+  s.down = true; await s.m.tick(at(T, 10)); assert.equal(s.sent.length, 0);
+  s.down = false; await s.m.tick(at(T, 11)); await s.m.tick(at(T, 12));
+  assert.deepEqual(s.sent.map(x => x.subject), ['Brake fluid is overdue']);
 });
 
 test('monthly report on the 1st to admins, sign-in alerts for a new browser only, quiet hours across midnight', async () => {

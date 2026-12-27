@@ -40,3 +40,9 @@ test('paperwork pack: history lists picture IDs, pictures sit under their entry,
   assert.match(html, /<div class="att"><h3>Brake pads [^]*?<figcaption><b>A\d+<\/b><\/figcaption><img src="\/api\/files\/c+"[^]*?<figcaption><b>A\d+<\/b><\/figcaption><img src="\/api\/files\/d+"/);
   assert.match(html, /@page\{size:landscape/);
 });
+
+test('paperwork pack: nothing from the garage can run as script', () => {
+  const g0 = seed('u1', T), x = '"><script>alert(1)</script>';
+  const g = { ...g0, settings: { ...g0.settings, currency: x, units: x as any }, vehicles: g0.vehicles.map(v => ({ ...v, photo: x })), records: g0.records.map(r => ({ ...r, gallons: x as any, files: [{ id: 'f1', name: 'a.png', type: 'image/png', size: 1, src: x, at: T }] })) };
+  assert.doesNotMatch(packHTML(new Calc(g, T), g.vehicles[0], { ...PW0, history: true, files: true, costs: true }, { seller: x, note: x }, {}), /<script>alert/);
+});

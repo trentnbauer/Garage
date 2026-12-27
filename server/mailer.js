@@ -67,13 +67,16 @@ export function createMailer({ read, write, garage, send, smtp, users, base = ()
       const p = prefsOf(u, s); if (quietNow(p.quiet, at)) return;
       // New notifications since the last check, each sent once. The first check for someone only records what's there.
       const notes = notifications(g, u.id, today), key = 'mail:seen:' + u.id, old = read(key, null);
-      write({ [key]: notes.map(n => n.id) });
       const fresh = old ? notes.filter(n => !old.includes(n.id) && p.email[n.key]) : [];
+      let failed = false;
       if (fresh.length) {
         const subject = fresh.length === 1 ? fresh[0].title.map(x => x[0]).join('') : tl('{n} new notifications', { n: fresh.length });
         const html = fresh.length === 1 && fresh[0].key === 'update' && g.update ? updateHtml({ base: b, subject, version: g.update.name, items: g.update.items }) : notesHtml({ base: b, subject, notes: fresh });
         if (await mail([u.email], subject, fresh.map(n => '• ' + noteText(n)).join('\n') + '\n\n' + tl('Open Garage to see more.'), html)) sent.push('notes:' + u.id);
+        else failed = true;
       }
+      // A failed send is tried again next time.
+      write({ [key]: notes.map(n => n.id).filter(id => !failed || !fresh.some(n => n.id === id)) });
       if (at.getHours() >= HOUR) {
         const weekly = p.digest === 'weekly', due = p.digest === 'daily' || (weekly && at.getDay() === 1), dk = 'mail:digest:' + u.id;
         if (due && read(dk, '') !== today) {

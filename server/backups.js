@@ -56,9 +56,11 @@ export async function writeBackup(db, dataDir, backupDir, date = new Date(), nam
   try {
     const snapshotPath = join(stage, 'garage.db');
     await db.backupTo(snapshotPath);
-    const snapshot = new DatabaseSync(snapshotPath, { readOnly: true });
+    const snapshot = new DatabaseSync(snapshotPath);
     const needs = {};
     try {
+      // A copy of a backup must not be a way to be signed in: restoring drops sessions anyway.
+      snapshot.exec('PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON; DELETE FROM sessions;');
       for (const { id, size } of snapshot.prepare('SELECT id, size FROM files').all()) {
         if (!ATTACHMENT.test(id)) throw Error(`Invalid attachment ID in backup: ${id}`);
         await keepAttachment(dataDir, backupDir, id, size);

@@ -34,7 +34,9 @@ export function openUrl(url, { allowPrivate = false, hops = 5, timeout = 30000, 
       if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
         res.resume();
         if (hops <= 0) return fail(new Error(tx('That address redirects somewhere else.')));
-        const next = new URL(loc, u), same = next.origin === u.origin; // headers only go to the address they were given for
+        const next = URL.parse(loc, u); // null, not a throw: nothing here would catch it, and the server would stop
+        if (!next) return fail(new Error(tx('That address redirects somewhere else.')));
+        const same = next.origin === u.origin; // headers only go to the address they were given for
         return openUrl(next.href, { allowPrivate, hops: hops - 1, timeout, headers: same ? headers : {} }).then(ok, fail);
       }
       ok(res);

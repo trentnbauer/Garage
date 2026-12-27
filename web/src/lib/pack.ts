@@ -23,10 +23,11 @@ export function packSources(calc: Calc, v: Vehicle, o: PackOpts) {
 
 /** inline maps a file's address to a data: URL; anything missing keeps its address. */
 export function packHTML(calc: Calc, v: Vehicle, o: PackOpts, p: { seller: string; note: string }, inline: Record<string, string>): string {
-  const I = (x: string) => (x && inline[x]) || x || '';
-    const s = calc.g, st = calc.stats(v), u = calc.u, TODAY = calc.TODAY;
+    // Everything from the garage is escaped: opened in the browser, the pack runs as part of Garage.
     const E = t => String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-    const M = n => calc.money(n, true), D = d => d ? fdate(d) : '—', O = n => n ? Number(n).toLocaleString(locale()) + ' ' + u : '—';
+    const I = (x: string) => E((x && inline[x]) || x || '');
+    const s = calc.g, st = calc.stats(v), u = E(calc.u), TODAY = calc.TODAY;
+    const M = n => E(calc.money(n, true)), D = d => d ? fdate(d) : '—', O = n => n ? Number(n).toLocaleString(locale()) + ' ' + u : '—';
     const name = `${v.year} ${v.make} ${v.model}`;
     const recs = [...st.recs].sort((a, b) => b.date.localeCompare(a.date) || (b.odo || 0) - (a.odo || 0));
     const attOf = r => { const b = s.boards[r.vid] || {}; let cd = null; Object.keys(b).forEach(k => (b[k] || []).forEach(c => { if (c.id === r.cardId || c.autoRec === r.id) cd = c; })); return [...(r.files || []), ...((cd && cd.photos) || []).filter(p => p && p.src).map((p, i) => ({ name: (p.phase ? (p.phase === 'before' ? tl('Before') : tl('After')) + ' photo ' : tl('Photo ')) + (i + 1) + '.jpg', type: 'image/jpeg', src: p.src, size: p.size || Math.round(p.src.length * 0.75), fromTask: true }))]; };
@@ -52,7 +53,7 @@ export function packHTML(calc: Calc, v: Vehicle, o: PackOpts, p: { seller: strin
     if (o.rego) { const h = recs.filter(r => r.type === 'Registration'); sec('rego', 'Registration', `${v.regoExpiry ? `<dl class="kv"><dt>Rego number</dt><dd>${E(v.plate || '—')}</dd><dt>Expires</dt><dd>${D(v.regoExpiry)}</dd><dt>Period</dt><dd>${+v.regoTerm || 12} months</dd></dl>` : ''}${table(head, h.map(row))}`); }
     if (o.issues) { const b = s.boards[v.id] || {}, cs = ['progress', 'next', 'parts', 'backlog'].flatMap(k => (b[k] || []).map(c => ({ c, k })));
       sec('issues', tl('Known open issues'), cs.length ? table([[tl('Issue')], [tl('Area')], [tl('Priority')], [tl('Status')], [tl('Drivability')]], cs.map(({ c, k }) => `<tr><td><b>${E(c.title)}</b>${c.note ? `<div class="muted">${E(c.note)}</div>` : ''}</td><td>${E(areaOf(c.type))}</td><td>${E(c.priority)}</td><td>${E(COLNAME[k])}</td><td>${E(c.drive && c.drive !== 'N/A' ? DRIVE[c.drive]?.label || c.drive : tl('No limits'))}</td></tr>`)) : '<p>No known open issues.</p>', tl('Work the current owner knows is outstanding, disclosed in good faith.')); }
-    if (o.fuel) { const fl = recs.filter(r => r.type === 'Fuel'); sec('fuel', tl('Fuel log'), table([[tl('Date')], [tl('Odometer'), 1], [tl('Fuel')], [tl('Amount'), 1], ...(o.costs ? [[tl('Cost'), 1]] : [])], fl.slice(0, 40).map(r => `<tr><td class="nw">${D(r.date)}</td><td class="num nw">${O(r.odo)}</td><td>${E(r.title)}</td><td class="num">${r.gallons ? r.gallons + ' ' + (u === 'km' ? 'L' : 'gal') : '—'}</td>${o.costs ? `<td class="num">${M(r.cost)}</td>` : ''}</tr>`)), st.econ ? `Average ${(u === 'km' ? 100 / st.econ : st.econ).toFixed(1)} ${u === 'km' ? tl('L/100km') : 'mpg'} over ${fl.length} fill-ups.` : ''); }
+    if (o.fuel) { const fl = recs.filter(r => r.type === 'Fuel'); sec('fuel', tl('Fuel log'), table([[tl('Date')], [tl('Odometer'), 1], [tl('Fuel')], [tl('Amount'), 1], ...(o.costs ? [[tl('Cost'), 1]] : [])], fl.slice(0, 40).map(r => `<tr><td class="nw">${D(r.date)}</td><td class="num nw">${O(r.odo)}</td><td>${E(r.title)}</td><td class="num">${r.gallons ? E(r.gallons) + ' ' + (u === 'km' ? 'L' : 'gal') : '—'}</td>${o.costs ? `<td class="num">${M(r.cost)}</td>` : ''}</tr>`)), st.econ ? `Average ${(u === 'km' ? 100 / st.econ : st.econ).toFixed(1)} ${u === 'km' ? tl('L/100km') : 'mpg'} over ${fl.length} fill-ups.` : ''); }
     if (o.specs) { const sp = v.specs || {}, T = (title, cols, rows) => rows.length ? `<h3>${E(title)}</h3>` + table(cols.map(c => [c]), rows.map(r => '<tr>' + r.map(c => `<td>${E(c || '\u2014')}</td>`).join('') + '</tr>')) : '';
       const body = specGroups(sp).map(g => T(g.title, g.cols, g.rows.map(r => g.keys.map(k => r[k])))).join('');
       if (body) sec('specs', tl('Specs'), body); }
