@@ -14,6 +14,7 @@ import { PartPrice, PartStatus } from './PartStatus.tsx';
 import type { Store } from '../lib/store.ts';
 import { dataUrl, isAudio, isVideo, shrink, upload } from '../lib/files.ts';
 import { AskAI } from './AskAI.tsx';
+import { ShareJob } from './ShareJob.tsx';
 import { JobSummaryTab } from './Summary.tsx';
 const Whiteboard = lazy(() => import('./Whiteboard.tsx')); // Excalidraw is big: load it when a whiteboard opens
 import { AI0, type AiAction, aiData, isSmall } from '../lib/ai.ts';
@@ -1078,7 +1079,7 @@ const nextDue0 = (r: Reminder, date: string) => rollReminder(r, date, 0).dueDate
 function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'card' }>>) {
   const g = calc.g, f = d.form, vid = d.vid, cid = f.id || f.pid!;
   const [pm, setPm] = useState<PM | null>(null);
-  const [askAI, setAskAI] = useState(false);
+  const [askAI, setAskAI] = useState(false), [sharing, setSharing] = useState(false);
   const up = (p: Partial<CardForm>) => set({ ...d, form: { ...f, ...p } });
   const ps = g.parts.filter(p => p.cardId === cid), ptot = partsTotal(g, cid), lb = +f.labour || 0;
   const users = people(g);
@@ -1450,7 +1451,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
             {narrow ? <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{unsaved ? (autoOk ? tl('Saving…') : tl('Unsaved changes')) : tl('Saved')}</span> : unsaved ? (autoOk ? tl('Saving…') : tl('Unsaved changes')) : tl('Saved')}
           </span>}
           {g.ai?.enabled && f.title.trim() && <button type="button" className="plain" onClick={() => setAskAI(true)} title={tl('Ask AI about this task')} aria-label={tl('Ask AI')} style={{ ...btn, ...(narrow ? { width: 44, padding: 0, justifyContent: 'center' } : {}), borderRadius: 999, background: 'var(--accs)', color: 'var(--acc)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><Icon n="sparkle" />{!narrow && tl('Ask AI')}</button>}
-          <Dots items={[...(sched ? [[tl('Snooze 7 days'), () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], [tl('Skip this time'), () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), [tl('Open the full log form'), saveDone], ...(f.id ? [[tl('Make a reminder from this'), asReminder] as [string, () => void], [tl('Save as template'), saveAsJob] as [string, () => void], [tl('Copy link'), () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say(tl('Link copied')), () => nav.say(tl('Couldn’t copy the link'))); }] as [string, () => void]] : []), ...(sched ? [] : [[tl('Delete task'), delTask, true] as [string, () => void, boolean]])]} left />
+          <Dots items={[...(sched ? [[tl('Snooze 7 days'), () => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, calc.TODAY), vid, f.id!, me.id, calc.TODAY)); close(); }], [tl('Skip this time'), () => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, calc.TODAY)); close(); }]] as [string, () => void][] : []), [tl('Open the full log form'), saveDone], ...(f.id ? [[tl('Make a reminder from this'), asReminder] as [string, () => void], [tl('Save as template'), saveAsJob] as [string, () => void], [tl('Share with a mechanic'), () => setSharing(true)] as [string, () => void], [tl('Copy link'), () => { navigator.clipboard.writeText(`${location.origin}/task/${encodeURIComponent(f.id!)}`).then(() => nav.say(tl('Link copied')), () => nav.say(tl('Couldn’t copy the link'))); }] as [string, () => void]] : []), ...(sched ? [] : [[tl('Delete task'), delTask, true] as [string, () => void, boolean]])]} left />
         </span>
         <button type="button" className="btn-p" disabled={!f.title.trim()} onClick={() => setConfirm(' ')} style={{ ...btn, background: 'var(--up)', color: 'var(--upfg)', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}><Icon n="check" s={16} w={2.2} />{narrow ? tl('Complete') : tl('Complete job')}</button>
         <button type="submit" className="btn" disabled={!f.title.trim()} style={{ ...btn, boxSizing: 'border-box', ...(narrow ? { flex: 1, justifyContent: 'center' } : {}) }}>{narrow ? tl('Update') : tl('Update job')}</button>
@@ -1747,6 +1748,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
       </div>
     )}
     {wb && f.id && <Suspense fallback={null}><Whiteboard store={store} vid={vid} taskId={f.id} title={f.title} add={wbAdd} onAdded={() => setWbAdd([])} onClose={() => setWb(false)} /></Suspense>}
+    {sharing && <ShareJob calc={calc} car={veh} store={store} form={f} me={me.id} from={me.name !== 'You' ? me.name : ''} onClose={() => setSharing(false)} />}
     {askAI && <AskAI calc={calc} store={store} vid={vid} form={f} me={me.id} onClose={() => setAskAI(false)} onSave={saveAi} onApply={applyAi} />}
   </>;
 }

@@ -239,6 +239,16 @@ Entries whose date is impossible, in the future or unreadable, or that have no d
 - Links use the **App URL** (Admin settings → Cloudflare tunnel) when one is set, otherwise the address you're using. A link made on your home network only works there, so set the App URL or open Garage at its public address before sharing.
 - **Cloudflare Access:** when Garage's tunnel has an allow list, Garage adds a second Access application for `<App URL>/p` that lets everyone through, so buyers aren't asked to sign in; the rest of Garage still needs the allow list. It does the same for `<App URL>/api/v1` and `<App URL>/api/files`, so scripts and apps can use the API without an Access sign-in; Garage still checks their API key. If you manage Access yourself, add a bypass for the `/p/`, `/api/v1/` and `/api/files/` paths.
 
+### Sharing a job with a mechanic
+
+**Share with a mechanic**, in an open job's **⋯** menu, makes a read-only copy of that one job, for a mechanic to carry on with or advise on. They don't need an account, and nothing they do changes the job.
+
+- It shows the car, what's wrong, the summary, notes (oldest first), steps and parts, with your message at the top. The job's change log, Ask AI conversations (beyond the note each one leaves) and whiteboard are left out.
+- Choose whether to include the **VIN and rego**, **Photos and files**, and **Costs** (off to start with). Attached receipts can show prices and your address, so switch **Photos and files** off if that matters.
+- **Make a link** gives a private link to send, copy or show as a QR code. **Open to print** and **Download .html** give the same page as a file, for when the mechanic can't reach your Garage.
+- Up to 70 MB of photos and files go in, pictures first. Anything that doesn't fit is named on the page as not included.
+- Links work like the paperwork pack's above: anyone with the link can read it, it's a snapshot, and **Turn off** ends it. A job's links are listed in its own Share with a mechanic, and with the car's other links under **Export paperwork**, so they can still be turned off after the job is finished or deleted.
+
 ### Service history duplicates
 
 Entries with the same type, title, date and odometer are tagged **Possible duplicate** in Service history (often an import plus a hand entry). Garage doesn't remove either: open one and delete it if it was logged twice.
