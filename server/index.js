@@ -19,7 +19,7 @@ import { createReleases } from './releases.js';
 //   POST /api/invite         { userId, setupCode } → { by, returning } who sent an invite link, while it still works
 //   POST /api/users          { name, color, pin? } add a person (only while sign-ins are off)
 //   POST /api/files          raw body, X-File-Name header → { id, name, type, size, src, at }; needs a session
-//   Shared paperwork packs: POST /api/shares?vid=… raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
+//   Shared paperwork packs and jobs: POST /api/shares?vid=…[&task=…] raw HTML → { token }; GET /api/shares → { shares }; DELETE /api/shares/:token (members and admins)
 //   GET /p/:token            the shared pack, public, sandboxed: no scripts reach Garage and nothing is fetched
 //   GET|HEAD /api/files/:id      the file; needs a session
 //   GET /api/manuals/waiting → { ids } of manuals not read yet; POST /api/manuals/:id/claim → { page (0: none free), read, total }; PUT /api/manuals/:id/pages/:n { text, lines } → { read, total, text? (the last page: the pages file) }   a PDF manual still being read,
@@ -1442,15 +1442,16 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       const shares = db.read('shares', []);
       if (path === '/api/shares' && req.method === 'GET') return send(res, 200, { shares });
       if (path === '/api/shares' && req.method === 'POST') {
-        const vid = new URL(req.url, 'http://x').searchParams.get('vid') || '';
+        const q = new URL(req.url, 'http://x').searchParams, vid = q.get('vid') || '', task = q.get('task') || '';
         if (!state().vehicles?.some(v => v.id === vid)) { req.resume(); return send(res, 404, { error: 'No such car.' }); }
+        if (task && !Object.values(state().boards?.[vid] || {}).flat().some(t => t.id === task)) { req.resume(); return send(res, 404, { error: 'No such job.' }); }
         if (!/^text\/html\b/.test(String(req.headers['content-type'] || ''))) { req.resume(); return send(res, 415, { error: 'Send the pack as text/html.' }); }
         const id = randomBytes(12).toString('hex'), token = randomBytes(24).toString('base64url');
         await mkdir(filesDir, { recursive: true });
         const size = await saveTo(req, join(filesDir, id), MAX_SHARE);
         const at = new Date().toISOString();
         db.addFile({ id, name: 'shared-pack.html', type: 'text/html', size, at, by: me.id });
-        db.write({ shares: [...db.read('shares', []), { token, vid, file: id, at, by: me.id, size }] });
+        db.write({ shares: [...db.read('shares', []), { token, vid, file: id, at, by: me.id, size, ...(task ? { task } : {}) }] });
         return send(res, 200, { token });
       }
       const sm = path.match(/^\/api\/shares\/([\w-]{32})$/);

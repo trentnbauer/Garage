@@ -4,14 +4,12 @@ import { track } from '../lib/actions.ts';
 import { type Calc, fdate, type Vehicle } from '../lib/model.ts';
 import { aiData } from '../lib/ai.ts';
 import { packHTML, packSources, PW0, type PackOpts } from '../lib/pack.ts';
-import { DEMO, type Store } from '../lib/store.ts';
-import qrcode from 'qrcode-generator';
+import type { Store } from '../lib/store.ts';
+import { fileSlug, handOver, ShareLinks, useShareLinks } from './ShareLinks.tsx';
 import { Icon } from './icons.tsx';
 import { inLang, lang, LANGS, localeFor, tl, tx } from '../lib/i18n.ts';
 
 const dataUrl = (b: Blob) => new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ok(''); r.readAsDataURL(b); });
-const qrUrl = (text: string) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(6, 4); };
-type Share = { token: string; vid: string; at: string; by: string; size: number };
 const Switch = ({ on }: { on: boolean }) => <span style={{ width: 44, height: 26, borderRadius: 999, flex: 'none', position: 'relative', background: on ? 'var(--acc)' : 'var(--line2)' }}><span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 20, height: 20, borderRadius: '50%', background: on ? 'var(--accfg)' : '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.3)', transition: 'left .15s' }} /></span>;
 
 export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Calc; car: Vehicle; store: Store; seller0: string; me: string; onClose: () => void }) {
@@ -53,40 +51,20 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
     return inLang(pl, localeFor(pl), () => packHTML(calc, car, o, { seller, note }, inline));
   };
   // Share by link: a snapshot of the pack anyone with the link (or the QR code) can open, until it's turned off.
-  const role = g.users.find(u => u.id === me)?.role, canShare = !DEMO && role !== 'viewer';
-  const [shares, setShares] = useState<Share[]>([]), [qr, setQr] = useState(''), [copied, setCopied] = useState('');
-  const base = (g.tunnel?.appUrl || location.origin).replace(/\/+$/, ''), link = (t: string) => `${base}/p/${t}`;
-  const load = () => fetch('/api/shares', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : { shares: [] })).then(d => setShares((d.shares as Share[]).filter(x => x.vid === car.id))).catch(() => {});
-  useEffect(() => { if (!DEMO) load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const links = useShareLinks({ calc, car, store, me, setMsg }), { canShare } = links, slug = fileSlug(car.nickname || car.model || 'car');
   const share = async () => {
     if (busy) return; setBusy(true); setMsg(tl('Gathering receipts and photos…'));
     const html = await build();
     setMsg(tl('Uploading the pack…'));
-    const r = await fetch(`/api/shares?vid=${encodeURIComponent(car.id)}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'text/html' }, body: html }).catch(() => null);
-    const d = r ? await r.json().catch(() => ({})) : {};
+    if (await links.make(html, tx('shared the paperwork pack by link'))) setMsg(tl('Link made. Anyone with it, or the QR code, can open this pack until you turn it off.'));
     setBusy(false);
-    if (!r?.ok || !d.token) { setMsg(d.error || tl('The link couldn’t be made. Check your connection and try again.')); return; }
-    store.update(g2 => track(g2, me, car.id, tx('shared the paperwork pack by link')));
-    setQr(d.token); setMsg(tl('Link made. Anyone with it, or the QR code, can open this pack until you turn it off.'));
-    load();
   };
-  const unshare = async (t: string) => {
-    const r = await fetch(`/api/shares/${t}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
-    if (!r?.ok) { setMsg(tl('That link couldn’t be turned off. Try again.')); return; }
-    store.update(g2 => track(g2, me, car.id, tx('turned off a shared paperwork link')));
-    if (qr === t) setQr('');
-    setMsg(tl('Link turned off. Anyone who opens it now sees that it’s gone.')); load();
-  };
-  const copy = (t: string) => navigator.clipboard?.writeText(link(t)).then(() => { setCopied(t); setTimeout(() => setCopied(''), 2000); }, () => setMsg(tl('Copy didn’t work here. Select the link and copy it.')));
   const out = async (mode: 'open' | 'download') => {
     if (busy) return; setBusy(true); setMsg(tl('Gathering receipts and photos…'));
     const html = await build();
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' })), fname = `${(car.nickname || car.model || 'car').replace(/[^\w-]+/g, '-')}-paperwork-${calc.TODAY}.html`;
     store.update(g2 => track(g2, me, car.id, mode === 'open' ? tx('opened the paperwork pack') : tx('exported the paperwork pack')));
     setBusy(false);
-    if (mode === 'open') { const w = window.open(url, '_blank'); if (w) { setMsg(tl('Opened in a new tab — use Print / Save as PDF there.')); setTimeout(() => URL.revokeObjectURL(url), 60000); return; } }
-    const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-    setMsg(mode === 'open' ? tl('Pop-ups are blocked here, so it downloaded instead: {fname}. Open it and print to PDF.', { fname }) : tl('Downloaded {fname}', { fname }));
+    setMsg(handOver(html, `${slug}-paperwork-${calc.TODAY}.html`, mode));
   };
 
   return (
@@ -108,27 +86,7 @@ export function Paperwork({ calc, car, store, seller0, me, onClose }: { calc: Ca
           {canShare && <button type="button" className="btn" onClick={share} disabled={busy} style={{ height: 40, padding: '0 18px', fontSize: 14 }}><Icon n="link" s={15} />{tl('Share link + QR')}</button>}
           <button type="button" className="plain to-fg" onClick={onClose} style={{ height: 40, padding: '0 14px', fontSize: 14, color: 'var(--mut)' }}>{tl('Cancel')}</button>
         </div>
-        {shares.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', flex: 'none' }}>
-          <span className="label" style={{ marginBottom: 4 }}>{tl('Shared links')}</span>
-          {shares.map(x => <div key={x.token} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                <a href={link(x.token)} target="_blank" rel="noreferrer" className="mono" style={{ fontSize: 12, color: 'var(--acc)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{link(x.token)}</a>
-                <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('Made {fdate}', { fdate: fdate(x.at.slice(0, 10)) })}{x.by !== me ? ` by ${g.users.find(u => u.id === x.by)?.name || 'someone'}` : ''} {tl('· a snapshot: share again after changes')}</span>
-              </span>
-              <button type="button" className="btn" onClick={() => copy(x.token)} style={{ height: 36, padding: '0 14px', fontSize: 13 }}>{copied === x.token ? tl('Copied') : tl('Copy')}</button>
-              <button type="button" className="btn" aria-expanded={qr === x.token} onClick={() => setQr(qr === x.token ? '' : x.token)} style={{ height: 36, padding: '0 14px', fontSize: 13 }}>{tl('QR code')}</button>
-              {canShare && <button type="button" className="plain" onClick={() => unshare(x.token)} style={{ height: 36, padding: '0 14px', borderRadius: 999, background: 'rgba(242,104,95,.14)', color: 'var(--down)', fontSize: 13, fontWeight: 600 }}>{tl('Turn off')}</button>}
-            </div>
-            {qr === x.token && <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-              <img src={qrUrl(link(x.token))} alt={tl('QR code that opens the paperwork pack for the {year} {make} {model}', { year: car.year, make: car.make, model: car.model })} width={168} height={168} style={{ borderRadius: 10, imageRendering: 'pixelated', background: '#fff' }} />
-              <span style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, color: 'var(--mut)', maxWidth: 260 }}>
-                {tl('Print it for the windscreen or the sale listing: scanning it opens the pack.')}
-                <a className="btn" href={qrUrl(link(x.token))} download={`${(car.nickname || car.model || 'car').replace(/[^\w-]+/g, '-')}-paperwork-qr.gif`} style={{ alignSelf: 'flex-start', height: 36, padding: '0 14px', fontSize: 13, display: 'flex', alignItems: 'center' }}>{tl('Download QR')}</a>
-              </span>
-            </div>}
-          </div>)}
-        </div>}
+        <ShareLinks s={links} calc={calc} car={car} store={store} me={me} setMsg={setMsg} offText={job => (job ? tx('turned off a shared link to the job {title}', { title: job }) : tx('turned off a shared paperwork link'))} qrHint={tl('Print it for the windscreen or the sale listing: scanning it opens the pack.')} qrName={`${slug}-paperwork`} />
         {msg && <span role="status" style={{ fontSize: 12, color: busy ? 'var(--mut)' : 'var(--up)' }}>{msg}</span>}
         <span style={{ fontSize: 12, color: 'var(--mut)' }}>{tl('One self-contained file: receipts are embedded, so it works offline and can be emailed or put on a USB stick with the keys.{x}', { x: canShare ? tl(' Share link + QR puts the same pack at a private link instead, for a buyer or the sale listing.') : '' })}</span>
       </div>

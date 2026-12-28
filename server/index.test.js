@@ -625,6 +625,14 @@ test('view-only people can read and manage their own sign-in but change no garag
   assert.equal((await call('DELETE', '/api/shares/' + sh.token, null, admin)).status, 200);
   assert.equal((await fetch(base + '/p/' + sh.token)).status, 404);
   assert.equal((await call('DELETE', '/api/shares/' + sh.token, null, admin)).status, 404);
+  // A link to one job belongs to that job, which has to be on that car.
+  const sv = (await call('GET', '/api/state', null, admin)).json.version;
+  assert.equal((await call('PUT', '/api/state', { version: sv, garage: { boards: { v1: { progress: [{ id: 'job1', title: 'Brakes' }] } } } }, admin)).status, 200);
+  assert.equal((await shareUp('v1&task=nope', '<p>x</p>', admin)).status, 404);
+  const js = await (await shareUp('v1&task=job1', '<h1>Brakes</h1>', admin)).json();
+  assert.equal(await (await fetch(base + '/p/' + js.token)).text(), '<h1>Brakes</h1>');
+  assert.equal((await call('GET', '/api/shares', null, admin)).json.shares[0].task, 'job1');
+  assert.equal((await call('DELETE', '/api/shares/' + js.token, null, admin)).status, 200);
   assert.equal((await call('GET', '/api/state', null, admin)).json.garage.vehicles.length, 1);
 
   // Made a member again, they can save.
