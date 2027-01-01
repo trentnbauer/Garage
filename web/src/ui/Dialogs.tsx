@@ -1079,6 +1079,8 @@ const nextDue0 = (r: Reminder, date: string) => rollReminder(r, date, 0).dueDate
 function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }: P<Extract<Dlg, { kind: 'card' }>>) {
   const g = calc.g, f = d.form, vid = d.vid, cid = f.id || f.pid!;
   const [pm, setPm] = useState<PM | null>(null);
+  const [newLinkOpen, setNewLinkOpen] = useState(false), [newLinkTo, setNewLinkTo] = useState(''), [newLinkKind, setNewLinkKind] = useState<LinkKind>('blockedBy');
+  const [draftLinks, setDraftLinks] = useState<{ to: string; kind: LinkKind }[]>([]);
   const [askAI, setAskAI] = useState(false), [sharing, setSharing] = useState(false);
   const up = (p: Partial<CardForm>) => set({ ...d, form: { ...f, ...p } });
   const ps = g.parts.filter(p => p.cardId === cid), ptot = partsTotal(g, cid), lb = +f.labour || 0;
@@ -1207,7 +1209,7 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
     const v = g2.vehicles.find(x => x.id === vid)!;
     nav.open({ kind: 'record', vid, form: logForm(g2, vid, t, calc.stats(v).odo, calc.TODAY) });
   };
-  const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => saveCard(g2, vid, f, me.id, calc.TODAY)); done(); };
+  const save = () => { if (!f.title.trim()) return; if (f.col === 'done' && f.origCol !== 'done') return logIt(); store.update(g2 => { let next = saveCard(g2, vid, f, me.id, calc.TODAY); for (const link of draftLinks) next = setLink(next, cid, link.to, link.kind, me.id); return next; }); done(); };
   const savePm = (e: FormEvent) => {
     e.preventDefault(); e.stopPropagation(); if (!pm || !pm.name.trim()) return;
     const cost = pm.kind !== 'part', data = { name: pm.name.trim(), partNo: cost ? '' : pm.partNo.trim(), url: pm.url.trim(), cost: +pm.cost || 0, qty: cost ? 1 : toQty(pm.qty), unit: cost ? undefined : pm.unit || undefined, status: cost ? 'Installed' as const : pm.status, kind: kindToSave(pm.kind, pm.name.trim()), single: cost ? undefined : pm.single || undefined };
@@ -1510,6 +1512,25 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
               <div key={l} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, padding: '0 8px 0 14px', borderTop: i ? '1px solid var(--line)' : undefined }}><span style={{ fontSize: 14, color: 'var(--mut)' }}>{l}</span>{el}</div>)}
           </div>}
           {showT('details') && f.id && <TaskLinks g={g} id={f.id} canEdit={me.role !== 'viewer'} open={t => nav.open({ kind: 'card', vid: t.vid, form: cardForm(t.task, t.col, t.i) })} relink={relink} adding={linking} setAdding={setLinking} hideEmpty={!narrow} />}
+          {showT('details') && !f.id && me.role !== 'viewer' && <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="label" style={{ marginRight: 4 }}>{tl('Linked')}</span>
+              {draftLinks.map((l, i) => { const other = tasks(g).find(t => t.task.id === l.to); return other ? <span key={l.to} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', borderRadius: 999, background: 'var(--card2)', fontSize: 13 }}>
+                <span style={{ color: 'var(--mut)' }}>{LINKS.find(x => x[0] === l.kind)?.[1]}</span><span className="mono">{tnum(other.task)}</span><span>{other.task.title}</span>
+                <button type="button" className="plain" aria-label={tl('Unlink')} onClick={() => setDraftLinks(a => a.filter((_, j) => j !== i))}><Icon n="x" s={12} /></button>
+              </span> : null; })}
+              {!newLinkOpen && <button type="button" className="plain to-fg" onClick={() => setNewLinkOpen(true)} style={{ height: 36, padding: '0 12px', borderRadius: 999, border: '1px solid var(--line2)', fontSize: 13, color: 'var(--mut)', display: 'flex', alignItems: 'center', gap: 5 }}><Icon n="plus" s={12} />{tl('Link')}</button>}
+            </div>
+            {newLinkOpen && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select className="field" aria-label={tl('Link type')} style={{ ...sel, width: 'auto', flex: '0 0 auto' }} value={newLinkKind} onChange={e => setNewLinkKind(e.target.value as LinkKind)}>{LINKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              <Lookup label={tl('Task to link')} placeholder={tl('Search tasks…')} empty={tl('No matching tasks')} autoFocus style={{ flex: '1 1 200px' }} value={newLinkTo} onChange={setNewLinkTo}
+                items={tasks(g).filter(t => !draftLinks.some(x => x.to === t.task.id)).map(t => ({ value: t.task.id, label: t.task.title, detail: [tnum(t.task), t.vid !== vid ? g.vehicles.find(v => v.id === t.vid)?.nickname || g.vehicles.find(v => v.id === t.vid)?.model : '', COLNAME[t.col]].filter(Boolean).join(' · ') }))} />
+              <span style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+                <button type="button" className="btn" onClick={() => { setNewLinkOpen(false); setNewLinkTo(''); }}>{tl('Cancel')}</button>
+                <button type="button" className="btn-p" disabled={!newLinkTo} onClick={() => { if (newLinkTo && !draftLinks.some(x => x.to === newLinkTo)) setDraftLinks(a => [...a, { to: newLinkTo, kind: newLinkKind }]); setNewLinkTo(''); setNewLinkOpen(false); }}>{tl('Link')}</button>
+              </span>
+            </div>}
+          </div>}
           {showT('details') && sched && narrow && f.origCol !== 'done' && <div style={{ display: 'flex', gap: 18 }}>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => snoozeCard(saveCard(g2, vid, f, me.id, T), vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>{tl('Snooze 7 days')}</button>
             <button type="button" className="plain to-fg" onClick={() => { store.update(g2 => skipCard(g2, vid, f.id!, me.id, T)); close(); }} style={{ color: 'var(--mut)', fontSize: 14 }}>{tl('Skip this time')}</button></div>}
