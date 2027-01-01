@@ -3643,5 +3643,6 @@
  "✦ Matching the columns…": "✦ Matching the columns…",
  "✦ Read {length} interval{x} from {how}. Check them against the schedule before adding.": "✦ Read {length} interval{x} from {how}. Check them against the schedule before adding.",
  "✦ Read {x} page{x2}": "✦ Read {x} page{x2}",
+ "e.g. Fuel for the trip": "e.g. Fuel for the trip",
  "Garage supports up to 100 AI helpers.": "Garage supports up to 100 AI helpers."
 }
