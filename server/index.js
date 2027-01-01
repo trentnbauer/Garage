@@ -170,7 +170,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
   const aiCfg = () => ({ ...AI0, ...db.read('ai', {}) }), smtpCfg = () => ({ ...SMTP0, ...db.read('smtp', {}) });
   // The helpers in the order they're asked: AI 1 is the 'ai' settings, the rest are in 'aiMore' with their keys in 'secret:aiKeys' by id.
-  const aiMore = () => envSet?.aiMore || db.read('aiMore', []) || [], aiKeys = () => ({ ...(db.read('secret:aiKeys', {}) || {}), ...(envSet?.['secret:aiKeys'] || {}) });
+  const aiMore = () => db.read('aiMore', []) || [], aiKeys = () => db.read('secret:aiKeys', {}) || {};
   const aiHelpers = () => { const keys = aiKeys(); return [{ id: 'main', cfg: aiCfg(), key: db.read('secret:aiKey', '') }, ...aiMore().map(h => ({ id: h.id, cfg: h, key: keys[h.id] || '' }))]; };
   // Why each helper's last request failed, for Admin › AI help, since the next one answering hides it. Kept until a restart.
   const aiErrs = new Map(), aiNote = (id, error) => { if (error) { aiErrs.set(id, error); console.warn('Garage AI:', error); } else aiErrs.delete(id); };
