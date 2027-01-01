@@ -90,7 +90,7 @@ export function Parts({ calc, car, nav, store, me, narrow }: Tab) {
       })}
     </div>
     {labourRows.length > 0 && <>
-      <div className="label" style={{ marginTop: 6 }}>{tl('Costs')}</div>
+      <div className="label" style={{ marginTop: 6 }}>{tl('Labour and shipping')}</div>
       <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
         {labourRows.map(p => {
           const w = p.cardId ? where[p.cardId] : undefined, rr = !w && p.recId ? g.records.find(x => x.id === p.recId) : undefined;
