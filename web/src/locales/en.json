@@ -3642,5 +3642,6 @@
  "✦ AI matches the columns. It sees only the column names, the first 5 rows and the words used in columns like Type.": "✦ AI matches the columns. It sees only the column names, the first 5 rows and the words used in columns like Type.",
  "✦ Matching the columns…": "✦ Matching the columns…",
  "✦ Read {length} interval{x} from {how}. Check them against the schedule before adding.": "✦ Read {length} interval{x} from {how}. Check them against the schedule before adding.",
- "✦ Read {x} page{x2}": "✦ Read {x} page{x2}"
+ "✦ Read {x} page{x2}": "✦ Read {x} page{x2}",
+ "Garage supports up to 100 AI helpers.": "Garage supports up to 100 AI helpers."
 }
