@@ -2061,10 +2061,10 @@ function VehicleDialog({ d, set, calc, store, me, nav, narrow, close }: P<Extrac
 }
 
 // ---------- Part ----------
-/** Part, Labour or Shipping. The last two are costs on a job, not parts. */
+/** Part, Labour, Shipping or Fuel. The latter three are costs on a job, not parts. */
 function KindPick({ value, onChange }: { value: 'part' | CostKind; onChange: (k: 'part' | CostKind) => void }) {
   return <div role="radiogroup" aria-label={tl('Type')} style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column', gap: 6 }}><span className="label">{tl('Type')}</span><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-    {(['part', 'labour', 'shipping'] as const).map(k => { const on = value === k; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => onChange(k)} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{k === 'part' ? tl('Part') : COSTNAME[k]}</button>; })}
+    {(['part', 'labour', 'shipping', 'fuel'] as const).map(k => { const on = value === k; return <button key={k} type="button" role="radio" aria-checked={on} className="plain" onClick={() => onChange(k)} style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, border: `1px solid ${on ? 'var(--acc)' : 'var(--line2)'}`, background: on ? 'var(--accs)' : 'transparent', color: on ? 'var(--fg)' : 'var(--mut)' }}>{k === 'part' ? tl('Part') : COSTNAME[k]}</button>; })}
   </div></div>;
 }
 /** What to save as `kind`: a part whose name would read as a cost keeps an explicit 'part'. */
@@ -2090,7 +2090,7 @@ function PartDialog({ d, set, calc, store, me, narrow, close, done, dirty }: P<E
     <Shell title={f.id ? (isCostF ? tl('Edit cost') : tl('Edit part')) : isCostF ? tl('Add cost') : tl('Add part')} narrow={narrow} onClose={close} onSave={save} dirty={dirty} valid={ok} cta={f.id ? (isCostF ? tl('Save cost') : tl('Save part')) : isCostF ? tl('Add cost') : tl('Add part')} footer={<Cancel onClick={close} />}>
       <Grid>
         <KindPick value={f.kind} onChange={k => up({ kind: k })} />
-        <L label={tl('Name')}><input className="field" required placeholder={isCostF ? (f.kind === 'shipping' ? tl('e.g. Freight from the supplier') : tl('e.g. Workshop labour')) : tl('e.g. Front brake pads')} value={f.name} onChange={e => up({ name: e.target.value })} /></L>
+        <L label={tl('Name')}><input className="field" required placeholder={isCostF ? (f.kind === 'shipping' ? tl('e.g. Freight from the supplier') : f.kind === 'fuel' ? tl('e.g. Fuel for the trip') : tl('e.g. Workshop labour')) : tl('e.g. Front brake pads')} value={f.name} onChange={e => up({ name: e.target.value })} /></L>
         {isCostF ? <L label={tl('Amount ({cur})', { cur: calc.cur })}><input className="field" type="number" step="0.01" style={mono} value={f.cost} onChange={e => up({ cost: e.target.value })} /></L> : <>
         <L label={tl('Part number')}><input className="field" style={mono} placeholder="e.g. 1K0 698 151" value={f.partNo} onChange={e => up({ partNo: e.target.value })} /></L>
         <L label={tl('Qty')}><div style={{ display: 'flex', gap: 6 }}><input className="field" type="number" min="0" step="any" aria-label={tl('Quantity')} style={{ ...mono, flex: 1, minWidth: 0 }} value={f.qty} onChange={e => up({ qty: e.target.value })} /><UnitSel value={f.unit} onChange={v => up({ unit: v })} me={me} u={calc.u} style={{ width: 'auto', flex: 'none' }} /></div></L>
