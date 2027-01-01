@@ -114,7 +114,7 @@ export function fromEnv(env, warn = () => {}) {
     else h.baseUrl = raw;
   }
   if (more.length) {
-    out.aiMore = more.filter(Boolean).map(h => ({ provider: 'ollama', model: 'llama3.1', baseUrl: 'http://localhost:11434', ctx: 8192, ...h }));
+    out.aiMore = Array.from({ length: more.length }, (_, i) => ({ id: `env-ai-${i + 2}`, provider: 'ollama', model: 'llama3.1', baseUrl: 'http://localhost:11434', ctx: 8192, ...(more[i] || {}) }));
     out['secret:aiKeys'] = keys;
   }
   return out;
