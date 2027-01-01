@@ -76,7 +76,7 @@ const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Si
 const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistory', 'history'], ['shareNotes', 'notes']];
 
 /** The variables set in env (an empty value counts: it says "blank"). */
-export const lockedVars = env => [...VARS.map(v => v[0]).filter(k => env[k] !== undefined), ...Object.keys(env).filter(k => /^AI_\\d+_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/.test(k))];
+export const lockedVars = env => [...VARS.map(v => v[0]).filter(k => env[k] !== undefined), ...Object.keys(env).filter(k => /^AI_\d+_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/.test(k))];
 /** Doc patches for what env sets: { doc: { field: value } } and { 'secret:x': value }. Bad values are skipped with a warning. */
 export function fromEnv(env, warn = () => {}) {
   const out = {};
@@ -96,7 +96,7 @@ export function fromEnv(env, warn = () => {}) {
   }
   const more = [], keys = {};
   for (const k of Object.keys(env)) {
-    const m = k.match(/^AI_(\\d+)_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/);
+    const m = k.match(/^AI_(\d+)_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/);
     if (!m) continue;
     const n = Number(m[1]);
     if (!Number.isSafeInteger(n) || n < 2 || n > 100) { warn(`${k} must use an AI number from 2 to 100; ignored.`); continue; }
