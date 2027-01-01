@@ -76,7 +76,7 @@ const GROUPS = { settings: 'General', auth: 'Sign-in', 'secret:oauthSecret': 'Si
 const SHARE = [['shareManual', 'manual'], ['shareSpecs', 'specs'], ['shareHistory', 'history'], ['shareNotes', 'notes']];
 
 /** The variables set in env (an empty value counts: it says "blank"). */
-export const lockedVars = env => VARS.map(v => v[0]).filter(k => env[k] !== undefined);
+export const lockedVars = env => [...VARS.map(v => v[0]).filter(k => env[k] !== undefined), ...Object.keys(env).filter(k => /^AI_\d+_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/.test(k))];
 /** Doc patches for what env sets: { doc: { field: value } } and { 'secret:x': value }. Bad values are skipped with a warning. */
 export function fromEnv(env, warn = () => {}) {
   const out = {};
@@ -94,12 +94,35 @@ export function fromEnv(env, warn = () => {}) {
     else v = s;
     (out[doc] ||= {})[field] = v;
   }
+  const more = [], keys = {};
+  for (const k of Object.keys(env)) {
+    const m = k.match(/^AI_(\d+)_(PROVIDER|MODEL|BASE_URL|API_KEY|CONTEXT)$/);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (!Number.isSafeInteger(n) || n < 2 || n > 100) { warn(`${k} must use an AI number from 2 to 100; ignored.`); continue; }
+    const h = more[n - 2] ||= { id: `env-ai-${n}` };
+    const raw = String(env[k]).trim();
+    if (m[2] === 'API_KEY') keys[h.id] = raw;
+    else if (m[2] === 'PROVIDER') {
+      if (!['anthropic', 'openai', 'ollama'].includes(raw)) { warn(`${k} should be anthropic, openai or ollama; ignored.`); continue; }
+      h.provider = raw;
+    } else if (m[2] === 'CONTEXT') {
+      const v = Number(raw);
+      if (!Number.isInteger(v) || v < 2048 || v > 262144) { warn(`${k} should be between 2048 and 262144; ignored.`); continue; }
+      h.ctx = v;
+    } else if (m[2] === 'MODEL') h.model = raw;
+    else h.baseUrl = raw;
+  }
+  if (more.length) {
+    out.aiMore = Array.from({ length: more.length }, (_, i) => ({ id: `env-ai-${i + 2}`, provider: 'ollama', model: 'llama3.1', baseUrl: 'http://localhost:11434', ctx: 8192, ...(more[i] || {}) }));
+    out['secret:aiKeys'] = keys;
+  }
   return out;
 }
 
 const q = v => { v = v == null ? '' : String(v); return /[\s#"'$=\\]/.test(v) ? '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"' : v; };
 /** The .env text for the running config: saved settings, including changes made in the app. Secrets are placeholders unless asked for. */
-export function toEnv(read, { secrets = false, port = 3000, env = {} } = {}) {
+export function toEnv(read, { secrets = false, port = 3000, env = {}, aiMore = [], aiKeys = {} } = {}) {
   const lines = ['# Garage settings — exported ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC', '', '# General', `PORT=${port}`];
   let n = 1, group = 'General';
   // Set only in the environment, never saved in the app.
@@ -111,6 +134,17 @@ export function toEnv(read, { secrets = false, port = 3000, env = {} } = {}) {
     else if (kind === 'share') { const d = read(doc); v = SHARE.filter(([f]) => d[f]).map(([, x]) => x).join(','); }
     else { v = read(doc)[field]; if (kind === 'list') v = String(v || '').split(/[\s,]+/).filter(Boolean).join(','); if (kind === 'host') v = String(v || '').replace(/^https?:\/\//, ''); }
     lines.push(`${k}=${q(typeof v === 'boolean' ? String(v) : v ?? '')}`); n++;
+    if (k === 'AI_CONTEXT') {
+      for (let i = 0; i < aiMore.length; i++) {
+        const h = aiMore[i] || {}, no = i + 2, key = aiKeys[h.id] || '';
+        lines.push(`AI_${no}_PROVIDER=${q(h.provider || '')}`);
+        lines.push(`AI_${no}_MODEL=${q(h.model || '')}`);
+        lines.push(`AI_${no}_BASE_URL=${q(h.baseUrl || '')}`);
+        lines.push(`AI_${no}_API_KEY=${q(!key ? '' : secrets ? key : 'change-me-ai-' + no + '-api-key')}`);
+        lines.push(`AI_${no}_CONTEXT=${q(h.ctx ?? '')}`);
+        n += 5;
+      }
+    }
   }
   return { text: lines.join('\n') + '\n', count: n };
 }

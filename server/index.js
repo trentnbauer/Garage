@@ -1112,7 +1112,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
       }
       if (path === '/api/admin/ai/more' && req.method === 'POST') {
         const list = aiMore();
-        if (list.length >= 4) return send(res, 400, { error: 'Garage can use 5 AI helpers at most. Remove one first.' });
+        if (list.length >= 99) return send(res, 400, { error: 'Garage supports up to 100 AI helpers.' });
         const { provider, model, baseUrl, ctx } = AI0, h = { id: randomBytes(6).toString('hex'), provider, model, baseUrl, ctx };
         db.write({ aiMore: [...list, h] }); log(me.id, tx('added AI {n}', { n: list.length + 2 }));
         return send(res, 200, { id: h.id });
@@ -1298,7 +1298,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
         const a2 = auth(), pk = live(a2)[0] || PROVIDER_KEYS.find(k => a2.providers[k]?.clientId) || 'google', pp = providerOf(a2, pk); // OAUTH_* describe one provider
         const docs = { settings: () => db.read('settings', null) || {}, auth: () => ({ ...a2, ...pp }), 'secret:oauthSecret': () => secretOf(pk), ai: aiCfg, smtp: smtpCfg, mailIn: inCfg, tunnel: tunCfg, crowdsec: csCfg };
         if (secrets) log(me.id, tx('exported settings as .env (with secrets)'));
-        return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT, env }));
+        return send(res, 200, toEnv((doc, def) => (docs[doc] ? docs[doc]() : db.read(doc, def)), { secrets, port: PORT, env, aiMore: aiMore(), aiKeys: aiKeys() }));
       }
       if (path === '/api/admin/tunnel' && req.method === 'GET') return send(res, 200, { ...tunView(), logs: tunnel.state().logs });
       if (path === '/api/admin/tunnel' && req.method === 'PUT') {

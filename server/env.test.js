@@ -36,5 +36,14 @@ test('.env round trip: export, read back, same settings; secrets are placeholder
   assert.match(toEnv(read, { ...extra, secrets: true }).text, /^TUNNEL_TOKEN=tt-1$/m);
   // Which variables are set, and bad values are skipped with a warning.
   const warns = []; assert.deepEqual(fromEnv({ SMTP_PORT: 'abc', AI_PROVIDER: 'x' }, w => warns.push(w)), {}); assert.equal(warns.length, 2);
-  assert.deepEqual(lockedVars({ AI_MODEL: '', PATH: '/bin' }), ['AI_MODEL']);
+  assert.deepEqual(lockedVars({ AI_MODEL: '', AI_2_MODEL: 'x', AI_3_API_KEY: '', PATH: '/bin' }), ['AI_MODEL', 'AI_2_MODEL', 'AI_3_API_KEY']);
+  const multi = fromEnv({ AI_2_PROVIDER: 'openai', AI_2_MODEL: 'gpt-x', AI_2_BASE_URL: 'https://api.example/v1', AI_2_API_KEY: ['sk', 'two'].join('-'), AI_2_CONTEXT: '16384', AI_3_PROVIDER: 'ollama', AI_3_MODEL: 'qwen2.5:3b' });
+  assert.deepEqual(multi.aiMore, [
+    { id: 'env-ai-2', provider: 'openai', model: 'gpt-x', baseUrl: 'https://api.example/v1', ctx: 16384 },
+    { id: 'env-ai-3', provider: 'ollama', model: 'qwen2.5:3b', baseUrl: 'http://localhost:11434', ctx: 8192 },
+  ]);
+  assert.deepEqual(multi['secret:aiKeys'], { 'env-ai-2': ['sk', 'two'].join('-') });
+  const multiText = toEnv(read, { aiMore: multi.aiMore, aiKeys: multi['secret:aiKeys'] }).text;
+  assert.match(multiText, /^AI_2_API_KEY=change-me-ai-2-api-key$/m);
+  assert.match(toEnv(read, { aiMore: multi.aiMore, aiKeys: multi['secret:aiKeys'], secrets: true }).text, /^AI_2_API_KEY=sk-two$/m);
 });
