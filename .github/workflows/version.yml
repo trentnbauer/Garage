@@ -54,7 +54,18 @@ jobs:
             labels="$(gh pr view "$pr" --json labels --jq '[.labels[].name] | join(",")')"
             echo "Pull request #$pr, labels: $labels"
             version="$(git tag --list 'v*' | .github/scripts/next-version.sh "$labels")"
-            if [ -z "$version" ]; then echo "Labelled release: none, so no release."; exit 0; fi
+            if [ -z "$version" ]; then
+              # Recover the newest tag if its GitHub Release was never created.
+              # This handles a transient release-API failure on an earlier push.
+              latest_tag="$(git tag --list 'v*' --sort=-v:refname | head -n1)"
+              if [ -n "$latest_tag" ] && ! gh release view "$latest_tag" >/dev/null 2>&1; then
+                version="${latest_tag#v}"
+                echo "No release label; recovering stranded release $latest_tag."
+              else
+                echo "Labelled release: none, and no stranded latest release; no release."
+                exit 0
+              fi
+            fi
             if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
               existing="$(git rev-parse "refs/tags/v$version^{commit}")"
               if [ "$existing" != "$GITHUB_SHA" ]; then
