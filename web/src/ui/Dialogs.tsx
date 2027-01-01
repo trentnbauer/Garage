@@ -1396,14 +1396,14 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {narrow && compact && <button type="button" className="plain icon-btn" onClick={closeX} title={tl('Close')} aria-label={tl('Close')} style={{ flex: 'none' }}><Icon n="x" /></button>}
             {num && !(narrow && compact) && <span className="mono mut" style={{ fontSize: 13, flex: 'none' }}>{num}</span>}
-            <span style={{ minWidth: 0, flex: editTitle || compact ? 1 : '0 1 auto', display: 'flex' }}>
-          {editTitle ? <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ minWidth: 0, flex: 1, display: 'flex' }}>
+          {editTitle ? <span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
               <input required aria-label={tl('Task title')} placeholder={tl('Task title')} maxLength={60} value={f.title} onChange={e => up({ title: e.target.value })} autoFocus
                 onKeyDown={e => { if (!f.id) return; if (e.key === 'Enter') { e.preventDefault(); if (f.title.trim()) setEditTitle(false); } else if (e.key === 'Escape') { e.nativeEvent.stopPropagation(); up({ title: title0 }); setEditTitle(false); } }}
                 style={{ fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, background: 'transparent', border: f.id ? '1px solid var(--acc)' : 0, borderRadius: f.id ? 10 : 0, padding: f.id ? '2px 10px' : 0, color: 'var(--fg)', width: '100%', minWidth: 0 }} />
               {f.id && <span className="mono mut" style={{ fontSize: 11, flex: 'none' }}>{f.title.length} / 60</span>}
             </span>
-              : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: '100%', fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}><span style={compact ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined}>{f.title}</span><Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
+              : <button type="button" className="plain dim" onClick={() => setEditTitle(true)} title={tl('Rename')} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minWidth: 0, overflow: 'hidden', fontFamily: 'var(--serif)', fontWeight: 600, fontSize: compact ? (narrow ? 18 : 20) : narrow ? 24 : 28, transition: 'font-size .25s ease', lineHeight: 1.2, textAlign: 'left' }}><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.title}</span><Icon n="pencil" s={16} style={{ opacity: 0.5, flex: 'none' }} /></button>}
             </span>
             {narrow && compact && <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
               <span role="img" aria-label={dueSt || COLNAME[f.col]} title={dueSt || COLNAME[f.col]} style={{ width: 8, height: 8, borderRadius: '50%', background: dueSt ? 'var(--down)' : COLS.find(c => c[0] === f.col)![2] }} />
