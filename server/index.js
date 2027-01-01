@@ -390,6 +390,7 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   };
 
   async function api(req, res, path) {
+    if (path === '/api/health' && req.method === 'GET') return send(res, reminderHealthError ? 503 : 200, { status: reminderHealthError ? 'unhealthy' : 'ok', ...(reminderHealthError ? { error: reminderHealthError } : {}) });
     if (path === '/api/state' && req.method === 'GET') {
       const me = req.unverifiedClient ? null : userOf(req), q = new URL(req.url, 'http://x').searchParams;
       if (me && q.get('me') === me.id && q.get('have') === String(version())) return send(res, 200, { version: version(), me: me.id }); // this browser already has it
@@ -1621,11 +1622,13 @@ export function createApp(db, dataDir = DATA_DIR, { tunnel = runner(), cfFetch, 
   const pusher = createPusher({ read: db.read, write: db.write, garage: state, list: pushList, secrets: pushSecrets, base: () => tunCfg().appUrl, log: m => console.warn('Garage push:', m) });
   if (mail) { setTimeout(() => pusher.tick().catch(e => console.error(e)), 75_000).unref(); setInterval(() => pusher.tick().catch(e => console.error(e)), 5 * 60_000).unref(); }
   // Due schedules put their card on To-do, whether or not anyone has the app open. The app does the same after each change.
+  let reminderHealthError = '';
   const raise = () => {
     try {
       const g = state(), out = raiseDue(g);
+      reminderHealthError = '';
       if (out !== g) db.write({ boards: out.boards, parts: out.parts, shelf: out.shelf, ...(out.settings !== g.settings ? { settings: out.settings } : {}), version: version() + 1 }); // parts, shelf: what the new cards need; settings: the task number counter
-    } catch (e) { console.error('Garage reminders:', e); } // on a timer, so a throw would stop the server
+    } catch (e) { reminderHealthError = e?.stack || e?.message || String(e); console.error('Garage reminders:', e); } // surface failed background work to the container health check
   };
   if (mail) { setTimeout(raise, 30_000).unref(); setInterval(raise, 15 * 60_000).unref(); }
   // Email-in: every 5 minutes, unread mail from people in the garage is filed (see inbox.js). One check at a time.

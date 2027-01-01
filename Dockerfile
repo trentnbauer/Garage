@@ -34,5 +34,5 @@ RUN mkdir -p /data /backups /crowdsec-logs && chown node:node /data /backups /cr
 USER node
 VOLUME ["/data", "/backups"]
 EXPOSE 3000
-HEALTHCHECK CMD wget -qO- http://localhost:3000/api/state >/dev/null || exit 1
+HEALTHCHECK CMD wget -qO- http://localhost:3000/api/health >/dev/null || exit 1
 CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.js"]
