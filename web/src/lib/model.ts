@@ -106,8 +106,8 @@ export interface Part { // unit: '' or absent = counted; cost is per unit
   kind?: 'part' | CostKind; // labour and shipping are costs on a job, not parts; absent: worked out from the name (see costKind)
   single?: boolean; // single use: must be new each time (crush washers, stretch bolts)
 }
-export type CostKind = 'labour' | 'shipping';
-export const COSTNAME: Record<CostKind, string> = { labour: tl('Labour'), shipping: tl('Shipping') };
+export type CostKind = 'labour' | 'shipping' | 'fuel';
+export const COSTNAME: Record<CostKind, string> = { labour: tl('Labour'), shipping: tl('Shipping'), fuel: tl('Fuel') };
 /** Units a part can be measured in. '' is counted (each) and is always offered. */
 export const UNITS: { u: string; label: string; sys: 'count' | 'metric' | 'imperial' }[] = [
   { u: '', label: tl('each'), sys: 'count' }, { u: 'pair', label: tl('pair'), sys: 'count' }, { u: 'set', label: tl('set'), sys: 'count' }, { u: 'kit', label: tl('kit'), sys: 'count' },
@@ -221,7 +221,7 @@ export type Sec = keyof typeof SECS;
 export const STATUS_COL = ['#f2685f', '#e8b04b', '#b5b5b5'];
 export const FUELS = ['Petrol — 91 / Regular', 'Petrol — 95 / Mid-grade', 'Petrol — 98 / Premium', 'E10', 'E85', 'Diesel', 'LPG'];
 /**
- * Labour and shipping are costs, not parts: no status, never on a shopping list, never "needed", but still in the job's cost.
+ * Labour, shipping and fuel are costs, not parts: no status, never on a shopping list, never "needed", but still in the job's cost.
  * Older data (and receipt imports) logged them as parts named "Labour" or "Caliper Shipping", so a name says so when `kind` is absent.
  */
 export const costKind = (p: Pick<Part, 'name' | 'kind'>): CostKind | null => {
