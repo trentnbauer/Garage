@@ -1088,7 +1088,6 @@
  "Garage backups are unavailable on this server.": "Garage backups are unavailable on this server.",
  "Garage can be reached through Cloudflare{x}.": "Garage can be reached through Cloudflare{x}.",
  "Garage can send to 10 places at most. Remove one first.": "Garage can send to 10 places at most. Remove one first.",
- "Garage can use 5 AI helpers at most. Remove one first.": "Garage can use 5 AI helpers at most. Remove one first.",
  "Garage can’t send email until you add it again.": "Garage can’t send email until you add it again.",
  "Garage can’t show this kind of file. Download it to open it.": "Garage can’t show this kind of file. Download it to open it.",
  "Garage cleared.": "Garage cleared.",
