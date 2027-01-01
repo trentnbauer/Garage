@@ -1204,7 +1204,9 @@ function CardDialog({ d, set, calc, store, me, nav, narrow, close, done, dirty }
   const onBoard = f.id ? Object.values(g.boards[vid] || {}).flat().find(x => x.id === f.id) : undefined, sched = !!onBoard?.scheduleId;
   // Done goes through Log service: save the card where it was, then log it (saving the log moves it to Done).
   const logIt = () => {
-    const g2 = saveCard(g, vid, { ...f, checklist: cl.length ? cl : f.checklist, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY), t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
+    let g2 = saveCard(g, vid, { ...f, checklist: cl.length ? cl : f.checklist, col: f.origCol && f.origCol !== 'done' ? f.origCol : 'backlog' }, me.id, calc.TODAY);
+    for (const link of draftLinks) g2 = setLink(g2, cid, link.to, link.kind, me.id);
+    const t = Object.values(g2.boards[vid]).flat().find(x => x.id === cid)!;
     store.update(() => g2);
     const v = g2.vehicles.find(x => x.id === vid)!;
     nav.open({ kind: 'record', vid, form: logForm(g2, vid, t, calc.stats(v).odo, calc.TODAY) });
